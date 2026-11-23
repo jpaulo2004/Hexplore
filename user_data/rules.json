@@ -1,0 +1,68 @@
+{
+ "format": "hexmap-rule-library",
+ "version": 1,
+ "rules": [
+  {
+   "id": "r_coast",
+   "name": "Coast",
+   "enabled": false,
+   "when": {
+    "type": "group",
+    "op": "and",
+    "negate": false,
+    "items": [
+     {
+      "type": "tag",
+      "tag": "t_biome",
+      "negate": false
+     },
+     {
+      "type": "tag",
+      "tag": "t_ocean",
+      "negate": true
+     },
+     {
+      "type": "neighbors",
+      "tag": "t_ocean",
+      "negate": false,
+      "quant": "any"
+     }
+    ]
+   },
+   "add": "t_coast",
+   "tag_names": {
+    "t_biome": "biome",
+    "t_ocean": "ocean",
+    "t_coast": "coast"
+   }
+  },
+  {
+   "id": "r_open_sea",
+   "name": "Open sea",
+   "enabled": false,
+   "when": {
+    "type": "group",
+    "op": "and",
+    "negate": false,
+    "items": [
+     {
+      "type": "tag",
+      "tag": "t_ocean",
+      "negate": false
+     },
+     {
+      "type": "neighbors",
+      "tag": "t_ocean",
+      "negate": false,
+      "quant": "all"
+     }
+    ]
+   },
+   "add": "t_open_sea",
+   "tag_names": {
+    "t_ocean": "ocean",
+    "t_open_sea": "open sea"
+   }
+  }
+ ]
+}

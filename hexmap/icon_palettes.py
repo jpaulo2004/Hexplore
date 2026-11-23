@@ -1,0 +1,181 @@
+"""Icon palettes (8.09): named lists of icons for the Icon Stamp, as color palettes are
+for the Paintbrush. No tkinter here.
+
+Built-in icon palettes ship with the app and can't change (copy one to edit it). Your
+own are global, kept in user_data/icon_palettes.json, and every map carries copies of
+the ones used with it, as it does color palettes (S3-2).
+
+Every icon in a palette has an id that never changes. Stamping an icon links the placed
+copy to it: the copy's `link` is the palette icon's id. That is also how "All copies"
+finds the icons stamped from the same one, as it found a preset's copies before.
+"""
+
+import copy
+import uuid
+
+from .icons import DEFAULT_FILL, DEFAULT_OUTLINE, KEEP_POSITION, Icon
+
+SCOPE_GLOBAL = "global"   # in your icon palettes
+SCOPE_MAP = "map"         # came with the open map only
+
+
+def new_icon_palette_id():
+    return f"ipal_{uuid.uuid4().hex[:12]}"
+
+
+def new_palette_icon_id():
+    return f"p_{uuid.uuid4().hex[:12]}"
+
+
+class IconPalette:
+    KNOWN = ("id", "name", "icons", "scope")
+
+    def __init__(self, id, name, icons=(), builtin=False, scope=SCOPE_GLOBAL, extra=None):
+        self.id = id
+        self.name = name
+        self.icons = list(icons)   # Icons, in strip order; each id is the palette icon's
+        self.builtin = builtin
+        self.scope = scope
+        self.extra = extra or {}
+
+    def copy(self):
+        return IconPalette(self.id, self.name, [i.copy() for i in self.icons], self.builtin,
+                           self.scope, copy.deepcopy(self.extra))
+
+    def __eq__(self, other):
+        return (isinstance(other, IconPalette) and self.builtin == other.builtin
+                and self.to_dict(True) == other.to_dict(True))
+
+    def __repr__(self):
+        return f"IconPalette({self.name!r}, {len(self.icons)} icons)"
+
+    def icon(self, iid):
+        return next((i for i in self.icons if i.id == iid), None)
+
+    def to_dict(self, include_scope=False):
+        d = {"id": self.id, "name": self.name, "icons": [i.to_dict() for i in self.icons]}
+        if include_scope:
+            d["scope"] = self.scope
+        for k, v in self.extra.items():
+            d.setdefault(k, v)
+        return d
+
+    @classmethod
+    def from_dict(cls, d, scope=SCOPE_GLOBAL):
+        """A palette from its file form. An icon stored without an id is given one
+        (`given_ids` says how many), so it can be linked to; the file should then be
+        written back so the id lasts."""
+        icons, given = [], 0
+        for raw in d.get("icons") or ():
+            if not isinstance(raw, dict):
+                continue
+            if not raw.get("id"):
+                raw = dict(raw, id=new_palette_icon_id())
+                given += 1
+            icon = Icon.from_dict(raw)
+            icon.link = None   # a palette icon is what copies link to, never a copy
+            icons.append(icon)
+        extra = {k: copy.deepcopy(v) for k, v in d.items() if k not in cls.KNOWN}
+        pal = cls(str(d.get("id") or new_icon_palette_id()), str(d.get("name") or "Icons"),
+                  icons, False, d.get("scope", scope), extra)
+        pal.given_ids = given
+        return pal
+
+
+def make_palette_icon(icon, name=None, keep_position=False):
+    """A copy of `icon` to keep in a palette: its own new id, no link, and its X and Y
+    only when it keeps its position (stamping puts it there, 7.08)."""
+    out = icon.copy()
+    out.id, out.link = new_palette_icon_id(), None
+    if name is not None:
+        out.name = name.strip() or icon.label()
+    if keep_position:
+        out.extra[KEEP_POSITION] = True
+    else:
+        out.x = out.y = 0.0
+        out.extra.pop(KEEP_POSITION, None)
+    return out
+
+
+# ---------------------------------------------------------------------------
+# The built-in icon palettes. Every shape is generic. The ids are fixed, so a link made
+# on one computer still finds its icon on another; the Stage 2 starter presets keep
+# theirs ("p_star"...), so icons stamped from them before Stage 8 stay linked.
+# ---------------------------------------------------------------------------
+def _icon(key, name, **kw):
+    return Icon(id=f"p_{key}", name=name, **kw)
+
+
+def _clock(hour):
+    """The rotation that points an arrow (which points right) at `hour` o'clock."""
+    return (hour * 30 - 90) % 360
+
+
+_SHAPES = [
+    _icon("circle", "Circle", shape="circle"),
+    _icon("square", "Square", shape="square"),
+    _icon("triangle", "Triangle", shape="triangle"),
+    _icon("diamond", "Diamond", shape="diamond"),
+    _icon("hexagon", "Hexagon", shape="hexagon"),
+    _icon("star", "Star", shape="star", fill="#ffd54f"),
+    _icon("plus", "Cross", shape="plus"),
+    _icon("x", "X", shape="x", fill="#ff8a80"),
+    _icon("ring", "Ring", shape="ring"),
+    _icon("crescent", "Crescent", shape="crescent", fill="#dce775"),
+    _icon("line", "Line", shape="line", scale=1.4),
+]
+
+# Every 30 degrees, so both hex orientations have an arrow through each side and each
+# corner. Named by the clock: 12 o'clock is straight up.
+_ARROWS = [_icon("arrow" if h == 3 else f"arrow_{h}", f"Arrow to {h} o'clock",
+                 shape="arrow", rotation=_clock(h)) for h in (12, 1, 2, 3, 4, 5, 6, 7, 8, 9,
+                                                              10, 11)]
+_ARROWS += [_icon("double_arrow" if a == 3 else f"double_arrow_{a}",
+                  f"Double arrow, {a} and {b} o'clock", shape="double_arrow",
+                  rotation=_clock(a))
+            for a, b in ((12, 6), (1, 7), (2, 8), (3, 9), (4, 10), (5, 11))]
+
+_MONO_SHAPES = ("circle", "square", "triangle", "diamond", "hexagon", "star", "plus", "x",
+                "ring", "crescent")
+_SHAPE_NAMES = {"plus": "cross"}
+_MONO = [_icon(f"mono_{tone}_{s}", f"{tone.capitalize()} {_SHAPE_NAMES.get(s, s)}", shape=s,
+               fill=fill, outline=outline)
+         for tone, fill, outline in (("white", "#ffffff", DEFAULT_OUTLINE),
+                                     ("black", "#15171c", "#f2efe6"))
+         for s in _MONO_SHAPES]
+
+_LETTERS = [_icon("text" if c == "A" else f"letter_{c.lower()}", f"Letter {c}", shape="text",
+                  text=c, fill=DEFAULT_FILL) for c in "ABCDEFGHIJKLMNOPQRSTUVWXYZ"]
+_LETTERS += [_icon("number" if c == "1" else f"digit_{c}", f"Number {c}", shape="text", text=c,
+                   fill="#ffffff") for c in "0123456789"]
+
+# Plain ASCII, so every system's font has them.
+_SYMBOLS = [_icon(f"sym_{key}", name, shape="text", text=ch) for key, ch, name in (
+    ("question", "?", "Question mark"), ("exclamation", "!", "Exclamation mark"),
+    ("dollar", "$", "Dollar sign"), ("hash", "#", "Hash"), ("ampersand", "&", "Ampersand"),
+    ("at", "@", "At sign"), ("asterisk", "*", "Asterisk"), ("percent", "%", "Percent sign"),
+    ("equals", "=", "Equals sign"), ("tilde", "~", "Tilde"))]
+
+
+def _builtin(key, name, icons):
+    return IconPalette(f"ipal_{key}", name, icons, builtin=True)
+
+
+BUILTIN_ICON_PALETTES = [
+    _builtin("shapes", "Shapes", _SHAPES),
+    _builtin("arrows", "Arrows", _ARROWS),
+    _builtin("mono", "Monochrome", _MONO),
+    _builtin("letters", "Letters & Numbers", _LETTERS),
+    _builtin("symbols", "Symbols", _SYMBOLS),
+]
+BUILTIN_ICON_IDS = {p.id for p in BUILTIN_ICON_PALETTES}
+# New maps, and maps with no icon palette chosen (or one that is gone), show this one.
+DEFAULT_ICON_PALETTE = "ipal_shapes"
+DEFAULT_STAMP_ICON = "p_star"   # what the Icon Stamp starts with
+# The palette "Save to icon palette" makes when the one on show is built in.
+MY_ICONS = "My icons"
+
+
+def default_tag_icon():
+    """The icon a tag starts with when you give it one: a copy of the plain circle."""
+    return _SHAPES[0].placed_copy()

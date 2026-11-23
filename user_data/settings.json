@@ -1,0 +1,161 @@
+{
+ "window_size": [
+  2522,
+  1472
+ ],
+ "window_zoomed": true,
+ "left_collapsed": false,
+ "right_collapsed": true,
+ "collapsed_sections": [
+  "Grid",
+  "View",
+  "Overlays on selected hex",
+  "Tag priority",
+  "Icons",
+  "Find"
+ ],
+ "hover_visible": true,
+ "hover_position": {
+  "x": 0,
+  "y": 0,
+  "anchor": "top",
+  "side": "left"
+ },
+ "mode": "paint",
+ "annotate_toolbar": {
+  "x": 21,
+  "y": 21,
+  "collapsed": false
+ },
+ "annotate_details": true,
+ "shortcuts": {
+  "tool.erase": [
+   "w"
+  ],
+  "tool.stamp": [
+   "3"
+  ],
+  "tool.tags": [
+   "4"
+  ],
+  "tool.move": [
+   "q"
+  ],
+  "tool.select": [
+   "1"
+  ],
+  "tool.paint": [
+   "2"
+  ],
+  "view.fit": [
+   "f"
+  ],
+  "view.zoom_in": [],
+  "view.zoom_out": [],
+  "view.pan_left": [
+   "Alt+a"
+  ],
+  "view.pan_right": [
+   "Alt+d"
+  ],
+  "view.pan_up": [
+   "Alt+w"
+  ],
+  "view.pan_down": [
+   "Alt+s"
+  ],
+  "level.down": [
+   "z"
+  ],
+  "level.up": [
+   "x"
+  ],
+  "edit.redo": [
+   "Ctrl+y"
+  ],
+  "file.new": [],
+  "file.open": []
+ },
+ "placeholder": null,
+ "auto_expand": false,
+ "expand_maximum": 100,
+ "details_more": false,
+ "library_updates": [
+  "stage7-starter-tags",
+  "stage7-elevations"
+ ],
+ "editor_plain": false,
+ "link_marker": null,
+ "link_dialog_advanced": false,
+ "export": {},
+ "floating": {
+  "popout:section:Tag priority": {
+   "x": 49,
+   "y": 262,
+   "anchor": "top",
+   "side": "left"
+  },
+  "popout:section:Overlays on selected hex": {
+   "x": 628,
+   "y": 79,
+   "anchor": "bottom",
+   "side": "left"
+  },
+  "popout:section:Layers": {
+   "x": 102,
+   "y": 183,
+   "anchor": "bottom",
+   "side": "left"
+  },
+  "stash": {
+   "x": 58,
+   "y": 57,
+   "anchor": "top",
+   "side": "left"
+  }
+ },
+ "section_order": [
+  "Find",
+  "View",
+  "Overlays on selected hex",
+  "Layers",
+  "Grid",
+  "Icons",
+  "Tags",
+  "Tag priority"
+ ],
+ "stashed": [
+  "card",
+  "section:Find",
+  "section:Tag priority",
+  "section:Tags",
+  "section:Overlays on selected hex"
+ ],
+ "popouts": {},
+ "show_around": false,
+ "images_other_scales": true,
+ "scale_fit": "shared",
+ "layout_updates": [
+  "stage8-left-panel"
+ ],
+ "left_width": null,
+ "right_width": null,
+ "hover_docked": false,
+ "dont_ask": [],
+ "details_sections": {
+  "order": [
+   "Coordinates",
+   "Name",
+   "Links",
+   "Fields",
+   "Icons",
+   "Tags"
+  ],
+  "folded": []
+ },
+ "details_split": 0.6778,
+ "brush_pins": [
+  "t_dungeon"
+ ],
+ "brush_recent": []
+}

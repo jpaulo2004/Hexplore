@@ -1,0 +1,113 @@
+"""Where the app keeps its files, and the small settings file. No tkinter here.
+
+Global user data lives in the project's own `user_data/` folder so the app
+stays portable. The HEXMAP_USER_DATA environment variable points it somewhere
+else (the tests use this to stay away from the real library).
+"""
+
+import json
+import os
+
+PROJECT_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+ASSETS_DIR = os.path.join(PROJECT_ROOT, "assets")
+
+
+def user_data_dir():
+    return os.environ.get("HEXMAP_USER_DATA") or os.path.join(PROJECT_ROOT, "user_data")
+
+
+def library_path():
+    return os.path.join(user_data_dir(), "tag_library.json")
+
+
+def icon_library_path():
+    """Your icon presets before Stage 8, read once to make "My icons" (8.09)."""
+    return os.path.join(user_data_dir(), "icon_library.json")
+
+
+def icon_palettes_path():
+    return os.path.join(user_data_dir(), "icon_palettes.json")
+
+
+def palette_library_path():
+    return os.path.join(user_data_dir(), "palettes.json")
+
+
+def photos_dir():
+    return os.path.join(user_data_dir(), "photos")
+
+
+def rule_library_path():
+    return os.path.join(user_data_dir(), "rules.json")
+
+
+def settings_path():
+    return os.path.join(user_data_dir(), "settings.json")
+
+
+DEFAULTS = {
+    "window_size": None,        # [width, height] in pixels
+    "window_zoomed": False,
+    "left_collapsed": False,
+    "right_collapsed": False,
+    "collapsed_sections": [],   # titles of folded sidebar sections
+    "hover_visible": True,
+    "hover_position": None,     # {"x": .., "y": .., "anchor": "top" | "bottom"}
+    "mode": "paint",            # the mode the app opens in: "paint" or "annotate"
+    "annotate_toolbar": None,   # {"x": .., "y": .., "collapsed": bool}
+    "annotate_details": True,   # whether Annotate shows the hex details panel
+    "shortcuts": {},            # command id -> keys, only for shortcuts you changed
+    "placeholder": None,        # the default placeholder template {"template", "title"}
+    "auto_expand": True,        # grow the map when a stroke reaches its edge
+    "expand_maximum": 100,      # the largest map (columns and rows) the app makes
+    "details_more": False,      # Hex details shows its full readout under the one line
+    "library_updates": [],      # one-time tag library updates that have run (library_update.py)
+    "editor_plain": False,      # the hex editor leaves out the hexes around
+    "link_marker": None,        # new links' marker: {"shape", "color", "random"} (7.18)
+    "link_dialog_advanced": False,   # the Link dialog opens in its advanced view (7.19)
+    "export": {},               # the Export dialog's last choices (ui/export_dialog.py, 7.24)
+    "floating": {},             # where the panels over the map were dragged to (7.25)
+    "section_order": [],        # the left panel's sections, top first (7.26)
+    "stashed": [],              # the panels put away, oldest first (ui/stash.py, 7.27)
+    "popouts": {},              # panels out of their panel: kind and window (ui/popout.py)
+    "show_around": False,       # diving also shows the six big hexes around, dimmed (7.22)
+    "images_other_scales": True,   # image layers show on every Scale (8.16)
+    "scale_fit": "one",         # the fit a new Scale's dialog starts with: the last chosen (7.21)
+    "layout_updates": [],       # one-time panel layout updates that have run (panel_layout.py)
+    "left_width": None,         # the left panel's width, set by its divider (design pixels)
+    "right_width": None,        # Hex details' width at the right, the same way (8.02)
+    "hover_docked": False,      # the hover window sits in the left panel, in Paint (8.03)
+    "dont_ask": [],             # questions answered with "Don't ask again" (8.04)
+    "details_sections": {},     # Hex details' section order and folds (ui/details.py, 8.05)
+    "details_split": 0.5,       # the sections' share of Hex details' width when split (8.06)
+    "brush_pins": [],           # tags pinned to the Tag brush's strip (ui/tag_strip.py, 8.11)
+    "brush_recent": [],         # the tags brushed most recently, newest first (8.11)
+}
+
+
+class Settings:
+    def __init__(self, path=None):
+        self.path = path or settings_path()
+        self.values = dict(DEFAULTS)
+        try:
+            with open(self.path, "r", encoding="utf-8") as f:
+                stored = json.load(f)
+            if isinstance(stored, dict):
+                self.values.update(stored)
+        except (OSError, ValueError):
+            pass  # first run, or an unreadable file: start from the defaults
+
+    def get(self, key):
+        return self.values.get(key, DEFAULTS.get(key))
+
+    def set(self, key, value):
+        self.values[key] = value
+
+    def save(self):
+        """Write the settings. Failure is not worth bothering the user about."""
+        try:
+            os.makedirs(os.path.dirname(self.path), exist_ok=True)
+            with open(self.path, "w", encoding="utf-8") as f:
+                json.dump(self.values, f, indent=1)
+        except OSError:
+            pass

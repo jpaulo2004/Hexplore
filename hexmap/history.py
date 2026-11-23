@@ -1,0 +1,120 @@
+"""Undo/redo command stack. No tkinter here.
+
+Every undoable step is an Edit holding before/after snapshots of whatever it
+touched: hexes, tag definitions, and map-level values such as the priority
+list. The Document records the snapshots and applies them on undo/redo; this
+module only manages the stacks.
+"""
+
+import copy
+import itertools
+
+_edit_ids = itertools.count(1)
+
+
+class Edit:
+    """One undoable step."""
+
+    def __init__(self, label, merge_key=None, kind=None):
+        self.id = next(_edit_ids)
+        self.label = label
+        self.merge_key = merge_key
+        self.kind = kind  # what the step changes (model.EDIT_KINDS); modes allow some kinds
+        self.cells = {}   # (layer key, hex) -> [before, after]; each a Cell copy or None
+        self.view = None  # the sheet on screen when the step was made (model.Sheet.key)
+        self.tags = {}    # tag id -> [before, after]; each a Tag copy or None
+        self.state = {}   # document attribute name -> [before, after]
+
+    def is_empty(self):
+        return not (self.cells or self.tags or self.state)
+
+    def drop_noops(self):
+        for table in (self.cells, self.tags, self.state):
+            for key in [k for k, (before, after) in table.items() if before == after]:
+                del table[key]
+
+    def absorb(self, later):
+        """Fold a later edit into this one: keep our 'before', take its 'after'."""
+        for mine, theirs in ((self.cells, later.cells), (self.tags, later.tags),
+                             (self.state, later.state)):
+            for key, (before, after) in theirs.items():
+                if key in mine:
+                    mine[key][1] = after
+                else:
+                    mine[key] = [before, after]
+
+    def remap_cells(self, fn, cell_fn=None):
+        """Move the recorded hexes: fn maps a (layer key, hex) key to its new key, and
+        cell_fn (if given) the recorded Cells, whose links name hexes too."""
+        if cell_fn is None:
+            self.cells = {fn(key): pair for key, pair in self.cells.items()}
+        else:
+            self.cells = {fn(key): [cell_fn(b), cell_fn(a)] for key, (b, a) in self.cells.items()}
+
+
+class History:
+    def __init__(self, limit=300):
+        self.limit = limit
+        self.undo_stack = []
+        self.redo_stack = []
+        # While unsealed, a push with the same merge key as the top edit is folded
+        # into it, so typing in one field becomes a single undo step.
+        self._sealed = True
+
+    def push(self, edit):
+        top = self.undo_stack[-1] if self.undo_stack else None
+        if (top is not None and not self._sealed and edit.merge_key is not None
+                and edit.merge_key == top.merge_key):
+            top.absorb(edit)
+        else:
+            self.undo_stack.append(edit)
+            del self.undo_stack[:-self.limit]
+        self.redo_stack.clear()
+        self._sealed = edit.merge_key is None
+
+    def seal(self):
+        """Stop the next push from merging into the current top edit."""
+        self._sealed = True
+
+    def pop_undo(self):
+        self._sealed = True
+        if not self.undo_stack:
+            return None
+        edit = self.undo_stack.pop()
+        self.redo_stack.append(edit)
+        return edit
+
+    def pop_redo(self):
+        self._sealed = True
+        if not self.redo_stack:
+            return None
+        edit = self.redo_stack.pop()
+        self.undo_stack.append(edit)
+        return edit
+
+    def undo_label(self):
+        return self.undo_stack[-1].label if self.undo_stack else None
+
+    def redo_label(self):
+        return self.redo_stack[-1].label if self.redo_stack else None
+
+    def top_id(self):
+        return self.undo_stack[-1].id if self.undo_stack else 0
+
+    def clear(self):
+        self.undo_stack.clear()
+        self.redo_stack.clear()
+        self._sealed = True
+
+    def remap_cells(self, fn, cell_fn=None):
+        for edit in itertools.chain(self.undo_stack, self.redo_stack):
+            edit.remap_cells(fn, cell_fn)
+
+
+def snapshot(value):
+    """Copy a document value for an Edit (objects provide .copy(); lists/sets get deep-copied)."""
+    if value is None:
+        return None
+    if hasattr(value, "copy") and not isinstance(value, (list, set, dict)):
+        return value.copy()
+    return copy.deepcopy(value)

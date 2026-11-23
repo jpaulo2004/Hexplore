@@ -1,0 +1,347 @@
+{
+ "format": "hexmap-tag-library",
+ "version": 1,
+ "tags": [
+  {
+   "id": "t_settlement",
+   "name": "settlement",
+   "parent": null,
+   "color": null,
+   "photo": null,
+   "icon": null,
+   "fields": [
+    {
+     "id": "f_population",
+     "name": "population",
+     "type": "number"
+    }
+   ],
+   "position": 0,
+   "advanced": false
+  },
+  {
+   "id": "t_village",
+   "name": "village",
+   "parent": "t_settlement",
+   "color": null,
+   "photo": null,
+   "icon": null,
+   "fields": [],
+   "position": 0,
+   "advanced": false
+  },
+  {
+   "id": "t_town",
+   "name": "town",
+   "parent": "t_settlement",
+   "color": null,
+   "photo": null,
+   "icon": null,
+   "fields": [],
+   "position": 1,
+   "advanced": false
+  },
+  {
+   "id": "t_city",
+   "name": "city",
+   "parent": "t_settlement",
+   "color": null,
+   "photo": null,
+   "icon": null,
+   "fields": [],
+   "position": 2,
+   "advanced": false
+  },
+  {
+   "id": "t_capital",
+   "name": "capital",
+   "parent": "t_settlement",
+   "color": null,
+   "photo": null,
+   "icon": null,
+   "fields": [],
+   "position": 3,
+   "advanced": false
+  },
+  {
+   "id": "t_dungeon",
+   "name": "dungeon",
+   "parent": null,
+   "color": null,
+   "photo": null,
+   "icon": null,
+   "fields": [],
+   "position": 1,
+   "advanced": false
+  },
+  {
+   "id": "t_biome",
+   "name": "biome",
+   "parent": null,
+   "color": null,
+   "photo": null,
+   "icon": null,
+   "fields": [],
+   "position": 2,
+   "advanced": false
+  },
+  {
+   "id": "t_ocean",
+   "name": "ocean",
+   "parent": "t_biome",
+   "color": null,
+   "photo": null,
+   "icon": null,
+   "fields": [],
+   "position": 0,
+   "advanced": true,
+   "elevation": 0
+  },
+  {
+   "id": "t_warm_ocean",
+   "name": "warm ocean",
+   "parent": "t_ocean",
+   "color": null,
+   "photo": null,
+   "icon": null,
+   "fields": [],
+   "position": 0,
+   "advanced": false
+  },
+  {
+   "id": "t_cold_ocean",
+   "name": "cold ocean",
+   "parent": "t_ocean",
+   "color": null,
+   "photo": null,
+   "icon": null,
+   "fields": [],
+   "position": 1,
+   "advanced": false
+  },
+  {
+   "id": "t_deep_ocean",
+   "name": "deep ocean",
+   "parent": "t_ocean",
+   "color": null,
+   "photo": null,
+   "icon": null,
+   "fields": [],
+   "position": 2,
+   "advanced": false
+  },
+  {
+   "id": "t_shallow_ocean",
+   "name": "shallow ocean",
+   "parent": "t_ocean",
+   "color": null,
+   "photo": null,
+   "icon": null,
+   "fields": [],
+   "position": 3,
+   "advanced": false
+  },
+  {
+   "id": "t_grassland",
+   "name": "grassland",
+   "parent": "t_biome",
+   "color": null,
+   "photo": null,
+   "icon": null,
+   "fields": [],
+   "position": 1,
+   "advanced": false
+  },
+  {
+   "id": "t_meadow",
+   "name": "meadow",
+   "parent": "t_biome",
+   "color": null,
+   "photo": null,
+   "icon": null,
+   "fields": [],
+   "position": 2,
+   "advanced": false
+  },
+  {
+   "id": "t_forest",
+   "name": "forest",
+   "parent": "t_biome",
+   "color": null,
+   "photo": null,
+   "icon": null,
+   "fields": [],
+   "position": 3,
+   "advanced": false
+  },
+  {
+   "id": "t_jungle",
+   "name": "jungle",
+   "parent": "t_biome",
+   "color": null,
+   "photo": null,
+   "icon": null,
+   "fields": [],
+   "position": 4,
+   "advanced": false
+  },
+  {
+   "id": "t_hills",
+   "name": "hills",
+   "parent": "t_biome",
+   "color": null,
+   "photo": null,
+   "icon": null,
+   "fields": [],
+   "position": 5,
+   "advanced": true,
+   "elevation": 1
+  },
+  {
+   "id": "t_mountain",
+   "name": "mountain",
+   "parent": "t_biome",
+   "color": null,
+   "photo": null,
+   "icon": null,
+   "fields": [],
+   "position": 6,
+   "advanced": true,
+   "elevation": 2
+  },
+  {
+   "id": "t_snow",
+   "name": "snow",
+   "parent": "t_biome",
+   "color": null,
+   "photo": null,
+   "icon": null,
+   "fields": [],
+   "position": 7,
+   "advanced": false
+  },
+  {
+   "id": "t_desert",
+   "name": "desert",
+   "parent": "t_biome",
+   "color": null,
+   "photo": null,
+   "icon": null,
+   "fields": [],
+   "position": 8,
+   "advanced": false
+  },
+  {
+   "id": "t_swamp",
+   "name": "swamp",
+   "parent": "t_biome",
+   "color": null,
+   "photo": null,
+   "icon": null,
+   "fields": [],
+   "position": 9,
+   "advanced": false
+  },
+  {
+   "id": "t_tundra",
+   "name": "tundra",
+   "parent": "t_biome",
+   "color": null,
+   "photo": null,
+   "icon": null,
+   "fields": [],
+   "position": 10,
+   "advanced": false
+  },
+  {
+   "id": "t_beach",
+   "name": "beach",
+   "parent": "t_biome",
+   "color": null,
+   "photo": null,
+   "icon": null,
+   "fields": [],
+   "position": 11,
+   "advanced": true,
+   "elevation": 0
+  },
+  {
+   "id": "t_lava",
+   "name": "lava",
+   "parent": "t_biome",
+   "color": null,
+   "photo": null,
+   "icon": null,
+   "fields": [],
+   "position": 12,
+   "advanced": false
+  },
+  {
+   "id": "t_hazardous",
+   "name": "hazardous",
+   "parent": null,
+   "color": null,
+   "photo": null,
+   "icon": null,
+   "fields": [],
+   "position": 3,
+   "advanced": false
+  },
+  {
+   "id": "t_faction",
+   "name": "faction",
+   "parent": null,
+   "color": null,
+   "photo": null,
+   "icon": null,
+   "fields": [],
+   "position": 4,
+   "advanced": false
+  },
+  {
+   "id": "t_church_of_moradin",
+   "name": "Church of Moradin",
+   "parent": "t_faction",
+   "color": null,
+   "photo": null,
+   "icon": null,
+   "fields": [],
+   "position": 0,
+   "advanced": false
+  },
+  {
+   "id": "t_cult_of_kurtulmak",
+   "name": "Cult of Kurtulmak",
+   "parent": "t_faction",
+   "color": null,
+   "photo": null,
+   "icon": null,
+   "fields": [],
+   "position": 1,
+   "advanced": false
+  },
+  {
+   "id": "t_primordial_conclave",
+   "name": "Primordial Conclave",
+   "parent": "t_faction",
+   "color": null,
+   "photo": null,
+   "icon": null,
+   "fields": [],
+   "position": 2,
+   "advanced": false
+  },
+  {
+   "id": "t_coast",
+   "name": "coast",
+   "parent": null,
+   "color": null,
+   "photo": null,
+   "icon": null,
+   "fields": [],
+   "position": 5,
+   "advanced": true,
+   "elevation": 0
+  }
+ ]
+}
