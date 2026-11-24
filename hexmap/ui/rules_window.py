@@ -17,7 +17,7 @@ can't show, so such a rule stays in text.
 import tkinter as tk
 from tkinter import messagebox, simpledialog, ttk
 
-from ..model import SCOPE_MAP, TagError, format_field_value
+from ..model import SCOPE_MAP, STANDARD, STANDARD_FIELDS, TagError, format_field_value
 from ..rule_text import fits_builder, parse_rule, rule_to_text
 from ..rules import (ELEV_LABELS, ELEV_OPS, FIELD_OPS, OP_LABELS, OPS_FOR_TYPE, Condition,
                      Group, Rule, elevation_value, rule_cycles)
@@ -218,8 +218,10 @@ class RulesWindow(tk.Toplevel):
         return None
 
     def field_choices(self):
-        """(field def, label) for every field a tag defines, once each."""
-        out, seen = [], set()
+        """(field def, label) for the standard fields (9.10), then every field a tag
+        defines, once each."""
+        out = [(f, f"{f.name} ({STANDARD})") for f in STANDARD_FIELDS]
+        seen = {f.id for f in STANDARD_FIELDS}
         doc = self.doc
         for t in doc.walk():
             for f in doc.tags[t].fields:
@@ -232,7 +234,7 @@ class RulesWindow(tk.Toplevel):
     def refresh(self):
         """Rebuild the rule list and the library list (keeping the selection)."""
         doc = self.doc
-        loops = {rid for ids, _ in rule_cycles(doc.rules, doc.lineage, doc.tag_has_elevation)
+        loops = {rid for ids, _ in rule_cycles(doc.rules, doc.lineage, doc.tag_terrain)
                  for rid in ids}
         self.list.delete(*self.list.get_children())
         for r in doc.rules:
@@ -570,11 +572,7 @@ class RulesWindow(tk.Toplevel):
 
     def _field_widgets(self, row, c):
         px = self.app.px
-        fields = self.field_choices()
-        if not fields:
-            ttk.Label(row, text="No tag has fields yet.", style="Muted.TLabel").pack(
-                side="left", padx=(px(4), 0))
-            return
+        fields = self.field_choices()   # never empty: the standard fields come first
         labels = [label for _, label in fields]
         by_label = {label: f for f, label in fields}
         current = next((label for f, label in fields if f.id == c.field), "")
@@ -740,7 +738,7 @@ class RulesWindow(tk.Toplevel):
                      f"{eng.last_seconds * 1000:.0f} ms.")
         self.status.configure(text=" ".join(parts))
         warn = []
-        for ids, flips in rule_cycles(doc.rules, doc.lineage, doc.tag_has_elevation):
+        for ids, flips in rule_cycles(doc.rules, doc.lineage, doc.tag_terrain):
             names = " and ".join(f"“{doc.rule(i).name}”" for i in ids)
             if len(ids) == 1:
                 text = f"Rule {names} depends on its own tag"

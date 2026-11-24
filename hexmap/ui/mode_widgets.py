@@ -4,8 +4,11 @@ toast that stands in for the status bar, and the grip used to drag floating pane
 import tkinter as tk
 from tkinter import ttk
 
+from ..colors import blend
 from ..modes import LABELS, ORDER
-from .theme import BORDER, BUTTON, FG, MUTED, PANEL
+from .icon_images import icon_image, scale_of
+from .theme import BORDER, BUTTON, FG, PANEL
+from .widgets import Tooltip
 
 
 class ModeSwitch(ttk.Frame):
@@ -34,37 +37,59 @@ class Toast:
                               highlightbackground=BORDER, wraplength=app.px(720),
                               justify="center")
         self.visible = False
+        self._fade_job = None
+
+    FADE_STEPS, FADE_MS = 8, 40
 
     def show(self, text):
-        self.label.configure(text=text)
+        self._stop_fade()
+        self.label.configure(text=text, fg=FG, highlightbackground=BORDER)
         self.label.place(relx=0.5, rely=1.0, y=-self.app.px(26), anchor="s")
         self.label.lift()
         self.visible = True
 
     def hide(self):
+        self._stop_fade()
         self.label.place_forget()
         self.visible = False
 
+    def flash(self, text, ms=1200):
+        """A short note that fades away after `ms` (Hex borders on / off, 9.16)."""
+        self.show(text)
+        self._fade_job = self.label.after(ms, self._fade, 1)
+
+    def _fade(self, i):
+        self._fade_job = None
+        if i > self.FADE_STEPS:
+            self.hide()
+            return
+        t = i / self.FADE_STEPS
+        self.label.configure(fg=blend(FG, BUTTON, t), highlightbackground=blend(BORDER, BUTTON, t))
+        self._fade_job = self.label.after(self.FADE_MS, self._fade, i + 1)
+
+    def _stop_fade(self):
+        job, self._fade_job = self._fade_job, None
+        if job is not None:
+            self.label.after_cancel(job)
+
 
 class Grip(tk.Canvas):
-    """Six dots to drag a floating panel by. `on_drag(dx, dy)` gets the movement
-    since the press; `on_drop()` runs when the button is let go."""
+    """Six dots to drag a floating panel by (icon grip-column). `on_drag(dx, dy)` gets
+    the movement since the press; `on_drop()` runs when the button is let go."""
 
     def __init__(self, parent, px, on_drag, on_drop, bg=PANEL):
         w, h = px(14), px(22)
         super().__init__(parent, width=w, height=h, bg=bg, highlightthickness=0, bd=0,
                          cursor="fleur")
-        r = max(1.0, px(1.5))
-        for i in range(6):
-            x = w / 2 + (-1 if i % 2 == 0 else 1) * px(3)
-            y = h / 2 + (i // 2 - 1) * px(5)
-            self.create_oval(x - r, y - r, x + r, y + r, fill=MUTED, outline="")
+        self.create_image(w / 2, h / 2, image=icon_image("grip-column", scale_of(px),
+                                                         master=self, bg=bg))
         self._start = None
         self.on_drag = on_drag
         self.on_drop = on_drop
         self.bind("<ButtonPress-1>", self._press)
         self.bind("<B1-Motion>", self._motion)
         self.bind("<ButtonRelease-1>", self._release)
+        Tooltip(self, "Drag to move it")   # 9.06
 
     def _press(self, e):
         self._start = (e.x_root, e.y_root)

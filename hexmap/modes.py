@@ -10,7 +10,8 @@ it comes from.
 """
 
 from .model import (EDIT_CLEAR, EDIT_DETAILS, EDIT_GRID, EDIT_ICONS, EDIT_LEVELS, EDIT_LIBRARY,
-                    EDIT_MOVE, EDIT_PAINT, EDIT_PALETTES, EDIT_ICON_PALETTES, EDIT_TAGS)
+                    EDIT_MOVE, EDIT_PAINT, EDIT_PALETTES, EDIT_PATH_STYLES, EDIT_PATHS,
+                    EDIT_ICON_PALETTES, EDIT_TAGS)
 
 PAINT = "paint"
 ANNOTATE = "annotate"
@@ -22,8 +23,10 @@ KEYS = {PAINT: "F1", ANNOTATE: "F2", SHOWCASE: "F3"}
 # The edit kinds each mode allows; None means every kind.
 _ALLOWED = {
     PAINT: None,
-    # Moving hexes (8.13) is a hex edit, as the others Annotate allows are (S4-16).
-    ANNOTATE: frozenset({EDIT_PAINT, EDIT_TAGS, EDIT_DETAILS, EDIT_ICONS, EDIT_MOVE}),
+    # Moving hexes (8.13) and drawing paths (9.12) are hex edits, as the others Annotate
+    # allows are (S4-16).
+    ANNOTATE: frozenset({EDIT_PAINT, EDIT_TAGS, EDIT_DETAILS, EDIT_ICONS, EDIT_MOVE,
+                         EDIT_PATHS}),
     SHOWCASE: frozenset(),
 }
 
@@ -37,6 +40,7 @@ _PAINT_ONLY = {
     EDIT_LIBRARY: "Changing the tag library or tag priority",
     EDIT_PALETTES: "Editing palettes",
     EDIT_ICON_PALETTES: "Editing icon palettes",
+    EDIT_PATH_STYLES: "Editing path styles",
     EDIT_GRID: "Changing the grid",
     EDIT_LEVELS: "Changing the Levels, Scales or image layers",
 }

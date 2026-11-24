@@ -17,7 +17,8 @@ from .details import DetailsForm
 from .find_panel import MAX_RESULTS, fill_results
 from .floating import Floater
 from .theme import ACCENT, MUTED, PANEL
-from .widgets import ScrollableFrame, Tooltip, make_listbox, make_text
+from .tips import SECTION_TIPS, apply_tips
+from .widgets import ScrollableFrame, Tooltip, make_listbox, make_text, take_typing
 
 WIDTH = 370      # design pixels
 
@@ -75,8 +76,7 @@ class FindBar(ttk.Frame):
         self._fill([])
 
     def focus(self):
-        self.entry.focus_set()
-        self.entry.select_range(0, "end")
+        take_typing(self.entry)
 
     def _escape(self, e):
         self.app.map_view.canvas.focus_set()   # back to the map, where Esc works as usual
@@ -224,6 +224,8 @@ class ShowcaseCard(ttk.Frame):
                     Tooltip(badge, f"From the color \u201c{rule}\u201d")
                 elif state == "icon":
                     Tooltip(badge, f"From the icon \u201c{rule}\u201d")
+                elif state == "path":
+                    Tooltip(badge, f"From the path \u201c{rule}\u201d")
                 else:
                     verb = "Kept from" if state == "kept" else "Added by"
                     Tooltip(badge, f"{verb} rule \u201c{rule}\u201d")
@@ -255,6 +257,7 @@ class OverlayPanels:
                                   on_stash=lambda: stash.stash("find"))
         self.find_bar = FindBar(self.find_float.body, app, self.relayout)
         self.find_bar.pack(fill="both", expand=True)
+        apply_tips(self.find_bar, SECTION_TIPS["Find"], app)   # 9.06
         self.card_float = Floater(app, "card", "Hex details", width=WIDTH,
                                   on_close=self.dismiss_card,
                                   on_stash=lambda: stash.stash("card"))

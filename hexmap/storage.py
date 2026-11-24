@@ -16,6 +16,7 @@ from .icon_palettes import DEFAULT_ICON_PALETTE, MY_ICONS, IconPalette, new_icon
 from .icons import Icon
 from .images import IMAGE_PREFIX, ImageLayer, ImageView
 from .palettes import Palette
+from .paths import Path, PathStyle
 from .photos import MAP_PREFIX
 from .model import (SCOPE_LIBRARY, SCOPE_MAP, Cell, GridSpec, MapData, Tag, normalize_color,
                     starter_library)
@@ -28,11 +29,13 @@ MAP_ENTRY = "map.json"
 ASSETS_PREFIX = "assets/"
 KNOWN_MAP_KEYS = ("format", "version", "app", "grid", "tags", "priority", "cells", "palettes",
                   "active_palette", "rules", "placeholder", "movement", "levels", "scales",
-                  "base_scale", "icon_palettes", "active_icon_palette", "image_layers")
-APP_NAME = "Hex Map (stage 6)"
+                  "base_scale", "icon_palettes", "active_icon_palette", "image_layers", "paths",
+                  "path_styles")
+APP_NAME = "Hexplore (stage 9)"
 RULE_LIBRARY_FORMAT = "hexmap-rule-library"
 PALETTE_FORMAT = "hexmap-palette"
 PALETTE_LIBRARY_FORMAT = "hexmap-palette-library"
+PATH_STYLES_FORMAT = "hexmap-path-styles"
 
 LIBRARY_FORMAT = "hexmap-tag-library"
 LIBRARY_VERSION = 1
@@ -113,6 +116,13 @@ def map_to_dict(doc):
     if doc.images:
         d["image_layers"] = [dict(im.to_dict(), **doc.image_view(im.id).to_dict())
                              for im in doc.images]
+    # Stage 9: paths, each with its Level and Scale, and copies of the styles they use
+    # that aren't built in (9.12). Older versions keep both as they found them.
+    if doc.paths:
+        d["paths"] = [p.to_dict() for p in doc.paths.values()]
+    styles = doc.map_path_styles_for_save()
+    if styles:
+        d["path_styles"] = [st.to_dict(include_scope=True) for st in styles]
     for k, v in doc.extra.items():
         d.setdefault(k, v)
     return d
@@ -141,6 +151,10 @@ def dict_to_mapdata(d, assets=None):
         levels, layers = levels_from_list(d.get("levels"), len(scales), base)
         views = level_views_from_list(d.get("levels"))
         images, image_views = images_from_list(d.get("image_layers"))
+        paths = [p for p in (Path.from_dict(x) for x in d.get("paths") or ()
+                             if isinstance(x, dict)) if p is not None]
+        path_styles = [PathStyle.from_dict(x, scope="map") for x in d.get("path_styles") or ()
+                       if isinstance(x, dict)]
     except (KeyError, TypeError, ValueError, AttributeError) as exc:
         raise MapFileError(f"The map data is damaged ({exc}).") from exc
     extra = {k: v for k, v in d.items() if k not in KNOWN_MAP_KEYS}
@@ -150,7 +164,7 @@ def dict_to_mapdata(d, assets=None):
                    active if isinstance(active, str) else None, rules, d.get("placeholder"),
                    d.get("movement"), levels, layers, scales, views, base, icon_palettes,
                    active_icons if isinstance(active_icons, str) else None, images,
-                   image_views)
+                   image_views, paths, path_styles)
 
 
 def images_from_list(raw):
@@ -476,6 +490,38 @@ class PaletteLibraryFile:
     def save(self, palettes):
         d = {"format": PALETTE_LIBRARY_FORMAT, "version": 1,
              "palettes": [p.to_dict() for p in palettes]}
+        for k, v in self.extra.items():
+            d.setdefault(k, v)
+        data = json.dumps(d, indent=1, ensure_ascii=False).encode("utf-8")
+        os.makedirs(os.path.dirname(os.path.abspath(self.path)), exist_ok=True)
+        _atomic_write(self.path, lambda f: f.write(data))
+
+
+class PathStyleFile:
+    """Your own path styles (9.14), stored as user_data/path_styles.json."""
+
+    KNOWN = ("format", "version", "styles")
+
+    def __init__(self, path):
+        self.path = path
+        self.extra = {}
+
+    def load(self):
+        """Return (styles, notice)."""
+        if not os.path.exists(self.path):
+            return [], None
+        try:
+            with open(self.path, "r", encoding="utf-8") as f:
+                d = json.load(f)
+            styles = [PathStyle.from_dict(s) for s in d["styles"] if isinstance(s, dict)]
+            self.extra = {k: v for k, v in d.items() if k not in self.KNOWN}
+            return styles, None
+        except (OSError, ValueError, KeyError, TypeError, AttributeError) as exc:
+            return [], (f"Your path styles could not be read ({exc}). {_set_aside(self.path)}")
+
+    def save(self, styles):
+        d = {"format": PATH_STYLES_FORMAT, "version": 1,
+             "styles": [st.to_dict() for st in styles]}
         for k, v in self.extra.items():
             d.setdefault(k, v)
         data = json.dumps(d, indent=1, ensure_ascii=False).encode("utf-8")

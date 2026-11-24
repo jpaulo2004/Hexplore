@@ -1,7 +1,8 @@
 """Drawing the map on a tkinter canvas.
 
 Layers, bottom to top: base fill ("cell": colors, with photo images on top of
-them when Pillow is installed), image layers ("images", 8.15), icons ("icons"), find
+them when Pillow is installed), image layers ("images", 8.15), paths ("paths", 9.13:
+the sheet's rivers and roads, those near the view), icons ("icons"), find
 highlights ("find"), selection overlays ("sel"), the hover outline ("hover"),
 then coordinate labels ("label"). Every map item also carries the "world"
 tag, so panning and zooming move the map but leave the floating hover window
@@ -24,12 +25,13 @@ from .movement import reachable
 from .icons import (ICON_BASE, SHADOW_OFFSET, Icon, icon_contours, keyhole, outline_pixels,
                     text_pixel_size)
 from .model import LINK_IN
+from .path_draw import MISSING_STYLE, dash, shaped, widths, world_points
 from .photos import AIR, VOID, PhotoFill, fill_color, is_special
 
 COORD_MODES = ("Axial", "Cube", "Offset")
 # Between the cells and the labels; image layers (8.15) come first, over the hexes'
 # colors and under their icons.
-OVERLAY_LAYERS = ("images", "icons", "find", "sel", "hover")
+OVERLAY_LAYERS = ("images", "paths", "icons", "find", "sel", "hover")
 DIM_AMOUNT = 0.72
 AIR_FADE = 0.72   # how far a Level seen through air fades toward an empty hex (S6-11's ghost)
 HOLE = CANVAS_BG  # Void, or air with nothing under it: the bare background
@@ -135,6 +137,26 @@ def label_px(texts, size, max_px):
     return min(max_px, 2.4 * size / max(3, chars))
 
 
+def stroke_path(canvas, pts, style, size, tags=()):
+    """Draw a path's line through canvas points `pts` in its style, at hex size `size`:
+    its border first (if it has one), then the line. Returns the canvas items."""
+    pts = shaped(pts, style, size)
+    if len(pts) < 2:
+        return []
+    flat = [v for xy in pts for v in xy]
+    w, border = widths(style, size)
+    pattern = dash(style, w)
+    extra = {"dash": pattern} if pattern else {}
+    items = []
+    if border:
+        items.append(canvas.create_line(flat, fill=style.border_color, width=border,
+                                        capstyle="round", joinstyle="round", tags=tags,
+                                        **extra))
+    items.append(canvas.create_line(flat, fill=style.color, width=w, capstyle="round",
+                                    joinstyle="round", tags=tags, **extra))
+    return items
+
+
 class View:
     """Screen transform: hex size in pixels and the screen position of hex (0, 0)."""
 
@@ -173,8 +195,8 @@ class Renderer:
         self.view = view
         self.fonts = fonts
         self.px = px
-        # Display options. Stage 4's Showcase mode turns gaps and labels off; labels
-        # start off (C turns them on).
+        # Display options. Labels are Paint's and start off (C turns them on); gaps
+        # (hex borders) follow the mode on screen's own setting (9.16).
         self.show_labels = False
         self.show_gaps = True
         self.coord_mode = "Axial"
@@ -222,6 +244,9 @@ class Renderer:
         self._extent_key = None
         self._extents = ({}, 0, -1)
         self._filled = set()   # layers that currently have items
+        # Each path's points in map pixels and their box, {path id: (key, points, box)},
+        # kept while the zoom and the path stay the same (9.13).
+        self._path_px = {}
 
     # ------------------------------------------------------------ helpers
     def gap_width(self):
@@ -451,6 +476,7 @@ class Renderer:
             self._filled.add("icons")
         if self.image_tiles is not None:
             self.image_tiles.redraw()
+        self.draw_paths()
         if self.after_redraw is not None:
             self.after_redraw()
         self.draw_find()
@@ -527,6 +553,8 @@ class Renderer:
         new = [hx for hx in near if hx not in self.cell_items]
         if new:
             self.add_hexes(new)
+        if self.doc.paths:   # the paths that came near the view
+            self.draw_paths()
         if len(self.cell_items) > 3 * len(near) + 500:
             self._prune(rect, m)
 
@@ -829,6 +857,47 @@ class Renderer:
     def scale(self, f, ax, ay):
         """Scale existing items right away for instant feedback; a redraw follows."""
         self.canvas.scale("world", ax, ay, f, f)
+
+    # ------------------------------------------------------------ paths (9.13)
+    def path_world(self, p):
+        """A path's points in map pixels (relative to hex (0, 0)) and their box."""
+        key = (self.view.size, self.view.pointy, tuple(p.points))
+        got = self._path_px.get(p.id)
+        if got is None or got[0] != key:
+            pts = world_points(p, self.view.size, self.view.pointy)
+            xs, ys = [x for x, _ in pts], [y for _, y in pts]
+            got = self._path_px[p.id] = (key, pts, (min(xs), min(ys), max(xs), max(ys)))
+        return got[1], got[2]
+
+    def path_screen(self, p):
+        """A path's points on the canvas."""
+        ox, oy = self.view.origin
+        return [(x + ox, y + oy) for x, y in self.path_world(p)[0]]
+
+    def paths_changed(self):
+        """Paths or path styles changed: forget their points and draw them again."""
+        self._path_px = {pid: v for pid, v in self._path_px.items() if pid in self.doc.paths}
+        self.draw_paths()
+
+    def draw_paths(self):
+        """Draw the sheet's paths that come near the view (all of them when every hex is
+        drawn), over the fills and image layers, under the icons and labels."""
+        c = self.canvas
+        c.delete("paths")
+        self._filled.discard("paths")
+        x0, y0, x1, y1 = self._drawn_rect
+        ox, oy = self.view.origin
+        size = self.view.size
+        drawn = False
+        for p in self.doc.sheet_paths():
+            pts, (bx0, by0, bx1, by1) = self.path_world(p)
+            if not self.all_drawn and (bx1 < x0 or bx0 > x1 or by1 < y0 or by0 > y1):
+                continue
+            style = self.doc.path_style(p.style) or MISSING_STYLE
+            stroke_path(c, [(x + ox, y + oy) for x, y in pts], style, size, ("world", "paths"))
+            drawn = True
+        if drawn:
+            self._place("paths")
 
     # ------------------------------------------------------------ overlay layers
     def draw_find(self):

@@ -19,6 +19,7 @@ name used by two tags is written as its path ("biome > ocean"), a missing one by
 id after @, and a choice not made yet as ?.
 """
 
+from .model import STANDARD, STANDARD_FIELDS
 from .rules import ELEV_LABELS, Condition, Group, Rule
 
 INDENT = "    "
@@ -61,11 +62,14 @@ Conditions
     field population is more than 500
     field ruler equals "Queen Mab"
     field population is set
+    field "Obstructed View?" equals yes
     elevation is at least 1        elevation is at most 0
     elevation is 2                 elevation is not 2
     elevation is set
 Field tests: equals, doesn't equal, is less than, is more than, contains, is set.
 Values: numbers as they are, text in quotes, yes or no for a yes / no field.
+Elevation and Obstructed View? are standard fields: a hex has them from its terrain
+tags, or its own when set in Hex details.
 Elevation is a whole number (negatives too); a hex has the highest elevation among
 its tags, and none when none of them has one.
 NOT in front of a tag or neighbor test turns "has" into "doesn't have"; in front of
@@ -115,7 +119,8 @@ class _Names:
 
     def __init__(self, doc):
         self.doc = doc
-        self.fields = {}   # field id -> (FieldDef, owning tag id), each field once
+        # field id -> (FieldDef, owning tag id or None for a standard field), each once
+        self.fields = {f.id: (f, None) for f in STANDARD_FIELDS}
         for t in doc.walk():
             for f in doc.tags[t].fields:
                 self.fields.setdefault(f.id, (f, t))
@@ -152,7 +157,7 @@ class _Names:
     # fields
     def _label(self, fid):
         f, t = self.fields[fid]
-        return f"{f.name} ({self.doc.tags[t].name})"
+        return f"{f.name} ({self.doc.tags[t].name if t else STANDARD})"
 
     def field(self, fid):
         if fid is None:

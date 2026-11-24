@@ -67,8 +67,10 @@ class PaletteModelTest(unittest.TestCase):
     def test_builtins(self):
         names = [p.name for p in BUILTIN_PALETTES]
         # 8.08: Terrain & Biomes first (the default), the old Default is Basic.
-        self.assertEqual(names, ["Terrain & Biomes", "Muted Terrain", "Basic", "Political"])
-        self.assertEqual(len(BUILTIN_PALETTES[2].swatches), 12, "the original 12 colors")
+        # 9.11: the Underground pair after Muted Terrain.
+        self.assertEqual(names, ["Terrain & Biomes", "Muted Terrain", "Underground",
+                                 "Muted Underground", "Basic", "Political"])
+        self.assertEqual(len(BUILTIN_PALETTES[4].swatches), 12, "the original 12 colors")
         with self.assertRaises(TagError):
             self.doc.add_swatch(DEFAULT_PALETTE, "#000000")
 

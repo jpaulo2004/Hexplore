@@ -11,6 +11,7 @@ from .hexmath import SQRT3, corner_offsets, hex_to_pixel
 from .icons import SHADOW_OFFSET, icon_contours, keyhole, outline_pixels, text_pixel_size
 from .image_render import paste_images
 from .images import UNIT
+from .path_draw import MISSING_STYLE, dash, dashes, shaped, widths, world_points
 from .photo_render import hex_box, photo_layer, render_tile
 from .photos import PhotoFill, fill_color, is_special
 from .render import (ICON_MIN_SIZE, LINK_MARK, MARKER_SPOTS, label_px, label_text,
@@ -158,7 +159,8 @@ def export_png(path, doc, hex_size, show_labels, coord_mode, show_gaps=True, pho
     screen (7.23). `icons` and `markers` (link markers, 7.18) can be left out. `clip`
     limits the image to a rectangle of the map (in hex-size-1 units). `images` are the
     image layers drawn (8.16, "As shown"): (layer, opacity, Mips, cover, under), as
-    image_render.paste_images takes them, over the hexes and under the icons."""
+    image_render.paste_images takes them, over the hexes and under the icons. The
+    sheet's paths (9.13) come over those and under the icons, as on screen."""
     ss = 2  # draw at 2x and downsample for smooth edges
     pointy = doc.pointy
     mix = mix or _this_level
@@ -223,6 +225,8 @@ def export_png(path, doc, hex_size, show_labels, coord_mode, show_gaps=True, pho
         paste_images(img, images, centers, size, pointy, (offx, offy),
                      UNIT * size / doc.hex_size_of(doc.sheet.scale), doc.sheet.scale > 0,
                      gap)
+    if doc.sheet_paths():
+        _draw_paths(ImageDraw.Draw(img), doc, size, pointy, (offx, offy))
 
     # Icons go above every hex (they may reach over a neighbor), labels on top.
     if size / ss >= ICON_MIN_SIZE and (icons or markers):
@@ -252,6 +256,25 @@ def export_png(path, doc, hex_size, show_labels, coord_mode, show_gaps=True, pho
         flat.save(path, "JPEG", quality=max(1, min(95, int(quality))))
         return
     (img if holes else img.convert("RGB")).save(path, "PNG")
+
+
+def _draw_paths(draw, doc, size, pointy, offset):
+    """The sheet's paths, each in its style (path_draw), with round ends and joins."""
+    ox, oy = offset
+    for p in doc.sheet_paths():
+        style = doc.path_style(p.style) or MISSING_STYLE
+        pts = shaped([(x + ox, y + oy) for x, y in world_points(p, size, pointy)], style, size)
+        w, border = widths(style, size)
+        pattern = dash(style, w)
+        runs = dashes(pts, *pattern) if pattern else [pts]
+        for width, color in ((border, style.border_color), (w, style.color)):
+            if not width:
+                continue
+            for run in runs:
+                draw.line(run, fill=color, width=max(1, int(round(width))), joint="curve")
+                r = width / 2.0
+                for x, y in (run[0], run[-1]):
+                    draw.ellipse((x - r, y - r, x + r, y + r), fill=color)
 
 
 def _marker_icons(doc, h):

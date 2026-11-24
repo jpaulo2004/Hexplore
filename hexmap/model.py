@@ -23,14 +23,18 @@ from .hexmath import (EXPAND_REACH, FREEFORM, HARD_MAX_DIM, MAX_ACROSS, MAX_RADI
 from .history import Edit, History, snapshot
 from .movement import DEFAULT_COST, MovementCache
 from .naming import HEX, Template
-from .rules import RuleEngine, new_rule_id
+from .paths import (BUILTIN_STYLE_IDS, BUILTIN_STYLES, DEFAULT_STYLE,
+                    SCOPE_GLOBAL as STYLE_GLOBAL, SCOPE_MAP as STYLE_MAP, THROUGH, Path,
+                    PathStyle, corner_hexes, corner_of, new_path_id, new_style_id, runs,
+                    segments, touched)
+from .rules import F_ELEVATION, F_OBSTRUCTED, RuleEngine, new_rule_id
 from .icons import SHAPES as ICON_SHAPES
 from .icons import ICON_TAGS, KEEP_POSITION, Icon
 from .icon_palettes import (BUILTIN_ICON_IDS, BUILTIN_ICON_PALETTES, DEFAULT_ICON_PALETTE,
                             MY_ICONS, IconPalette, new_icon_palette_id,
                             new_palette_icon_id, make_palette_icon)
 from .palettes import (BUILTIN_IDS, BUILTIN_PALETTES, DEFAULT_PALETTE, SCOPE_GLOBAL, Palette,
-                       Swatch, new_palette_id, parse_fill)
+                       Swatch, new_palette_id, parse_fill, retired_swatches)
 from .images import (IMAGE_PREFIX, ImageLayer, ImageView, new_image_id, split_rows,
                      stack_rows)
 from .photos import PhotoFill, fill_color, fill_to_dict, is_special, special_from_dict
@@ -62,10 +66,13 @@ EDIT_GRID = "grid"            # the grid's shape, orientation and size
 EDIT_LEVELS = "levels"        # adding, renaming, moving and deleting Levels and Scales,
                               # and image layers (8.15)
 EDIT_MOVE = "move"            # moving, swapping and duplicating hexes (8.13)
+EDIT_PATHS = "paths"          # drawing, changing and deleting paths (9.12)
+EDIT_PATH_STYLES = "path styles"   # making, editing and deleting path styles (9.14)
 # What the Erase tool takes off a hex (Document.erase).
 ERASE_PAINT, ERASE_ICONS, ERASE_TAGS, ERASE_ALL = "paint", "icons", "tags", "all"
 EDIT_KINDS = (EDIT_PAINT, EDIT_CLEAR, EDIT_TAGS, EDIT_DETAILS, EDIT_ICONS, EDIT_ICON_PALETTES,
-              EDIT_PALETTES, EDIT_LIBRARY, EDIT_GRID, EDIT_LEVELS, EDIT_MOVE)
+              EDIT_PALETTES, EDIT_LIBRARY, EDIT_GRID, EDIT_LEVELS, EDIT_MOVE, EDIT_PATHS,
+              EDIT_PATH_STYLES)
 # What dropping moved hexes does (8.13): see Document.move_hexes.
 MOVE, SWAP, DUPLICATE = "move", "swap", "duplicate"
 MOVE_LABELS = {MOVE: "Move hexes", SWAP: "Swap hexes", DUPLICATE: "Duplicate hexes"}
@@ -153,6 +160,23 @@ def format_field_value(fdef, value):
     return str(value)
 
 
+# The standard fields (9.10). Every hex whose tags give an elevation or an Obstructed
+# View? has both, in Hex details > Fields and wherever fields show. Its value is its
+# tags' (Document.elevation and .obstructed say how they combine) unless it has its own,
+# kept in its fields under these ids like any field value (old builds keep it as data).
+STANDARD_FIELDS = (FieldDef(F_ELEVATION, "Elevation", "number"),
+                   FieldDef(F_OBSTRUCTED, "Obstructed View?", "bool"))
+STANDARD = "standard"   # what they are called where a field is named with its owner
+
+
+def clean_standard(fid, raw):
+    """A hex's own value for a standard field as it counts: a whole number for
+    Elevation, True or False for Obstructed View?; None for anything else."""
+    if fid == F_ELEVATION:
+        return clean_elevation(raw)
+    return raw if isinstance(raw, bool) else None
+
+
 # ---------------------------------------------------------------------------
 # Tags
 # ---------------------------------------------------------------------------
@@ -160,18 +184,18 @@ class Tag:
     """A node in the tag tree.
 
     A tag's advanced features are an optional look (a photo, or else a color, and an
-    icon), movement and elevation (7.23). They count only while the tag's "advanced"
-    switch is on; the values are kept while it is off. Each is inherited from the
-    nearest ancestor that has one with its switch on. Keys from newer versions ride
-    along in `extra`, which is written back unchanged.
+    icon), movement, elevation (7.23) and Obstructed View? (9.10). They count only while
+    the tag's "advanced" switch is on; the values are kept while it is off. Each is
+    inherited from the nearest ancestor that has one with its switch on. Keys from newer
+    versions ride along in `extra`, which is written back unchanged.
     """
 
     KNOWN = ("id", "name", "parent", "color", "photo", "icon", "fields", "position", "scope",
-             "movement", "advanced", "elevation")
+             "movement", "advanced", "elevation", "obstructed")
 
     def __init__(self, id, name, parent=None, color=None, fields=(), scope=SCOPE_LIBRARY,
                  position=0, extra=None, in_library=True, icon=None, photo=None, movement=None,
-                 advanced=False, elevation=None):
+                 advanced=False, elevation=None, obstructed=None):
         self.id = id
         self.name = name
         self.parent = parent
@@ -193,17 +217,21 @@ class Tag:
         self.advanced = bool(advanced)
         # A whole number, or None: blank, so the parent's applies (7.23).
         self.elevation = clean_elevation(elevation)
+        # Obstructed View? (9.10): True (a party here sees only the hexes around it, and
+        # the hex blocks sight past it), False, or None: the parent's applies.
+        self.obstructed = obstructed if isinstance(obstructed, bool) else None
 
     def copy(self):
         return Tag(self.id, self.name, self.parent, self.color, [f.copy() for f in self.fields],
                    self.scope, self.position, copy.deepcopy(self.extra), self.in_library,
                    self.icon.copy() if self.icon else None,
                    self.photo.copy() if self.photo else None, copy.deepcopy(self.movement),
-                   self.advanced, self.elevation)
+                   self.advanced, self.elevation, self.obstructed)
 
     def has_advanced_values(self):
         return bool(self.color or self.photo is not None or self.icon is not None
-                    or self.movement or self.elevation is not None)
+                    or self.movement or self.elevation is not None
+                    or self.obstructed is not None)
 
     def __eq__(self, other):
         return (isinstance(other, Tag) and self.to_dict(True) == other.to_dict(True)
@@ -222,6 +250,8 @@ class Tag:
             d["movement"] = copy.deepcopy(self.movement)
         if self.elevation is not None:
             d["elevation"] = self.elevation
+        if self.obstructed is not None:
+            d["obstructed"] = self.obstructed
         if include_scope:
             d["scope"] = self.scope
         for k, v in self.extra.items():
@@ -246,7 +276,8 @@ class Tag:
                                    if isinstance(f, dict)],
                   scope, position, extra, icon=icon,
                   photo=photo if isinstance(photo, PhotoFill) else None,
-                  movement=d.get("movement"), elevation=d.get("elevation"))
+                  movement=d.get("movement"), elevation=d.get("elevation"),
+                  obstructed=d.get("obstructed"))
         # A tag saved before the switch existed keeps working as it did: on when it
         # has a look or movement of its own.
         advanced = d.get("advanced")
@@ -288,15 +319,40 @@ def clean_movement(raw):
     return out
 
 
+# The biome tags of the overworld swatches new in 9.09, under "biome".
+STAGE9_BIOMES = ("coral reef", "mudflats", "savanna", "farmland", "taiga", "glacier",
+                 "badlands", "blighted land", "high peaks", "chasm")
+# The Underground swatches' starter tags (9.11), under "underground" (chasm is the
+# overworld's, under "biome").
+UNDERGROUND_TAGS = ("cavern", "upper ledge", "rubble", "old mine", "stalagmite forest",
+                    "fungal grove", "crystal grotto", "ice cave", "salt cavern",
+                    "flooded passage", "mineral pools", "foul air", "webbed tunnels",
+                    "solid rock")
 # Starter elevations (7.23): ocean's children take ocean's. These tags have their
 # Advanced switch on; library_update gives an existing library the same.
 STARTER_ELEVATION = {"t_ocean": 0, "t_beach": 0, "t_coast": 0, "t_hills": 1, "t_mountain": 2}
+# Every terrain swatch's starter tag: (Elevation, Obstructed View?) (9.10), with the
+# Advanced switch on. Stage 9's library update gives an existing library the same.
+STARTER_TERRAIN = {
+    **{t: (0, False) for t in ("t_deep_ocean", "t_shallow_ocean", "t_coral_reef", "t_beach",
+                               "t_mudflats", "t_meadow", "t_savanna", "t_farmland", "t_desert",
+                               "t_tundra", "t_blighted_land")},
+    **{t: (0, True) for t in ("t_forest", "t_jungle", "t_taiga", "t_swamp")},
+    **{t: (1, False) for t in ("t_hills", "t_badlands", "t_glacier")},
+    "t_mountain": (2, False), "t_high_peaks": (3, False), "t_chasm": (-1, False),
+    # Underground (9.11): elevation counts from the Level's floor.
+    **{t: (0, False) for t in ("t_cavern", "t_old_mine", "t_crystal_grotto", "t_ice_cave",
+                               "t_salt_cavern", "t_flooded_passage", "t_mineral_pools")},
+    **{t: (0, True) for t in ("t_stalagmite_forest", "t_fungal_grove", "t_foul_air",
+                              "t_webbed_tunnels")},
+    "t_upper_ledge": (1, False), "t_rubble": (1, False), "t_solid_rock": (3, True)}
 
 
 def starter_library():
     """Tags that fill the global library on first run. Ids are fixed so maps made
     on different computers agree on them. They start plain: no looks, and the
-    Advanced switch off except on the tags with an elevation (STARTER_ELEVATION)."""
+    Advanced switch off except on the tags with an elevation (STARTER_ELEVATION) or
+    terrain values (STARTER_TERRAIN)."""
     tags = []
 
     def add(tid, name, parent=None, fields=()):
@@ -317,6 +373,13 @@ def starter_library():
     for name in ("grassland", "meadow", "forest", "jungle", "hills", "mountain", "snow",
                  "desert", "swamp", "tundra", "beach", "lava"):
         add(tid_of(name), name, "t_biome")
+    # The overworld swatches new in 9.09 (grassland, snow and lava left the palettes but
+    # stay here, as you may use them).
+    for name in STAGE9_BIOMES:
+        add(tid_of(name), name, "t_biome")
+    add("t_underground", "underground")   # 9.11, for cave and dungeon Levels
+    for name in UNDERGROUND_TAGS:
+        add(tid_of(name), name, "t_underground")
     add("t_hazardous", "hazardous")
     add("t_faction", "faction")
     for name in ("Church of Moradin", "Cult of Kurtulmak", "Primordial Conclave"):
@@ -326,6 +389,9 @@ def starter_library():
     by_id = {t.id: t for t in tags}
     for tid, height in STARTER_ELEVATION.items():   # 7.23, with the switch on
         by_id[tid].elevation, by_id[tid].advanced = height, True
+    for tid, (height, blocked) in STARTER_TERRAIN.items():   # 9.10, the same
+        tag = by_id[tid]
+        tag.elevation, tag.obstructed, tag.advanced = height, blocked, True
     return tags
 
 
@@ -597,7 +663,8 @@ class MapData:
     def __init__(self, grid=None, cells=None, tags=(), priority=(), extra=None, assets=None,
                  palettes=(), active_palette=None, rules=(), naming=None, movement=None,
                  levels=None, layers=None, scales=None, level_views=None, base=0,
-                 icon_palettes=(), active_icon_palette=None, images=(), image_views=None):
+                 icon_palettes=(), active_icon_palette=None, images=(), image_views=None,
+                 paths=(), path_styles=()):
         # The Level stack, top first. `cells` are the Surface's; `layers` holds the
         # other Levels' cells, keyed by (level id, scale). `level_views` holds how they
         # show in the stack: {level id: LevelView}.
@@ -616,6 +683,10 @@ class MapData:
         # Image layers (8.15), top first, and how they show: {image id: ImageView}.
         self.images = list(images)
         self.image_views = dict(image_views or {})
+        # Paths (9.12), each with its Level and Scale, and the path styles they use
+        # that aren't built in (copies, S3-2).
+        self.paths = list(paths)
+        self.path_styles = list(path_styles)
         self.grid = grid or GridSpec()
         self.cells = cells or {}
         self.tags = list(tags)
@@ -629,8 +700,11 @@ class Change:
 
     def __init__(self, cells=(), tags=False, priority=False, library=False, grid=False,
                  reset=False, history=False, icon_palettes=False, palettes=False, rules=False,
-                 names=False, sheet=False, levels=False, stack=False, images=False):
+                 names=False, sheet=False, levels=False, stack=False, images=False,
+                 paths=False, path_styles=False):
         self.cells = set(cells)     # hexes of the Level on screen
+        self.paths = paths          # paths or path styles changed (redraw the paths)
+        self.path_styles = path_styles   # path styles changed (save yours, 9.14)
         self.images = images        # image layers were added, changed, moved or deleted
         self.sheet = sheet          # another Level (or Scale) came on screen
         self.stack = stack          # a Level's eye or opacity changed (not an edit)
@@ -690,8 +764,15 @@ NO_INHERIT = Inherit((), None, None, None, None)
 class Document:
     """The open map plus the global tag library it draws on."""
 
-    def __init__(self, library_tags=(), icon_palettes=(), palettes=()):
+    def __init__(self, library_tags=(), icon_palettes=(), palettes=(), path_styles=()):
         self.history = History()
+        # Paths (9.12), {path id: Path}, each on its Level and Scale (Path.layer); which
+        # hexes they touch, {layer: {hex: [path ids]}}, worked out when needed; and the
+        # path styles: yours (global) and this map's own. The built-ins are apart
+        # (paths.BUILTIN_STYLES).
+        self.paths = {}
+        self._path_index = {}
+        self.path_styles = [st.copy() for st in path_styles]
         # Custom icon palettes (8.09), as `palettes` below: yours, then this map's own.
         self.icon_palettes = []
         for p in icon_palettes:
@@ -761,6 +842,7 @@ class Document:
         # tags were last worked out (see _update_auto).
         self._swatch_index = None
         self._swatch_sig = ()
+        self._path_sig = ()   # the path styles' tags when the hexes' tags were worked out
         self._template = None
         self._tree_index = None
         self._tx = None
@@ -1200,6 +1282,7 @@ class Document:
                 for h in list(self.layers[layer]):
                     self._touch_cell(h, layer)
                 self.layers[layer] = {}
+            self._drop_paths(lambda layer: layer[1] == k)
             linked = self._drop_links(lambda end: end[0][1] == k)
             if k > 0:
                 self.scales.pop()
@@ -1307,6 +1390,7 @@ class Document:
                     self._touch_cell(h, layer)
                 self.layers[layer] = {}
             self.levels = [x for x in self.levels if x.id != lid]
+            self._drop_paths(lambda layer: layer[0] == lid)
             self._shift_images(lambda slot: slot > i, -1)   # images keep their place
             if shown:
                 other = self.levels[min(i, len(self.levels) - 1)].id
@@ -1713,6 +1797,13 @@ class Document:
                 self._icon_sig = sig
                 self._invalidate_tags()
                 change.tags = force = True
+        if change.paths or change.reset:
+            sig = tuple((st.id, tuple(st.tags)) for st in self.path_styles if st.tags)
+            if sig != self._path_sig:
+                # A path style's tags changed (9.14): every hex its paths touch changes.
+                self._path_sig = sig
+                self._invalidate_tags()
+                change.tags = force = True
         if change.palettes or change.reset:
             self._swatch_index = None
             sig = self._swatch_signature()
@@ -1760,6 +1851,8 @@ class Document:
         self._children = None
         self._lineage = {}
         self._elevations = {}
+        self._obstructions = {}
+        self._path_index = {}
         self._color_src = {}
         self._icon_src = {}
         self._prio_index = None
@@ -1821,19 +1914,77 @@ class Document:
             self._elevations[tid] = got
         return got
 
-    def tag_has_elevation(self, tid):
-        return tid in self.tags and self.tag_elevation(tid) is not None
+    def tag_obstructed(self, tid):
+        """A tag's Obstructed View? (9.10), True or False, found as its elevation is;
+        None for none."""
+        got = self._obstructions.get(tid, MISSING)
+        if got is MISSING:
+            got = next((self.tags[t].obstructed for t in self.lineage(tid)
+                        if self.tags[t].advanced and self.tags[t].obstructed is not None), None)
+            self._obstructions[tid] = got
+        return got
 
-    def elevation(self, h):
-        """A hex's elevation on screen (7.23): the highest of its tags' (by hand or from
-        the big hex, from its color, kept, and from rules), or None when none has one.
-        Everything that uses elevation reads it here (fog of war will too)."""
-        best = None
+    def tag_terrain(self, tid):
+        """The standard fields a tag gives hexes a value for (F_ELEVATION, F_OBSTRUCTED)."""
+        if tid not in self.tags:
+            return frozenset()
+        return frozenset(f for f, v in ((F_ELEVATION, self.tag_elevation(tid)),
+                                        (F_OBSTRUCTED, self.tag_obstructed(tid)))
+                         if v is not None)
+
+    def tags_elevation(self, h):
+        """(elevation, tag id) a hex has from its tags (7.23): the highest of its tags'
+        (by hand or from the big hex, from its color, kept, and from rules), with the
+        tag it comes from; (None, None) when none has one."""
+        best, src = None, None
         for t in self.all_tags(h):
             e = self.tag_elevation(t) if t in self.tags else None
             if e is not None and (best is None or e > best):
-                best = e
-        return best
+                best, src = e, t
+        return best, src
+
+    def tags_obstructed(self, h):
+        """(Obstructed View?, tag id) a hex has from its tags (9.10): Yes when any of
+        them says Yes, else No when any says No; (None, None) when none says."""
+        got = (None, None)
+        for t in self.all_tags(h):
+            o = self.tag_obstructed(t) if t in self.tags else None
+            if o:
+                return True, t
+            if o is not None and got[0] is None:
+                got = (False, t)
+        return got
+
+    def own_value(self, h, fid):
+        """A hex's own value for a standard field (9.10), which beats its tags', or None."""
+        cell = self.cells.get(h)
+        if cell is None or not cell.fields:
+            return None
+        return clean_standard(fid, cell.fields.get(fid))
+
+    def elevation(self, h):
+        """A hex's elevation on screen: its own (9.10), else its tags' (`tags_elevation`),
+        or None when it has none. Everything that uses elevation reads it here (fog of
+        war will too)."""
+        own = self.own_value(h, F_ELEVATION)
+        return own if own is not None else self.tags_elevation(h)[0]
+
+    def obstructed(self, h):
+        """A hex's Obstructed View? (9.10): its own, else its tags' (`tags_obstructed`);
+        None when it has none, which counts as No. The fog of war will read it here."""
+        own = self.own_value(h, F_OBSTRUCTED)
+        return own if own is not None else self.tags_obstructed(h)[0]
+
+    def standard_fields(self, h):
+        """[(FieldDef, value, own)] for hex h's standard fields (9.10): both when its
+        tags give either a value or it has one of its own, else []. `value` is the one
+        that counts (None: none), `own` whether it is the hex's own."""
+        tags = (self.tags_elevation(h)[0], self.tags_obstructed(h)[0])
+        owns = (self.own_value(h, F_ELEVATION), self.own_value(h, F_OBSTRUCTED))
+        if all(v is None for v in tags + owns):
+            return []
+        return [(f, own if own is not None else t, own is not None)
+                for f, t, own in zip(STANDARD_FIELDS, tags, owns)]
 
     def lineage(self, tid):
         """The tag followed by its ancestors, nearest first."""
@@ -1879,21 +2030,23 @@ class Document:
     def all_tags(self, h):
         """The tags hex h has: assigned by hand (or, below the top Scale, taken from its
         big hex), then from the swatch its paint came from, then from its icons (8.10),
-        then kept from rules, then added by rules. Every visual, search, field, name and
-        cost reads this."""
+        then from paths (9.12), then kept from rules, then added by rules. Every visual,
+        search, field, name and cost reads this."""
         cell = self.cells.get(h)
         auto = self.auto.get(h, ())
         hand = self.hand_tags(h)
         color = self.color_tags(h)
         icon = self.icon_tags(h)
+        path = self.path_tags(h)
         keep = cell.keep if cell is not None else ()
-        if not hand and not keep and not color and not icon:
+        if not hand and not keep and not color and not icon and not path:
             return auto
-        if not auto and not keep and not color and not icon:
+        if not auto and not keep and not color and not icon and not path:
             return hand
         out = list(hand)
         out += [t for t in color if t not in out]
         out += [t for t in icon if t not in out]
+        out += [t for t in path if t not in out]
         out += [t for t in keep if t not in out]
         out += [t for t in auto if t not in out]
         return out
@@ -2031,8 +2184,11 @@ class Document:
         """{(palette id, swatch id): Swatch} for every palette, built once per palette
         change."""
         if self._swatch_index is None:
-            self._swatch_index = {(p.id, sw.id): sw for p in self.all_palettes()
-                                  for sw in p.swatches}
+            # The built-in swatches taken out (9.09) first: hexes painted with them keep
+            # their tags; a palette's own swatches win.
+            self._swatch_index = retired_swatches()
+            self._swatch_index.update({(p.id, sw.id): sw for p in self.all_palettes()
+                                       for sw in p.swatches})
         return self._swatch_index
 
     def swatch_tags(self, link):
@@ -2134,8 +2290,9 @@ class Document:
 
     def tag_state(self, h, tid):
         """How a hex has a tag: "hand", "kept", "inherited" (from the big hex), "color"
-        (from its paint's swatch), "icon" (from an icon on it, 8.10), "auto", "blocked" (a
-        rule, its color or an icon would add it but it is blocked here) or None."""
+        (from its paint's swatch), "icon" (from an icon on it, 8.10), "path" (from a path,
+        9.12), "auto", "blocked" (a rule, its color, an icon or a path would add it but it
+        is blocked here) or None."""
         cell = self.cells.get(h)
         if cell is not None and tid in cell.tags:
             return "hand"
@@ -2147,6 +2304,8 @@ class Document:
             return "color"
         if tid in self.icon_tags(h):
             return "icon"
+        if tid in self.path_tags(h):
+            return "path"
         if tid in self.auto.get(h, ()):
             return "auto"
         if cell is not None and tid in cell.block:
@@ -2168,7 +2327,13 @@ class Document:
             yield h, self.all_tags(h)
         for h, tags in self.auto.items():
             if h not in seen:
-                yield h, tags
+                seen.add(h)
+                yield h, self.all_tags(h) if h in self._paths_here() else tags
+        for h in self._paths_here():   # hexes whose only tags come from paths (9.12)
+            if h not in seen and h in self.grid_set:
+                tags = self.all_tags(h)
+                if tags:
+                    yield h, tags
 
     def tag_usage(self, tid):
         """Number of hexes that have this tag or one of its descendants: on the Level
@@ -2351,6 +2516,14 @@ class Document:
             v = cell.fields.get(f.id)
             if v is not None and needle in format_field_value(f, v).casefold():
                 return True
+        if h is not None:
+            # The standard fields (9.10) match by name and value ("elevation 2",
+            # "obstructed view? yes"), as nearly every terrain hex has a value.
+            for f, v, _own in self.standard_fields(h):
+                if v is not None:
+                    text = format_field_value(f, v)
+                    if any(needle in f"{f.name}{sep}{text}".casefold() for sep in (" ", ": ")):
+                        return True
         return False
 
     def search(self, text="", tag_ids=()):
@@ -2365,12 +2538,13 @@ class Document:
             return []
         out = []
         blank = Cell()
+        paths = self._paths_here()
         for h in self.view_order:
             cell = self.cells.get(h)
             if cell is None:
-                if h not in self.auto and not self.has_above():
+                if h not in self.auto and h not in paths and not self.has_above():
                     continue
-                cell = blank   # a hex whose only tags come from rules or its big hex
+                cell = blank   # a hex whose only tags come from rules, paths or its big hex
             if want and not (self.effective_tags(cell, h) & want):
                 continue
             if needle and not self.cell_matches_text(cell, needle, h):
@@ -2555,7 +2729,7 @@ class Document:
         # Undo shows where the step happened: a step on another Level brings it on
         # screen first.
         view = getattr(edit, "view", None)
-        if (edit.cells and view is not None and view != self.sheet.key
+        if ((edit.cells or "paths" in edit.state) and view is not None and view != self.sheet.key
                 and self.level(view[0]) is not None and self.has_scale(view[1])):
             self.show_sheet(view)
         here = set()
@@ -2576,8 +2750,15 @@ class Document:
                 self.tags.pop(key, None)
             else:
                 self.tags[key] = value.copy()
+        pathed = "paths" in edit.state
+        if pathed:   # the hexes the sheet's paths touch before and after (9.12)
+            touched_before = {h for p in self.sheet_paths() for h in p.touched()}
         for name, pair in edit.state.items():
             setattr(self, name, snapshot(pair[side]))
+        if pathed:
+            self._path_index = {}
+            touched_before.update(h for p in self.sheet_paths() for h in p.touched())
+            here |= touched_before & self.grid_set
         levels = "levels" in edit.state or "scales" in edit.state
         sheet = False
         if "scales" in edit.state:
@@ -2602,7 +2783,9 @@ class Document:
                           library=self._touches_library(edit), history=True,
                           icon_palettes=self._touches_icon_palettes(edit),
                           palettes="palettes" in edit.state or "map_palettes" in edit.state,
-                          sheet=sheet, levels=levels, images="images" in edit.state))
+                          sheet=sheet, levels=levels, images="images" in edit.state,
+                          paths="paths" in edit.state or "path_styles" in edit.state,
+                          path_styles="path_styles" in edit.state))
 
     # ------------------------------------------------------------ hex edits
     def _writable_cell(self, h, layer=None):
@@ -2877,6 +3060,34 @@ class Document:
                     cell.fields.pop(fid, None)
                 else:
                     cell.fields[fid] = value
+                self._drop_if_empty(h)
+                changed.add(h)
+        if changed:
+            self._cells_changed(changed)
+        return changed
+
+    def set_standard(self, hexes, fid, value, merge=True, drop_same=False):
+        """Give hexes their own value for a standard field (9.10), or with None, take it
+        away so they follow their tags again. With `drop_same`, a hex whose tags give
+        that value follows them instead. One undo step."""
+        name = next(f.name for f in STANDARD_FIELDS if f.id == fid)
+        value = clean_standard(fid, value)
+        from_tags = self.tags_elevation if fid == F_ELEVATION else self.tags_obstructed
+        hexes = list(hexes)
+        changed = set()
+        with self._step(f"Edit {name}", ("field", fid, frozenset(hexes)) if merge else None,
+                        EDIT_DETAILS):
+            for h in hexes:
+                want = None if drop_same and value == from_tags(h)[0] else value
+                c = self.cells.get(h)
+                have = c.fields.get(fid, MISSING) if c is not None else MISSING
+                if have is MISSING and want is None or type(have) is type(want) and have == want:
+                    continue
+                cell = self._writable_cell(h)
+                if want is None:
+                    cell.fields.pop(fid, None)
+                else:
+                    cell.fields[fid] = want
                 self._drop_if_empty(h)
                 changed.add(h)
         if changed:
@@ -3524,7 +3735,7 @@ class Document:
         return 1 + max((self.tags[t].position for t in sibs), default=-1)
 
     def create_tag(self, name, parent=None, scope=SCOPE_LIBRARY, color=None, fields=(), icon=None,
-                   photo=None, movement=None, advanced=False, elevation=None):
+                   photo=None, movement=None, advanced=False, elevation=None, obstructed=None):
         name = self._check_name(name)
         self._check_parent(None, parent, scope)
         tid = new_id("t")
@@ -3533,14 +3744,14 @@ class Document:
             self.tags[tid] = Tag(tid, name, parent, color, [f.copy() for f in fields], scope,
                                  self._next_position(parent), icon=icon.copy() if icon else None,
                                  photo=photo, movement=movement, advanced=advanced,
-                                 elevation=elevation)
+                                 elevation=elevation, obstructed=obstructed)
             self._tags_changed()
             self._ensure_in_map(tid)
         return tid
 
     def update_tag(self, tid, name=_UNSET, color=_UNSET, fields=_UNSET, parent=_UNSET,
                    icon=_UNSET, photo=_UNSET, movement=_UNSET, advanced=_UNSET,
-                   elevation=_UNSET, label="Edit tag"):
+                   elevation=_UNSET, obstructed=_UNSET, label="Edit tag"):
         tag = self.tags[tid]
         if name is not _UNSET:
             name = self._check_name(name)
@@ -3566,6 +3777,8 @@ class Document:
                 tag.advanced = bool(advanced)
             if elevation is not _UNSET:
                 tag.elevation = clean_elevation(elevation)
+            if obstructed is not _UNSET:
+                tag.obstructed = obstructed if isinstance(obstructed, bool) else None
             if parent is not _UNSET:
                 tag.position = self._next_position(parent, exclude=tid)
                 tag.parent = parent
@@ -3725,6 +3938,13 @@ class Document:
                 self.layers[layer] = {at(layer[1], h): move_links(c)
                                       for h, c in self.layers[layer].items()}
             self.history.remap_cells(lambda key: (key[0], at(key[0][1], key[1])), move_links)
+            # Paths turn with their hexes (9.12), in the undo history too.
+            self.paths = self._remap_paths(self.paths, at)
+            for edit in self.history.undo_stack + self.history.redo_stack:
+                if "paths" in edit.state:
+                    edit.state["paths"] = [None if v is None else self._remap_paths(v, at)
+                                           for v in edit.state["paths"]]
+            self._path_index = {}
             self.sheets = {key: sh for key, sh in self.sheets.items() if sh.scale == 0}
             if spec.shape == FREEFORM:
                 spec.cells = frozenset(remap(h) for h in spec.cells)
@@ -4130,8 +4350,364 @@ class Document:
                 c.links = relinked(c.links)
                 cells[h] = c
                 self._drop_if_empty(h)
-        self._cells_changed(here)
+            pathed = self._move_paths(layer, plan)
+        if pathed:
+            self._emit(Change(paths=True))
+        self._cells_changed(here | {h for h in pathed if h in self.grid_set})
         return plan
+
+    # ------------------------------------------------------------ paths (9.12)
+    def path_style(self, sid):
+        """A path style by id: built in, yours or the map's; None if unknown."""
+        return next((st for st in self.all_path_styles() if st.id == sid), None)
+
+    def all_path_styles(self):
+        """The built-in styles, then yours and the map's, in the strip's order."""
+        return BUILTIN_STYLES + self.path_styles
+
+    def path_style_tags(self, sid):
+        """The tags a style gives the hexes its paths touch (existing tags only)."""
+        st = self.path_style(sid)
+        return tuple(t for t in st.tags if t in self.tags) if st is not None else ()
+
+    def sheet_paths(self, layer=None):
+        """The paths of a layer (the sheet on screen's by default), oldest first: the
+        order they draw in."""
+        layer = layer or self.sheet.layer
+        return [p for p in self.paths.values() if p.layer == layer]
+
+    def _paths_here(self):
+        """{hex: [path ids]} for the paths of the sheet on screen that touch it."""
+        layer = self.sheet.layer
+        index = self._path_index.get(layer)
+        if index is None:
+            index = self._path_index[layer] = {}
+            for p in self.sheet_paths(layer):
+                for h in p.touched():
+                    index.setdefault(h, []).append(p.id)
+        return index
+
+    def paths_at(self, h):
+        """The paths touching hex h on the sheet on screen (oldest first)."""
+        return [self.paths[pid] for pid in self._paths_here().get(h, ())]
+
+    def path_tags(self, h):
+        """The tags hex h has from paths that cross it or run along its edges, without
+        any blocked on it. Small hexes don't take them from their big hex's paths: a
+        path runs along one line, not through every small hex (as icons, 8.10)."""
+        pids = self._paths_here().get(h)
+        if not pids:
+            return ()
+        cell = self.cells.get(h)
+        block = cell.block if cell is not None else ()
+        out = []
+        for pid in pids:
+            for t in self.path_style_tags(self.paths[pid].style):
+                if t not in out and t not in block:
+                    out.append(t)
+        return tuple(out)
+
+    def path_tag_sources(self, h, tid):
+        """The paths that give hex h the tag tid."""
+        return [p for p in self.paths_at(h) if tid in self.path_style_tags(p.style)]
+
+    def path_label(self, path):
+        """A path for people: its name and style, "Silverrun (River)", or the style's."""
+        st = self.path_style(path.style)
+        style = st.name if st is not None else "a missing style"
+        return f"{path.name} ({style})" if path.name else style
+
+    def _paths_changed(self, layer, hexes):
+        """Paths of a layer changed: the hexes they touched or touch now have new tags."""
+        self._path_index.pop(layer, None)
+        if layer == self.sheet.layer:
+            here = {h for h in hexes if h in self.grid_set}
+            self._invalidate_cells(here)
+            self._emit(Change(cells=here, paths=True))
+        else:
+            self._layer_changed(layer)
+            self._emit(Change(paths=True))
+
+    def draw_path(self, kind, points, style, start=None, end=None, name=""):
+        """Add a path drawn on the sheet on screen, as one undo step. `start` is
+        (path id, 0 or -1) when the drag began on that path's first or last point:
+        the new points extend it. `end` is the same for where the drag finished: the
+        path there is joined on (one path of the same kind). Returns the path's id, or
+        None if there is nothing to draw (fewer than two points)."""
+        layer = self.sheet.layer
+        points = list(points)
+        base = self.paths.get(start[0]) if start else None
+        other = self.paths.get(end[0]) if end else None
+        if base is not None and (base.kind != kind or base.layer != layer):
+            base = None
+        if other is not None and (other.kind != kind or other.layer != layer or other is base):
+            other = None
+        label = "Join paths" if other is not None and (base is not None or len(points) > 1) \
+            else "Extend path" if base is not None or other is not None else "Draw path"
+        if base is None and other is not None:
+            # Drawn onto a path's end from elsewhere: that path is extended.
+            base, other, start = other, None, end
+            points.reverse()
+        if base is not None:
+            old = list(base.points)
+            joined = old + points[1:] if start[1] == -1 else list(reversed(points))[:-1] + old
+        else:
+            old, joined = [], points
+        if other is not None:
+            tail = other.points if end[1] == 0 else list(reversed(other.points))
+            if base is not None and start[1] == 0:
+                joined = list(reversed(joined))
+            joined = joined + tail[1:]
+        if len(runs(kind, joined)) != 1 or len(joined) < 2 or joined == old:
+            return None
+        hexes = set(touched(kind, old)) | set(touched(kind, joined))
+        with self._step(label, kind=EDIT_PATHS):
+            self._touch_state("paths")
+            self._style_tags_in_map(style if base is None else base.style)
+            if base is None:
+                base = Path(new_path_id(), kind, joined, style, name, layer)
+                self.paths[base.id] = base
+            else:
+                base.points = joined
+            if other is not None:
+                hexes |= set(other.touched())
+                del self.paths[other.id]
+        self._paths_changed(layer, hexes)
+        return base.id
+
+    def cut_paths(self, steps):
+        """Take these steps (frozensets of two points) off the sheet's paths, as one
+        undo step ("Shift+drag takes off the parts it crosses"). A path cut in the
+        middle becomes two; a piece of one step or less goes. Returns the paths changed."""
+        steps = set(steps)
+        layer = self.sheet.layer
+        hit = [p for p in self.sheet_paths(layer) if steps & set(segments(p.kind, p.points))]
+        if not hit:
+            return []
+        hexes = set()
+        with self._step("Cut path", kind=EDIT_PATHS):
+            self._touch_state("paths")
+            for p in hit:
+                hexes |= set(p.touched())
+                pieces, cur = [], [p.points[0]]
+                for a, b in zip(p.points, p.points[1:]):
+                    if frozenset((a, b)) in steps:
+                        pieces.append(cur)
+                        cur = [b]
+                    else:
+                        cur.append(b)
+                pieces.append(cur)
+                pieces = [x for x in pieces if len(x) > 1]
+                if not pieces:
+                    del self.paths[p.id]
+                    continue
+                p.points = pieces[0]
+                for extra in pieces[1:]:
+                    q = Path(new_path_id(), p.kind, extra, p.style, p.name, layer)
+                    self.paths[q.id] = q
+        self._paths_changed(layer, hexes)
+        return [p.id for p in hit]
+
+    def _edit_path(self, pid, label, **values):
+        p = self.paths[pid]
+        if all(getattr(p, k) == v for k, v in values.items()):
+            return False
+        with self._step(label, kind=EDIT_PATHS):
+            self._touch_state("paths")
+            for k, v in values.items():
+                setattr(p, k, v)
+        self._paths_changed(p.layer, set(p.touched()))
+        return True
+
+    def rename_path(self, pid, name):
+        return self._edit_path(pid, "Rename path", name=(name or "").strip())
+
+    def restyle_path(self, pid, style):
+        if self.paths[pid].style == style:
+            return False
+        with self._step("Change path style", kind=EDIT_PATHS):
+            self._style_tags_in_map(style)
+            return self._edit_path(pid, "Change path style", style=style)
+
+    def _style_tags_in_map(self, sid):
+        """A style's tags become part of the map that uses it, as a swatch's do."""
+        for t in self.path_style_tags(sid):
+            self._ensure_in_map(t)
+
+    def delete_path(self, pid):
+        p = self.paths.get(pid)
+        if p is None:
+            return False
+        with self._step("Delete path", kind=EDIT_PATHS):
+            self._touch_state("paths")
+            del self.paths[pid]
+        self._paths_changed(p.layer, set(p.touched()))
+        return True
+
+    def _drop_paths(self, gone):
+        """Delete the paths whose layer `gone(layer)` says goes (inside an undo step)."""
+        drop = [pid for pid, p in self.paths.items() if p.layer is not None and gone(p.layer)]
+        if drop:
+            self._touch_state("paths")
+            for pid in drop:
+                del self.paths[pid]
+            self._path_index = {}
+
+    def _move_paths(self, layer, plan):
+        """Paths with the hexes Move takes (8.13, 9.12): a path all of whose touched
+        hexes move goes with them (Duplicate copies it); any other stays as it is. In
+        a swap, a path wholly in the hexes at the destination goes the other way.
+        Returns the hexes whose path tags changed (inside the undo step)."""
+        dq, dr = plan.delta
+        moved = set(plan.moved)
+        back = set(plan.mapping) - moved if plan.mode == SWAP else set()
+        hexes = set()
+        for p in self.sheet_paths(layer):
+            hit = set(p.touched())
+            step = (dq, dr) if hit <= moved else (-dq, -dr) if back and hit <= back else None
+            if step is None:
+                continue
+            self._touch_state("paths")
+            pts = [(pt[0] + step[0], pt[1] + step[1]) + tuple(pt[2:]) for pt in p.points]
+            if plan.mode == DUPLICATE:
+                q = Path(new_path_id(), p.kind, pts, p.style, p.name, layer)
+                self.paths[q.id] = q
+            else:
+                p.points = pts
+            hexes |= hit | set(touched(p.kind, pts))
+        if hexes:
+            self._path_index.pop(layer, None)
+        return hexes
+
+    def _remap_paths(self, paths, at):
+        """Paths after the grid turned (`at(scale, hex)` says where a hex went): a
+        corner is where its three hexes went, when they still meet; a path whose
+        points no longer follow on is split, and pieces too short go."""
+        out = {}
+        for p in paths.values():
+            scale = p.layer[1] if p.layer else 0
+            if p.kind == THROUGH:
+                pts = [at(scale, pt) for pt in p.points]
+            else:
+                pts = [corner_of([at(scale, h) for h in corner_hexes(pt)]) for pt in p.points]
+            pieces = runs(p.kind, [pt for pt in pts if pt is not None])
+            for i, piece in enumerate(pieces):
+                q = p.copy()
+                q.points = piece
+                if i:
+                    q.id = new_path_id()
+                out[q.id] = q
+        return out
+
+    # ------------------------------------------------------------ path styles (9.14)
+    def _own_style(self, sid):
+        st = next((x for x in self.path_styles if x.id == sid), None)
+        if st is None:
+            raise TagError("The built-in path styles can't be changed. Duplicate one to "
+                           "make a copy you can edit.")
+        return st
+
+    def _style_name(self, name, skip=None):
+        name = (name or "").strip() or "Path"
+        taken = {st.name.casefold() for st in self.all_path_styles() if st.id != skip}
+        base, n = name, 2
+        while name.casefold() in taken:
+            name, n = f"{base} {n}", n + 1
+        return name
+
+    def _path_styles_changed(self, sid=None):
+        """Path styles changed: their tags may have too, so the hexes' tags are worked
+        out again; the paths are drawn again, and your styles saved. A style's tags
+        join the map when its paths are in it."""
+        if sid is not None and any(p.style == sid for p in self.paths.values()):
+            self._style_tags_in_map(sid)
+        self._emit(Change(paths=True, path_styles=True))
+
+    def create_path_style(self, name, **values):
+        """Add one of your own path styles at the end of the strip (one undo step,
+        "New path style"). `values` are PathStyle's: color, width, line, shape, border,
+        border_color, placement, tags. Returns its id."""
+        with self._step("New path style", kind=EDIT_PATH_STYLES):
+            self._touch_state("path_styles")
+            st = PathStyle(new_style_id(), self._style_name(name), **values)
+            st.tags = [t for t in st.tags if t in self.tags]
+            self.path_styles.append(st)
+        self._path_styles_changed()
+        return st.id
+
+    def update_path_style(self, sid, label="Edit path style", **values):
+        """Change one of your styles: every path drawn with it changes (one undo step)."""
+        st = self._own_style(sid)
+        merged = dict(st.to_dict(), **values)
+        if "name" in values:
+            merged["name"] = self._style_name(values["name"], skip=sid)
+        new = PathStyle.from_dict(merged, scope=st.scope)
+        new.tags = [t for t in new.tags if t in self.tags]
+        if new == st:
+            return False
+        with self._step(label, kind=EDIT_PATH_STYLES):
+            self._touch_state("path_styles")
+            self.path_styles[self.path_styles.index(st)] = new
+        self._path_styles_changed(sid)
+        return True
+
+    def rename_path_style(self, sid, name):
+        return self.update_path_style(sid, "Rename path style", name=name)
+
+    def duplicate_path_style(self, sid):
+        """An editable copy of a style (built in or yours), at the end: "River (copy)"."""
+        src = self.path_style(sid)
+        with self._step("Duplicate path style", kind=EDIT_PATH_STYLES):
+            self._touch_state("path_styles")
+            st = src.copy()
+            st.id, st.builtin, st.scope = new_style_id(), False, STYLE_GLOBAL
+            st.name = self._style_name(f"{src.name} (copy)")
+            self.path_styles.append(st)
+        self._path_styles_changed()
+        return st.id
+
+    def move_path_style(self, sid, delta):
+        """Move one of your styles along the strip (the built-ins stay first)."""
+        ids = [st.id for st in self.path_styles]
+        i = ids.index(self._own_style(sid).id)
+        if not 0 <= i + delta < len(ids):
+            return False
+        with self._step("Reorder path styles", kind=EDIT_PATH_STYLES):
+            self._touch_state("path_styles")
+            sts = self.path_styles
+            sts[i], sts[i + delta] = sts[i + delta], sts[i]
+        self._path_styles_changed()
+        return True
+
+    def path_style_usage(self, sid):
+        """How many paths, on every Level and Scale, are drawn with a style."""
+        return sum(1 for p in self.paths.values() if p.style == sid)
+
+    def delete_path_style(self, sid, replacement=DEFAULT_STYLE):
+        """Delete one of your styles; the paths drawn with it are drawn with
+        `replacement` (River) from then on. One undo step."""
+        st = self._own_style(sid)
+        used = [p for p in self.paths.values() if p.style == sid]
+        with self._step("Delete path style", kind=EDIT_PATH_STYLES):
+            self._touch_state("path_styles")
+            if used:
+                self._touch_state("paths")
+                for p in used:
+                    p.style = replacement
+                self._path_index = {}
+            self.path_styles.remove(st)
+        if used:
+            self._invalidate_cells({h for p in used for h in p.touched()})
+        self._path_styles_changed()
+        return len(used)
+
+    def global_path_styles_for_save(self):
+        return [st.copy() for st in self.path_styles if st.scope == STYLE_GLOBAL]
+
+    def map_path_styles_for_save(self):
+        """Copies of the styles this map's paths use that aren't built in (S3-2)."""
+        used = {p.style for p in self.paths.values()}
+        return [st.copy() for st in self.path_styles if st.id in used]
 
     # ------------------------------------------------------------ movement
     def default_cost(self):
@@ -4211,6 +4787,22 @@ class Document:
         self._hidden_others = []
         self.images = [im.copy() for im in data.images]
         self.image_views = {iid: v.copy() for iid, v in data.image_views.items()}
+        # Paths (9.12): a path without a Level is the Surface's. Path styles as palettes:
+        # yours win over the map's copies; a style only the map has comes with it.
+        self.paths = {}
+        for p in data.paths:
+            p = p.copy()
+            p.layer = p.layer or (SURFACE, 0)
+            self.paths[p.id] = p
+        self._path_index = {}
+        self.path_styles = [st for st in self.path_styles if st.scope == STYLE_GLOBAL]
+        known = {st.id for st in self.path_styles} | BUILTIN_STYLE_IDS
+        for st in data.path_styles:
+            if st.id not in known:
+                st = st.copy()
+                st.scope = STYLE_MAP
+                self.path_styles.append(st)
+                known.add(st.id)
         self.image_data = {name[len(IMAGE_PREFIX):]: b for name, b in data.assets.items()
                            if name.startswith(IMAGE_PREFIX)}
         self.scales = [sc.copy() for sc in data.scales]

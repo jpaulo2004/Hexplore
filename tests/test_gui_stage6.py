@@ -167,7 +167,7 @@ class Stage6GuiTest(unittest.TestCase):
             self.assertIn("Level: Surface", app.status_var.get())
             self.key("x")   # the top already
             self.assertIn("top Level", app.status_var.get())
-            self.key("Next")   # Page Down
+            self.key("z")   # Level down (Page Down went in 9.02)
             self.assertEqual(d.sheet.level, cave)
             self.assertEqual(self.shown_fill((2, 2)), "#ff0000")
             self.assertIn("Level: Caves", app.status_right_var.get())

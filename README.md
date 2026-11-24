@@ -1,23 +1,26 @@
-# Hex Map
+# Hexplore
 
 A desktop map maker built on hexagonal grids, for worldbuilding and fantasy maps,
 tabletop RPG hex crawls, and board or war game design. Paint hexes, tag them
 (`biome > ocean > warm ocean`, `settlement > city`), give them names, notes,
 custom fields and links, then search and highlight what you need.
 
-This build contains **eight stages**: foundation and tags, icons and the icon
+This build contains **nine stages**: foundation and tags, icons and the icon
 editor, palettes and photo fills, the Paint / Annotate / Showcase modes, Stage 5
 (customizable shortcuts, placeholder names, a map that grows as you paint, auto-tag
 rules, movement costs), Stage 6 (**Levels** and **Scales**), Stage 7 (colors that
 carry tags and icons, Air and Void, elevation, rules as text, stacking Levels,
-one-way links, an Export dialog, panels you can drag, stash and pop out) and Stage 8:
-a start-up program for Windows, a tidier toolbar with a **Move** tool, **icon
-palettes** and icons that carry tags, a strip of recent tags for the Tag brush, an
-Erase legend, Hex details in sections with the notes beside them, a hover window that
-docks in the left panel, and **imported images** you can trace over. Stage 8's notes
-are in `HANDOFF_STAGE8.md` (earlier stages' in `HANDOFF_STAGE7.md`, `HANDOFF_STAGE6.md`
-and `HANDOFF_STAGE5.md`), and every choice made along the way is listed in
-`DECISIONS_TO_REVIEW.md`.
+one-way links, an Export dialog, panels you can drag, stash and pop out), Stage 8 (a
+start-up program for Windows, a **Move** tool, **icon palettes**, an Erase legend, Hex
+details in sections, a hover window that docks, **imported images**) and Stage 9: the
+name **Hexplore**, a **one-row toolbar** with the **Tag Stamp**, the **Orthodox** and
+**Southpaw** key layouts, **paths** (rivers, roads, trails) and **path styles**, a
+**Link tool**, new terrain palettes and the **Underground** palettes, **Elevation and
+Obstructed View?** on every terrain swatch, hex borders in every mode, descriptions
+that fold away, tooltips on everything, and smooth icons that stay crisp on every
+monitor. Stage 9's notes are in `HANDOFF_STAGE9.md` (earlier stages' in
+`HANDOFF_STAGE8.md` to `HANDOFF_STAGE5.md`), and every choice made along the way is
+listed in `DECISIONS_TO_REVIEW.md`.
 
 ## Setup on Windows
 
@@ -31,8 +34,11 @@ and `HANDOFF_STAGE5.md`), and every choice made along the way is listed in
      Windows has registered), skipping any older than 3.9 or without tkinter.
    - Drop a `.hexmap` file on it to open that map.
    - If the app stops while starting, it shows Python's message; the whole of it is
-     in `%TEMP%\Hex Map.log`. If no Python will do, it says how to get one.
+     in `%TEMP%\Hexplore.log`. If no Python will do, it says how to get one.
    - Its source is in `launcher/` (`launcher/build.md` says how to build it).
+3. With several monitors at different Windows scaling (100%, 150%...), the window
+   draws itself again at a monitor's scale once you let go of it there, so it stays
+   crisp and the same size on each.
 
 The steps below still work, and are the way to start the app on macOS and Linux.
 
@@ -83,12 +89,12 @@ all carry across.
 
 - **Paint** (`F1`) is the full app: every tool, panel, menu and shortcut below.
 - **Annotate** (`F2`) shows the map the way Showcase does (no coordinate labels,
-  no gaps between hexes, no side panels or status bar) in a normal window, with a
+  hex borders off to start, no side panels or status bar) in a normal window, with a
   small floating toolbar and a details panel. Here you can paint with any palette
   or a custom color, fill and erase, put tags on hexes and take them off, edit
-  names, notes, fields and attachments, place and edit icons, and move hexes. The tag
-  library, tag priority, palettes, icon palettes, Levels, image layers, the grid and
-  Clear Paint stay in Paint.
+  names, notes, fields and attachments, place and edit icons, move hexes, draw paths
+  and link hexes. The tag library, tag priority, palettes, icon palettes, path styles,
+  Levels, image layers, the grid and Clear Paint stay in Paint.
   Drag the toolbar by its grip, fold it with "–", and hide or show the details
   panel with its **Details** button; all of that is remembered.
 - **Showcase** (`F3`) is full screen and view-only, for presenting. Pan, zoom,
@@ -106,19 +112,30 @@ in notes) and in separate windows such as the hex details pop-up.
 - Rectangle, hexagon, parallelogram, triangle and free-form grids, pointy-top or
   flat-top, up to 100 x 100 (raise **Expand maximum** in the Grid section for up to 250 x 250).
 - The map grows as you paint near its edge (see Auto-expand below).
-- Axial, cube or offset (odd-r / odd-q) coordinate labels. Gaps between hexes can be turned off.
+- Axial, cube or offset (odd-r / odd-q) coordinate labels. Hex borders (the lines between
+  hexes) turn on and off with `V` in every mode; each mode keeps its own setting.
 - Pan with right or middle drag (or left drag with the Select tool), zoom around the cursor, fit to window.
 - Overlays on the selected hex: neighbors, a hex line to the cursor, and a range.
 
 **The toolbar**
-- Two rows. The top row has the modes, then the tools in this order: **Select**
-  (`Q`, `1`), **Paintbrush** (`W`, `2`), **Icon Stamp** (`S`, `3`), **Tag brush**
-  (`T`, `4`), **Move** (`V`, `5`) and **Erase** (`E`, `6`), then Undo, Redo and Clear
-  paint. The row under it holds the current tool's options: the palette and its
-  swatches for the Paintbrush, the icon palette and its icons for the Icon Stamp, the
-  tag strip for the Tag brush, Erase's legend, the Move tool's line.
-- **Fill** is now part of the Paintbrush: **Shift+click** fills from the hex clicked
-  (one undo step). The `R` key is free.
+- **One row**: the modes, then the eight tools in this order: **Select** (`1`),
+  **Paintbrush** (`2`), **Icon Stamp** (`3`), **Tag Stamp** (`4`), **Move** (`Q`),
+  **Erase** (`W`), **Path** (`E`) and **Link** (`R`), then the current tool's options,
+  then Undo, Redo and Clear paint. The options are the palette and its swatches for the
+  Paintbrush, the icon palette and its icons for the Icon Stamp, the tag strip for the
+  Tag Stamp, Erase's legend, the Move tool's line, the path styles for Path, and
+  Two-way / One-way with the marker for Link. Where the window is narrow the strips
+  get shorter (their arrows stay), and long lines of text shrink to two small lines.
+- **Shift + mouse wheel** over the map steps through the current tool's strip, for
+  the Paintbrush, the Icon Stamp and the Tag Stamp alike, going round at the ends; the
+  status bar names each one.
+- **Fill** is part of the Paintbrush: **Shift+click** fills from the hex clicked
+  (one undo step).
+- **Every control has a tooltip**: point at it for a moment. Tooltips stay on the
+  screen, flipping above or sliding left near its edges.
+- **Descriptions fold away.** The short explanations under section titles and in
+  dialogs start with a small "i": click it to fold the text to one line, and again to
+  unfold it. Longer explanations are in the tooltip. Folds are remembered.
 - **Clear paint** asks first ("Don't ask again" is there; **Help > Show Warnings
   Again** brings such questions back). Dialogs open centred on the main window.
 
@@ -126,14 +143,24 @@ in notes) and in separate windows such as the hex details pop-up.
 - The Paintbrush paints with the current swatch or a custom color.
 - The toolbar's **palette** dropdown picks a palette; its swatches (colors or photos)
   fill the strip next to it. Built-in palettes: **Terrain & Biomes** (the default),
-  Muted Terrain, Basic (the old Default) and Political. The old Colorblind-friendly
+  **Muted Terrain**, **Underground**, **Muted Underground**, Basic (the old Default)
+  and Political. The old Colorblind-friendly
   palette is a file you can import (`assets/palettes/Colorblind-friendly.hexpalette`,
   in the palette editor's Import).
 - The **+ hexagon** at the end of the strip makes a new swatch in the swatch editor
   (color or photo, name, tags, icons). On a built-in palette it first offers an
   editable copy.
-- **Shift + mouse wheel** over the map steps through the palette while painting; the
-  status bar names each color.
+- **Terrain & Biomes** has 21 swatches, from deep water, shallow water, coral reef and
+  beach through meadow, savanna, farmland, forest, jungle, taiga, swamp, tundra,
+  glacier, desert, badlands and blighted land to hills, mountain, high peaks and chasm.
+  **Muted Terrain** has the same swatches, names and tags in softer colors.
+  Grassland, snow and lava left the palettes: hexes painted with them keep their color
+  and tags.
+- **Underground** is for caves and dungeons: cavern, upper ledge, rubble, old mine,
+  stalagmite forest, fungal grove, crystal grotto, ice cave, salt cavern, flooded
+  passage, mineral pools, foul air, webbed tunnels, chasm and solid rock, each with
+  its own tag under "underground" (mineral pools, foul air and webbed tunnels are
+  also hazardous). **Muted Underground** mirrors it.
 - **Edit > Palettes...** (or "Edit palettes..." in the dropdown) makes your own:
   add swatches (a color or a photo), duplicate and edit any palette, and import or
   export `.hexpalette` files. **Edit...** on a swatch opens the swatch editor (below).
@@ -157,8 +184,8 @@ in notes) and in separate windows such as the hex details pop-up.
   the icon).
 
 **Air and Void**
-- Every palette's strip starts with two special swatches. **Air** (a dashed sky-blue
-  hex) is see-through: where nothing below it on this Level has a color, it shows the
+- Every palette's strip starts with two special swatches. **Air** (a sky-blue hex
+  with a broken rim) is see-through: where nothing below it on this Level has a color, it shows the
   Level below, faded. **Void** (a black hex with a grey rim) is the bare background:
   a hole that hides what is under it.
 - They carry no tags or icons. The status bar and hover window name them. An exported
@@ -182,32 +209,43 @@ in notes) and in separate windows such as the hex details pop-up.
   grey ones are library tags this map doesn't use yet, and orange ones are library
   tags that came with a map from another computer.
 - Starter tags: settlement (village, town, city, capital, with a population field),
-  dungeon, biome (ocean with warm, cold, deep and shallow ocean; grassland, meadow,
-  forest, jungle, hills, mountain, snow, desert, swamp, tundra, beach, lava), coast,
+  dungeon, biome (ocean with warm, cold, deep and shallow ocean, and a tag for every
+  terrain swatch: meadow, forest, jungle, hills, mountain, desert, swamp, tundra,
+  beach, coral reef, mudflats, savanna, farmland, taiga, glacier, badlands, blighted
+  land, high peaks, chasm...), underground (one tag per Underground swatch), coast,
   hazardous and faction (Church of Moradin, Cult of Kurtulmak, Primordial Conclave).
-  They start plain, with the Advanced switch off; ocean, beach, coast, hills and
-  mountain have elevations switched on. An existing library gets the new starter tags
-  once (a tag you deleted or renamed is left alone; a backup is kept as
-  `user_data/tag_library.before-stage7.json`).
-- Tag brush (key `T` or `4`): pick a tag in its strip or the tree, then click or
-  drag. Hold Shift (or choose "Remove tag") to take it off again. With the Tag brush,
-  `Shift+W` and `Shift+S` move up and down the tag tree, `Shift+A` and `Shift+D` close
-  and open branches.
-- **The Tag brush's strip** shows your pinned tags, then the tags you brushed
-  recently, as chips in their colors. Click one to brush with it. The **+** at its end
-  picks any tag (or makes a new one) and pins it; right-click a chip to pin or unpin
-  it.
+  The terrain tags have their Elevation and Obstructed View? switched on (below); the
+  rest start plain. An existing library gets the new starter tags and values once (a
+  tag you deleted or renamed is left alone; a backup is kept as
+  `user_data/tag_library.before-stage9.json`).
+- **Tag Stamp** (key `4`): pick a tag in its strip or the tree; it becomes **the
+  current tag**. Click or drag to stamp it onto hexes. Hold Shift (or choose "Remove
+  tag") to take it off again. With the Tag Stamp, `Shift+W` and `Shift+S` move up and
+  down the tag tree, `Shift+A` and `Shift+D` close and open branches.
+- **The Tag Stamp's strip** shows your pinned tags, then the tags you stamped
+  recently, as chips in their colors. Click one to make it the current tag. The **+**
+  at its end picks any tag (or makes a new one) and pins it; right-click a chip to pin
+  or unpin it.
 
 **Elevation**
 - A tag can have an **elevation**: a whole number, negatives included, in its
-  Advanced section, under Movement. Starter values: ocean, beach and coast 0, hills 1,
-  mountain 2. A child with an empty box takes its parent's; the line under the box says
-  what the tag comes to.
-- A hex's elevation is the highest among its tags (by hand, from its big hex, from its
-  color, kept and from rules); a hex with none has no elevation.
+  Advanced section, under Movement, and an **Obstructed View?** (Yes, No, or the same
+  as its parent): whether the terrain blocks the view (forest, jungle, mountains...).
+  Every terrain swatch's tag has both, from chasm (-1) to high peaks (3); the
+  hand-off lists them. A child with an empty box takes its parent's; the line under the
+  box says what the tag comes to.
+- **Elevation** and **Obstructed View?** are standard fields: they come first in Hex
+  details' Fields, on every hex whose tags give them. Type another elevation, or tick
+  the box the other way, to give one hex its own value (an x puts the tags' value
+  back). The hover window and Showcase's card show them too.
+- A hex's elevation is its own, else the highest among its tags (by hand, from its
+  big hex, from its color, kept and from rules); a hex with none has no elevation. Its
+  view is obstructed when it says so itself, else when any of its tags says Yes.
 - **View > Elevation Shading** turns hexes with an elevation lighter or darker by
   height, keeping their hue. It works in every mode and on every Scale, and exports.
-- Auto-tag rules can test it: `elevation is at least 1`.
+- Auto-tag rules can test them: `elevation is at least 1`,
+  `field "Obstructed View?" equals yes`. Find finds them: "elevation 2",
+  "obstructed view? yes".
 
 **Icons and icon palettes**
 - Icons come in **icon palettes**, as colors come in palettes. Built in: **Shapes**
@@ -227,7 +265,7 @@ in notes) and in separate windows such as the hex details pop-up.
   in the hex, at any size and angle, mirrored or not.
 - Style each icon: fill and outline color, outline width, opacity, drop shadow, and
   "clip to hex".
-- Add icons with the **Icon Stamp** (key `S` or `3`), by dragging an icon from its
+- Add icons with the **Icon Stamp** (key `3`), by dragging an icon from its
   strip onto the map, or inside the icon editor. Shift+click with the Icon Stamp
   removes an icon.
 - The **icon editor** (Hex details > Edit icons...) shows the hex large, with its six
@@ -275,7 +313,7 @@ in notes) and in separate windows such as the hex details pop-up.
 
 ## Erasing
 
-With the Erase tool (`E` or `6`), the keys you hold when you press decide what goes;
+With the Erase tool (`W`), the keys you hold when you press decide what goes;
 the hover outline's color shows which, and the **legend** in the options row names
 the mode and lights up what goes (Paint, Icons, Tags, Name and notes, Fields,
 Attachment, Keep and Block, Links) as you press and let go of the keys:
@@ -301,7 +339,7 @@ save. Its first line says what the image shows (the Level and Scale on screen).
 - **Area:** the whole map, or the visible area of the window.
 - **Levels:** **As shown** mixes in the other Levels and the image layers exactly as
   on screen; **This Level only** draws the working Level alone.
-- **Show:** lines between hexes, coordinate labels, icons, link markers and
+- **Show:** hex borders, coordinate labels, icons, link markers and
   elevation shading.
 - **Image size:** by hex size (4 to 400 pixels) or by image width (64 to 20,000
   pixels). The last line gives the size in pixels; an image is limited to 10 million
@@ -321,15 +359,22 @@ the key you replaced) or **Move** (that command loses it). **Reset all to defaul
 puts everything back. Changes apply at once to menus, tooltips and Help > Controls,
 and are kept in `user_data/settings.json`, not in maps.
 
-The defaults sit under the left hand: tools on `Q W S T V E`, with `1` to `6` in the
-toolbar's order. Letters work with Caps Lock on or Shift held. A letter typed in a text box
-is always text; only `Ctrl` combinations and the F keys reach the shortcuts from
-there. The Tag brush's own keys (`Shift+W A S D`) work only while it is the tool;
-the Shortcuts window lists them under "Tag brush tool".
+**Two layouts.** The defaults are the **Orthodox** layout, everything under the left
+hand for a mouse in the right: the tools on `1 2 3 4` and `Q W E R`, the view on `F C
+V G`, Levels on `Z X`, no second keys. **Southpaw** is its mirror for a mouse in the
+left hand: every key at its mirror place on the right of the keyboard (`1` is `0`,
+`Q` is `P`, `Z` is `/`, `F1` is `F12`, `Tab` is `\`). Choose it at the top of **Edit >
+Shortcuts...**; keys you set yourself stay as you set them. The tables below give
+both.
+
+Letters work with Caps Lock on or Shift held. A letter typed in a text box is always
+text; only `Ctrl` combinations and the F keys reach the shortcuts from there. The Tag
+Stamp's own keys (`Shift+W A S D`) work only while it is the tool; the Shortcuts window
+lists them under "Tag Stamp tool".
 
 ## Moving hexes
 
-The **Move** tool (`V` or `5`) picks hexes up and puts them down somewhere else. Press
+The **Move** tool (`Q`) picks hexes up and puts them down somewhere else. Press
 a hex and drag: the selection goes along if the hex is in it, else just that hex. A
 see-through copy follows the pointer, snapped to the grid, and the options row says
 what letting go will do ("Move 9 hexes: 2 will be overwritten").
@@ -371,6 +416,42 @@ image...** in the Layers section (needs Pillow; the app offers to install it).
   bigger). Without Pillow a map with images still opens and edits; each image shows
   as an outline with a note.
 
+## Paths
+
+The **Path** tool (`E`) draws rivers, roads, trails and anything else that runs across
+the map. Pick a style in its strip (River, Stream, Road and Trail are built in), then
+drag:
+- **Between hexes** follows the hex edges, corner to corner (a river between two
+  kingdoms); **Through hexes** runs from hex centre to hex centre (a road through
+  towns). Picking a style picks its own placement; the options row can change it.
+- Going back over the last point takes it off. Starting on a path's end **extends** it;
+  ending on another path's end **joins** them. `Esc` cancels.
+- **Shift+drag** across paths **cuts** them where you cross.
+- **Right-click** a path (with the Path tool) to rename it, change its style or delete
+  it. Shift + mouse wheel steps through the styles.
+- Each path is one undo step. Paths work in Paint and Annotate, on every Level and
+  Scale, move with their hexes (the Move tool), turn with the grid, and export.
+
+**Path styles.** The **+** at the end of the style strip opens **New path style**:
+name, color, width, Solid, Dashed or Wavy, Gently curved or Straight, Between or
+Through, an optional border, and **tags**, with a live preview. A style's tags go on
+every hex its paths touch (Hex details marks them "path"; right-click to Block one on
+a hex). Right-click a style to edit, rename or delete it; **Edit > Path Styles...**
+lists them all with how many paths use each. The built-in styles can't be changed:
+editing one makes an editable copy. Your styles are kept for every map in
+`user_data/path_styles.json`, and maps carry copies of the ones they use. Styles are
+made and edited in Paint.
+
+## Linking hexes
+
+The **Link** tool (`R`) links two hexes with two clicks: click the first hex (it is
+outlined, and a line follows the pointer), then the second. Choose **Two-way** or
+**One-way** (from the first click to the second) in the options row, beside the
+marker new links get (click it to choose another). The second hex can be on another
+Level: press `Z` or `X` between the clicks. `Esc` lets the first hex go. Links made
+this way are the same as Hex details' **Link...** makes; each is one undo step, in
+Paint and Annotate.
+
 ## Placeholder names
 
 An unnamed hex is called by a name worked out from its tags, shown muted and
@@ -403,7 +484,7 @@ type always wins, and placeholders are never saved as names. Search finds them:
 ## Auto-expand
 
 With **View > Auto-expand Canvas** on (the default; also in the Grid section), a
-Paint, Tag brush or Stamp stroke that reaches a hex one or two hexes from the edge
+Paint, Tag Stamp or Icon Stamp stroke that reaches a hex one or two hexes from the edge
 adds three rows or columns on that side. Rectangles stay rectangles and nothing
 moves: hexes keep their coordinates and their place on screen. A hexagon, triangle
 or parallelogram grows only where you paint and becomes **Free-form** (an explicit
@@ -496,7 +577,7 @@ from Level to Level, and the grid grows for all of them.
   put a new Level next to it; **Rename**, **Move up / down** and **Delete** (with
   Undo) are there too, and you can drag a row to move it. The Surface can be renamed
   but not deleted. Changing the Levels is Paint only; switching works in every mode.
-- `Z` or Page Down goes down a Level, `X` or Page Up goes up. The title and status
+- `Z` goes down a Level, `X` goes up. The title and status
   bar name the Level. The selection stays, so you can compare the same spot.
 - **Eyes and opacity.** Click the eye at the left of a row to show that Level while
   you work on another; its **%** at the right says how strongly it shows (drag the %
@@ -596,47 +677,55 @@ hide them until you come back. Their kind, place and size are remembered.
 |---|---|
 | Use the current tool | Left click / left drag |
 | Pan | Right or middle drag (or left drag with Select) |
-| Zoom | Mouse wheel, or `+` / `-` |
-| Step through the palette (Paintbrush) | `Shift` + mouse wheel |
+| Zoom | Mouse wheel |
+| Step through the current tool's strip (Paintbrush, Icon Stamp, Tag Stamp, Path) | `Shift` + mouse wheel |
 | Fill from a hex (Paintbrush) | `Shift`+click |
+| Cut paths (Path tool) | `Shift`+drag across them |
 | Add or remove a hex from the selection | `Ctrl`+click (`Cmd`+click on macOS) |
 | Box-select | `Shift`+drag (`Ctrl`+`Shift`+drag adds to the selection) |
 | Open a hex in the details window | Double-click (Select tool) |
 | See a hex at the next smaller Scale | `Alt`+click (`Option`+click on macOS) |
 | Erase icons / tags / both / all but notes / everything | Hold `Shift` / `Ctrl` / `Shift+Ctrl` / `Alt` / `Ctrl+Alt` (Erase) |
-| Remove the tag while brushing | Hold `Shift` |
-| Walk the tag tree (Tag brush) | `Shift+W` / `Shift+S`, close and open `Shift+A` / `Shift+D` |
+| Remove the current tag while stamping | Hold `Shift` |
 | Remove an icon with the Icon Stamp | `Shift`+click |
 | Place an icon freely | Drag an icon from the Icon Stamp's strip onto the map |
 | Move / swap / duplicate hexes (Move tool) | Drag; hold nothing / `Shift` / `Ctrl` when letting go |
 | Move, resize, turn the picked image layer | Drag inside it / a corner / the round knob (`Shift`: keep proportions, 15 degree steps) |
 | Move the hover window or a floating panel | Drag its header |
 | Move a left-panel section | Drag its header |
-| Select, Paintbrush, Icon Stamp, Tag brush, Move, Erase | `Q` `W` `S` `T` `V` `E`, or `1` to `6` |
 | Snap rotation to 15 degrees (icon editor) | Hold `Shift` while dragging the knob |
-| Toggle coordinate labels | `C` |
-| Fit grid to window | `F` or `Home` |
-| Pan | Arrow keys, or `Alt+W` `Alt+A` `Alt+S` `Alt+D` |
-| Clear the selection (or put down a picked image) | `Esc` |
-| Level down / up | `Z` or Page Down / `X` or Page Up |
-| Show other Levels | `G` |
-| Back up one Scale | `B` |
-| Next mode / previous mode | `Tab` / `Shift+Tab` (outside text boxes) |
-| Paint / Annotate / Showcase | `F1` / `F2` / `F3` |
 | Leave Showcase | `Esc` (a second press, if hexes are selected) |
-| Undo | `Ctrl+Z` |
-| Redo | `Ctrl+Y` or `Ctrl+Shift+Z` |
-| New map | `Ctrl+N` or `Ctrl+T` |
-| Open map | `Ctrl+O` or `Ctrl+R` |
-| Save / Save as | `Ctrl+S` / `Ctrl+Shift+S` |
-| Export image | `Ctrl+E` |
-| Find | `Ctrl+F` (in Annotate and Showcase it opens the Find bar over the map) |
 
-These are the defaults; **Edit > Shortcuts...** changes them, and Help > Controls
-always lists the current keys. On macOS use `Cmd` instead of `Ctrl` and `Option`
+The keys, in the **Orthodox** layout and its **Southpaw** mirror:
+
+| Command | Orthodox | Southpaw |
+|---|---|---|
+| Select, Paintbrush, Icon Stamp, Tag Stamp | `1` `2` `3` `4` | `0` `9` `8` `7` |
+| Move, Erase, Path, Link | `Q` `W` `E` `R` | `P` `O` `I` `U` |
+| Previous / next tag in the tree (Tag Stamp) | `Shift+W` / `Shift+S` | `Shift+O` / `Shift+L` |
+| Close / open a branch of the tree (Tag Stamp) | `Shift+A` / `Shift+D` | `Shift+K` / `Shift+;` |
+| Fit grid to window | `F` | `J` |
+| Coordinate labels (Paint) | `C` | `,` |
+| Hex borders | `V` | `M` |
+| Pan left / right / up / down | `Alt+A` / `Alt+D` / `Alt+W` / `Alt+S` | `Alt+K` / `Alt+;` / `Alt+O` / `Alt+L` |
+| Level down / up | `Z` / `X` | `/` / `.` |
+| Show other Levels | `G` | `H` |
+| Back up one Scale | `B` | `N` |
+| Paint / Annotate / Showcase | `F1` / `F2` / `F3` | `F12` / `F11` / `F10` |
+| Next mode / previous mode (outside text boxes) | `Tab` / `Shift+Tab` | `\` / `Shift+\` |
+| Find (the Find bar over the map in Annotate and Showcase) | `Ctrl+F` | `Ctrl+F` |
+| Save / Save as | `Ctrl+S` / `Ctrl+Shift+S` | the same |
+| Export image | `Ctrl+E` | the same |
+| Undo / Redo | `Ctrl+Z` / `Ctrl+Y` | the same |
+| Clear the selection (or put down a picked image, or let a link's first hex go) | `Esc` | `Esc` |
+
+Zoom in and out, New map, Open map, the Hover window, Auto-expand, the next smaller
+Scale and the Edit menu's windows have no key to start with; **Edit > Shortcuts...**
+can give them one. It changes any key, and Help > Controls always lists the current
+keys. On macOS use `Cmd` instead of `Ctrl` and `Option`
 instead of `Alt` (Option+letter types special characters on some layouts; give
 panning other keys if so). On many Mac keyboards the F keys need the `fn` key held
-down. `C` only works in Paint. In Showcase the tool keys (all but Select) and the
+down. Coordinate labels only work in Paint. In Showcase the tool keys (all but Select) and the
 undo and file shortcuts do nothing.
 
 ## Where things are kept
@@ -648,18 +737,21 @@ undo and file shortcuts do nothing.
 - `user_data/palettes.json` and `user_data/photos/`: your palettes and their photos.
   Maps carry copies of the palettes and photos they use.
 - `user_data/rules.json`: the auto-tag rule library (maps carry copies of the rules they use).
+- `user_data/path_styles.json`: your path styles (the built-in ones are part of the
+  app; maps carry copies of the styles they use).
 - `user_data/settings.json`: window size, panel states, the mode you last worked in,
   your shortcuts, the default placeholder template, Auto-expand, and where your panels
   are: the hover window, Annotate's toolbar, the floating panels, the left panel's
   order, what is stashed and what is popped out, the panels' widths, whether the hover
   window is docked, pinned and recent tags, questions not to ask again and "Show
-  images on other Scales". Also the Export dialog's choices and the default link
-  marker.
+  images on other Scales". Also the Export dialog's choices, the default link
+  marker, the key layout (Orthodox or Southpaw), each mode's hex borders, the path
+  style and link direction last used, and which descriptions are folded.
 
 A map file keeps the Surface's top-Scale hexes where earlier versions look for them,
-and everything else in keys they don't know, so an older build still opens a Stage 8
-map (it shows what it understands and keeps the rest when it saves, image layers
-included).
+and everything else in keys they don't know, so an older build still opens a Stage 9
+map (it shows what it understands and keeps the rest when it saves, image layers and
+paths included).
 
 Both stay inside this folder, so you can move or copy the whole folder.
 
@@ -672,6 +764,8 @@ launcher/             its source (C, resources, build.md, a Wine test)
 requirements.txt      Pillow (optional)
 hexmap/
   hexmath.py          hex math, including the shared-rows fit (no tkinter)
+  paths.py            paths: corners, joining, cutting, path styles (no tkinter)
+  path_draw.py        a path's line: curves, waves, dashes (no tkinter)
   model.py            tags, fields, hexes, the document, selection (no tkinter)
   sheets.py           Levels, Scales and the sheet on screen (no tkinter)
   history.py          undo/redo stack
@@ -705,9 +799,12 @@ hexmap/
     floating.py         panels floating over the map (and the hover window's place)
     stash.py            stashed panels and their buttons
     popout.py           sections and Hex details popped out
-    symbols.py          the drawn symbols on panel buttons
+    symbols.py          the panel buttons' symbols (from the icon set)
+    icon_images.py      the icon set's images, at the UI scale
+    smooth.py           smooth hexagons in any color (swatches, tag colors)
+    dpi.py              crisp on every monitor: the window redrawn at its scale
+    tips.py             tooltip texts, and a tooltip for every control
     drag_reorder.py     drag to reorder (priority, Levels, sections)
-    eye.py              the eye images in the Levels list
     export_dialog.py    the Export dialog
     link_dialog.py      the link dialog and its small map
     shortcuts_window.py Edit > Shortcuts...
@@ -719,14 +816,19 @@ hexmap/
     swatch_strip.py     the toolbar strips' common part, and the swatch strip
     icon_strip.py       the Icon Stamp's strip
     icon_palette_dialog.py  Edit > Icon Palettes... and palette icons' editing
-    tag_strip.py        the Tag brush's strip
+    tag_strip.py        the Tag Stamp's strip
     erase_legend.py     Erase's legend
     move_tool.py        the Move tool's drag and its line
+    path_tool.py        the Path tool: drawing, cutting, its style strip
+    path_styles.py      New path style and Edit > Path Styles...
+    link_tool.py        the Link tool and its options
     image_tiles.py      image layers on the map (tiles, caching)
     image_handles.py    the picked image's frame and handles
     place.py            centring windows
-assets/               app icon, and palettes to import
-dev-tools/            screenshots and timing scripts (perf6.py, perf7.py, perf8.py)
+assets/               palettes to import, and ui-icons/: the icon set (SVG sources,
+                      PNGs at six scales, the app icon; see its README.md)
+dev-tools/            screenshots, timing scripts (perf6.py to perf9.py) and
+                      build_ui_icons.py (the PNGs from the SVGs)
 user_data/            global tag library and settings
 tests/                unit tests and GUI tests (one file per stage)
 ```

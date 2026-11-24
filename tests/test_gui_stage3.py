@@ -79,7 +79,7 @@ class PaletteGuiTest(unittest.TestCase):
         # Click the fourth swatch in the strip (after Air and Void, from 7.17).
         s = app.strip.s
         app.strip._click(Event(x=2 + 5 * (s + 2) + s // 2, y=s // 2))
-        self.assertEqual(app.current_fill, "#9cc35b")
+        self.assertEqual(app.current_fill, "#e6d39a")   # beach (9.09: coral reef before it)
         self.assertEqual(app.tool_var.get(), "paint")
 
         # A photo swatch, made from a generated image (no downloaded pictures).
@@ -185,7 +185,8 @@ class PaletteGuiTest(unittest.TestCase):
         app.open_palette_manager()
         self.pump(5)
         pm = app.palette_manager
-        self.assertEqual(len(pm._ids), 5, "four built-ins (7.01 dropped Colorblind) and Photos")
+        self.assertEqual(len(pm._ids), 7, "six built-ins (7.01 dropped Colorblind; 9.11 added "
+                                          "Underground and Muted Underground) and Photos")
         self.assertEqual(pm.selected().name, "Photos")
         pm.close()
 

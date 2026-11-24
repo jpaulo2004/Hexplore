@@ -5,16 +5,13 @@
  ],
  "window_zoomed": true,
  "left_collapsed": false,
- "right_collapsed": true,
+ "right_collapsed": false,
  "collapsed_sections": [
-  "Grid",
-  "View",
   "Overlays on selected hex",
   "Tag priority",
-  "Icons",
   "Find"
  ],
- "hover_visible": true,
+ "hover_visible": false,
  "hover_position": {
   "x": 0,
   "y": 0,
@@ -23,8 +20,8 @@
  },
  "mode": "paint",
  "annotate_toolbar": {
-  "x": 21,
-  "y": 21,
+  "x": 428,
+  "y": 33,
   "collapsed": false
  },
  "annotate_details": true,
@@ -108,13 +105,26 @@
    "side": "left"
   },
   "stash": {
-   "x": 58,
-   "y": 57,
+   "x": 35,
+   "y": 24,
+   "anchor": "top",
+   "side": "left"
+  },
+  "card": {
+   "x": 0,
+   "y": 0,
+   "anchor": "top",
+   "side": "right"
+  },
+  "popout:details": {
+   "x": 193,
+   "y": 32,
    "anchor": "top",
    "side": "left"
   }
  },
  "section_order": [
+  "Hover",
   "Find",
   "View",
   "Overlays on selected hex",
@@ -125,22 +135,30 @@
   "Tag priority"
  ],
  "stashed": [
-  "card",
-  "section:Find",
   "section:Tag priority",
   "section:Tags",
-  "section:Overlays on selected hex"
+  "section:Overlays on selected hex",
+  "section:View",
+  "section:Grid",
+  "section:Find",
+  "card",
+  "hover"
  ],
- "popouts": {},
- "show_around": false,
+ "popouts": {
+  "section:Overlays on selected hex": {
+   "kind": "float",
+   "geometry": null
+  }
+ },
+ "show_around": true,
  "images_other_scales": true,
- "scale_fit": "shared",
+ "scale_fit": "one",
  "layout_updates": [
   "stage8-left-panel"
  ],
  "left_width": null,
  "right_width": null,
- "hover_docked": false,
+ "hover_docked": true,
  "dont_ask": [],
  "details_sections": {
   "order": [
@@ -155,7 +173,8 @@
  },
  "details_split": 0.6778,
  "brush_pins": [
-  "t_dungeon"
+  "t_dungeon",
+  "t_hazardous"
  ],
  "brush_recent": []
 }

@@ -13,17 +13,20 @@ from ..photos import fill_color
 from ..shortcuts import modifiers
 from .theme import ACCENT, IS_MAC
 from .move_tool import MoveGesture, can_start
+from .path_tool import CutGesture, PathGesture, can_draw, path_menu, path_near
+from .link_tool import LinkPicker
 from .image_handles import ImageHandles
 
 # The tools, left to right (8.07). The Fill tool went: Shift+click with the Paintbrush
-# fills instead.
+# fills instead. Path is tool 7 (9.13), Link tool 8 (9.15).
 TOOLS = (("select", "Select"), ("paint", "Paintbrush"), ("stamp", "Icon Stamp"),
-         ("tags", "Tag brush"), ("move", "Move"), ("erase", "Erase"))
+         ("tags", "Tag Stamp"), ("move", "Move"), ("erase", "Erase"), ("path", "Path"),
+         ("link", "Link"))
 # Strokes with these tools grow the map near its edge (auto-expand); Erase, Select and
 # the Paintbrush's Shift+click fill never do.
 EXPANDING_TOOLS = ("paint", "tags", "stamp")
 TOOL_CURSORS = {"select": "arrow", "paint": "pencil", "erase": "dotbox", "tags": "tcross",
-                "stamp": "plus", "move": "fleur"}
+                "stamp": "plus", "move": "fleur", "path": "crosshair", "link": "target"}
 MULTI = "Cmd" if IS_MAC else "Ctrl"
 ALT = "Option" if IS_MAC else "Alt"
 TOOL_HINTS = {
@@ -34,14 +37,22 @@ TOOL_HINTS = {
     "erase": f"Click or drag to erase paint. Shift: icons. {MULTI}: tags. Shift+{MULTI}: both. "
              f"{ALT}: paint, tags and icons. {MULTI}+{ALT}: everything.",
     # The keys that move through the tag tree are added after this (app.tool_hint).
-    "tags": "Click or drag to add the brush tag (pick it in the strip or the Tags panel). "
-            "Hold Shift to remove it.",
+    "tags": "Click or drag to add the current tag (pick it in the strip or the Tags panel). "
+            "Hold Shift to remove it. Shift+scroll picks the next or previous tag in the "
+            "strip.",
     "stamp": "Click or drag to stamp the icon picked in the strip. Shift+click removes an "
-             "icon. Right-drag to pan.",
+             "icon. Shift+scroll picks the next or previous icon. Right-drag to pan.",
     "move": f"Drag a hex, or the selection, to a new place. Let go with Shift held to swap "
             f"with the hexes there, {MULTI} to duplicate. Esc cancels. Right-drag to pan.",
+    "path": "Drag to draw a path (Between: corner to corner; Through: center to center); go "
+            "back to take a point off. Start on a path's end to extend it, end on another's "
+            "to join. Shift+drag cuts. Right-click a path to rename, restyle or delete it. "
+            "Shift+scroll: next style. Esc cancels.",
+    # The Level keys are added after this (app.tool_hint).
+    "link": "Click a hex, then another, to link them (Two-way or One-way, with the "
+            "marker in the options). Esc cancels. Right-drag to pan.",
 }
-STROKE_LABELS = {"paint": "Paint", "erase": "Erase", "tags": "Tag brush", "stamp": "Stamp icon"}
+STROKE_LABELS = {"paint": "Paint", "erase": "Erase", "tags": "Tag Stamp", "stamp": "Stamp icon"}
 STROKE_KINDS = {"paint": EDIT_PAINT, "erase": EDIT_PAINT, "tags": EDIT_TAGS, "stamp": EDIT_ICONS}
 # The Erase tool's modifier keys (7.09): (Ctrl, Alt, Shift) -> what goes, the undo
 # label, and the hover outline color that shows it. Ctrl is Cmd and Alt is Option on
@@ -76,11 +87,13 @@ class MapView:
         self.read_only = False
         self._over_card = False   # the pointer is over a hover window that lists links
         self.handles = ImageHandles(self)   # the picked image layer's handles (8.16)
+        self.link = LinkPicker(self)   # the Link tool's first hex (9.15)
         self.renderer.after_redraw = self.handles.draw
         self._over_handles = False
         self.hovered = None
         self._press = None
         self._pan_last = None
+        self._pan_from = None   # where a right or middle press began
         self._redraw_job = None
         # Until the user pans or zooms, window and panel resizes re-fit the grid.
         self._auto_fit = True
@@ -222,6 +235,7 @@ class MapView:
             self.restore_cursor()
         if self._press is None and self._pan_last is None:
             self.set_hover(self._hex(e), state=e.state)
+            self.link.motion(e.x, e.y)   # the line from the Link tool's first hex
             if self.tool() == "erase":   # in case keys changed while the map was away
                 self.app.show_erase_mode(e.state)
             # Over the picked image's handles, the pointer says what a drag does (8.16).
@@ -294,10 +308,19 @@ class MapView:
             if h in self.app.doc.view_set and can_start(self.app):
                 self._press = {"kind": "move", "gesture": MoveGesture(self, h, e.state)}
             return
+        if tool == "path":
+            if can_draw(self.app):
+                gesture = CutGesture(self, e) if e.state & SHIFT else PathGesture(self, e)
+                self._press = {"kind": "path", "gesture": gesture}
+            return
+        if tool == "link":
+            self.link.click(h)
+            return
         if tool == "select":
             if e.state & SHIFT:
-                rect = self.canvas.create_rectangle(e.x, e.y, e.x, e.y, outline=ACCENT, dash=(4, 3),
-                                                    width=1.5, tags=("rubber",))
+                # A solid line (9.19): dashes come out rough on Windows.
+                rect = self.canvas.create_rectangle(e.x, e.y, e.x, e.y, outline=ACCENT,
+                                                    width=self.px(1), tags=("rubber",))
                 self._press = {"kind": "box", "x0": e.x, "y0": e.y, "add": multi, "rect": rect,
                                "start": h}
             else:
@@ -311,8 +334,8 @@ class MapView:
                     self.app.doc.flood_fill(h, self.app.current_fill, link=self.app.current_link)
                 return
             if tool == "tags" and self.app.brush_tag not in self.app.doc.tags:
-                self.app.flash_status("Choose a tag in the Tag brush's strip or the Tags "
-                                      "panel first, then brush it onto hexes.")
+                self.app.flash_status("Choose a tag in the Tag Stamp's strip or the Tags "
+                                      "panel first, then stamp it onto hexes.")
                 return
             if tool == "stamp":
                 if self.app.doc.palette_icon(self.app.stamp_icon) is None:
@@ -371,7 +394,7 @@ class MapView:
                 doc.assign_tag([h], tid)
 
     def _removing(self, e):
-        """Whether the tag brush takes its tag off (Shift, or the brush set to remove)."""
+        """Whether the Tag Stamp takes the current tag off (Shift, or Remove tag chosen)."""
         return bool(e.state & SHIFT) or self.app.brush_mode_var.get() == "remove"
 
     def limit_noted(self):
@@ -423,7 +446,7 @@ class MapView:
             if p["moved"]:
                 self.pan_by(e.x - p["x"], e.y - p["y"])
                 p["x"], p["y"] = e.x, e.y
-        elif kind == "move":
+        elif kind in ("move", "path"):
             p["gesture"].drag(e)
         elif kind == "image":
             self.handles.motion(e)
@@ -473,19 +496,20 @@ class MapView:
             self.app.selection_changed()
         elif kind == "stroke":
             self.app.doc.commit()
-        elif kind == "move":
+        elif kind in ("move", "path"):
             p["gesture"].drop(e)
         elif kind == "image":
             self.handles.release(e)
 
     def cancel_move(self):
-        """Esc while dragging with the Move tool, or an image's handle (8.16): the hexes
-        or the image stay. True if there was such a drag."""
+        """Esc while dragging with the Move tool, an image's handle (8.16) or the Path
+        tool (9.13): the hexes, the image or the paths stay. True if there was such a
+        drag."""
         p = self._press
-        if p is None or p["kind"] not in ("move", "image"):
+        if p is None or p["kind"] not in ("move", "image", "path"):
             return False
         self._press = None
-        if p["kind"] == "move":
+        if p["kind"] in ("move", "path"):
             p["gesture"].end()
         else:
             self.handles.cancel()
@@ -503,7 +527,7 @@ class MapView:
                 self.canvas.delete(p["rect"])
             elif p["kind"] == "hud":
                 self.hover_card.drag_end()
-            elif p["kind"] == "move":
+            elif p["kind"] in ("move", "path"):
                 p["gesture"].end()
             elif p["kind"] == "image":
                 self.handles.cancel()
@@ -528,6 +552,7 @@ class MapView:
     def _on_pan_press(self, e):
         self.canvas.focus_set()
         self._pan_last = (e.x, e.y)
+        self._pan_from = (e.x, e.y)
         self._set_cursor("fleur")
 
     def _on_pan_drag(self, e):
@@ -540,6 +565,14 @@ class MapView:
     def _on_pan_release(self, e):
         self._pan_last = None
         self._end_pan()
+        start, self._pan_from = self._pan_from, None
+        if (self.tool() == "path" and start is not None
+                and e.num == (2 if self.app.is_mac else 3)
+                and abs(e.x - start[0]) + abs(e.y - start[1]) <= 4):
+            # A right-click (no drag) on a path with the Path tool: its menu (9.13).
+            p = path_near(self, e.x, e.y)
+            if p is not None:
+                path_menu(self, p, e)
 
     def _end_pan(self):
         # Nothing to redraw: panning already drew whatever came into view.
@@ -553,10 +586,13 @@ class MapView:
         self._wheel(e, max(-3.0, min(3.0, steps)))
 
     def _wheel(self, e, steps):
-        """Wheel up (steps > 0) zooms in. With Shift and the Paintbrush, it
-        steps through the palette instead: up goes back, down forward (7.10)."""
-        if e.state & SHIFT and self.tool() == "paint":
-            self.app.step_swatch(-1 if steps > 0 else 1)
+        """Wheel up (steps > 0) zooms in. With Shift it steps through the strip of the
+        Paintbrush (7.10), the Icon Stamp or the Tag Stamp (9.04), or the Path tool's
+        styles (9.13) instead: up goes back, down forward."""
+        step = {"paint": self.app.step_swatch, "stamp": self.app.step_icon,
+                "tags": self.app.step_tag, "path": self.app.step_path_style}.get(self.tool())
+        if e.state & SHIFT and step is not None:
+            step(-1 if steps > 0 else 1)
             return
         self.zoom_to(self.size * (1.12 ** steps), e.x, e.y)
 
@@ -577,6 +613,7 @@ class MapView:
             return
         self.view.pointy = self.app.doc.pointy
         self.renderer.redraw()
+        self.link.draw()
         self.app.update_status()
 
     def fit_view(self, redraw=True, hexes=None):

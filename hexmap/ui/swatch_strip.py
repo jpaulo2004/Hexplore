@@ -7,11 +7,12 @@ bar, in a tooltip)."""
 import math
 import tkinter as tk
 
-from ..colors import CANVAS_BG
 from ..palettes import SPECIAL_SWATCHES
 from ..photos import AIR, PhotoFill, is_special
+from .icon_images import NORMAL, STATE2, icon_image, scale_of
+from .smooth import hex_image
 from .symbols import SymbolButton
-from .theme import FG, MUTED, TOOLBAR
+from .theme import MUTED, TOOLBAR
 from .widgets import Chevron, Tooltip
 
 AIR_MARK = "#8fc1e3"    # the sky blue of Air's symbol
@@ -20,34 +21,19 @@ SPECIAL_HINTS = {"air": "see-through: shows the Levels below, or the next one do
                  "void": "a hole: the bare background, hiding the Levels below"}
 
 
-def hex_points(cx, cy, r):
-    pts = []
-    for i in range(6):
-        a = math.radians(60 * i - 30)
-        pts += [cx + r * math.cos(a), cy + r * math.sin(a)]
-    return pts
-
-
 def special_color(fill):
     """The color that stands for Air or Void where one color is needed (the hover
     outline while painting with it, the color picker's start)."""
     return AIR_MARK if fill == AIR else VOID_MARK
 
 
-def draw_special(canvas, fill, cx, cy, r, tags=()):
-    """Air's or Void's symbol: a dashed sky-blue hex with two wind lines for Air, a
-    black hex with a grey rim and a smaller rim inside (a hole) for Void."""
-    if fill == AIR:
-        canvas.create_polygon(hex_points(cx, cy, r), fill="", outline=AIR_MARK, width=1.5,
-                              dash=(3, 2), tags=tags)
-        for dy, a, b in ((-0.22, -0.5, 0.35), (0.2, -0.3, 0.5)):
-            canvas.create_line(cx + a * r, cy + dy * r, cx + b * r, cy + dy * r,
-                               fill=AIR_MARK, width=1.5, capstyle="round", tags=tags)
-    else:
-        canvas.create_polygon(hex_points(cx, cy, r), fill=CANVAS_BG, outline=VOID_MARK,
-                              width=1.5, tags=tags)
-        canvas.create_polygon(hex_points(cx, cy, r * 0.5), fill="", outline=VOID_MARK,
-                              width=1, tags=tags)
+def draw_special(canvas, fill, cx, cy, scale, chosen=False, tags=()):
+    """Air's or Void's symbol (icons air and void, 9.17): a dashed sky-blue hex with
+    two wind lines for Air, a black hex with a grey rim and a smaller rim inside (a
+    hole) for Void; chosen, smaller inside the swatch ring."""
+    icon = "air" if fill == AIR else "void"
+    canvas.create_image(cx, cy, tags=tags, image=icon_image(
+        icon, scale, STATE2 if chosen else NORMAL, canvas, canvas.cget("bg")))
 
 
 def swatch_text(doc, sw):
@@ -83,7 +69,7 @@ class Strip(tk.Frame):
     """A toolbar strip of items in a row that scrolls sideways (mouse wheel or the arrows)
     when they don't all fit, with an optional + hexagon at the far right that stays in
     view (8.08). Subclasses say what the items are and draw them; the items may differ
-    in width (the Tag brush's chips, 8.11). Pointing at an item names it in the status
+    in width (the Tag Stamp's chips, 8.11). Pointing at an item names it in the status
     bar, or with `tooltips` (Annotate's strips: it has no status bar) in a tooltip.
 
     The strip asks for the width of its items, at most `max_width`, so the + follows the
@@ -103,10 +89,10 @@ class Strip(tk.Frame):
             self.plus = SymbolButton(self, px, "plushex", on_add, add_tip, bg=TOOLBAR,
                                      size=self.s)
             self.plus.pack(side="right", padx=(px(4), 0))
-        self.left = Chevron(self, px(14), "left", bg=TOOLBAR)
+        self.left = Chevron(self, px, 14, "left", bg=TOOLBAR)
         self.canvas = tk.Canvas(self, height=self.s, bg=TOOLBAR, highlightthickness=0, bd=0,
                                 width=px(120), cursor="hand2")
-        self.right = Chevron(self, px(14), "right", bg=TOOLBAR)
+        self.right = Chevron(self, px, 14, "right", bg=TOOLBAR)
         self.canvas.pack(side="left", fill="x", expand=True)
         self.left.bind("<Button-1>", lambda e: self.canvas.xview_scroll(-3, "units"))
         self.right.bind("<Button-1>", lambda e: self.canvas.xview_scroll(3, "units"))
@@ -152,16 +138,15 @@ class Strip(tk.Frame):
                     width=max(1, min(x, self.max_width or x)))
         self._update_arrows()
 
-    def _hex_scaled(self, x, size, k):
-        return hex_points(x + size / 2.0, size / 2.0, size * k)
-
     def _update_arrows(self):
         c = self.canvas
         total = c.bbox("all")
         need = bool(total) and total[2] > c.winfo_width() + 2
         if need and not self._arrows:
+            # Both before the canvas in the packing order, so a strip squeezed by its row
+            # (9.03) narrows its canvas, never its arrows.
             self.left.pack(side="left", before=self.canvas)
-            self.right.pack(side="left", after=self.canvas)
+            self.right.pack(side="right", before=self.canvas)
         elif not need and self._arrows:
             self.left.pack_forget()
             self.right.pack_forget()
@@ -179,8 +164,8 @@ class Strip(tk.Frame):
         return self._index_at(e.x)
 
     def show_index(self, i):
-        """Scroll so item i is in view (Shift+wheel on the map picks swatches)."""
-        if not 0 <= i < len(self._spans):
+        """Scroll so item i is in view (Shift+wheel on the map picks its items)."""
+        if i is None or not 0 <= i < len(self._spans):
             return
         c = self.canvas
         step = int(c.cget("xscrollincrement")) or 1
@@ -237,22 +222,25 @@ class SwatchStrip(Strip):
         special = is_special(sw.fill)
         active = (self.palette.id, sw.id) == link if link and not special else \
             sw.fill == current
-        if active:
-            c.create_polygon(self._hex_scaled(x, s, 0.48), fill="", outline=FG, width=2,
-                             tags=(tag,))
-        if special:
-            draw_special(c, sw.fill, x + s / 2, s / 2, s * (0.32 if active else 0.4), (tag,))
-        elif isinstance(sw.fill, PhotoFill):
+        scale = scale_of(self.app.px)
+        if special:   # Air and Void have the ring in their chosen image
+            draw_special(c, sw.fill, x + s / 2, s / 2, scale, active, (tag,))
+            return s
+        if active:   # the swatch painting links to: a ring round it (icon swatch-ring)
+            c.create_image(x + s / 2, s / 2, tags=(tag,), image=icon_image(
+                "swatch-ring", scale, master=c, bg=c.cget("bg")))
+        if isinstance(sw.fill, PhotoFill):
             img = self.app.photos.thumb(sw.fill, int(s * (0.7 if active else 0.85)))
             if img is not None:
                 self._images.append(img)
                 c.create_image(x + s / 2, s / 2, image=img, tags=(tag,))
-            else:
-                c.create_polygon(self._hex_scaled(x, s, 0.32 if active else 0.42),
-                                 fill=sw.fill.avg, outline=MUTED, tags=(tag,))
-        else:
-            c.create_polygon(self._hex_scaled(x, s, 0.32 if active else 0.42), fill=sw.fill,
-                             outline="", tags=(tag,))
+                return s
+        # A smooth hexagon (9.18): laid over the strip's color, except inside the ring.
+        fill, outline = (sw.fill.avg, MUTED) if isinstance(sw.fill, PhotoFill) else (sw.fill,
+                                                                                      None)
+        c.create_image(x + s / 2, s / 2, tags=(tag,), image=hex_image(
+            fill, s, 0.32 if active else 0.42, outline=outline, master=c,
+            bg=None if active else c.cget("bg")))
         return s
 
     def text(self, sw):

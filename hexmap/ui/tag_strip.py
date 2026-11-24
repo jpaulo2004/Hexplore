@@ -1,7 +1,7 @@
-"""The Tag brush's strip (8.11): tags as chips, like a palette strip. Pinned tags come
-first, then the brush tag if it is neither, then the tags brushed most recently. Each
+"""The Tag Stamp's strip (8.11): tags as chips, like a palette strip. Pinned tags come
+first, then the current tag if it is neither, then the tags stamped most recently. Each
 chip is in its tag's look color (a plain chip when it has none) with its name. Clicking
-a chip makes it the brush tag (and picks the Tag brush); right-click pins or unpins it.
+a chip makes it the current tag (and picks the Tag Stamp); right-click pins or unpins it.
 The + hexagon pins a tag picked from the tree, or makes a new one.
 
 Pins and recent tags are tag ids kept in the settings ("brush_pins", "brush_recent");
@@ -12,11 +12,11 @@ import tkinter as tk
 
 from ..colors import normalize_color
 from ..photos import fill_color
+from .icon_images import icon_image, scale_of
 from .swatch_strip import Strip
 from .theme import BORDER, FG, FIELD
 
-RECENT = 8          # how many recently brushed tags the strip shows
-PIN_MARK = "#5b8cff"
+RECENT = 8          # how many recently stamped tags the strip shows
 DARK_TEXT, LIGHT_TEXT = "#15171c", "#f2efe6"
 
 
@@ -67,16 +67,15 @@ class TagStrip(Strip):
                            width=2 if chosen else 1, tags=(tag,))
         c.create_text(x + w / 2, s / 2, text=name, font=font,
                       fill=text_on(color) if color else FG, tags=(tag,))
-        if kind == "pinned":   # a small corner mark, so pins stand out from recent tags
-            d = self.app.px(5)
-            c.create_polygon(x, top, x + d, top, x, top + d, fill=PIN_MARK, outline="",
-                             tags=(tag,))
+        if kind == "pinned":   # a small corner mark (icon tag-chip-pin), so pins stand out
+            c.create_image(x, top, anchor="nw", tags=(tag,), image=icon_image(
+                "tag-chip-pin", scale_of(self.app.px), master=c))
         return w
 
     def text(self, item):
         tid, kind = item
         what = {"pinned": "pinned; right-click to unpin",
-                "brush": "the brush tag; right-click to pin it",
+                "brush": "the current tag; right-click to pin it",
                 "recent": "used recently; right-click to pin it"}[kind]
         return f"{self.app.doc.path(tid)}  ({what})"
 

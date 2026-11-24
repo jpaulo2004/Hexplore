@@ -13,6 +13,7 @@ the map did). Its header has its name, a grip and, on the right, room for button
 
 import tkinter as tk
 
+from .icon_images import icon_image, scale_of
 from .symbols import SymbolButton
 from .theme import BORDER, BUTTON, MUTED, PANEL
 
@@ -89,16 +90,19 @@ class Spot:
         return f"Spot({self.to_dict()})"
 
 
-def draw_grip(canvas, cx, cy, px, color=MUTED, tags=()):
-    """Six dots in two rows of three, centred on (cx, cy): the hover window's grip."""
-    r = max(1.0, px(1.5))
-    items = []
-    for i in range(6):
-        x = cx + (i % 3 - 1) * px(6)
-        y = cy + (-1 if i < 3 else 1) * px(3)
-        items.append(canvas.create_oval(x - r, y - r, x + r, y + r, fill=color, outline="",
-                                        tags=tags))
-    return items
+def draw_grip(canvas, cx, cy, px, tags=(), bg=None):
+    """The grip (icon grip-row: six dots in two rows of three), centred on (cx, cy), on
+    `bg` (the canvas's color unless given): the hover window's and the floating panels'
+    headers."""
+    return canvas.create_image(cx, cy, tags=tags, image=icon_image(
+        "grip-row", scale_of(px), master=canvas, bg=bg or canvas.cget("bg")))
+
+
+def draw_resize_corner(canvas, px):
+    """The corner to drag a size by (icon resize-corner, in a 14-pixel square): the
+    pop-outs', S7-128, and Annotate's toolbar's, 9.04."""
+    canvas.create_image(px(7), px(7), image=icon_image("resize-corner", scale_of(px),
+                                                       master=canvas, bg=canvas.cget("bg")))
 
 
 class Floater:
@@ -151,11 +155,9 @@ class Floater:
             grip = tk.Canvas(head, width=px(14), height=px(22), bg=BUTTON, highlightthickness=0,
                              bd=0, cursor="fleur")
             grip.pack(side="top", expand=True)
-            # The dots stand in a column here: two columns of three.
-            r = max(1.0, px(1.5))
-            for i in range(6):
-                x, y = px(7) + (-1 if i % 2 == 0 else 1) * px(3), px(11) + (i // 2 - 1) * px(5)
-                grip.create_oval(x - r, y - r, x + r, y + r, fill=MUTED, outline="")
+            # The dots stand in a column here: two columns of three (icon grip-column).
+            grip.create_image(px(7), px(11), image=icon_image("grip-column", scale_of(px),
+                                                              master=grip, bg=BUTTON))
             self.tools.pack(side="bottom")
             handles = (head, grip)
             self.label = None
@@ -194,9 +196,7 @@ class Floater:
             # The corner to drag the size by, drawn as three short diagonal lines.
             c = self.corner = tk.Canvas(f, width=px(14), height=px(14), bg=PANEL,
                                         highlightthickness=0, bd=0, cursor="bottom_right_corner")
-            for i in range(3):
-                d = px(4) * (i + 1)
-                c.create_line(px(13) - d, px(13), px(13), px(13) - d, fill=MUTED)
+            draw_resize_corner(c, px)
             c.bind("<ButtonPress-1>", self._size_press)
             c.bind("<B1-Motion>", self._size_motion)
             c.bind("<ButtonRelease-1>", self._release)

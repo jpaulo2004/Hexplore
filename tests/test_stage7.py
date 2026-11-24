@@ -10,9 +10,9 @@ from helpers import make_doc, three_scales
 
 from hexmap import storage
 from hexmap.icons import Icon
-from hexmap.library_update import BACKUP_NAME, ELEVATIONS, STARTER_TAGS, run_updates
+from hexmap.library_update import BACKUP_NAME, ELEVATIONS, STAGE9_TAGS, STARTER_TAGS, run_updates
 from hexmap.model import (ERASE_ALL, ERASE_ICONS, ERASE_PAINT, ERASE_TAGS, STARTER_ELEVATION,
-                          Document, FieldDef, GridSpec, Tag, starter_library)
+                          STARTER_TERRAIN, Document, FieldDef, GridSpec, Tag, starter_library)
 from hexmap.rules import Condition, Group, Rule
 from hexmap.sheets import SURFACE
 from hexmap.palettes import BUILTIN_IDS, BUILTIN_PALETTES, DEFAULT_PALETTE
@@ -211,7 +211,7 @@ class LibraryUpdateTest(unittest.TestCase):
         tags = list(self.load().values())
         self.assertTrue(next(t for t in tags if t.id == "t_ocean").advanced,
                         "an old tag with a color reads as switched on")
-        tags, ran = run_updates(tags, [ELEVATIONS], self.path)   # 7.03's part only
+        tags, ran = run_updates(tags, [ELEVATIONS, STAGE9_TAGS], self.path)   # 7.03's only
         self.assertEqual(ran, [STARTER_TAGS])
         with open(os.path.join(self.dir, BACKUP_NAME), "rb") as f:
             self.assertEqual(f.read(), before, "the old file was copied first")
@@ -221,8 +221,10 @@ class LibraryUpdateTest(unittest.TestCase):
                     "t_deep_ocean", "t_shallow_ocean", "t_hazardous", "t_church_of_moradin",
                     "t_cult_of_kurtulmak", "t_primordial_conclave", "t_coast"):
             self.assertIn(tid, got)
-            # Off, but for new tags that come with an elevation (7.23: hills, beach, coast).
-            self.assertEqual(got[tid].advanced, tid in STARTER_ELEVATION)
+            # Off, but for new tags that come with an elevation (7.23: hills, beach, coast)
+            # or terrain values (9.10: meadow, jungle...).
+            self.assertEqual(got[tid].advanced,
+                             tid in STARTER_ELEVATION or tid in STARTER_TERRAIN)
         self.assertEqual(got["t_deep_ocean"].parent, "t_ocean")
         self.assertGreater(got["t_meadow"].position, got["t_swamp"].position)
         self.assertNotIn("t_tundra", got, "a starter tag the user deleted stays deleted")
@@ -235,20 +237,22 @@ class LibraryUpdateTest(unittest.TestCase):
         self.assertEqual(got["t_forest"].name, "woods")
         self.assertTrue(got["t_forest"].advanced)
         # Once done, it doesn't run again.
-        self.assertEqual(run_updates(tags, [STARTER_TAGS, ELEVATIONS], self.path), (tags, []))
+        self.assertEqual(run_updates(tags, [STARTER_TAGS, ELEVATIONS, STAGE9_TAGS], self.path),
+                         (tags, []))
 
     def test_elevations_part(self):
         stage6_library_file(self.path, rename={"t_mountain": "peaks"})
         tags = list(self.load().values())
         tags, ran = run_updates(tags, [], self.path)
-        self.assertEqual(ran, [STARTER_TAGS, ELEVATIONS])
+        self.assertEqual(ran, [STARTER_TAGS, ELEVATIONS, STAGE9_TAGS])   # 9.09 added one
         got = {t.id: t for t in tags}
         self.assertEqual((got["t_ocean"].elevation, got["t_ocean"].advanced), (0, True))
         self.assertEqual((got["t_hills"].elevation, got["t_hills"].advanced), (1, True))
         self.assertIsNone(got["t_warm_ocean"].elevation, "children take ocean's")
         self.assertIsNone(got["t_mountain"].elevation, "a renamed tag is the user's")
         # Only that part, on a library 7.03's part already updated.
-        tags, ran = run_updates(list(self.load().values()), [STARTER_TAGS], self.path)
+        tags, ran = run_updates(list(self.load().values()), [STARTER_TAGS, STAGE9_TAGS],
+                                self.path)
         self.assertEqual(ran, [ELEVATIONS])
 
     def test_deleted_branches_and_names_already_there(self):
@@ -278,7 +282,7 @@ class LibraryUpdateTest(unittest.TestCase):
         self.assertIsNone(notice)
         self.assertIn("t_meadow", {t.id for t in tags})
         self.assertEqual(Settings(host.settings.path).get("library_updates"),
-                         [STARTER_TAGS, ELEVATIONS])
+                         [STARTER_TAGS, ELEVATIONS, STAGE9_TAGS])
         self.assertIn("t_meadow", self.load(), "the updated library was saved")
         # A user who switches ocean back on keeps it on: the update doesn't run again.
         lib = storage.LibraryFile(self.path)
@@ -291,7 +295,8 @@ class LibraryUpdateTest(unittest.TestCase):
         os.remove(self.path)
         host.settings.set("library_updates", [])
         tags, _ = HexMapApp._load_library(host)
-        self.assertEqual(host.settings.get("library_updates"), [STARTER_TAGS, ELEVATIONS])
+        self.assertEqual(host.settings.get("library_updates"),
+                         [STARTER_TAGS, ELEVATIONS, STAGE9_TAGS])
         self.assertEqual(len(tags), len(starter_library()))
 
 
@@ -430,7 +435,8 @@ class ColorTagsTest(unittest.TestCase):
         self.assertEqual([s.name for s in muted.swatches], [s.name for s in terrain.swatches])
         self.assertEqual([s.tags for s in muted.swatches], [s.tags for s in terrain.swatches])
         self.assertNotEqual([s.fill for s in muted.swatches], [s.fill for s in terrain.swatches])
-        self.assertEqual(terrain.swatches[13].tags, ["t_lava", "t_hazardous"])
+        # 9.09: blighted land carries hazardous, as lava did.
+        self.assertEqual(terrain.swatches[16].tags, ["t_blighted_land", "t_hazardous"])
         starter = {t.id for t in starter_library()}
         self.assertTrue(all(t in starter for s in terrain.swatches for t in s.tags))
         self.assertTrue(all(not s.tags for p in BUILTIN_PALETTES if p.id in
@@ -736,19 +742,19 @@ class ToolShortcutTest(unittest.TestCase):
     def test_tool_keys_come_first_only_for_their_tool(self):
         from hexmap.shortcuts import GROUP_OF, Shortcuts
         s = Shortcuts()
-        self.assertEqual(GROUP_OF["brush.up"], "Tag brush tool")
+        self.assertEqual(GROUP_OF["brush.up"], "Tag Stamp tool")
         for spec, cid in (("Shift+w", "brush.up"), ("Shift+s", "brush.down"),
                           ("Shift+a", "brush.collapse"), ("Shift+d", "brush.expand")):
             self.assertEqual(s.lookup(spec, tool="tags"), cid)
-        self.assertEqual(s.lookup("Shift+w"), "tool.paint", "S5-4 for other tools")
-        self.assertEqual(s.lookup("Shift+s", tool="paint"), "tool.stamp")
+        self.assertEqual(s.lookup("Shift+w"), "tool.erase", "S5-4 for other tools")
+        self.assertEqual(s.lookup("Shift+q", tool="paint"), "tool.move")
         self.assertEqual(s.lookup("Alt+w", tool="tags"), "view.pan_up")
-        self.assertEqual(s.lookup("t", tool="tags"), "tool.tags")
+        self.assertEqual(s.lookup("4", tool="tags"), "tool.tags")
         # A tool key can repeat another command's key: neither loses it.
         self.assertIsNone(s.assign("brush.up", "q"))
-        self.assertEqual((s.owner("q"), s.owner("q", "tags")), ("tool.select", "brush.up"))
+        self.assertEqual((s.owner("q"), s.owner("q", "tags")), ("tool.move", "brush.up"))
         self.assertEqual(s.lookup("q", tool="tags"), "brush.up")
-        self.assertEqual(s.lookup("q"), "tool.select")
+        self.assertEqual(s.lookup("q"), "tool.move")
         # Within the tool, keys move as usual, and Reset takes them back.
         self.assertEqual(s.assign("brush.up", "Shift+s", replace=False), "brush.down")
         self.assertEqual(s.keys("brush.down"), [])
@@ -756,7 +762,7 @@ class ToolShortcutTest(unittest.TestCase):
         self.assertEqual(s.keys("brush.down"), ["Shift+s"])
         again = Shortcuts(s.to_settings())
         self.assertEqual(again.keys("brush.up"), ["q"])
-        self.assertEqual(again.owner("q"), "tool.select")
+        self.assertEqual(again.owner("q"), "tool.move")
 
 
 class ReorderTest(unittest.TestCase):
@@ -1672,23 +1678,23 @@ class ElevationTest(unittest.TestCase):
                                                           "t_coast", "t_hills", "t_mountain",
                                                           "t_forest")},
                          {"t_ocean": 0, "t_deep_ocean": 0, "t_beach": 0, "t_coast": 0,
-                          "t_hills": 1, "t_mountain": 2, "t_forest": None})
-        d.update_tag("t_deep_ocean", elevation=-3)
-        self.assertEqual(d.tag_elevation("t_deep_ocean"), 0, "its own counts only when on")
-        d.update_tag("t_deep_ocean", advanced=True)
-        self.assertEqual(d.tag_elevation("t_deep_ocean"), -3)
+                          "t_hills": 1, "t_mountain": 2, "t_forest": 0})   # 9.10: forest 0
+        d.update_tag("t_cold_ocean", elevation=-3)   # 9.10 switched deep ocean's on
+        self.assertEqual(d.tag_elevation("t_cold_ocean"), 0, "its own counts only when on")
+        d.update_tag("t_cold_ocean", advanced=True)
+        self.assertEqual(d.tag_elevation("t_cold_ocean"), -3)
         d.update_tag("t_ocean", advanced=False)
         self.assertIsNone(d.tag_elevation("t_warm_ocean"), "nothing left to inherit")
         tid = d.create_tag("peak", "t_mountain", elevation=5, advanced=True)
         self.assertEqual(d.tag_elevation(tid), 5)
         # Saved and read back with the tag; a tag without one writes nothing.
         self.assertEqual(Tag.from_dict(d.tags[tid].to_dict()).elevation, 5)
-        self.assertNotIn("elevation", d.tags["t_forest"].to_dict())
+        self.assertNotIn("elevation", d.tags["t_village"].to_dict())
 
     def test_a_hex_has_the_highest_of_its_tags(self):
         d = self.d
         self.assertIsNone(d.elevation((1, 1)))
-        d.assign_tag([(1, 1)], "t_forest")
+        d.assign_tag([(1, 1)], "t_village")   # 9.10 gave forest one
         self.assertIsNone(d.elevation((1, 1)), "no tag with a value: no elevation")
         d.assign_tag([(1, 1)], "t_hills")
         d.assign_tag([(1, 1)], "t_beach")
@@ -1754,7 +1760,7 @@ class ElevationTest(unittest.TestCase):
         down = Rule(name="Down", when=Group("and", [Condition("tag", "t_hills")]),
                     add="t_beach")
         self.assertEqual(rule_cycles([up, down], d.lineage), [])
-        loops = rule_cycles([up, down], d.lineage, d.tag_has_elevation)
+        loops = rule_cycles([up, down], d.lineage, d.tag_terrain)
         self.assertEqual([ids for ids, _flips in loops], [[up.id, down.id]])
 
     def test_smaller_scales_and_shading(self):

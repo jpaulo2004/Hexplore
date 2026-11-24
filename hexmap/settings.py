@@ -33,6 +33,11 @@ def palette_library_path():
     return os.path.join(user_data_dir(), "palettes.json")
 
 
+def path_styles_path():
+    """Your own path styles (9.14), kept for every map as your palettes are."""
+    return os.path.join(user_data_dir(), "path_styles.json")
+
+
 def photos_dir():
     return os.path.join(user_data_dir(), "photos")
 
@@ -80,8 +85,15 @@ DEFAULTS = {
     "dont_ask": [],             # questions answered with "Don't ask again" (8.04)
     "details_sections": {},     # Hex details' section order and folds (ui/details.py, 8.05)
     "details_split": 0.5,       # the sections' share of Hex details' width when split (8.06)
-    "brush_pins": [],           # tags pinned to the Tag brush's strip (ui/tag_strip.py, 8.11)
-    "brush_recent": [],         # the tags brushed most recently, newest first (8.11)
+    "brush_pins": [],           # tags pinned to the Tag Stamp's strip (ui/tag_strip.py, 8.11)
+    "brush_recent": [],         # the tags stamped most recently, newest first (8.11)
+    "shortcut_layout": "orthodox",   # the default keys: "orthodox" or "southpaw" (9.02)
+    "shortcut_updates": [],     # one-time shortcut updates that have run (9.02)
+    "path_style": "ps_river",   # the Path tool's style: the next path is drawn in it (9.13)
+    "link_one_way": False,      # the Link tool's next link goes one way (9.15)
+    # Hex borders (the lines between hexes) per mode (9.16): Paint shows them, Annotate
+    # and Showcase hide them, as before, until you change it.
+    "gaps": {"paint": True, "annotate": False, "showcase": False},
 }
 
 

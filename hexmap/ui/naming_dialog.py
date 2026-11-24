@@ -19,7 +19,7 @@ from ..photos import fill_color
 from ..render import draw_icon
 from .place import center_window
 from .theme import FIELD, MUTED, PANEL
-from .widgets import checkbox_images
+from .widgets import Description, checkbox_images, take_typing
 
 SYNTAX = (
     "{category:N} is the hex's tag at depth N in that category (the category itself is 1). "
@@ -55,9 +55,10 @@ class NamingDialog(tk.Toplevel):
 
         f = ttk.Frame(self, padding=px(14))
         f.pack(fill="both", expand=True)
-        ttk.Label(f, text="Unnamed hexes are called by this template. A name you type "
-                          "always wins, and placeholders are never stored as names.",
-                  style="Muted.TLabel", wraplength=wrap, justify="left").pack(anchor="w")
+        Description(f, app, "names.help", wrap=wrap,
+                    text="Unnamed hexes are called by this template.",
+                    more="A name you type always wins, and placeholders are never stored "
+                         "as names.").pack(anchor="w", fill="x")
 
         row = ttk.Frame(f)
         row.pack(anchor="w", pady=(px(10), px(4)))
@@ -71,8 +72,8 @@ class NamingDialog(tk.Toplevel):
         self.entry = ttk.Entry(f, textvariable=self.text_var, font=app.fonts.mono)
         self.entry.pack(fill="x")
         self.text_var.trace_add("write", lambda *a: self._schedule())
-        ttk.Label(f, text=SYNTAX, style="Hint.TLabel", wraplength=wrap,
-                  justify="left").pack(anchor="w", pady=(px(4), 0))
+        Description(f, app, "names.syntax", text=SYNTAX, wrap=wrap).pack(
+            anchor="w", fill="x", pady=(px(4), 0))
         caps = ttk.Frame(f)
         caps.pack(anchor="w", pady=(px(8), 0))
         ttk.Label(caps, text="Capitalization").pack(side="left", padx=(0, px(10)))
@@ -105,7 +106,7 @@ class NamingDialog(tk.Toplevel):
         self.update_preview()
         self.update_idletasks()
         center_window(self, app.root, (width, max(self.winfo_reqheight(), px(440))))
-        self.entry.focus_set()
+        take_typing(self.entry)
 
     # ------------------------------------------------------------ live example (7.15)
     def _build_example(self, parent, wrap):
@@ -146,7 +147,7 @@ class NamingDialog(tk.Toplevel):
         sb.pack(side="right", fill="y")
         self.test_tree.pack(side="left", fill="x", expand=True)
         self.test_tree.bind("<Button-1>", self._on_test_click)
-        self._checks = checkbox_images(px(14))
+        self._checks = checkbox_images(px)
         self.test_tags = []
         doc = self.doc
         for tid in doc.walk():

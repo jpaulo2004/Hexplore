@@ -133,43 +133,93 @@ def new_palette_id():
     return _id("pal")
 
 
-def _builtin(key, name, colors):
-    """A built-in palette. Each entry is a color, (color, name) or (color, name, tags)."""
+def _builtin(key, name, colors, ids=None):
+    """A built-in palette. Each entry is a color, (color, name) or (color, name, tags).
+    A swatch's id is "sw_<key>_<n>" by place, or "sw_<key>_<ids[n]>" when given."""
     swatches = []
     for i, c in enumerate(colors):
         if isinstance(c, tuple):
             color, label, tags = c[0], c[1], (c[2] if len(c) > 2 else ())
         else:
             color, label, tags = c, "", ()
-        swatches.append(Swatch(color, label, f"sw_{key}_{i}", tags=tags))
+        sid = f"sw_{key}_{ids[i] if ids else i}"
+        swatches.append(Swatch(color, label, sid, tags=tags))
     return Palette(f"pal_{key}", name, swatches, builtin=True)
 
 
-# The terrain swatches' names and tags (starter tag ids), shared by Terrain and Muted
-# Terrain. A tag the user deleted is simply skipped.
-TERRAIN = (("deep water", ("t_deep_ocean",)), ("shallow water", ("t_shallow_ocean",)),
-           ("beach", ("t_beach",)), ("grassland", ("t_grassland",)), ("meadow", ("t_meadow",)),
-           ("forest", ("t_forest",)), ("jungle", ("t_jungle",)), ("hills", ("t_hills",)),
-           ("mountain", ("t_mountain",)), ("snow", ("t_snow",)), ("desert", ("t_desert",)),
-           ("swamp", ("t_swamp",)), ("tundra", ("t_tundra",)),
-           ("lava", ("t_lava", "t_hazardous")))
+# The overworld swatches (9.09): name, tags (starter tag ids) and id, shared by Terrain &
+# Biomes and Muted Terrain, in their order. A tag the user deleted is simply skipped.
+# Swatches kept from Stage 8 keep their ids (their place then), so painted hexes stay
+# linked to them; the new ones are named by their swatch.
+TERRAIN = (("deep water", ("t_deep_ocean",), "0"), ("shallow water", ("t_shallow_ocean",), "1"),
+           ("coral reef", ("t_coral_reef",), "coral_reef"), ("beach", ("t_beach",), "2"),
+           ("mudflats", ("t_mudflats",), "mudflats"), ("meadow", ("t_meadow",), "4"),
+           ("savanna", ("t_savanna",), "savanna"), ("farmland", ("t_farmland",), "farmland"),
+           ("forest", ("t_forest",), "5"), ("jungle", ("t_jungle",), "6"),
+           ("taiga", ("t_taiga",), "taiga"), ("swamp", ("t_swamp",), "11"),
+           ("tundra", ("t_tundra",), "12"), ("glacier", ("t_glacier",), "glacier"),
+           ("desert", ("t_desert",), "10"), ("badlands", ("t_badlands",), "badlands"),
+           ("blighted land", ("t_blighted_land", "t_hazardous"), "blighted_land"),
+           ("hills", ("t_hills",), "7"), ("mountain", ("t_mountain",), "8"),
+           ("high peaks", ("t_high_peaks",), "high_peaks"), ("chasm", ("t_chasm",), "chasm"))
+# The swatches 9.09 took out (grassland, snow, lava), by palette. They no longer show in
+# the strip, but hexes painted with them keep their color, their link and so their tags.
+RETIRED = {"terrain": (("#9cc35b", "grassland", ("t_grassland",), "3"),
+                       ("#e8eef0", "snow", ("t_snow",), "9"),
+                       ("#c2452d", "lava", ("t_lava", "t_hazardous"), "13")),
+           "parchment": (("#b8b88a", "grassland", ("t_grassland",), "3"),
+                         ("#efe8d8", "snow", ("t_snow",), "9"),
+                         ("#a5614a", "lava", ("t_lava", "t_hazardous"), "13"))}
 
 
-def _terrain(colors):
-    return [(color, name, tags) for color, (name, tags) in zip(colors, TERRAIN)]
+# The Underground swatches (9.11), shared by Underground and Muted Underground in the
+# same way: name, tags and id, each named by its swatch. Three also carry hazardous.
+# Chasm is the overworld's chasm: the same name, colors and one starter tag.
+_CAVES = ("cavern", "upper ledge", "rubble", "old mine", "stalagmite forest", "fungal grove",
+          "crystal grotto", "ice cave", "salt cavern", "flooded passage", "mineral pools",
+          "foul air", "webbed tunnels", "chasm", "solid rock")
+_HAZARDOUS = ("mineral pools", "foul air", "webbed tunnels")
+UNDERGROUND = tuple((n, ("t_" + n.replace(" ", "_"),) + (("t_hazardous",) if n in _HAZARDOUS
+                                                         else ()), n.replace(" ", "_"))
+                    for n in _CAVES)
+
+
+def _terrain(key, name, colors, table=TERRAIN):
+    return _builtin(key, name, [(color, n, tags) for color, (n, tags, _i) in zip(colors, table)],
+                    [i for _n, _t, i in table])
+
+
+def retired_swatches():
+    """{(palette id, swatch id): Swatch} for the built-in swatches taken out (9.09)."""
+    return {(f"pal_{key}", f"sw_{key}_{i}"): Swatch(color, name, f"sw_{key}_{i}", tags=tags)
+            for key, rows in RETIRED.items() for color, name, tags, i in rows}
 
 
 # In the order the palette lists show them (8.08). The ids never change, so maps that
 # chose a palette find it again whatever it is called now.
 BUILTIN_PALETTES = [
     # The default (8.08; it was "Terrain / biomes").
-    _builtin("terrain", "Terrain & Biomes", _terrain([
-        "#2d4f86", "#3fa7c9", "#e6d39a", "#9cc35b", "#6fa64a", "#3e8a45", "#2f6b3a",
-        "#b5a26a", "#8c7b6b", "#e8eef0", "#e0c27a", "#6b7a45", "#c7d5db", "#c2452d"])),
-    # Was "Parchment / old map"; the id stays, so maps that chose it still find it.
-    _builtin("parchment", "Muted Terrain", _terrain([
-        "#5b6f7a", "#8fa6a8", "#e6d6ae", "#b8b88a", "#a6ad80", "#7d8a5e", "#66754f",
-        "#b59f74", "#8f7f6c", "#efe8d8", "#d9c08f", "#7f7d5a", "#c9c6b4", "#a5614a"])),
+    _terrain("terrain", "Terrain & Biomes", [
+        "#2d4f86", "#3fa7c9", "#4cc2a8", "#e6d39a", "#7a6a55", "#6fa64a", "#c9b85a",
+        "#d6cf6e", "#3e8a45", "#2f6b3a", "#2f5d52", "#6b7a45", "#c7d5db", "#a3d3e6",
+        "#e0c27a", "#b8643f", "#7a5a6e", "#b5a26a", "#8c7b6b", "#5d5664", "#2b2424"]),
+    # Was "Parchment / old map"; the id stays, so maps that chose it still find it. It
+    # mirrors Terrain & Biomes: the same swatches, names, order and tags (the standing
+    # rule); only the colors differ.
+    _terrain("parchment", "Muted Terrain", [
+        "#5b6f7a", "#8fa6a8", "#96baa3", "#e6d6ae", "#897962", "#a6ad80", "#cbb480",
+        "#d9c690", "#7d8a5e", "#66754f", "#636d5c", "#7f7d5a", "#c9c6b4", "#c2cdc5",
+        "#d9c08f", "#a37658", "#836f68", "#b59f74", "#8f7f6c", "#746a62", "#4c4135"]),
+    # For cave and dungeon Levels (9.11); Muted Underground mirrors it as Muted Terrain
+    # mirrors Terrain & Biomes.
+    _terrain("underground", "Underground", [
+        "#4a4038", "#7a6a58", "#8f8270", "#8a6d4e", "#7a6450", "#8a5fa0", "#9b8fd6", "#9cc0cc",
+        "#d8d2c4", "#3f6f7a", "#3d8a78", "#8f9a5a", "#8c8a94", "#2b2424", "#57524c"],
+             UNDERGROUND),
+    _terrain("muted_underground", "Muted Underground", [
+        "#645847", "#897964", "#9c8d76", "#927c61", "#87755e", "#8b767f", "#a59ba7", "#b8beb3",
+        "#dacdb6", "#717c73", "#7a8f7b", "#a59d75", "#9d9489", "#4c4135", "#706656"],
+             UNDERGROUND),
     # The original 12 colors (8.08; it was "Default" and first).
     _builtin("default", "Basic", [
         "#e57373", "#f06292", "#ba68c8", "#7986cb", "#4fc3f7", "#4db6ac",

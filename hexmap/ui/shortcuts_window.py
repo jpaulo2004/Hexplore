@@ -5,10 +5,18 @@ settings.json, not in maps."""
 import tkinter as tk
 from tkinter import messagebox, ttk
 
-from ..shortcuts import (COMMANDS, GROUPS, LABELS, RESERVED, TOOL_OF, display, event_spec,
-                         is_valid_spec)
+from ..shortcuts import (COMMANDS, GROUPS, LABELS, LAYOUT_NAMES, LAYOUTS, RESERVED, TOOL_OF,
+                         display, event_spec, is_valid_spec)
 from .place import center_window
 from .theme import PANEL
+from .widgets import Description, Tooltip
+
+# The layout switch's tooltips (9.02).
+LAYOUT_TIPS = {
+    "orthodox": "Orthodox: the keys under the left hand, for the mouse in the right hand",
+    "southpaw": "Southpaw: every key at its mirror place on the right of the keyboard, "
+                "for the mouse in the left hand",
+}
 
 
 class KeyCapture(tk.Toplevel):
@@ -111,11 +119,24 @@ class ShortcutsWindow(tk.Toplevel):
 
         outer = ttk.Frame(self, padding=px(12))
         outer.pack(fill="both", expand=True)
-        ttk.Label(outer, text="Select a command, then Set a new key (it replaces the first "
-                              "key) or Add another one. A tool's own commands work only "
-                              "while that tool is active, and come first then.",
-                  style="Muted.TLabel",
-                  wraplength=px(580)).pack(anchor="w", pady=(0, px(8)))
+        # Layout: Orthodox / Southpaw (9.02). It swaps every default at once; keys you
+        # set yourself stay as you set them.
+        top = ttk.Frame(outer)
+        top.pack(fill="x", pady=(0, px(8)))
+        ttk.Label(top, text="Layout:").pack(side="left", padx=(0, px(8)))
+        self.layout_var = tk.StringVar(value=self.shortcuts.layout)
+        self.layout_buttons = {}
+        for layout in LAYOUTS:
+            b = ttk.Radiobutton(top, text=LAYOUT_NAMES[layout], value=layout,
+                                variable=self.layout_var, command=self._on_layout)
+            b.pack(side="left", padx=(0, px(10)))
+            Tooltip(b, LAYOUT_TIPS[layout], wrap=px(320))
+            self.layout_buttons[layout] = b
+        Description(outer, app, "shortcuts.help", wrap=px(580),
+                    text="Select a command, then Set a new key or Add another one.",
+                    more="Set replaces the first key. A tool's own commands work only while "
+                         "that tool is active, and come first then.").pack(
+            anchor="w", fill="x", pady=(0, px(8)))
 
         body = ttk.Frame(outer)
         body.pack(fill="both", expand=True)
@@ -168,6 +189,7 @@ class ShortcutsWindow(tk.Toplevel):
     # ------------------------------------------------------------ display
     def refresh(self):
         mac = self.app.is_mac
+        self.layout_var.set(self.shortcuts.layout)
         for cid in LABELS:
             keys = self.shortcuts.keys(cid)
             self.tree.set(cid, "key", display(keys[0], mac) if keys else "")
@@ -189,6 +211,14 @@ class ShortcutsWindow(tk.Toplevel):
         self.message.configure(text=text)
 
     # ------------------------------------------------------------ actions
+    def _on_layout(self):
+        layout = self.layout_var.get()
+        if layout == self.shortcuts.layout:
+            return
+        self.shortcuts.set_layout(layout)
+        own = " Keys you set yourself stay as they are." if not self.shortcuts.is_default() else ""
+        self.say(f"The {LAYOUT_NAMES[layout]} layout: every default key changed.{own}")
+
     def set_key(self):
         self._assign(replace=True)
 

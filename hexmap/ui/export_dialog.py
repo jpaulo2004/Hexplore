@@ -11,6 +11,7 @@ from tkinter import ttk
 
 from ..export_area import MAX_IMAGE, hex_size_for_width, image_size
 from .dialogs import Dialog
+from .widgets import Description
 
 DEFAULTS = {"format": "png", "quality": 90, "area": "whole", "levels": "shown", "gaps": True,
             "labels": False, "icons": True, "markers": False, "size_by": "hex", "hex_px": 30,
@@ -62,9 +63,8 @@ class ExportDialog(Dialog):
                 tk.IntVar if isinstance(value, int) else tk.StringVar)
             self.vars[key] = kind(value=value)
         self.shading_var = tk.BooleanVar(value=shading)
-        ttk.Label(g, text=what, style="Muted.TLabel", wraplength=px(380),
-                  justify="left").grid(row=0, column=0, columnspan=2, sticky="w",
-                                       pady=(0, px(8)))
+        Description(g, None, "export.what", text=what, wrap=px(380)).grid(
+            row=0, column=0, columnspan=2, sticky="w", pady=(0, px(8)))
         row = 1
 
         def label(text):
@@ -98,7 +98,7 @@ class ExportDialog(Dialog):
         label("Show")
         f = ttk.Frame(g)
         f.grid(row=row, column=1, sticky="w", pady=px(4))
-        for key, text in (("gaps", "Lines between hexes"), ("labels", "Coordinate labels"),
+        for key, text in (("gaps", "Hex borders"), ("labels", "Coordinate labels"),   # 9.16
                           ("icons", "Icons"), ("markers", "Link markers")):
             ttk.Checkbutton(f, text=text, variable=self.vars[key]).pack(anchor="w")
         ttk.Checkbutton(f, text="Elevation shading", variable=self.shading_var).pack(anchor="w")

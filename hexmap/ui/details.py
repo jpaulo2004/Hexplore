@@ -12,8 +12,8 @@ import tkinter as tk
 from tkinter import filedialog, ttk
 
 from ..hexmath import axial_to_offset, hex_neighbors, hex_range
-from ..model import (EDIT_LIBRARY, LINK_BOTH, LINK_IN, MARKER_DEFAULT, Cell, TagError,
-                     format_number, parse_number)
+from ..model import (EDIT_LIBRARY, LINK_BOTH, LINK_IN, MARKER_DEFAULT, STANDARD_FIELDS, Cell,
+                     TagError, format_field_value, format_number, parse_number)
 from ..modes import blocked_message
 from ..photos import SPECIAL_NAMES, PhotoFill, is_special
 from ..render import LINK_MARK, label_text
@@ -22,7 +22,8 @@ from .drag_reorder import DragReorder, merged_order
 from .link_dialog import LinkDialog
 from .place import center_window
 from .theme import ACCENT_HOVER, FIELD, MUTED, PANEL
-from .widgets import (Divider, ScrollableFrame, Section, Tooltip, TreeTooltip,
+from .tips import DETAILS_KEYS, SECTION_TIPS, apply_tips, tip
+from .widgets import (Description, Divider, ScrollableFrame, Section, Tooltip, TreeTooltip,
                       checkbox_images, make_listbox, make_text)
 
 MIXED = "(mixed)"
@@ -36,17 +37,28 @@ SPLIT_WIDTH = 560
 MIN_SIDE = 200       # what dragging the divider leaves each side, at least
 DEFAULT_SPLIT = 0.5  # the sections' share of the width: down the middle
 # What a field is: the user's text "E3423444", word for word, shown over the Fields
-# section's header and its empty-state text.
+# section's header and its empty-state text. A blank line before "Examples:", none after
+# it (9.05).
 FIELDS_HELP = (
     "A field is a labeled box that a tag adds to every hex carrying it, so you can fill in, "
     "search and compare the same fact across hexes.\n"
-    "Examples:\n"
     "\n"
+    "Examples:\n"
     "* An \"Explored\" yes/no field on every biome hex lets a rule mark unexplored hexes so "
     "the party's progress shows on the map.\n"
     "* A \"Controlled by\" pick-from-a-list field holding your factions lets Find show every "
     "hex the Cult of Kurtulmak holds.")
 URL_RE = re.compile(r"^(?:[a-zA-Z][a-zA-Z0-9+.\-]*://|mailto:|www\.)")
+# The standard fields (9.10): what they mean, on their heading and boxes.
+STANDARD_HELP = (
+    "Every hex whose tags give an Elevation or an Obstructed View? has both (a terrain "
+    "swatch's tag gives them). Grey or plain: from its tags. Type or tick to give this "
+    "hex its own (a clearing in a forest, a lone rise); x goes back to its tags'.")
+STANDARD_TIPS = {
+    "f_elevation": "Elevation: the height of the ground in whole levels (0 sea level, 1 hills, "
+                   "2 mountains, 3 high peaks; water is 0)",
+    "f_obstructed": "Obstructed View?: ticked, a party here sees only the six hexes around "
+                    "it, and the hex blocks sight past it"}
 
 
 def fill_label(fill):
@@ -238,7 +250,7 @@ class DetailsForm(ttk.Frame):
         self._field_sig = None
         self._tag_sig = None
         self._field_widgets = {}
-        self._check_images = checkbox_images(px(14))
+        self._check_images = checkbox_images(px)
         # Every Hex details on screen follows one order and the same folds (8.05).
         app.details_forms.append(self)
         self.bind("<Destroy>", self._on_destroy, add="+")
@@ -265,6 +277,7 @@ class DetailsForm(ttk.Frame):
         self.readout.pack(side="left", fill="x", expand=True)
         self.more_btn = ttk.Button(head, style="Small.TButton", takefocus=0,
                                    command=self._toggle_more)
+        Tooltip(self.more_btn, "Show more about the hex, or less")
         self.summary = ttk.Label(c, style="InfoMore.TLabel", justify="left", anchor="nw")
         if not big:
             ttk.Button(c, text="Open in window", style="Small.TButton", takefocus=0,
@@ -293,6 +306,7 @@ class DetailsForm(ttk.Frame):
 
         b = self.sections["Links"].body
         self.link_list = make_listbox(b, app.fonts, height=3, selectmode="browse", width=30)
+        Tooltip(self.link_list, "The hex's links: pick one, then Go, Marker... or Remove")
         self.link_list.pack(fill="x")
         self.link_list.bind("<Double-1>", lambda e: self._follow_link())
         self.link_list.bind("<<ListboxSelect>>", lambda e: self._sync_link_buttons())
@@ -311,8 +325,8 @@ class DetailsForm(ttk.Frame):
                                              style="Small.TButton", takefocus=0,
                                              command=lambda: app.choose_default_marker(self))
         self.default_marker_btn.pack(side="left")
-        self.links_note = ttk.Label(b, text="", style="Hint.TLabel", wraplength=px(280),
-                                    justify="left")
+        # The notes under the lists fold away like descriptions (9.07).
+        self.links_note = Description(b, app, "details.links", wrap=px(280))
         self.links_note.pack(anchor="w")
         self._link_ends = []
 
@@ -320,18 +334,19 @@ class DetailsForm(ttk.Frame):
         b = sec.body
         self.fields_frame = ttk.Frame(b)
         self.fields_frame.pack(fill="x")
-        self.fields_note = ttk.Label(b, text="", style="Hint.TLabel", wraplength=px(280),
-                                     justify="left")
+        self.fields_note = Description(b, app, "details.fields", wrap=px(280))
         self.fields_note.pack(anchor="w")
         ttk.Button(b, text="+ Field for this hex", style="Small.TButton", takefocus=0,
                    command=self._add_local_field).pack(anchor="w", pady=(px(4), 0))
         # What a field is, on the header and the empty-state text (the user's E3423444).
-        for w in (sec.header, sec.label, self.fields_note):
+        for w in (sec.header, sec.label, self.fields_note, self.fields_note.label):
             Tooltip(w, FIELDS_HELP, wrap=px(380))
 
         b = self.sections["Icons"].body
-        ttk.Label(b, text="Top first", style="Hint.TLabel").pack(anchor="w", pady=(0, px(2)))
+        # "Top first" is in the list's tooltip (9.07).
         self.icon_list = make_listbox(b, app.fonts, height=4, selectmode="browse", width=30)
+        Tooltip(self.icon_list, "The hex's icons, top first (the first is drawn on top); "
+                                "double-click to edit them")
         self.icon_list.pack(fill="x")
         self.icon_list.bind("<Double-1>", lambda e: self._edit_icons())
         row = ttk.Frame(b)
@@ -342,8 +357,7 @@ class DetailsForm(ttk.Frame):
             btn = ttk.Button(row, text=text, style="Small.TButton", command=cmd, takefocus=0)
             btn.pack(side="left", padx=(0, px(4)))
             self.icon_buttons.append(btn)
-        self.icons_note = ttk.Label(b, text="", style="Hint.TLabel", wraplength=px(280),
-                                    justify="left")
+        self.icons_note = Description(b, app, "details.icons", wrap=px(280))
         self.icons_note.pack(anchor="w")
         self._icon_ids = []
 
@@ -355,7 +369,7 @@ class DetailsForm(ttk.Frame):
         bf = ttk.Frame(tf)
         bf.pack(side="right", anchor="n", padx=(px(6), 0))
         self.tag_buttons = []
-        for text, tip, cmd in (
+        for text, tip_text, cmd in (
                 ("New...", "New top-level tag", lambda: self._new_tag(False)),
                 ("Child...", "New child tag under the chosen tag", lambda: self._new_tag(True)),
                 ("Rename...", "Rename the chosen tag", lambda: self._manage("rename")),
@@ -366,7 +380,7 @@ class DetailsForm(ttk.Frame):
             btn = ttk.Button(bf, text=text, style="Small.TButton", takefocus=0, command=cmd,
                              width=9)
             btn.pack(fill="x", pady=(0, px(2)))
-            Tooltip(btn, tip)
+            Tooltip(btn, tip_text)
             self.tag_buttons.append(btn)
         self.tag_tree = ttk.Treeview(tf, show="tree", style="Check.Treeview",
                                      height=8 if big else 7, selectmode="browse")
@@ -383,11 +397,9 @@ class DetailsForm(ttk.Frame):
         self.tag_tree.tag_configure("blocked", foreground=MUTED)
         self._rule_rows = {}   # tag id -> tooltip text, for the rows a rule is behind
         TreeTooltip(self.tag_tree, lambda iid: self._rule_rows.get(iid, ""))
-        self.rule_note = ttk.Label(b, text="", style="Hint.TLabel", wraplength=px(280),
-                                   justify="left")
+        self.rule_note = Description(b, app, "details.rules", wrap=px(280))
         self.rule_note.pack(anchor="w")
-        self.library_note = ttk.Label(b, text="", style="Hint.TLabel", wraplength=px(280),
-                                      justify="left")
+        self.library_note = Description(b, app, "details.library", wrap=px(280))
         # Below the top Scale: hexes with paint or tags of their own can show their big
         # hex's again.
         self.inherit_btn = ttk.Button(b, text="Use the big hex's paint and tags",
@@ -410,6 +422,9 @@ class DetailsForm(ttk.Frame):
             scroll=self.left.scroll)
         self.order, self.folded = details_layout(app.settings)
         self.bind("<Configure>", lambda e: self._place_sides(), add="+")
+        # Tooltips (9.06), by each control's text or the label beside it.
+        for title, sec in self.sections.items():
+            apply_tips(sec.body, SECTION_TIPS.get(DETAILS_KEYS.get(title, title), {}), app)
         self.apply_layout()
         self.refresh()
 
@@ -634,6 +649,7 @@ class DetailsForm(ttk.Frame):
                 tree.insert(parent or "", "end", iid=tid, text=" " + name, open=tid in opened)
         n = len(cells)
         assigned, implied, ruled, inherited, colored, iconed = {}, set(), {}, {}, {}, {}
+        pathed = {}
         sub = doc.has_above()   # its hexes may show their big hex's tags
         for h, c in zip(targets, cells):
             for t in c.tags:
@@ -646,6 +662,9 @@ class DetailsForm(ttk.Frame):
             for t in doc.icon_tags(h):   # from the hex's icons (8.10): one entry per hex
                 iconed.setdefault(t, []).append(
                     [doc.palette_icon_label(i.id) for i in doc.icon_tag_sources(h, t)])
+            for t in doc.path_tags(h):   # from paths crossing it or along it (9.12)
+                pathed.setdefault(t, []).append(
+                    [doc.path_label(p) for p in doc.path_tag_sources(h, t)])
             implied.update(doc.effective_tags(c, h))
             for t in c.keep + list(doc.auto.get(h, ())) + c.block:
                 ruled.setdefault(t, []).append(doc.tag_state(h, t))
@@ -686,6 +705,15 @@ class DetailsForm(ttk.Frame):
                                   dict.fromkeys(x for xs in iconed[tid] for x in xs))
                 self._rule_rows[tid] = (f"From the icon {names}. Right-click to block it on "
                                         + ("this hex." if n == 1 else "these hexes."))
+            elif tid in pathed and not states:
+                # From a path (9.12): shown like a color tag.
+                state = "on" if len(pathed[tid]) == n else "mixed"
+                row_tags = ("rule",)
+                label += "   path"
+                names = ", ".join(f"\u201c{x}\u201d" for x in
+                                  dict.fromkeys(x for xs in pathed[tid] for x in xs))
+                self._rule_rows[tid] = (f"From the path {names}. Right-click to block it on "
+                                        + ("this hex." if n == 1 else "these hexes."))
             elif states and all(x == "blocked" for x in states):
                 state, row_tags = "blocked", ("blocked",)
                 label += "   blocked"
@@ -700,7 +728,8 @@ class DetailsForm(ttk.Frame):
             if states and count < n:
                 self._rule_rows[tid] = self._rule_tip(tid, states, n)
             tree.item(tid, image=self._check_images[state], text=label, tags=row_tags)
-            if count or states or tid in inherited or tid in colored or tid in iconed:
+            if (count or states or tid in inherited or tid in colored or tid in iconed
+                    or tid in pathed):
                 for a in doc.ancestors(tid):
                     tree.item(a, open=True)
         notes = []
@@ -713,6 +742,8 @@ class DetailsForm(ttk.Frame):
             notes.append("Tags marked \u201ccolor\u201d come with the paint's swatch.")
         if iconed:
             notes.append("Tags marked \u201cicon\u201d come with an icon on the hex.")
+        if pathed:
+            notes.append("Tags marked \u201cpath\u201d come with a path through or along it.")
         self.rule_note.configure(text=" ".join(notes))
         self._refresh_tag_buttons()
         own = sub and any(c.own or c.tags or c.paint is not None for c in cells)
@@ -809,12 +840,14 @@ class DetailsForm(ttk.Frame):
         self._choose_row(tid)
         states = {doc.tag_state(h, tid) for h in targets}
         menu = tk.Menu(tree, tearoff=False)
-        if states & {"auto", "kept", "blocked", "color", "icon"} and not doc.rules_adding(tid):
-            # A tag from the paint's swatch or an icon (8.10): it can only be blocked
-            # here, or let back.
+        if states & {"auto", "kept", "blocked", "color", "icon", "path"} \
+                and not doc.rules_adding(tid):
+            # A tag from the paint's swatch, an icon (8.10) or a path (9.12): it can only
+            # be blocked here, or let back.
             src = "icon" if any(tid in doc.palette_icon_tags(i.link) for h in targets
                                 for i in (doc.cells[h].icons if h in doc.cells else ())) \
-                else "color"
+                else "path" if any(tid in doc.path_style_tags(p.style) for h in targets
+                                   for p in doc.paths_at(h)) else "color"
             menu.add_command(label=f"Block on this hex (its {src} doesn't add it here)",
                              command=lambda: self._override(tid, "block"),
                              state="disabled" if states == {"blocked"} else "normal")
@@ -822,7 +855,7 @@ class DetailsForm(ttk.Frame):
                              command=lambda: self._override(tid, None),
                              state="normal" if "blocked" in states else "disabled")
             menu.add_separator()
-        elif states & {"auto", "kept", "blocked", "color", "icon"}:
+        elif states & {"auto", "kept", "blocked", "color", "icon", "path"}:
             menu.add_command(label="Keep (stays even if the rule stops matching)",
                              command=lambda: self._override(tid, "keep"),
                              state="disabled" if states == {"kept"} else "normal")
@@ -898,15 +931,21 @@ class DetailsForm(ttk.Frame):
         shared_ids = set.intersection(*[{f.id for f, _ in fl} for fl in per_cell])
         fields = [(f, o) for f, o in per_cell[0] if f.id in shared_ids]
         others = len(set().union(*[{f.id for f, _ in fl} for fl in per_cell])) - len(shared_ids)
-        sig = tuple((f.id, f.name, f.type, tuple(f.options), o) for f, o in fields)
+        # The standard fields (9.10) show when every hex picked has them.
+        standard = [doc.standard_fields(h) for h in targets]
+        std = all(standard)
+        sig = (std,) + tuple((f.id, f.name, f.type, tuple(f.options), o) for f, o in fields)
         if sig != self._field_sig:
             self._field_sig = sig
-            self._build_fields(fields, len(targets))
+            self._build_fields(fields, len(targets), std)
+        if std:
+            for i, f in enumerate(STANDARD_FIELDS):
+                self._load_standard(f, targets, [s[i] for s in standard])
         for f, _owner in fields:
             values = [c.fields.get(f.id) for c in cells]
             mixed = any(v != values[0] for v in values)
             self._field_widgets[f.id].load(values[0], mixed)
-        if not fields:
+        if not fields and not std:
             note = "No fields yet. Tags with fields add them here."
         else:
             note = ""
@@ -915,14 +954,71 @@ class DetailsForm(ttk.Frame):
                 f"{others} more field{'s' if others != 1 else ''} not shared by all selected hexes."
         self.fields_note.configure(text=note)
 
-    def _build_fields(self, fields, n_targets):
+    def _load_standard(self, fdef, targets, rows):
+        """Show a standard field's value for the hexes picked: rows are their
+        (FieldDef, value, own). A value from their tags is grey in the box (Elevation)
+        or plain (Obstructed View?); their own shows as typed, with x to take it away."""
+        values = [v for _f, v, _own in rows]
+        owns = [own for _f, _v, own in rows]
+        mixed = any(v != values[0] for v in values)
+        widget = self._field_widgets[fdef.id]
+        if fdef.type == "bool":
+            widget.load(values[0], mixed)
+        elif any(owns):
+            widget.load(values[0], mixed or not all(owns))
+        else:
+            widget.bound.load("", False, MIXED if mixed else format_field_value(fdef, values[0]))
+        clear = self._standard_clear[fdef.id]
+        if any(owns):
+            clear.grid()
+        else:
+            clear.grid_remove()
+        doc = self.doc
+        get = doc.tags_elevation if fdef.id == "f_elevation" else doc.tags_obstructed
+        froms = [get(h) for h in targets]
+        if all(src is None for _v, src in froms):
+            where = "Its tags give none."
+        elif len(set(froms)) == 1:
+            value, src = froms[0]
+            where = f"Its tags give {format_field_value(fdef, value)} (from {doc.tags[src].name})."
+        else:
+            where = "Their tags give different values."
+        self._standard_tips[fdef.id] = where + (
+            " Set here: x goes back to the tags'." if any(owns) else
+            (" Type another to give it its own." if fdef.type != "bool" else
+             " Tick or untick it to give it its own."))
+
+    def _build_fields(self, fields, n_targets, std=False):
         px = self.app.px
         for w in self.fields_frame.winfo_children():
             w.destroy()
         self._field_widgets = {}
+        self._standard_clear, self._standard_tips = {}, {}
         g = self.fields_frame
         g.columnconfigure(1, weight=1)
         row = 0
+        if std:
+            head = ttk.Label(g, text="Standard fields", style="Hint.TLabel")
+            head.grid(row=row, column=0, columnspan=3, sticky="w", pady=(px(4), 0))
+            tip(head, STANDARD_HELP, wrap=px(380))
+            row += 1
+            for f in STANDARD_FIELDS:
+                label = ttk.Label(g, text=f.name)
+                label.grid(row=row, column=0, sticky="w", padx=(0, px(8)), pady=px(2))
+                widget = FieldWidget(g, self, f, standard=True)
+                widget.grid(row=row, column=1)
+                self._field_widgets[f.id] = widget
+                clear = ttk.Button(g, text="x", width=2, style="Small.TButton", takefocus=0,
+                                   command=lambda fid=f.id: self.doc.set_standard(
+                                       self.targets(), fid, None, merge=False))
+                clear.grid(row=row, column=2, padx=(px(4), 0))
+                self._standard_clear[f.id] = clear
+                text = (lambda fid=f.id: STANDARD_TIPS[fid] + ". " + self._standard_tips[fid])
+                for w in (label, widget.widget):
+                    tip(w, text, wrap=px(380))
+                tip(clear, lambda fid=f.id: "Take this hex's own value away: " +
+                    self._standard_tips[fid].split(" Set here")[0], wrap=px(380))
+                row += 1
         last_owner = object()
         for f, owner in fields:
             if owner != last_owner:
@@ -1123,11 +1219,14 @@ class DetailsForm(ttk.Frame):
 
 
 class FieldWidget:
-    """The input for one field, matching its type."""
+    """The input for one field, matching its type. A standard field's (9.10) gives the
+    hexes their own value (Document.set_standard): emptying its box, or ticking it back
+    to what the tags say, makes them follow their tags again."""
 
-    def __init__(self, parent, form, fdef):
+    def __init__(self, parent, form, fdef, standard=False):
         self.form = form
         self.fdef = fdef
+        self.standard = standard
         self._loading = False
         t = fdef.type
         if t == "bool":
@@ -1142,6 +1241,7 @@ class FieldWidget:
         else:
             self.bound = BoundEntry(parent, self._typed, form._seal, width=20,
                                     parse=parse_number if t == "number" else None)
+            self.bound.hint_font = form.app.fonts.italic
             self.widget = self.bound.entry
 
     def grid(self, row, column):
@@ -1161,7 +1261,13 @@ class FieldWidget:
             self.bound.load(text, mixed)
 
     def _set(self, value, merge):
-        self.form.doc.set_field(self.form.targets(), self.fdef.id, value, merge=merge)
+        doc, targets = self.form.doc, self.form.targets()
+        if not self.standard:
+            doc.set_field(targets, self.fdef.id, value, merge=merge)
+        elif self.fdef.type == "bool":
+            doc.set_standard(targets, self.fdef.id, value, merge=merge, drop_same=True)
+        else:
+            doc.set_standard(targets, self.fdef.id, value, merge=merge)
 
     def _toggled(self):
         self.widget.state(["!alternate"])
@@ -1176,6 +1282,8 @@ class FieldWidget:
         if self.fdef.type == "number":
             try:
                 value = parse_number(text)
+                if self.standard and value is not None and value != int(value):
+                    raise ValueError("an elevation is a whole number")
             except ValueError:
                 self.widget.configure(style="Invalid.TEntry")
                 return

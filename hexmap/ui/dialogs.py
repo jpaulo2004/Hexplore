@@ -19,7 +19,9 @@ from ..photos import MODES, PhotoFill, fill_color
 from ..render import draw_icon, marker_icon
 from .place import center_window
 from .theme import BORDER, PALETTE, PANEL
-from .widgets import Section, make_text, swatch_image
+from .tips import tip
+from .widgets import (Description, Section, first_text_box, is_text_box, make_text,
+                      swatch_image, take_typing)
 
 TOP_LEVEL = "(top level)"
 
@@ -43,6 +45,9 @@ class Dialog(tk.Toplevel):
         self.buttons.pack(fill="x")
         self.protocol("WM_DELETE_WINDOW", self.cancel)
         self.bind("<Escape>", lambda e: self.cancel())
+        # What gets the keyboard when the dialog shows (9.08): set by a dialog that
+        # wants something else than its first text box (a button, a dropdown).
+        self.initial_focus = None
 
     def add_button(self, text, command, default=False):
         b = ttk.Button(self.buttons, text=text, command=command,
@@ -59,7 +64,14 @@ class Dialog(tk.Toplevel):
             self.grab_set()
         except tk.TclError:  # another window holds the grab; stay non-modal
             pass
-        self.focus_set()
+        # Its first text box (or the one it names) takes the typing at once (9.08).
+        box = self.initial_focus or first_text_box(self.body)
+        if box is not None and is_text_box(box):
+            take_typing(box)
+        elif box is not None:
+            box.focus_force()
+        else:
+            self.focus_set()
         self.wait_window()
         if previous is not None:
             try:
@@ -92,7 +104,7 @@ class SaveChangesDialog(Dialog):
         self.add_button("Cancel", self.cancel)
         self.add_button("Don't Save", lambda: self._done("discard"))
         save = self.add_button("Save", lambda: self._done("save"), default=True)
-        save.focus_set()
+        self.initial_focus = save
         self.bind("<Return>", lambda e: self._done("save"))
 
     def _done(self, result):
@@ -185,8 +197,7 @@ class StringDialog(Dialog):
         self.var = tk.StringVar(value=initial)
         e = ttk.Entry(self.body, textvariable=self.var, width=36)
         e.pack(fill="x")
-        e.select_range(0, "end")
-        e.focus_set()
+        self.initial_focus = e
         self.add_button("Cancel", self.cancel)
         self.add_button("OK", self.ok, default=True)
         self.bind("<Return>", lambda ev: self.ok())
@@ -223,7 +234,7 @@ class ChoiceDialog(Dialog):
         cb = ttk.Combobox(self.body, textvariable=self.var, values=choices, state="readonly",
                           width=42)
         cb.pack(fill="x")
-        cb.focus_set()
+        self.initial_focus = cb
         self.add_button("Cancel", self.cancel)
         self.add_button("OK", self.ok, default=True)
         self.bind("<Return>", lambda ev: self.ok())
@@ -264,8 +275,8 @@ class ScaleDialog(Dialog):
         self.spin = ttk.Spinbox(g, from_=2, to=MAX_ACROSS, textvariable=self.across_var,
                                 width=6)
         self.spin.grid(row=2, column=1, sticky="w", pady=px(3))
-        ttk.Label(g, text=size_prompt, style="Hint.TLabel", wraplength=px(320),
-                  justify="left").grid(row=3, column=0, columnspan=2, sticky="w")
+        Description(g, None, "scale.size", text=size_prompt, wrap=px(320)).grid(
+            row=3, column=0, columnspan=2, sticky="w")
         ttk.Label(g, text="Fit").grid(row=4, column=0, sticky="nw", padx=(0, px(10)),
                                       pady=(px(8), 0))
         self.fit_var = tk.StringVar(value=fit)
@@ -278,10 +289,7 @@ class ScaleDialog(Dialog):
                                justify="left")
         self.error.grid(row=5, column=0, columnspan=2, sticky="w", pady=(px(4), 0))
         self._fit_changed()
-        focus = e or self.spin
-        if e is not None:
-            e.select_range(0, "end")
-        focus.focus_set()
+        self.initial_focus = e or self.spin
         self.add_button("Cancel", self.cancel)
         self.add_button("OK", self.ok, default=True)
         self.bind("<Return>", lambda ev: self.ok())
@@ -355,9 +363,8 @@ class MarkerDialog(Dialog):
                             variable=self.random_var, command=self._draw).grid(
                 row=2, column=0, columnspan=3, sticky="w", pady=(px(6), 0))
         if note:
-            ttk.Label(g, text=note, style="Hint.TLabel", wraplength=px(300),
-                      justify="left").grid(row=3, column=0, columnspan=3, sticky="w",
-                                           pady=(px(6), 0))
+            Description(g, None, "marker.note", text=note, wrap=px(300)).grid(
+                row=3, column=0, columnspan=3, sticky="w", pady=(px(6), 0))
         self.add_button("Cancel", self.cancel)
         self.add_button("OK", self.ok, default=True)
         self.bind("<Return>", lambda e: self.ok())
@@ -423,7 +430,7 @@ class FieldDialog(Dialog):
         self.add_button("OK", self.ok, default=True)
         self.bind("<Return>", lambda e: self.ok() if e.widget is not self.opt_text else None)
         self._sync()
-        name.focus_set()
+        self.initial_focus = name
 
     def _type(self):
         return {v: k for k, v in FIELD_TYPE_LABELS.items()}[self.type_var.get()]
@@ -461,6 +468,7 @@ class FieldDialog(Dialog):
 # Tag editor
 # ---------------------------------------------------------------------------
 PASS_CHOICES = ("Same as parent", "Impassable", "Passable")
+SIGHT_CHOICES = ("Same as parent", "Yes", "No")   # Obstructed View? (9.10)
 
 
 class TagDialog(Dialog):
@@ -679,6 +687,23 @@ class TagDialog(Dialog):
                                         justify="left")
         self.elevation_note.grid(row=arow, column=1, sticky="w")
         arow += 1
+
+        # Obstructed View? (9.10), beside elevation: Yes, No, or the parent's.
+        alabel("Obstructed View?")
+        own_o = tag.obstructed if tag is not None else None
+        self.obstructed_var = tk.StringVar(value=SIGHT_CHOICES[{None: 0, True: 1, False: 2}[own_o]])
+        self.obstructed_cb = ttk.Combobox(a, textvariable=self.obstructed_var,
+                                          values=SIGHT_CHOICES, state="readonly", width=16)
+        self.obstructed_cb.grid(row=arow, column=1, sticky="w", pady=px(4))
+        self.obstructed_cb.bind("<<ComboboxSelected>>", lambda e: self._sync_obstructed())
+        tip(self.obstructed_cb, "Yes: a party in a hex with this tag sees only the six hexes "
+                                "around it, and the hex blocks sight past it (forest, jungle). "
+                                "Same as parent: its parent's")
+        arow += 1
+        self.obstructed_note = ttk.Label(a, text="", style="Hint.TLabel", wraplength=px(360),
+                                         justify="left")
+        self.obstructed_note.grid(row=arow, column=1, sticky="w")
+        arow += 1
         row += 1
         self.error = ttk.Label(g, text="", style="Warn.TLabel")
         self.error.grid(row=row, column=0, columnspan=2, sticky="w", pady=(px(6), 0))
@@ -691,7 +716,7 @@ class TagDialog(Dialog):
         self._draw_color()
         self._fill_fields()
         self._sync_advanced()
-        name.focus_set()
+        self.initial_focus = name
 
     # ------------------------------------------------------------ advanced
     def _sync_advanced(self):
@@ -708,10 +733,11 @@ class TagDialog(Dialog):
             text="ADVANCED: ON" if on else "ADVANCED: OFF")
         self.advanced_note.configure(text=(
             "This tag's own color or photo shows on hexes with no hand paint, and its "
-            "icon, movement and elevation count." if on else
-            "Off: this tag's own color, photo, icon, movement and elevation are kept but "
-            "not used. What its parents pass down still applies."))
-        self._sync_elevation()   # what it comes to depends on the switch
+            "icon, movement, elevation and Obstructed View? count." if on else
+            "Off: this tag's own color, photo, icon, movement, elevation and Obstructed "
+            "View? are kept but not used. What its parents pass down still applies."))
+        self._sync_elevation()   # what they come to depends on the switch
+        self._sync_obstructed()
 
     # ------------------------------------------------------------ parent
     def _fill_parents(self):
@@ -744,6 +770,7 @@ class TagDialog(Dialog):
         self._draw_icon()
         self._sync_movement()
         self._sync_elevation()
+        self._sync_obstructed()
 
     def _own_elevation(self):
         """The elevation typed, or None when blank; raises ValueError for one that isn't
@@ -773,6 +800,30 @@ class TagDialog(Dialog):
             text = "No elevation (blank takes the parent's)."
         self.elevation_note.configure(
             text=text + " A hex has the highest elevation among its tags.")
+
+    def _own_obstructed(self):
+        return {0: None, 1: True, 2: False}[SIGHT_CHOICES.index(self.obstructed_var.get())]
+
+    def _sync_obstructed(self):
+        """Say what the tag's Obstructed View? comes to (9.10), as the map will use it."""
+        if not hasattr(self, "obstructed_note"):
+            return   # still being built
+        own = self._own_obstructed()
+        parent = self._parent()
+        p = self.doc.tag_obstructed(parent) if parent else None
+        word = {True: "Yes", False: "No"}
+        if own is not None and self.advanced_var.get():
+            text = f"Comes to {word[own]}."
+        elif p is not None:
+            text = (f"Comes to {word[p]}, from the parent." if own is None else
+                    f"Comes to {word[p]}, from the parent, while Advanced is off.")
+        elif own is not None:
+            text = "None while Advanced is off."
+        else:
+            text = "None (counts as No)."
+        self.obstructed_note.configure(
+            text=text + " Yes: a party there sees only the hexes around it. A hex is Yes "
+                        "when any of its tags is.")
 
     def _own_movement(self):
         """(cost or None, impassable or None) as set in the dialog; raises ValueError for
@@ -992,6 +1043,7 @@ class TagDialog(Dialog):
         self.result = {"name": name, "scope": self.scope_var.get(), "parent": self._parent(),
                        "color": self.color, "fields": self.fields, "icon": self.icon,
                        "photo": self.photo, "movement": movement, "elevation": elevation,
+                       "obstructed": self._own_obstructed(),
                        "advanced": self.advanced_var.get(), "tick": self.tick_var.get()}
         self.close()
 

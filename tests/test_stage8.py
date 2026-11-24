@@ -164,12 +164,11 @@ class ToolKeysTest(unittest.TestCase):
 
     def test_defaults(self):
         s = Shortcuts()
-        for key, cid in (("q", "tool.select"), ("1", "tool.select"), ("w", "tool.paint"),
-                         ("2", "tool.paint"), ("s", "tool.stamp"), ("3", "tool.stamp"),
-                         ("t", "tool.tags"), ("4", "tool.tags"), ("v", "tool.move"),
-                         ("5", "tool.move"), ("e", "tool.erase"), ("6", "tool.erase")):
-            self.assertEqual(s.lookup(key), cid, key)   # Move is 5 since 8.14
-        self.assertIsNone(s.lookup("r"))
+        # 9.02: the Orthodox layout (Move is Q, Erase W).
+        for key, cid in (("1", "tool.select"), ("2", "tool.paint"), ("3", "tool.stamp"),
+                         ("4", "tool.tags"), ("q", "tool.move"), ("w", "tool.erase")):
+            self.assertEqual(s.lookup(key), cid, key)
+        self.assertEqual(s.lookup("r"), "tool.link")   # 9.15
         self.assertEqual(LABELS["tool.paint"], "Paintbrush tool")
         self.assertEqual(LABELS["tool.stamp"], "Icon Stamp tool")
         self.assertNotIn("tool.fill", COMMAND_IDS)
@@ -178,7 +177,7 @@ class ToolKeysTest(unittest.TestCase):
         """The user's own changes stay; a key they gave Fill is dropped for good."""
         s = Shortcuts({"tool.paint": ["p"], "tool.fill": ["f", "4"], "later.thing": ["k"]})
         self.assertEqual(s.keys("tool.paint"), ["p"])
-        self.assertIsNone(s.lookup("w"))
+        self.assertIsNone(s.lookup("2"))
         self.assertEqual(s.lookup("4"), "tool.tags", "4 isn't Fill's any more")
         self.assertEqual(s.lookup("f"), "view.fit")
         self.assertEqual(s.to_settings(), {"tool.paint": ["p"], "later.thing": ["k"]})
@@ -190,7 +189,8 @@ class PalettesTest(unittest.TestCase):
     def test_names_order_and_ids(self):
         self.assertEqual([(p.id, p.name) for p in BUILTIN_PALETTES], [
             ("pal_terrain", "Terrain & Biomes"), ("pal_parchment", "Muted Terrain"),
-            ("pal_default", "Basic"), ("pal_political", "Political")])
+            ("pal_underground", "Underground"), ("pal_muted_underground", "Muted Underground"),
+            ("pal_default", "Basic"), ("pal_political", "Political")])   # 9.11 added two
         self.assertEqual(DEFAULT_PALETTE, "pal_terrain")
         self.assertEqual(make_doc().active_palette, "pal_terrain", "new maps use it")
 
@@ -829,7 +829,8 @@ class ImageLayersTest(unittest.TestCase):
         with zipfile.ZipFile(path) as zf:
             raw = json.loads(zf.read("map.json"))
             names = zf.namelist()
-        image_keys = [k for k in raw if k not in storage.KNOWN_MAP_KEYS[:-1]]
+        known = [k for k in storage.KNOWN_MAP_KEYS if k != "image_layers"]
+        image_keys = [k for k in raw if k not in known]
         self.assertEqual(image_keys, ["image_layers"], "one top-level key, new in 8.15")
         self.assertEqual([n for n in names if n.startswith("assets/") and n != "assets/"],
                          [IMAGE_PREFIX + ASSET])
@@ -997,7 +998,7 @@ class LauncherTest(unittest.TestCase):
         with open(os.path.join(APP_DIR, "launcher", "launcher.rc"), encoding="utf-8") as f:
             rc = f.read()
         for needed in ('ICON "hexmap.ico"', 'RT_MANIFEST "launcher.manifest"',
-                       '"Hex Map launcher (Stage 8)"'):
+                       '"Hexplore launcher (Stage 9)"'):   # the stage's name (9.20)
             self.assertIn(needed, rc)
         with open(os.path.join(APP_DIR, "launcher", "launcher.manifest"),
                   encoding="utf-8") as f:
@@ -1007,7 +1008,7 @@ class LauncherTest(unittest.TestCase):
         # As the C source spells them (its backslashes doubled).
         for needed in ("pythonw.exe", "pyw.exe", r"\\Python\\bin\\pythonw.exe",
                        r"Software\\Python\\PythonCore", "WindowedExecutablePath",
-                       "CREATE_NO_WINDOW", "Hex Map.log", "30000"):
+                       "CREATE_NO_WINDOW", "Hexplore.log", "30000"):
             self.assertIn(needed, c, needed)
 
     @unittest.skipUnless(os.path.exists(EXE), "the launcher isn't built here")

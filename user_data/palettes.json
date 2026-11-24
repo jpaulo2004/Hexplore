@@ -1,28 +1,5 @@
 {
  "format": "hexmap-palette-library",
  "version": 1,
- "palettes": [
-  {
-   "id": "pal_20237056cb04",
-   "name": "Minecraft",
-   "swatches": [
-    {
-     "id": "sw_9ee9eb43c8c1",
-     "fill": {
-      "type": "photo",
-      "asset": "530cd1a9fcdde815.png",
-      "mode": "crop",
-      "x": -0.006060606060606061,
-      "y": 0.03636363636363636,
-      "scale": 1.066019635352333,
-      "rotation": 0.0,
-      "flip_h": false,
-      "flip_v": false,
-      "avg": "#a95452"
-     },
-     "name": "Blunder"
-    }
-   ]
-  }
- ]
+ "palettes": []
 }

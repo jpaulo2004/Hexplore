@@ -42,18 +42,18 @@ class KeySpecTest(unittest.TestCase):
 class ShortcutTableTest(unittest.TestCase):
     def test_defaults(self):
         s = Shortcuts()
-        # 8.07: the number keys follow the toolbar's order; Fill went, so R is free.
-        for key, cid in (("q", "tool.select"), ("w", "tool.paint"), ("e", "tool.erase"),
-                         ("t", "tool.tags"), ("s", "tool.stamp"), ("1", "tool.select"),
-                         ("2", "tool.paint"), ("3", "tool.stamp"), ("4", "tool.tags"),
-                         ("6", "tool.erase"), ("c", "view.labels"),
-                         ("Home", "view.fit"), ("Escape", "edit.clear_selection"),
+        # 9.02: the Orthodox layout, one key each (the user's own keys).
+        for key, cid in (("1", "tool.select"), ("2", "tool.paint"), ("3", "tool.stamp"),
+                         ("4", "tool.tags"), ("q", "tool.move"), ("w", "tool.erase"),
+                         ("c", "view.labels"), ("f", "view.fit"),
+                         ("Escape", "edit.clear_selection"),
                          ("Tab", "mode.next"), ("Shift+Tab", "mode.previous"),
                          ("F3", "mode.showcase"), ("Ctrl+f", "find.focus"),
-                         ("Ctrl+Shift+z", "edit.redo"), ("Ctrl+o", "file.open"),
-                         ("Ctrl+r", "file.open"), ("Ctrl+y", "edit.redo")):
+                         ("Ctrl+y", "edit.redo")):
             self.assertEqual(s.lookup(key), cid, key)
-        self.assertIsNone(s.lookup("r"))
+        # e is Path's (9.13), r Link's (9.15).
+        for key in ("Home", "Ctrl+Shift+z", "Ctrl+o", "Ctrl+r"):
+            self.assertIsNone(s.lookup(key), key)
         # Reserved for Levels and Scales: not bound.
         for key in RESERVED:
             self.assertIsNone(s.owner(key), key)
@@ -63,23 +63,23 @@ class ShortcutTableTest(unittest.TestCase):
 
     def test_shift_letter_falls_back_to_the_letter(self):
         s = Shortcuts()
-        self.assertEqual(s.lookup("Shift+w"), "tool.paint")
+        self.assertEqual(s.lookup("Shift+w"), "tool.erase")
         s.assign("view.fit", "Shift+w", replace=False)
         self.assertEqual(s.lookup("Shift+w"), "view.fit")   # its own binding wins
-        self.assertEqual(s.lookup("w"), "tool.paint")
+        self.assertEqual(s.lookup("w"), "tool.erase")
 
     def test_conflict_swap_and_move(self):
         s = Shortcuts()
-        self.assertEqual(s.owner("q"), "tool.select")
-        other = s.assign("tool.paint", "q", replace=True, swap=True)
+        self.assertEqual(s.owner("1"), "tool.select")
+        other = s.assign("tool.paint", "1", replace=True, swap=True)
         self.assertEqual(other, "tool.select")
-        self.assertEqual(s.keys("tool.paint"), ["q", "2"])
-        self.assertEqual(s.keys("tool.select"), ["w", "1"])   # got Paint's old key
+        self.assertEqual(s.keys("tool.paint"), ["1"])
+        self.assertEqual(s.keys("tool.select"), ["2"])   # got Paint's old key
         # Move: the other command just loses the key.
-        s.assign("tool.stamp", "w", replace=False, swap=False)
-        self.assertEqual(s.keys("tool.select"), ["1"])
-        self.assertEqual(s.keys("tool.stamp"), ["s", "3", "w"])
-        self.assertEqual(s.lookup("w"), "tool.stamp")
+        s.assign("tool.stamp", "2", replace=False, swap=False)
+        self.assertEqual(s.keys("tool.select"), [])
+        self.assertEqual(s.keys("tool.stamp"), ["3", "2"])
+        self.assertEqual(s.lookup("2"), "tool.stamp")
 
     def test_storage_round_trip_keeps_unknown_commands(self):
         s = Shortcuts({"tool.erase": ["x"], "stage9.teleport": ["Ctrl+p"], "bad": "nope"})
@@ -94,7 +94,7 @@ class ShortcutTableTest(unittest.TestCase):
     def test_a_stored_key_beats_another_commands_default(self):
         s = Shortcuts({"view.fit": ["w"]})
         self.assertEqual(s.lookup("w"), "view.fit")
-        self.assertEqual(s.keys("tool.paint"), ["2"])
+        self.assertEqual(s.keys("tool.erase"), [])
 
     def test_clear_and_reset(self):
         s = Shortcuts()
@@ -102,12 +102,12 @@ class ShortcutTableTest(unittest.TestCase):
         s.listeners.append(lambda: changes.append(1))
         s.clear("tool.paint")
         self.assertEqual(s.keys("tool.paint"), [])
-        self.assertIsNone(s.lookup("w"))
-        s.assign("view.fit", "w", replace=False)
-        losers = s.reset("tool.paint")   # takes W back from Fit
+        self.assertIsNone(s.lookup("2"))
+        s.assign("view.fit", "2", replace=False)
+        losers = s.reset("tool.paint")   # takes 2 back from Fit
         self.assertEqual(losers, ["view.fit"])
-        self.assertEqual(s.keys("tool.paint"), ["w", "2"])
-        self.assertEqual(s.keys("view.fit"), ["f", "Home"])
+        self.assertEqual(s.keys("tool.paint"), ["2"])
+        self.assertEqual(s.keys("view.fit"), ["f"])
         s.assign("tool.erase", "z")
         s.reset_all()
         self.assertTrue(s.is_default())
@@ -116,9 +116,12 @@ class ShortcutTableTest(unittest.TestCase):
 
     def test_labels(self):
         s = Shortcuts()
-        self.assertEqual(s.label("tool.paint"), "W or 2")
+        self.assertEqual(s.label("tool.paint"), "2")
+        s.assign("tool.paint", "p", replace=False)
+        self.assertEqual(s.label("tool.paint"), "2 or P")
         self.assertEqual(s.accelerator("edit.redo"), "Ctrl+Y")
-        self.assertEqual(s.accelerator("file.open", mac=True), "Cmd+O")
+        self.assertEqual(s.accelerator("file.save", mac=True), "Cmd+S")
+        self.assertEqual(s.accelerator("file.open"), "")
         self.assertEqual(s.label("edit.shortcuts"), "")
 
 

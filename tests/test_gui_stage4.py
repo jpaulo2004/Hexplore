@@ -539,8 +539,10 @@ class ModesGuiTest(unittest.TestCase):
         self.assertIn("palettes", self.toast())
         for label in ("Clear Paint", "Palettes...", "Icon Palettes..."):
             self.assertEqual(str(app.edit_menu.entrycget(label, "state")), "disabled", label)
-        for label in ("Coordinate Labels", "Gaps Between Hexes", "Left Panel", "Axial Coordinates"):
+        for label in ("Coordinate Labels", "Left Panel", "Axial Coordinates"):
             self.assertEqual(str(app.view_menu.entrycget(label, "state")), "disabled", label)
+        # Hex borders (Gaps Between Hexes until 9.16) work in Annotate, its own setting.
+        self.assertEqual(str(app.view_menu.entrycget("Hex Borders", "state")), "normal")
         for edit in (lambda: d.create_tag("ruins"), lambda: d.update_tag("t_forest", name="w"),
                      lambda: d.move_priority(d.priority[1], -1), lambda: d.clear_paint(),
                      lambda: d.create_palette("P"), lambda: d.create_icon_palette("Mine"),
@@ -642,7 +644,8 @@ class ModesGuiTest(unittest.TestCase):
             saved = json.load(f)
         self.assertEqual(saved["mode"], "annotate")
         self.assertEqual(saved["annotate_toolbar"], {"x": place[0], "y": place[1],
-                                                     "collapsed": True})
+                                                     "collapsed": True,
+                                                     "width": None})   # 9.04
         self.assertFalse(saved["annotate_details"])
 
         # Reopening: Annotate, with the toolbar where it was, folded.

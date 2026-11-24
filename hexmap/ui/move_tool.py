@@ -13,7 +13,8 @@ from ..icons import hex_corners
 from ..model import DUPLICATE, EDIT_MOVE, MOVE, SWAP, TagError
 from ..photos import fill_color, is_special
 from ..shortcuts import modifiers
-from .theme import ACCENT, IS_MAC
+from .theme import ACCENT, FG, IS_MAC, TOOLBAR
+from .widgets import FitText
 
 MULTI = "Cmd" if IS_MAC else "Ctrl"
 # Each mode's name, the color of its ghost, and the pointer over the map while it holds.
@@ -67,15 +68,23 @@ class MoveBar(ttk.Frame):
 
     def __init__(self, parent, app, style="Toolbar.TFrame", wrap=0):
         super().__init__(parent, style=style)
-        self.name = ttk.Label(self, text="Move", style="Title.TLabel", width=16)
+        self.name = ttk.Label(self, text="Move", style="Title.TLabel")
         self.name.pack(side="left", padx=(0, app.px(8)))
-        self.text = ttk.Label(self, text=IDLE_TEXT, wraplength=wrap,
-                              justify="left")
-        self.text.pack(side="left")
+        if wrap:   # Annotate's toolbar: wrapped at `wrap`
+            self.text = ttk.Label(self, text=IDLE_TEXT, wraplength=wrap, justify="left")
+            self.text.pack(side="left")
+        else:      # Paint's one-row toolbar (9.03): in the room the row leaves it
+            self.text = FitText(self, IDLE_TEXT, app.fonts.ui, TOOLBAR, fg=FG)
+            self.text.pack(side="left", fill="x", expand=True)
+        self.line = IDLE_TEXT   # the whole line, however it is shown
 
     def show(self, name, text):
         self.name.configure(text=name)
-        self.text.configure(text=text)
+        self.line = text
+        if isinstance(self.text, FitText):
+            self.text.set(text)
+        else:
+            self.text.configure(text=text)
 
 
 class MoveGesture:

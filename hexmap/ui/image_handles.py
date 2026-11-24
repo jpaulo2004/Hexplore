@@ -15,11 +15,11 @@ import math
 from ..images import drag_place
 from ..model import EDIT_LEVELS
 from ..modes import PAINT
+from .icon_images import icon_image, scale_of
 from .theme import ACCENT, MUTED
 
 GRAB = 9        # how near a handle a press takes it (design pixels)
 HANDLE = 5      # a corner handle's half side
-KNOB = 6        # the knob's radius
 KNOB_OUT = 26   # how far past the top edge the knob sits
 SHIFT = 0x1
 LABELS = {"move": "Move image", "resize": "Resize image", "rotate": "Rotate image"}
@@ -82,8 +82,8 @@ class ImageHandles:
         pts = [self.to_canvas(x, y) for x, y in im.corners()]
         tags = ("world", "imghandle")
         color = MUTED if im.locked else ACCENT
-        c.create_polygon([v for p in pts for v in p], fill="", outline=color, dash=(6, 4),
-                         width=2, tags=tags)
+        c.create_polygon([v for p in pts for v in p], fill="", outline=color, width=2,
+                         tags=tags)   # solid (9.19): dashes come out rough on Windows
         if im.locked:
             c.create_text(pts[0][0], pts[0][1] - self.app.px(4), anchor="sw", text="Locked",
                           fill=MUTED, font=self.app.fonts.small, tags=tags)
@@ -94,9 +94,8 @@ class ImageHandles:
                                    outline="#ffffff", tags=tags)
             (tx, ty), (kx, ky) = self._knob(pts)
             c.create_line(tx, ty, kx, ky, fill=ACCENT, width=1.5, tags=tags)
-            kr = self.app.px(KNOB)
-            c.create_oval(kx - kr, ky - kr, kx + kr, ky + kr, fill="#ffffff", outline=ACCENT,
-                          width=2, tags=tags)
+            c.create_image(kx, ky, tags=tags, image=icon_image(   # icon knob (9.17)
+                "knob", scale_of(self.app.px), master=c))
         c.tag_raise("imghandle")
         c.tag_raise("hud")
 

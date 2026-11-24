@@ -126,13 +126,14 @@ class Stage5GuiTest(unittest.TestCase):
         app = self.app
         self.fresh_map()
         tool = app.tool_var
-        for keysym, state, expected in (("w", 0, "paint"), ("1", 0, "select"),
-                                        ("E", CAPS, "erase"), ("T", SHIFT, "tags"),
-                                        ("s", 0, "stamp"), ("q", 0, "select")):
+        # 9.02: the Orthodox keys.
+        for keysym, state, expected in (("2", 0, "paint"), ("1", 0, "select"),
+                                        ("W", CAPS, "erase"), ("Q", SHIFT, "move"),
+                                        ("3", 0, "stamp"), ("1", 0, "select")):
             self.key(self.canvas, keysym, state)
             self.assertEqual(tool.get(), expected, (keysym, state))
 
-        # Rebind Paint to Q in the Shortcuts window: Select has Q, so swap.
+        # Rebind Paint to 1 in the Shortcuts window: Select has 1, so swap.
         app.open_shortcuts()
         self.pump(5)
         win = app.shortcuts_window
@@ -140,7 +141,7 @@ class Stage5GuiTest(unittest.TestCase):
         self.pump(2)
         asked = []
         real_key, real_conflict = shortcuts_window.ask_key, shortcuts_window.ask_conflict
-        shortcuts_window.ask_key = lambda *a: "q"
+        shortcuts_window.ask_key = lambda *a: "1"
         shortcuts_window.ask_conflict = lambda parent, app_, key, other, can_swap, old: (
             asked.append((key, other, can_swap, old)) or "swap")
         try:
@@ -148,21 +149,21 @@ class Stage5GuiTest(unittest.TestCase):
         finally:
             shortcuts_window.ask_key, shortcuts_window.ask_conflict = real_key, real_conflict
         self.pump(3)
-        self.assertEqual(asked, [("q", "tool.select", True, "w")])
-        self.assertEqual(win.tree.set("tool.paint", "key"), "Q")
-        self.assertEqual(win.tree.set("tool.select", "key"), "W")
+        self.assertEqual(asked, [("1", "tool.select", True, "2")])
+        self.assertEqual(win.tree.set("tool.paint", "key"), "1")
+        self.assertEqual(win.tree.set("tool.select", "key"), "2")
         self.assertIn("now runs", win.message.cget("text"))
         # Keys, the tooltip, the Help list and settings.json follow.
-        self.key(self.canvas, "q")
+        self.key(self.canvas, "1")
         self.assertEqual(tool.get(), "paint")
-        self.key(self.canvas, "w")
+        self.key(self.canvas, "2")
         self.assertEqual(tool.get(), "select")
         self.assertEqual(app.tool_buttons["paint"].tooltip.current_text(),
-                         "Paintbrush (Q or 2)")   # renamed in 8.07
-        self.assertIn("Q, 2: Paintbrush tool", app.help_text())
+                         "Paintbrush (1)")   # renamed in 8.07
+        self.assertIn("1: Paintbrush tool", app.help_text())
         with open(os.path.join(TMP, "user_data", "settings.json"), encoding="utf-8") as f:
             stored = json.load(f)["shortcuts"]
-        self.assertEqual(stored["tool.paint"], ["q", "2"])
+        self.assertEqual(stored["tool.paint"], ["1"])
         # A menu accelerator follows a change at once.
         win.tree.selection_set("edit.undo")
         self.pump(2)
@@ -183,14 +184,14 @@ class Stage5GuiTest(unittest.TestCase):
 
         # Annotate: the same keys, and its floating toolbar's tooltips show them.
         self.mode(self.ANNOTATE)
-        self.key(self.canvas, "t")
+        self.key(self.canvas, "4")
         self.assertEqual(tool.get(), "tags")
-        self.key(self.canvas, "q")
+        self.key(self.canvas, "1")   # Paint's since the swap above
         self.assertEqual(tool.get(), "paint")
         # Showcase ignores tool keys.
         self.mode(self.SHOWCASE)
         before = tool.get()
-        self.key(self.canvas, "e")
+        self.key(self.canvas, "w")
         self.assertEqual(tool.get(), before)
         self.mode(self.PAINT)
         app.shortcuts.reset_all()

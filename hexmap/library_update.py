@@ -15,16 +15,25 @@ tag the user deleted stays deleted, and so do new ones whose parent was deleted.
 
 The second part (7.23) gives ocean, beach, coast, hills and mountain their starter
 elevations and switches their Advanced section on, again leaving renamed ones alone.
+
+Stage 9's update (9.09) adds the starter tags of the new overworld swatches (coral reef,
+mudflats, savanna...) under "biome", and (9.11) "underground" with the Underground
+swatches' tags, as the Stage 7 one added tags, and (9.10) gives
+every terrain swatch's starter tag its Elevation and Obstructed View?, leaving renamed
+tags alone and keeping a value a tag has already. Before a stage's first update changes
+the file, it is copied to tag_library.before-stage<N>.json.
 """
 
 import os
 import shutil
 
-from .model import STARTER_ELEVATION, starter_library
+from .model import (STAGE9_BIOMES, STARTER_ELEVATION, STARTER_TERRAIN, UNDERGROUND_TAGS,
+                    starter_library)
 
 BACKUP_NAME = "tag_library.before-stage7.json"
 STARTER_TAGS = "stage7-starter-tags"
 ELEVATIONS = "stage7-elevations"
+STAGE9_TAGS = "stage9-terrain-tags"
 
 # The starter tags of Stages 1 to 6 (id -> name). A tag with one of these ids and
 # another name was renamed by the user; one that is missing was deleted.
@@ -73,8 +82,59 @@ def _elevations(tags):
     return tags
 
 
+def _add_new(tags, ids):
+    """Add the starter tags with these ids that the library doesn't have, after the tags
+    already there in their branch; not where the user deleted the branch or already has
+    a tag of the same name. Changes `tags` in place and returns it."""
+    by_id = {t.id: t for t in tags}
+    for s in starter_library():
+        if s.id not in ids or s.id in by_id or (s.parent and s.parent not in by_id):
+            continue
+        siblings = [x for x in tags if x.parent == s.parent]
+        if any(x.name.lower() == s.name.lower() for x in siblings):
+            continue
+        s.position = 1 + max((x.position for x in siblings), default=-1)
+        tags.append(s)
+        by_id[s.id] = s
+    return tags
+
+
+def _terrain_values(tags):
+    """Give the terrain swatches' starter tags their Elevation and Obstructed View?
+    (model.STARTER_TERRAIN), unless the user renamed the tag; a value the tag has
+    already stays. The Advanced switch goes on where it was off on a plain tag; a tag
+    the user switched off with values of its own stays off."""
+    names = {t.id: t.name for t in starter_library()}
+    names.update(OLD_STARTER)
+    for t in tags:
+        if t.id not in STARTER_TERRAIN or t.name != names[t.id]:
+            continue
+        height, blocked = STARTER_TERRAIN[t.id]
+        plain = not t.has_advanced_values()
+        gave = False
+        if t.elevation is None:
+            t.elevation, gave = height, True
+        if t.obstructed is None:
+            t.obstructed, gave = blocked, True
+        if gave and plain:
+            t.advanced = True
+    return tags
+
+
+def _stage9_tags(tags):
+    """The starter tags of the overworld swatches new in 9.09 and of the Underground
+    ones (9.11), and the terrain values of 9.10."""
+    names = STAGE9_BIOMES + ("underground",) + UNDERGROUND_TAGS
+    _add_new(tags, {"t_" + n.replace(" ", "_") for n in names})
+    return _terrain_values(tags)
+
+
 # (name, function) in the order they run.
-UPDATES = [(STARTER_TAGS, _starter_tags), (ELEVATIONS, _elevations)]
+UPDATES = [(STARTER_TAGS, _starter_tags), (ELEVATIONS, _elevations),
+           (STAGE9_TAGS, _stage9_tags)]
+# The copy of the library made before a stage's first update changes it.
+BACKUPS = {STARTER_TAGS: BACKUP_NAME, ELEVATIONS: BACKUP_NAME,
+           STAGE9_TAGS: "tag_library.before-stage9.json"}
 
 
 def pending(done):
@@ -83,12 +143,12 @@ def pending(done):
 
 def run_updates(tags, done, library_path):
     """Run the updates not in `done` on the library's tags. The library file (if any)
-    is first copied next to it as BACKUP_NAME, unless that copy already exists.
-    Returns (tags, names of the updates that ran)."""
+    is first copied next to it (BACKUPS, by the first update to run), unless that copy
+    already exists. Returns (tags, names of the updates that ran)."""
     todo = pending(done)
     if not todo:
         return tags, []
-    backup = os.path.join(os.path.dirname(os.path.abspath(library_path)), BACKUP_NAME)
+    backup = os.path.join(os.path.dirname(os.path.abspath(library_path)), BACKUPS[todo[0]])
     if os.path.exists(library_path) and not os.path.exists(backup):
         shutil.copyfile(library_path, backup)
     for name, fn in UPDATES:

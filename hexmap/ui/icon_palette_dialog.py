@@ -20,7 +20,7 @@ from .dialogs import ChoiceDialog, Dialog, StringDialog
 from .icon_strip import draw_icon_thumb, icon_text
 from .place import center_window
 from .theme import ACCENT, FIELD, MUTED, PANEL
-from .widgets import make_listbox
+from .widgets import Description, make_listbox, take_typing
 
 BUILTIN_NOTE = ("Built-in icon palettes can't be changed. Duplicate this one to make your "
                 "own copy.")
@@ -238,6 +238,10 @@ class DraftPaletteIconSession(PaletteIconSession):
         self.draft = icon
         self.added = None   # the new icon's id, once OK added it
 
+    def build_extra(self, parent, editor):
+        super().build_extra(parent, editor)
+        take_typing(self.name_entry)   # a new icon: its name takes the typing (9.08)
+
     @property
     def icon(self):
         return self.draft
@@ -339,8 +343,8 @@ class IconTagsDialog(Dialog):
             note += (f" “{pal.name}” is built in, so OK first makes an editable copy, "
                      f"“{pal.name} (copy)”, and gives its “{icon.name or icon.label()}” "
                      "these tags.")
-        ttk.Label(self.body, text=note, style="Hint.TLabel", wraplength=px(380),
-                  justify="left").pack(anchor="w", pady=(px(6), 0))
+        Description(self.body, None, "icon_tags.note", text=note, wrap=px(380)).pack(
+            anchor="w", fill="x", pady=(px(6), 0))
         self.add_button("Cancel", self.cancel)
         self.add_button("OK", self.ok, default=True)
 
@@ -497,11 +501,11 @@ class IconPaletteManager(tk.Toplevel):
         for i, icon in enumerate(pal.icons if pal else ()):
             x = px(4) + (i % self.PER_ROW) * step
             y = px(4) + (i // self.PER_ROW) * step
-            if icon.id == self.selected_icon:
-                c.create_rectangle(x - px(2), y - px(2), x + self.thumb + px(2),
-                                   y + self.thumb + px(2), outline=ACCENT, width=2)
             draw_icon_thumb(c, icon, x + self.thumb / 2, y + self.thumb / 2, self.thumb * 0.48,
                             family)
+            if icon.id == self.selected_icon:   # over the thumbnail's image (9.17)
+                c.create_rectangle(x - px(2), y - px(2), x + self.thumb + px(2),
+                                   y + self.thumb + px(2), outline=ACCENT, width=2)
         rows = (len(pal.icons) + self.PER_ROW - 1) // self.PER_ROW if pal else 0
         c.configure(scrollregion=(0, 0, self.PER_ROW * step, max(1, rows * step + px(4))))
         icon = pal.icon(self.selected_icon) if pal and self.selected_icon else None

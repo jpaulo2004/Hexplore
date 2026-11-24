@@ -1,7 +1,7 @@
 # Building `Click here to start.exe`
 
 The launcher is a small Windows program in C (`launcher.c`), with its resources in
-`launcher.rc`: the app's icon (`hexmap.ico`, made from `assets/icon.png`), the manifest
+`launcher.rc`: the app's icon (`hexmap.ico`, the app icon at seven sizes, see below), the manifest
 (`launcher.manifest`: runs as the user, no administrator prompt) and version
 information naming the stage. It is built on Linux (or anywhere) with Zig:
 
@@ -23,11 +23,13 @@ print(hex(pe.FILE_HEADER.Machine), pe.OPTIONAL_HEADER.Subsystem)"
 ```
 
   It should print `0x8664 2` (x64, GUI).
-- To remake the icon after `assets/icon.png` changes:
+- To remake the icon after `assets/ui-icons/svg/app-icon.svg` changes (run
+  `dev-tools/build_ui_icons.py` first, which renders it at 16 to 256 pixels):
 
 ```
-python -c "from PIL import Image; Image.open('assets/icon.png').convert('RGBA').save(\
-'launcher/hexmap.ico', sizes=[(16, 16), (24, 24), (32, 32), (48, 48), (64, 64)])"
+python -c "from PIL import Image; p = 'assets/ui-icons/png/app-icon-%d.png'; \
+s = (16, 24, 32, 48, 64, 128, 256); im = [Image.open(p % n) for n in s]; \
+im[-1].save('launcher/hexmap.ico', sizes=[(n, n) for n in s], append_images=im[:-1])"
 ```
 
 ## Testing it under Wine
@@ -44,5 +46,5 @@ script makes.
 See the comment at the top of `launcher.c`: it finds a pythonw (PATH, `pyw -3`, the
 Python install manager, the registry), skips any older than 3.9 or without tkinter,
 starts `main.py` from its own folder with whatever it was given, sends Python's output
-to `%TEMP%\Hex Map.log`, and shows Python's message if the app stops in its first 30
+to `%TEMP%\Hexplore.log`, and shows Python's message if the app stops in its first 30
 seconds.

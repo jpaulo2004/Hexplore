@@ -1,4 +1,4 @@
-/* Click here to start.exe: starts Hex Map on Windows without a console window.
+/* Click here to start.exe: starts Hexplore on Windows without a console window.
  *
  * It looks for a Python that runs without a console (pythonw), best first:
  *   1. pythonw.exe on PATH
@@ -9,7 +9,7 @@
  * and skips any that is older than 3.9 or has no tkinter (a quick check run
  * before using it). It then starts main.py, from this program's own folder,
  * passing along whatever this program was given (so a .hexmap file dropped on it
- * opens). Python's output goes to %TEMP%\Hex Map.log, made new on every launch.
+ * opens). Python's output goes to %TEMP%\Hexplore.log, made new on every launch.
  *
  * It watches the first 30 seconds: if the app stops with an error in that time,
  * it shows Python's message. If no Python will do, it says how to get one.
@@ -27,8 +27,8 @@
 #include <stdlib.h>
 #include <wchar.h>
 
-#define TITLE L"Hex Map"
-#define LOG_NAME L"Hex Map.log"
+#define TITLE L"Hexplore"
+#define LOG_NAME L"Hexplore.log"
 #define WATCH_MS 30000          /* how long the app is watched for an early error */
 #define CHECK_MS 20000          /* how long a Python may take to answer the check */
 #define MAX_CANDIDATES 48
@@ -285,7 +285,7 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE prev, PWSTR args, int show)
     main_py[MAX_PATH * 2 - 1] = 0;
     if (!file_exists(main_py)) {
         message(L"main.py isn't next to this program.\n\nKeep \"Click here to start.exe\" "
-                L"in the Hex Map folder, next to main.py, and start it from there.",
+                L"in the Hexplore folder, next to main.py, and start it from there.",
                 MB_ICONERROR);
         return 1;
     }
@@ -312,7 +312,7 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE prev, PWSTR args, int show)
             GetExitCodeProcess(p, &code);
             if (code != 0) {
                 read_log_tail(log, tail, SHOWN_TAIL * 3 + 1);
-                _snwprintf(text, BIG, L"Hex Map stopped while starting.\n\nPython said:\n\n"
+                _snwprintf(text, BIG, L"Hexplore stopped while starting.\n\nPython said:\n\n"
                            L"%ls\n\nThe whole message is in %ls", tail[0] ? tail :
                            L"(nothing)", log);
                 text[BIG - 1] = 0;
@@ -322,7 +322,7 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE prev, PWSTR args, int show)
         CloseHandle(p);
         return (int)code;
     }
-    message(L"Hex Map needs Python 3.9 or newer, with tkinter, and none was found on this "
+    message(L"Hexplore needs Python 3.9 or newer, with tkinter, and none was found on this "
             L"computer.\n\nInstall Python from python.org (tick \"Add python.exe to PATH\"), "
             L"then double-click this program again.\n\nOr open a terminal in this folder and "
             L"run:  py main.py", MB_ICONWARNING);

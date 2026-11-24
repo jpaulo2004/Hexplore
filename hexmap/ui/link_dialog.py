@@ -19,6 +19,7 @@ from ..photos import AIR, VOID
 from ..render import AROUND_AMOUNT, LINK_MARK, label_text
 from .dialogs import Dialog
 from .theme import MUTED
+from .widgets import Description, take_typing
 
 DRAG = 4            # pixels the pointer moves before a press pans instead of choosing
 ZOOM_STEP = 1.15
@@ -120,7 +121,7 @@ class LinkMap:
                 c.create_oval(cx - r, cy - r, cx + r, cy + r, outline=color,
                               fill=CANVAS_BG if hollow else color, width=1.5, tags=("mark",))
 
-    def mark(self, h, tag, color, dash=()):
+    def mark(self, h, tag, color):
         """Outline hex h (the one chosen, or the hex being linked)."""
         c = self.canvas
         c.delete(tag)
@@ -129,7 +130,7 @@ class LinkMap:
         cx, cy = self.center(h)
         corners = corner_offsets(self.size * 0.92, self.doc.pointy)
         c.create_polygon([p for dx, dy in corners for p in (cx + dx, cy + dy)], fill="",
-                         outline=color, width=2, dash=dash, tags=(tag,))
+                         outline=color, width=2, tags=(tag,))
 
     # ------------------------------------------------------------ pan, zoom, choose
     def _on_press(self, e):
@@ -208,9 +209,10 @@ class LinkDialog(Dialog):
         self.map.canvas.pack()
         self.chosen_label = ttk.Label(self.basic, text="", wraplength=px(440), justify="left")
         self.chosen_label.pack(anchor="w", pady=(px(4), 0))
-        ttk.Label(self.basic, text="Click a hex to choose it. Drag to move the map, scroll to "
-                                   "zoom. The dashed outline is the hex you are linking.",
-                  style="Hint.TLabel", wraplength=px(440), justify="left").pack(anchor="w")
+        Description(self.basic, None, "link.help", wrap=px(440),
+                    text="Click a hex to choose it.",
+                    more="Drag to move the map, scroll to zoom. The white outline is the hex "
+                         "you are linking.").pack(anchor="w", fill="x")
 
         # The advanced view: the coordinates in one box.
         self.advanced = ttk.Frame(g)
@@ -222,9 +224,9 @@ class LinkDialog(Dialog):
         self.coords.grid(row=0, column=1, sticky="w", pady=px(3))
         ttk.Label(self.advanced, text=f"{COORD_HINTS[mode]}, as the View section's labels",
                   style="Hint.TLabel").grid(row=0, column=2, sticky="w", padx=(px(8), 0))
-        ttk.Label(self.advanced, text="Every Level has the same grid, so this hex's own "
-                                      "place is suggested (stairs straight down, say).",
-                  style="Hint.TLabel", wraplength=px(420), justify="left").grid(
+        Description(self.advanced, None, "link.place", wrap=px(420),
+                    text="This hex's own place is suggested (stairs straight down, say).",
+                    more="Every Level has the same grid.").grid(
             row=1, column=0, columnspan=3, sticky="w", pady=(px(4), 0))
 
         # One way or both, in either view.
@@ -273,7 +275,7 @@ class LinkDialog(Dialog):
         self.error.configure(text="")
         if advanced:
             self.advanced.grid(row=2, column=0, columnspan=3, sticky="w", pady=(self.px(6), 0))
-            self.coords.focus_set()
+            take_typing(self.coords)
         else:
             self.basic.grid(row=2, column=0, columnspan=3, sticky="nsew", pady=(self.px(6), 0))
             self._level_changed()
@@ -289,7 +291,7 @@ class LinkDialog(Dialog):
         lid = self._level()
         self.map.show(lid)
         self.chosen = None if lid == self.doc.sheet.level else self.h
-        self.map.mark(self.h, "here", "#ffffff", dash=(4, 3))
+        self.map.mark(self.h, "here", "#ffffff")   # solid (9.19), as the chosen one
         self._choose(self.chosen)
 
     def _choose(self, h):

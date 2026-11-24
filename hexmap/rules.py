@@ -9,7 +9,8 @@ Conditions:
   neighbors  any / all / at least N of the neighbors in the grid have (or don't have)
              a tag
   field      a field on this hex: equals, not equals, less than, more than, contains,
-             is set
+             is set; the standard fields (9.10) Elevation and Obstructed View? too,
+             with the values the hex has from its tags or of its own
   elevation  this hex's elevation (7.23): is, is not, at least, at most, is set
 
 Auto-tags are worked out, never stored. The engine keeps doc.auto (hex -> tag ids a
@@ -34,6 +35,9 @@ ELEV_OPS = ("eq", "ne", "ge", "le", "set")
 ELEV_LABELS = {"eq": "is", "ne": "is not", "ge": "is at least", "le": "is at most",
                "set": "is set"}
 MAX_VISITS = 12   # times one hex may be re-checked in one update before it counts as unstable
+# The standard fields' ids (9.10; model.STANDARD_FIELDS defines them). A hex's value is
+# its tags' unless it has its own, kept in its fields under these ids.
+F_ELEVATION, F_OBSTRUCTED = "f_elevation", "f_obstructed"
 
 
 def new_rule_id():
@@ -312,6 +316,9 @@ class RuleEngine:
             if cell is not None and cell.fields:
                 ids = {f.id for f, _ in doc.hex_fields(h)}
                 got = {k: v for k, v in cell.fields.items() if k in ids}
+            for f, value, _own in doc.standard_fields(h):
+                if value is not None:
+                    got[f.id] = value
             self._fields[h] = got
         return got
 
@@ -477,17 +484,20 @@ class RuleEngine:
 def rule_cycles(rules, lineage, raises=None):
     """Groups of enabled rules that depend on each other in a loop: [(rule ids, flips)].
     A rule depends on another when one of its conditions mentions the other's tag or
-    one of that tag's ancestors, or tests elevation while the other's tag has one
-    (`raises(tag id)` says whether it does, 7.23). `flips` is True when the loop goes
-    through a "doesn't have" or NOT, so the rules can keep undoing each other."""
+    one of that tag's ancestors, or tests elevation or a standard field while the
+    other's tag gives a value for it (`raises(tag id)` names the standard fields it
+    gives one for, 7.23 and 9.10). `flips` is True when the loop goes through a
+    "doesn't have" or NOT, so the rules can keep undoing each other."""
     rules = [r for r in rules if r.enabled and r.add]
     edges = {r.id: {} for r in rules}
     for a in rules:
         covers = set(lineage(a.add))
-        lifts = raises is not None and raises(a.add)
+        gives = raises(a.add) if raises is not None else ()
         for b in rules:
             for c, positive in b.when.walk():
-                if any(t in covers for t in c.tags()) or (lifts and c.type == "elevation"):
+                lifted = (c.field if c.type == "field" else
+                          F_ELEVATION if c.type == "elevation" else None) in gives
+                if any(t in covers for t in c.tags()) or lifted:
                     neg = edges[a.id].get(b.id, False) or not positive
                     edges[a.id][b.id] = neg
     # Tarjan's strongly connected components.

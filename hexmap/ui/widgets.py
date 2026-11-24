@@ -1,98 +1,40 @@
 """Reusable widgets: scrolling frames, collapsible panels and sections, and the
 small images (checkboxes, color swatches) the app draws for itself."""
 
-import math
 import tkinter as tk
+import weakref
 from tkinter import ttk
 
 from . import theme
 from .drag_reorder import THRESHOLD
+from .icon_images import NORMAL, STATE2, icon_image, scale_of
+from .place import tip_area, tip_position
+from .smooth import hex_image
 from .theme import ACCENT, BG, BORDER, FIELD, MUTED, PANEL
 
 
 # ---------------------------------------------------------------------------
-# Pixel-drawn images. Tk photo images start out transparent; spans of pixels
-# are filled with put(color, to=rect), which is quick even in pure Python.
+# Small images: tag swatches are smooth hexagons drawn at run time (9.18,
+# smooth.py); the checklist's boxes come from the icon set (9.17).
 # ---------------------------------------------------------------------------
-def _hex_span(y, size, radius):
-    """Horizontal extent of a pointy-top hexagon at pixel row y (or None)."""
-    c = size / 2.0
-    dy = abs(y + 0.5 - c)
-    if dy > radius:
-        return None
-    half = min(radius * math.sqrt(3) / 2.0, (radius - dy) * math.sqrt(3))
-    x0, x1 = int(round(c - half)), int(round(c + half))
-    return (x0, x1) if x1 > x0 else None
-
-
 def swatch_image(size, color, hollow=False):
     """A small hexagon in `color`; hollow draws only a ring (an inherited color)."""
-    img = tk.PhotoImage(width=size, height=size)
-    outer = size * 0.48
-    inner = outer - max(2, size // 6)
-    for y in range(size):
-        span = _hex_span(y, size, outer)
-        if span is None:
-            continue
-        hole = _hex_span(y, size, inner) if hollow else None
-        if hole is None:
-            img.put(color, to=(span[0], y, span[1], y + 1))
-        else:
-            if hole[0] > span[0]:
-                img.put(color, to=(span[0], y, hole[0], y + 1))
-            if span[1] > hole[1]:
-                img.put(color, to=(hole[1], y, span[1], y + 1))
-    return img
+    return hex_image(color, size, 0.48, ring=max(2, size // 6) if hollow else 0)
 
 
 def blank_image(size):
     return tk.PhotoImage(width=size, height=size)
 
 
-def _thick_line(img, color, x0, y0, x1, y1, width):
-    steps = max(abs(x1 - x0), abs(y1 - y0)) * 2 + 1
-    for i in range(int(steps) + 1):
-        t = i / steps
-        x = x0 + (x1 - x0) * t
-        y = y0 + (y1 - y0) * t
-        xi, yi = int(x - width / 2.0 + 0.5), int(y - width / 2.0 + 0.5)
-        img.put(color, to=(xi, yi, xi + width, yi + width))
+CHECK_STATES = ("off", "on", "mixed", "implied", "auto", "kept", "blocked")
 
 
-def checkbox_images(size):
-    """Images for the tag checklist: off, on, mixed (some selected hexes) and
-    implied (not assigned, but a child tag is)."""
-    def box(fill, border):
-        img = tk.PhotoImage(width=size, height=size)
-        img.put(border, to=(0, 0, size, size))
-        img.put(fill, to=(1, 1, size - 1, size - 1))
-        return img
-
-    off = box(FIELD, MUTED)
-    on = box(ACCENT, ACCENT)
-    w = max(2, size // 7)
-    _thick_line(on, "#ffffff", size * 0.22, size * 0.52, size * 0.42, size * 0.72, w)
-    _thick_line(on, "#ffffff", size * 0.42, size * 0.72, size * 0.78, size * 0.28, w)
-    mixed = box(ACCENT, ACCENT)
-    m = size // 4
-    mixed.put("#ffffff", to=(m, size // 2 - w // 2, size - m, size // 2 - w // 2 + w))
-    implied = box(FIELD, MUTED)
-    d = max(2, size // 4)
-    implied.put(MUTED, to=(size // 2 - d // 2, size // 2 - d // 2,
-                           size // 2 - d // 2 + d, size // 2 - d // 2 + d))
-    # Rule tags: an outlined check (a rule adds it), a dimmer filled check (kept on the
-    # hex) and a cross (blocked on the hex).
-    auto = box(FIELD, ACCENT)
-    _thick_line(auto, ACCENT, size * 0.22, size * 0.52, size * 0.42, size * 0.72, w)
-    _thick_line(auto, ACCENT, size * 0.42, size * 0.72, size * 0.78, size * 0.28, w)
-    kept = box("#3a5aa8", "#3a5aa8")
-    _thick_line(kept, "#ffffff", size * 0.22, size * 0.52, size * 0.42, size * 0.72, w)
-    _thick_line(kept, "#ffffff", size * 0.42, size * 0.72, size * 0.78, size * 0.28, w)
-    blocked = box(FIELD, MUTED)
-    _thick_line(blocked, MUTED, size * 0.28, size * 0.28, size * 0.72, size * 0.72, w)
-    _thick_line(blocked, MUTED, size * 0.28, size * 0.72, size * 0.72, size * 0.28, w)
-    return {"off": off, "on": on, "mixed": mixed, "implied": implied, "auto": auto,
-            "kept": kept, "blocked": blocked}
+def checkbox_images(px):
+    """Images for the tag checklist (from the icon set, 9.17): off, on, mixed (some
+    selected hexes), implied (not assigned, but a child tag is), and for rule tags auto
+    (a rule adds it), kept (kept on the hex) and blocked (blocked on the hex)."""
+    scale = scale_of(px)
+    return {state: icon_image(f"check-{state}", scale) for state in CHECK_STATES}
 
 
 class SwatchCache:
@@ -116,21 +58,22 @@ class SwatchCache:
 # Chevrons drawn on a tiny canvas
 # ---------------------------------------------------------------------------
 class Chevron(tk.Canvas):
-    def __init__(self, parent, size, direction, bg=PANEL, color=MUTED):
-        super().__init__(parent, width=size, height=size, bg=bg, highlightthickness=0, bd=0,
+    """A fold or scroll arrow, from the icon set (9.17): `size` is its design size, 10,
+    12 or 14 pixels (icons chevron-<direction>, -12 and -10)."""
+
+    def __init__(self, parent, px, size, direction, bg=PANEL):
+        s = px(size)
+        super().__init__(parent, width=s, height=s, bg=bg, highlightthickness=0, bd=0,
                          cursor="hand2")
-        self.size = size
-        self.color = color
+        self.px, self.design = px, size
+        self._item = self.create_image(s / 2, s / 2)
         self.set(direction)
 
     def set(self, direction):
-        self.delete("all")
-        s = self.size
-        a, b, m = s * 0.3, s * 0.7, s * 0.5
-        pts = {"right": (a, s * 0.2, b, m, a, s * 0.8),
-               "left": (b, s * 0.2, a, m, b, s * 0.8),
-               "down": (s * 0.2, a, s * 0.8, a, m, b)}[direction]
-        self.create_polygon(pts, fill=self.color, outline="")
+        suffix = "" if self.design == 14 else f"-{self.design}"
+        self.itemconfigure(self._item, image=icon_image(f"chevron-{direction}{suffix}",
+                                                        scale_of(self.px), master=self,
+                                                        bg=self.cget("bg")))
 
 
 # ---------------------------------------------------------------------------
@@ -253,7 +196,7 @@ class SidePanel(tk.Frame):
         self.on_toggle = on_toggle
         self.collapsed = False
         self.strip = tk.Frame(self, bg=PANEL, width=px(16), cursor="hand2")
-        self.chevron = Chevron(self.strip, px(14), "left" if side == "left" else "right")
+        self.chevron = Chevron(self.strip, px, 14, "left" if side == "left" else "right")
         self.chevron.pack(side="top", pady=(px(8), 0))
         self.column = tk.Frame(self, bg=PANEL)
         self.top = tk.Frame(self.column, bg=PANEL)
@@ -330,11 +273,14 @@ class Section:
         self._header_pady = (px(12), px(5))
         self.header.pack(fill="x", pady=self._header_pady)
         self.out = False   # popped out of its panel (7.28)
-        self.chevron = Chevron(self.header, px(12), "down")
+        self.chevron = Chevron(self.header, px, 12, "down")
         self.chevron.pack(side="left", padx=(0, px(4)))
         self.label = ttk.Label(self.header, text=title.upper(), style="Header.TLabel",
                                cursor="hand2")
         self.label.pack(side="left")
+        # Section headers fold and move (9.06 gives them a tooltip).
+        for w in (self.header, self.label):
+            Tooltip(w, "Click to fold or unfold it; drag it up or down to move it")
         if tools is not None:
             tools(self.header)
         self.body = ttk.Frame(self.frame)
@@ -445,14 +391,11 @@ def make_text(parent, fonts, **kw):
 
 
 def legend_hex(parent, color, size):
-    """The small outlined hexagon used as a legend next to overlay checkboxes."""
+    """The small outlined hexagon used as a legend next to overlay checkboxes (smooth,
+    9.18)."""
     cv = tk.Canvas(parent, width=size, height=size, bg=PANEL, highlightthickness=0, bd=0)
-    r = size * 0.42
-    pts = []
-    for i in range(6):
-        a = math.radians(60 * i - 30)
-        pts += [size / 2 + r * math.cos(a), size / 2 + r * math.sin(a)]
-    cv.create_polygon(pts, fill="", outline=color, width=2)
+    cv.create_image(size / 2, size / 2, image=hex_image(None, size, 0.42, outline=color,
+                                                        bg=PANEL, master=cv, line=2))
     return cv
 
 
@@ -470,6 +413,13 @@ class Tooltip:
         self.wrap = wrap
         self._job = None
         self._tip = None
+        # One tooltip per widget (9.06): a later one replaces the earlier, and the
+        # attribute tells the fallback (ui/tips.py) that the control has one.
+        old = getattr(widget, "_tooltip", None)
+        if old is not None:
+            old.disabled = True
+        self.disabled = False
+        widget._tooltip = self
         widget.bind("<Enter>", self._enter, add="+")
         widget.bind("<Leave>", self._leave, add="+")
         widget.bind("<ButtonPress>", self._leave, add="+")
@@ -482,7 +432,8 @@ class Tooltip:
 
     def _enter(self, e=None):
         self._cancel()
-        self._job = self.widget.after(self.DELAY, self._show)
+        if not self.disabled:
+            self._job = self.widget.after(self.DELAY, self._show)
 
     def _leave(self, e=None):
         self._cancel()
@@ -495,19 +446,35 @@ class Tooltip:
             self.widget.after_cancel(self._job)
             self._job = None
 
+    def anchor(self):
+        """(x, y, flip_y): where the tooltip goes, under its widget, and the y its
+        bottom edge goes to when it flips above, near the screen's bottom."""
+        w = self.widget
+        return w.winfo_rootx() + 6, w.winfo_rooty() + w.winfo_height() + 4, w.winfo_rooty() - 4
+
     def _show(self):
         self._job = None
         text = self.current_text()
         if not text or not self.widget.winfo_viewable():
             return
         tip = self._tip = tk.Toplevel(self.widget)
+        tip.withdraw()   # measured first, then shown where it fits
         tip.wm_overrideredirect(True)
-        tk.Label(tip, text=text, bg=FIELD, fg=theme.FG, bd=0, padx=7, pady=3,
-                 highlightthickness=1, highlightbackground=BORDER, justify="left",
-                 wraplength=self.wrap).pack()
-        x = self.widget.winfo_rootx() + 6
-        y = self.widget.winfo_rooty() + self.widget.winfo_height() + 4
+        label = tk.Label(tip, text=text, bg=FIELD, fg=theme.FG, bd=0, padx=7, pady=3,
+                         highlightthickness=1, highlightbackground=BORDER, justify="left",
+                         wraplength=self.wrap)
+        label.pack()
+        # Kept on the screen, or the monitor's work area on Windows (9.05), through the
+        # one placement helper every tooltip uses.
+        x, y, flip_y = self.anchor()
+        area = tip_area(self.widget.winfo_toplevel(), x, y)
+        tip.update_idletasks()
+        if tip.winfo_reqwidth() > area[2]:   # wider than the screen: wrap to it
+            label.configure(wraplength=area[2] - 24)
+            tip.update_idletasks()
+        x, y = tip_position(area, tip.winfo_reqwidth(), tip.winfo_reqheight(), x, y, flip_y)
         tip.geometry(f"+{x}+{y}")
+        tip.deiconify()
         try:
             tip.attributes("-topmost", True)
         except tk.TclError:
@@ -525,20 +492,230 @@ class TreeTooltip(Tooltip):
         tree.bind("<Motion>", self._motion, add="+")
 
     def current_text(self):
+        if isinstance(self._row, tuple):   # a column heading (9.06)
+            from .tips import heading_text
+            return heading_text(self.widget, self._row[1])
         return self.row_text(self._row) if self._row else ""
 
     def _motion(self, e):
-        row = self.widget.identify_row(e.y)
+        if self.disabled:
+            return
+        tree = self.widget
+        if tree.identify_region(e.x, e.y) == "heading":
+            row = ("heading", tree.identify_column(e.x))
+        else:
+            row = tree.identify_row(e.y)
         if row != self._row:
             self._row = row
             self._leave()
-            if row and self.row_text(row):
+            if row and self.current_text():
                 self._job = self.widget.after(self.DELAY, self._show)
 
-    def _show(self):
-        super()._show()
-        if self._tip is not None:
-            # Next to the pointer rather than under the whole tree.
-            x = self.widget.winfo_pointerx() + 14
-            y = self.widget.winfo_pointery() + 12
-            self._tip.geometry(f"+{x}+{y}")
+    def anchor(self):
+        # Next to the pointer rather than under the whole tree.
+        x, y = self.widget.winfo_pointerx(), self.widget.winfo_pointery()
+        return x + 14, y + 12, y - 8
+
+
+# Widgets you type into (9.08); a read-only dropdown isn't one.
+TEXT_BOXES = ("TEntry", "Entry", "TSpinbox", "Spinbox", "TCombobox", "Text")
+
+
+def is_text_box(w):
+    try:
+        cls = w.winfo_class()
+        if cls not in TEXT_BOXES:
+            return False
+        state = str(w.cget("state"))
+    except tk.TclError:
+        return False
+    return state not in ("disabled", "readonly")
+
+
+def first_text_box(container):
+    """The first box you can type into in `container` (in the order it was built)."""
+    stack = [container]
+    while stack:
+        w = stack.pop(0)
+        if w is not container and is_text_box(w):
+            return w
+        stack[0:0] = w.winfo_children()
+    return None
+
+
+def take_typing(box):
+    """The one helper for every text box that appears (9.08): give it the keyboard focus
+    with its text selected, so what you type replaces it at once, without clicking it.
+    Done when Tk is idle, once the window holding it shows."""
+    def go():
+        try:
+            if not box.winfo_exists():
+                return
+            box.focus_force()
+            if box.winfo_class() == "Text":
+                box.tag_add("sel", "1.0", "end-1c")
+                box.mark_set("insert", "end-1c")
+            else:
+                box.selection_range(0, "end")
+                box.icursor("end")
+        except tk.TclError:
+            pass
+    box.after_idle(go)
+
+
+class FitText(tk.Label):
+    """A line of text in a toolbar row (9.03): one line where it fits, else wrapped to
+    `lines` lines in the room the row leaves it (two small lines fit the row's height,
+    so the toolbar never changes height), cut with "…" past that. Its tooltip always
+    has the whole text."""
+
+    def __init__(self, parent, text, font, bg, fg=MUTED, lines=2, tip_wrap=420):
+        super().__init__(parent, text=text, font=font, bg=bg, fg=fg, justify="left",
+                         anchor="w", bd=0, padx=0, pady=0)
+        self.full = text
+        self.lines = lines
+        self._width = None
+        self.bind("<Configure>", lambda e: self._fit())
+        self.tooltip = Tooltip(self, lambda: self.full, wrap=tip_wrap)
+
+    def set(self, text):
+        if text != self.full:
+            self.full = text
+            self._width = None
+            self.configure(text=text)
+            self._fit()
+
+    def _fit(self):
+        width = self.winfo_width()
+        if width <= 1 or width == self._width:
+            return
+        self._width = width
+        self.configure(text=fit_lines(self.full, tkfont_of(self), width, self.lines))
+
+
+def tkfont_of(widget):
+    from tkinter import font as tkfont
+    return tkfont.Font(font=widget.cget("font"))
+
+
+def fit_lines(text, font, width, lines):
+    """`text` wrapped at word breaks to `width` pixels in `font`, at most `lines` lines;
+    the last line ends with "…" when the text goes on."""
+    if font.measure(text) <= width:
+        return text
+    out, words = [], text.split()
+    while words and len(out) < lines:
+        line = words.pop(0)
+        while words and font.measure(line + " " + words[0]) <= width:
+            line += " " + words.pop(0)
+        out.append(line)
+    if words or font.measure(out[-1]) > width:
+        # Cut at a word break, or inside a word that is too long on its own.
+        last = out[-1].split()
+        while len(last) > 1 and font.measure(" ".join(last) + " …") > width:
+            last.pop()
+        last = " ".join(last)
+        while last and font.measure(last + " …") > width:
+            last = last[:-1].rstrip()
+        out[-1] = (last + " …") if last else "…"
+    return "\n".join(out)
+
+
+class Description(tk.Frame):
+    """A section's or dialog's description (9.07): a small "i" at its start folds it to
+    one line (its first words and "…"), and unfolds it again; the fold is remembered by
+    `key` in the settings ("folded_descriptions"), for every description with that key.
+    `more` is a longer explanation, shown in the text's tooltip. With no text it shows
+    nothing. It stands in for a label: configure(text=...) and cget("text") work."""
+
+    _all = weakref.WeakSet()
+    SETTING = "folded_descriptions"
+    default_app = None   # the app, for dialogs that aren't given it (set by the app)
+
+    def __init__(self, parent, app, key, text="", wrap=300, more="", bg=PANEL):
+        super().__init__(parent, bg=bg)
+        app = app or Description.default_app
+        self.app, self.key, self.wrap = app, key, wrap
+        self.full, self.more = text, more
+        px = app.px
+        s = px(12)
+        # The "i" (icon "info"; brighter under the pointer, 9.17).
+        self.icon = tk.Canvas(self, width=s, height=s, bg=bg, highlightthickness=0, bd=0,
+                              cursor="hand2")
+        self._icon_item = self.icon.create_image(s / 2, s / 2)
+        self._draw_icon(NORMAL)
+        self.icon.bind("<Button-1>", lambda e: self.toggle())
+        self.icon.bind("<Enter>", lambda e: self._draw_icon(STATE2), add="+")
+        self.icon.bind("<Leave>", lambda e: self._draw_icon(NORMAL), add="+")
+        Tooltip(self.icon, lambda: "Show the whole description" if self.folded()
+                else "Fold the description to one line")
+        self.label = tk.Label(self, bg=bg, fg=MUTED, font=app.fonts.small, justify="left",
+                              anchor="w", bd=0, padx=0, pady=0)
+        self.label.bind("<Button-1>", lambda e: self.folded() and self.toggle())
+        Tooltip(self.label, self._tip, wrap=px(360))
+        Description._all.add(self)
+        self._apply()
+
+    def _draw_icon(self, state):
+        self.icon.itemconfigure(self._icon_item, image=icon_image(
+            "info", scale_of(self.app.px), state, self.icon, self.icon.cget("bg")))
+
+    def _tip(self):
+        if self.folded():
+            return "\n\n".join(t for t in (self.full, self.more) if t)
+        return self.more
+
+    def folded(self):
+        keys = self.app.settings.get(self.SETTING)
+        return isinstance(keys, list) and self.key in keys
+
+    def toggle(self):
+        keys = self.app.settings.get(self.SETTING)
+        keys = [k for k in keys if isinstance(k, str)] if isinstance(keys, list) else []
+        if self.key in keys:
+            keys.remove(self.key)
+        else:
+            keys.append(self.key)
+        self.app.settings.set(self.SETTING, keys)
+        for d in list(Description._all):
+            if d.key == self.key and d.app is self.app:
+                d._apply()
+
+    def set(self, text, more=None):
+        self.full = text
+        if more is not None:
+            self.more = more
+        self._apply()
+
+    def _apply(self):
+        try:
+            if not self.winfo_exists():
+                return
+        except tk.TclError:
+            return
+        if not self.full:
+            self.icon.pack_forget()
+            self.label.pack_forget()
+            self.configure(height=1)
+            return
+        if self.folded():
+            text = fit_lines(self.full, tkfont_of(self.label), self.wrap, 1)
+            self.label.configure(text=text, wraplength=0, cursor="hand2")
+        else:
+            self.label.configure(text=self.full, wraplength=self.wrap, cursor="")
+        if not self.icon.winfo_manager():
+            self.icon.pack(side="left", anchor="n", padx=(0, self.app.px(4)),
+                           pady=(self.app.px(1), 0))
+            self.label.pack(side="left", fill="x", expand=True, anchor="w")
+
+    # A stand-in for a label: the notes set their text this way.
+    def configure(self, cnf=None, **kw):
+        if "text" in kw:
+            self.set(kw.pop("text"))
+        if cnf or kw:
+            return super().configure(cnf, **kw)
+    config = configure
+
+    def cget(self, key):
+        return self.full if key == "text" else super().cget(key)
+

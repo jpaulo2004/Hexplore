@@ -6,6 +6,8 @@ carries."""
 import tkinter as tk
 from tkinter import ttk
 
+from .widgets import Description
+
 
 class IconPanel:
     def __init__(self, parent, app):
@@ -24,13 +26,13 @@ class IconPanel:
         self.link_menu = tk.Menu(self.link_button, tearoff=False, postcommand=self._fill_menu)
         self.link_button.configure(menu=self.link_menu)
         self.link_button.pack(anchor="w", pady=(px(6), 0))
-        ttk.Label(parent, text="Pick icons in the Icon Stamp's strip on the toolbar, and make "
-                               "your own with its + or in Edit > Icon Palettes.... Click or "
-                               "drag across hexes to stamp; Shift+click removes. Drag an icon "
-                               "from the strip onto the map to place it freely. An icon's "
-                               "tags go to every hex with that icon.",
-                  style="Hint.TLabel", wraplength=px(300), justify="left").pack(
-            anchor="w", pady=(px(4), 0))
+        Description(parent, app, "icons.about", wrap=px(300),
+                    text="Pick icons in the Icon Stamp's strip, or drag one onto the map.",
+                    more="Make your own with the strip's + or in Edit > Icon Palettes.... "
+                         "Click or drag across hexes to stamp; Shift+click removes. An icon "
+                         "dragged from the strip goes exactly where you drop it. An icon's "
+                         "tags go to every hex with that icon.").pack(
+            anchor="w", fill="x", pady=(px(4), 0))
 
     def _fill_menu(self):
         """The Icon Stamp's icon first, then every icon palette's icons."""

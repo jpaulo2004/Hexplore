@@ -6,6 +6,7 @@ import tkinter.font as tkfont
 from tkinter import ttk
 
 from ..colors import FG, LINE
+from .icon_images import NORMAL, STATE2, icon_image, scale_of
 
 IS_MAC = sys.platform == "darwin"
 
@@ -89,7 +90,8 @@ def setup_style(root, px):
            lightcolor=[("pressed", ACCENT), ("active", BUTTON_HOVER)],
            darkcolor=[("pressed", ACCENT), ("active", BUTTON_HOVER)])
     st.configure("Small.TButton", padding=(px(6), px(2)), font=fonts.small, width=0)
-    st.configure("Bar.TButton", padding=(px(8), px(4)), width=0)
+    # The toolbar is one row (9.03), so its buttons are a little tighter to fit 1280 px.
+    st.configure("Bar.TButton", padding=(px(5), px(4)), width=0)
     st.configure("Accent.TButton", background=ACCENT, foreground="#ffffff",
                  bordercolor=ACCENT, lightcolor=ACCENT, darkcolor=ACCENT)
     st.map("Accent.TButton", background=[("active", ACCENT_HOVER)],
@@ -99,14 +101,14 @@ def setup_style(root, px):
     st.map("TMenubutton", background=[("active", BUTTON_HOVER)])
 
     st.configure("Toolbutton", background=BUTTON, foreground=FG, relief="flat",
-                 padding=(px(8), px(5)), anchor="center", **flat)
+                 padding=(px(5), px(5)), anchor="center", **flat)
     st.map("Toolbutton",
            relief=[("selected", "flat"), ("pressed", "flat"), ("active", "flat")],
            background=[("selected", "active", ACCENT_HOVER), ("selected", ACCENT),
                        ("active", BUTTON_HOVER)],
            foreground=[("selected", "#ffffff")],
            lightcolor=[("selected", ACCENT)], darkcolor=[("selected", ACCENT)])
-    st.configure("Mode.Toolbutton", padding=(px(8), px(5)))   # the Paint | Annotate | Showcase switch
+    st.configure("Mode.Toolbutton", padding=(px(5), px(5)))   # the Paint | Annotate | Showcase switch
     st.configure("Small.Toolbutton", padding=(px(7), px(3)), font=fonts.small)
     st.configure("Strip.TButton", background=PANEL, foreground=MUTED, padding=(px(1), px(8)),
                  bordercolor=PANEL, lightcolor=PANEL, darkcolor=PANEL, font=fonts.bold)
@@ -180,7 +182,81 @@ def setup_style(root, px):
                      bordercolor=PANEL, arrowcolor=MUTED, lightcolor=BUTTON, darkcolor=BUTTON,
                      gripcount=0)
         st.map(f"{orient}.TScrollbar", background=[("active", BUTTON_HOVER)])
+    _image_elements(root, st, px)
     return fonts
+
+
+# Tk's own widgets' small parts as images from the icon set (9.18): the element each
+# replaces in clam's layouts, and its images: (the states that show another image and
+# its id, the first image's id, a color to lay them over). "--state2" names an icon's
+# second state.
+IMAGE_ELEMENTS = (
+    ("Checkbutton.indicator",
+     [(("disabled", "selected"), "ttk-check-on-disabled"), (("disabled",), "ttk-check-disabled"),
+      (("alternate",), "ttk-check-mixed"), (("selected",), "ttk-check-on")], "ttk-check", PANEL),
+    ("Radiobutton.indicator",
+     [(("disabled", "selected"), "ttk-radio-on-disabled"), (("disabled",), "ttk-radio-disabled"),
+      (("selected",), "ttk-radio-on")], "ttk-radio", PANEL),
+    ("Combobox.downarrow",
+     [(("disabled",), "ttk-combo-arrow--state2")], "ttk-combo-arrow", None),
+    ("Vertical.Scrollbar.uparrow",
+     [(("pressed",), "ttk-scroll-up--state2"), (("active",), "ttk-scroll-up--state2")],
+     "ttk-scroll-up", None),
+    ("Vertical.Scrollbar.downarrow",
+     [(("pressed",), "ttk-scroll-down--state2"), (("active",), "ttk-scroll-down--state2")],
+     "ttk-scroll-down", None),
+    ("Horizontal.Scrollbar.leftarrow",
+     [(("pressed",), "ttk-scroll-left--state2"), (("active",), "ttk-scroll-left--state2")],
+     "ttk-scroll-left", None),
+    ("Horizontal.Scrollbar.rightarrow",
+     [(("pressed",), "ttk-scroll-right--state2"), (("active",), "ttk-scroll-right--state2")],
+     "ttk-scroll-right", None),
+    ("Spinbox.uparrow",
+     [(("pressed",), "ttk-spin-up--state2"), (("active",), "ttk-spin-up--state2")],
+     "ttk-spin-up", None),
+    ("Spinbox.downarrow",
+     [(("pressed",), "ttk-spin-down--state2"), (("active",), "ttk-spin-down--state2")],
+     "ttk-spin-down", None),
+)
+LAYOUTS = ("TCheckbutton", "TRadiobutton", "TCombobox", "Vertical.TScrollbar",
+           "Horizontal.TScrollbar", "TSpinbox")
+
+
+def _image(root, px, name, bg):
+    """An icon's image; "<id>--state2" names its second state."""
+    icon, _, second = name.partition("--")
+    return icon_image(icon, scale_of(px), STATE2 if second else NORMAL, root, bg)
+
+
+def _image_elements(root, st, px):
+    """Smooth checkboxes, radio buttons and arrows (9.18): image elements made from the
+    icon set, swapped into clam's layouts in place of its drawn ones. Each UI scale has
+    its own ("hx150.Checkbutton.indicator"), so a window drawn again at another scale
+    (9.19) gets its own size. Their images are kept with the window (icon_images), so
+    they live as long as the styles."""
+    prefix = f"hx{round(scale_of(px) * 100)}."
+    swap = {}
+    for old, states, base, bg in IMAGE_ELEMENTS:
+        new = prefix + old
+        if new not in st.element_names():
+            spec = [state + (_image(root, px, name, bg),) for state, name in states]
+            pad = (0, 0, px(6), 0) if old.endswith("indicator") else 0
+            st.element_create(new, "image", _image(root, px, base, bg), *spec, sticky="",
+                              padding=pad)
+        swap[old] = new
+
+    def walk(layout):
+        return [(swap.get(_original(name), name),
+                 dict(opts, children=walk(opts["children"])) if "children" in opts else opts)
+                for name, opts in layout]
+    for style in LAYOUTS:
+        st.layout(style, walk(st.layout(style)))
+
+
+def _original(element):
+    """clam's element an image element stands for: "hx100.Spinbox.uparrow" for
+    "Spinbox.uparrow"."""
+    return element.split(".", 1)[1] if element.startswith("hx") else element
 
 
 def text_widget_options(fonts):
@@ -188,4 +264,3 @@ def text_widget_options(fonts):
     return dict(bg=FIELD, fg=FG, insertbackground=FG, selectbackground=ACCENT,
                 selectforeground="#ffffff", highlightthickness=1, highlightbackground=BORDER,
                 highlightcolor=ACCENT, relief="flat", bd=0, font=fonts.ui)
-

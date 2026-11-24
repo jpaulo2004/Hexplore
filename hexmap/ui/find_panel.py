@@ -5,7 +5,8 @@ from tkinter import ttk
 
 from ..render import label_text
 from .theme import MUTED
-from .widgets import make_listbox
+from .tips import SECTION_TIPS, apply_tips
+from .widgets import Tooltip, make_listbox
 
 MAX_RESULTS = 1000
 
@@ -55,6 +56,10 @@ class FindPanel:
         self.result_list.pack(side="left", fill="x", expand=True)
         sb.pack(side="right", fill="y")
         self.result_list.bind("<<ListboxSelect>>", self._on_result)
+        # Tooltips (9.06).
+        Tooltip(self.result_list, "The hexes found: click one to go to it")
+        Tooltip(self.tag_list, "Find hexes with any of the tags picked (click to pick several)")
+        apply_tips(parent, SECTION_TIPS["Find"], app)
 
     @property
     def active(self):

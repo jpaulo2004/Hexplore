@@ -24,9 +24,9 @@ from ..hexmath import MAX_ACROSS
 from ..sheets import DEFAULT_ACROSS, FIT_ONE, FIT_SHARED, FITS, SURFACE
 from .dialogs import ScaleDialog, StringDialog
 from .drag_reorder import THRESHOLD, for_treeview
-from .eye import eye_image
-from .widgets import Chevron
-from .theme import ACCENT, FG, MUTED
+from .icon_images import icon_image, scale_of
+from .widgets import Chevron, Description, TreeTooltip
+from .theme import ACCENT, MUTED
 
 IMAGE_FG = "#c9b98f"   # image layers' rows: a warm grey, apart from the Levels
 
@@ -42,8 +42,8 @@ class LayersPanel:
         self.app = app
         self.doc = app.doc
         px = app.px
-        self.hint = ttk.Label(parent, text="", style="Hint.TLabel", wraplength=px(300),
-                              justify="left")
+        # Descriptions fold away (9.07); the longer part of each is in its tooltip.
+        self.hint = Description(parent, app, "layers.levels", wrap=px(300))
         self.hint.pack(anchor="w", pady=(0, px(6)))
         frame = ttk.Frame(parent)
         frame.pack(fill="x")
@@ -55,13 +55,13 @@ class LayersPanel:
         self.tree.tag_configure("empty", foreground=MUTED)
         self.tree.tag_configure("image", foreground=IMAGE_FG)
         self.tree.tag_configure("picked", foreground=ACCENT)
+        # Each row's eye, % and name say what they do (9.06).
+        TreeTooltip(self.tree, self._row_tip)
         self.image = None   # the image layer picked in the list, or None (8.15)
-        # The eyes: open (shown), closed (hidden), and the working Level's, drawn in
-        # the selected row's white since it is always drawn.
-        w, h = px(18), px(11)
-        self.eyes = {"shown": eye_image(self.tree, w, h, FG),
-                     "hidden": eye_image(self.tree, w, h, MUTED, closed=True),
-                     "working": eye_image(self.tree, w, h, "#ffffff")}
+        # The eyes (icons eye-shown, eye-hidden, eye-working, 9.17): open, closed, and
+        # the working Level's, in the selected row's white since it is always drawn.
+        self.eyes = {k: icon_image(f"eye-{k}", scale_of(px), master=self.tree)
+                     for k in ("shown", "hidden", "working")}
         sb = ttk.Scrollbar(frame, orient="vertical", command=self.tree.yview)
         self.tree.configure(yscrollcommand=sb.set)
         self.tree.pack(side="left", fill="x", expand=True)
@@ -90,11 +90,9 @@ class LayersPanel:
                 b.pack(side="left", padx=(0, px(4)))
                 self.buttons.append(b)
         self._build_place_box(parent, f)
-        self.stack_note = ttk.Label(parent, text="", style="Hint.TLabel", wraplength=px(300),
-                                    justify="left")
+        self.stack_note = Description(parent, app, "layers.stack", wrap=px(300))
         self.stack_note.pack(anchor="w", pady=(px(6), 0))
-        self.image_note = ttk.Label(parent, text="", style="Hint.TLabel", wraplength=px(300),
-                                    justify="left")
+        self.image_note = Description(parent, app, "layers.images", wrap=px(300))
         self.image_note.pack(anchor="w", pady=(px(4), 0))
 
         ttk.Label(parent, text="Scales", style="Sub.TLabel").pack(anchor="w",
@@ -115,14 +113,13 @@ class LayersPanel:
                 b = ttk.Button(f, text=text, style="Small.TButton", takefocus=0, command=cmd)
                 b.pack(side="left", padx=(0, px(4)))
                 self.scale_buttons.append(b)
-        self.scale_note = ttk.Label(parent, text="", style="Hint.TLabel", wraplength=px(300),
-                                    justify="left")
+        self.scale_note = Description(parent, app, "layers.scales", wrap=px(300))
         self.scale_note.pack(anchor="w", pady=(px(4), 0))
         # A small fold under the Scales for options few will need (7.22). It starts
         # closed; its header says when an option in it is on.
         self.adv_bar = ttk.Frame(parent, cursor="hand2")
         self.adv_bar.pack(anchor="w", pady=(px(8), 0))
-        self.adv_chevron = Chevron(self.adv_bar, px(10), "right")
+        self.adv_chevron = Chevron(self.adv_bar, px, 10, "right")
         self.adv_chevron.pack(side="left", padx=(0, px(3)))
         self.adv_head = ttk.Label(self.adv_bar, text="", style="Sub.TLabel", cursor="hand2")
         self.adv_head.pack(side="left")
@@ -133,9 +130,6 @@ class LayersPanel:
         ttk.Checkbutton(self.adv_body, text="Show the big hexes around",
                         variable=self.around_var, takefocus=0,
                         command=self._around_changed).pack(anchor="w", pady=(px(4), 0))
-        ttk.Label(self.adv_body, text="When you look closer at a big hex, also show the six "
-                  "big hexes around it, dimmed. You can paint and tag them too.",
-                  style="Hint.TLabel", wraplength=px(300), justify="left").pack(anchor="w")
         self.adv_open = False
         self._advanced_head()
         self._refreshing = False
@@ -177,14 +171,15 @@ class LayersPanel:
             tree.item(lid, image=self.eyes[eye], values=(f"{pct}%",))
         keys = self.app.shortcut_text("level.ghost")
         if len(doc.levels) < 2:
-            text = ("Add a Level to see it under or over this one: its eye shows or hides "
-                    "it, and its % says how strongly it draws.")
+            self.stack_note.set("Add a Level to stack it over or under this one.",
+                                "Its eye shows or hides it, and its % says how strongly it "
+                                "draws.")
         else:
-            text = ("The bold Level is the one you work on: it is always drawn. Click an "
-                    "eye to show or hide another Level; drag a % sideways, or click it, to "
-                    "set how strongly a Level draws."
-                    + (f" {keys} hides the other Levels or brings them back." if keys else ""))
-        self.stack_note.configure(text=text)
+            self.stack_note.set(
+                "The bold Level is the one you work on: it always shows.",
+                "Click an eye to show or hide another Level; drag a % sideways, or click "
+                "it, to set how strongly a Level draws."
+                + (f" {keys} hides the other Levels or brings them back." if keys else ""))
 
     def _part(self, x, y):
         """Which part of a row is at (x, y): "eye", "opacity" or None."""
@@ -201,6 +196,18 @@ class LayersPanel:
             return self.doc.image_view(lid).opacity
         v = self.doc.view_of(lid)
         return v.work_opacity if lid == self.doc.sheet.level else v.opacity
+
+    def _row_tip(self, lid):
+        """A row's tooltip (9.06): what its eye, its % and its name do."""
+        if self.doc.image_layer(lid) is not None:
+            return ("An image layer. Eye: show or hide it. %: drag sideways or click to set "
+                    "how strongly it shows. Click the name to place it on the map; drag the "
+                    "row to move it among the Levels.")
+        if self.doc.level(lid) is None:
+            return ""
+        return ("A Level. Eye: show or hide it (the one you work on always shows). %: drag "
+                "sideways or click to set how strongly it shows. Click the name to work on "
+                "it; double-click to rename it; drag the row to move it.")
 
     def _name(self, lid):
         im = self.doc.image_layer(lid)
@@ -337,9 +344,9 @@ class LayersPanel:
         app = self.app
         down, up = app.shortcut_text("level.down"), app.shortcut_text("level.up")
         keys = f" {down} goes down, {up} up." if down or up else ""
-        self.hint.configure(text="Each Level has its own hexes on the same grid: sky islands "
-                                 f"above the Surface, caves below.{keys} Drag a Level to "
-                                 "move it.")
+        self.hint.set("Levels: sky islands above the Surface, caves below.",
+                      f"Each Level has its own hexes on the same grid.{keys} Drag a Level "
+                      "to move it.")
         self.buttons[5].state(["disabled"] if shown == SURFACE and self.image is None
                               else ["!disabled"])
         self.refresh_images_note()
@@ -377,11 +384,12 @@ class LayersPanel:
         ttk.Checkbutton(box, text="Lock", variable=self.lock_var, takefocus=0,
                         command=self._lock_changed).grid(row=2, column=2, columnspan=2,
                                                          sticky="w", padx=(px(10), 0))
-        ttk.Label(box, text="Centre and size in base Scale hexes, rotation in degrees. "
-                  "On the map: drag the picture to move it, a corner to resize it (Shift "
-                  "keeps its shape), the round knob to turn it (Shift: 15° steps).",
-                  style="Hint.TLabel", wraplength=px(300), justify="left").grid(
-            row=3, column=0, columnspan=4, sticky="w", pady=(px(3), 0))
+        Description(box, self.app, "layers.place", wrap=px(300),
+                    text="Center and size in base Scale hexes, rotation in degrees.",
+                    more="On the map: drag the picture to move it, a corner to resize it "
+                         "(Shift keeps its shape), the round knob to turn it (Shift: 15° "
+                         "steps).").grid(row=3, column=0, columnspan=4, sticky="w",
+                                         pady=(px(3), 0))
 
     def show_place(self, place=None):
         """Show the picked image's place in the number boxes (`place` while it is being
@@ -440,15 +448,14 @@ class LayersPanel:
         """Under the list: what an image row is, or that images need Pillow."""
         doc = self.doc
         if not doc.images:
-            self.image_note.configure(text="")
-            return
-        if not self.app.image_tiles.available:
-            text = ("Images need Pillow to show (Help > Install Pillow...): until then each "
-                    "shows as an outline on the map.")
+            self.image_note.set("", "")
+        elif not self.app.image_tiles.available:
+            self.image_note.set("Images need Pillow to show (Help > Install Pillow...).",
+                                "Until then each shows as an outline on the map.")
         else:
-            text = ("Images sit in the stack like Levels, under or over them, but have no "
-                    "hexes, so they are never the Level you work on. Click one to pick it.")
-        self.image_note.configure(text=text)
+            self.image_note.set("Images sit among the Levels but have no hexes.",
+                                "So an image is never the Level you work on. Click one to "
+                                "pick it.")
 
     # ------------------------------------------------------------ scales
     def refresh_scales(self):
@@ -472,12 +479,12 @@ class LayersPanel:
         tree.configure(height=max(2, min(6, len(doc.scales))))
         self._refreshing = False
         back = self.app.shortcut_text("scale.up")
-        self.scale_note.configure(
-            text="The base Scale holds the grid. It and the Scales above it are shown "
-                 "whole: click one here. Alt+click a hex to see it at the next smaller "
-                 f"Scale; {back + ' or ' if back else ''}a Scale higher in this list goes "
-                 "back up. Hexes show their big hex's paint and tags until you give them "
-                 "their own.")
+        self.scale_note.set(
+            "Alt+click a hex to see it at the next smaller Scale.",
+            "The base Scale holds the grid. It and the Scales above it are shown whole: "
+            f"click one here. {back + ' or ' if back else ''}A Scale higher in this list goes "
+            "back up. Hexes show their big hex's paint and tags until you give them their "
+            "own.")
         self.scale_buttons[-2].state(["disabled"] if doc.top_scale == 0 else ["!disabled"])
         self.scale_buttons[-1].state(["disabled"] if doc.bottom_scale == 0 else ["!disabled"])
 

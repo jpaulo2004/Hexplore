@@ -10,7 +10,8 @@ floating over the map have (7.25).
 
 import tkinter as tk
 
-from .floating import Spot
+from .floating import Spot, draw_grip
+from .icon_images import icon_image, scale_of
 from .theme import ACCENT, BORDER, BUTTON, FG, MUTED, PANEL
 
 TAG = "hud"
@@ -39,22 +40,19 @@ class HoverCard:
         self.head = c.create_rectangle(0, 0, 1, 1, fill=BUTTON, outline="", tags=(TAG, HEAD_TAG))
         self.head_text = c.create_text(0, 0, text="HOVER", anchor="w", fill=MUTED,
                                        font=fonts.header, tags=(TAG, HEAD_TAG))
-        self.grip = [c.create_oval(0, 0, 1, 1, fill=MUTED, outline="", tags=(TAG, HEAD_TAG))
-                     for _ in range(6)]
-        # The stash symbol (a bar with an arrow up to it), drawn as the panels' is.
-        w = max(1.0, px(1.6))
+        # The grip, the stash symbol and the dock symbol are the panels' icons (9.17):
+        # grip-row, stash and dock (dock shown only in Paint, 8.03).
+        scale = scale_of(px)
+        self.grip = draw_grip(c, 0, 0, px, (TAG, HEAD_TAG), BUTTON)
         self.stash_box = c.create_rectangle(0, 0, 1, 1, fill=BUTTON, outline="",
                                             tags=(TAG, STASH_TAG))
-        self.stash_marks = [c.create_line(0, 0, 1, 1, fill=MUTED, width=w, capstyle="round",
-                                          joinstyle="round", tags=(TAG, STASH_TAG))
-                            for _ in range(2)]
+        self.stash_mark = c.create_image(0, 0, tags=(TAG, STASH_TAG), image=icon_image(
+            "stash", scale, master=c, bg=BUTTON))
         self._stash_rect = (0, 0, 0, 0)
-        # The dock symbol (an arrow into a bar at the left), shown only in Paint (8.03).
         self.dock_box = c.create_rectangle(0, 0, 1, 1, fill=BUTTON, outline="",
                                            tags=(TAG, DOCK_TAG))
-        self.dock_marks = [c.create_line(0, 0, 1, 1, fill=MUTED, width=w, capstyle="round",
-                                         joinstyle="round", tags=(TAG, DOCK_TAG))
-                           for _ in range(3)]
+        self.dock_mark = c.create_image(0, 0, tags=(TAG, DOCK_TAG), image=icon_image(
+            "dock", scale, master=c, bg=BUTTON))
         self._dock_rect = (0, 0, 0, 0)
         self.dock_shown = True
         wrap = self.width - 2 * self.pad
@@ -115,25 +113,17 @@ class HoverCard:
         c.coords(self.bg, left, top, left + w, top + h)
         c.coords(self.head, left + 1, top + 1, left + w - 1, top + self.header_h)
         c.coords(self.head_text, left + pad, top + self.header_h / 2 + 0.5)
-        r = max(1.0, self.px(1.5))
-        gx = left + w - pad - self.px(14)
-        for i, dot in enumerate(self.grip):
-            x = gx + (i % 3) * self.px(6)
-            y = top + self.header_h / 2 + (-1 if i < 3 else 1) * self.px(3)
-            c.coords(dot, x - r, y - r, x + r, y + r)
+        gx = left + w - pad - self.px(14)   # the grip's first dot
+        c.coords(self.grip, gx + self.px(6), top + self.header_h / 2)
         s = self.px(18)
         sx, sy = gx - self.px(10) - s, top + (self.header_h - s) / 2
         self._stash_rect = (sx, sy, sx + s, sy + s)
         c.coords(self.stash_box, *self._stash_rect)
-        c.coords(self.stash_marks[0], sx + 0.25 * s, sy + 0.24 * s, sx + 0.75 * s, sy + 0.24 * s)
-        c.coords(self.stash_marks[1], sx + 0.3 * s, sy + 0.68 * s, sx + 0.5 * s, sy + 0.44 * s,
-                 sx + 0.7 * s, sy + 0.68 * s)
+        c.coords(self.stash_mark, sx + s / 2, sy + s / 2)
         dx = sx - self.px(6) - s
         self._dock_rect = (dx, sy, dx + s, sy + s) if self.dock_shown else (0, 0, 0, 0)
         c.coords(self.dock_box, *self._dock_rect)
-        for item, pts in zip(self.dock_marks, ((0.2, 0.22, 0.2, 0.78), (0.8, 0.5, 0.34, 0.5),
-                                               (0.5, 0.34, 0.34, 0.5, 0.5, 0.66))):
-            c.coords(item, *[(dx if i % 2 == 0 else sy) + p * s for i, p in enumerate(pts)])
+        c.coords(self.dock_mark, dx + s / 2, sy + s / 2)
         c.itemconfigure(DOCK_TAG, state="normal" if self.dock_shown else "hidden")
         y = top + self.header_h + pad
         for item, ih in zip(items, heights):

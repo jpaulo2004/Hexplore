@@ -8,43 +8,50 @@ then the Tk keysym, with letters in lower case. "q", "Shift+Tab", "Ctrl+Shift+z"
 Only the commands you change are stored (settings.json, "shortcuts"), so a later
 version can add commands and defaults without overwriting your choices.
 
+The defaults come in two layouts (9.02): Orthodox, the user's own keys under the left
+hand, and Southpaw, its mirror on the right of the keyboard for the mouse in the left
+hand. Edit > Shortcuts... switches between them ("shortcut_layout"); keys you set
+yourself stay as you set them.
+
 Some commands belong to one tool (TOOL_OF) and only work while it is the tool. Their
 keys are kept apart from the other commands' keys: while that tool is active they are
-looked up first, so Shift+W walks the tag tree with the Tag brush and picks the
+looked up first, so Shift+W walks the tag tree with the Tag Stamp and picks the
 Paintbrush otherwise.
 """
 
 # Commands in the order the Shortcuts window and the Help list show them.
 # (id, label, group, default keys)
-GROUPS = ("Tools", "Tag brush tool", "View", "Levels and Scales", "Modes", "Find", "File",
+GROUPS = ("Tools", "Tag Stamp tool", "View", "Levels and Scales", "Modes", "Find", "File",
           "Edit")
 COMMANDS = (
-    # The tools in the toolbar's order (8.07): the number keys follow it, the letters
-    # stay on the tools they had. Place 5 is the Move tool's (8.14).
-    ("tool.select", "Select tool", "Tools", ("q", "1")),
-    ("tool.paint", "Paintbrush tool", "Tools", ("w", "2")),
-    ("tool.stamp", "Icon Stamp tool", "Tools", ("s", "3")),
-    ("tool.tags", "Tag brush tool", "Tools", ("t", "4")),
-    ("tool.move", "Move tool", "Tools", ("v", "5")),
-    ("tool.erase", "Erase tool", "Tools", ("e", "6")),
-    ("brush.up", "Previous tag in the tree", "Tag brush tool", ("Shift+w",)),
-    ("brush.down", "Next tag in the tree", "Tag brush tool", ("Shift+s",)),
-    ("brush.collapse", "Collapse the tag, or go to its parent", "Tag brush tool",
+    # The Orthodox layout (9.02), the user's own: one key each, no second keys.
+    ("tool.select", "Select tool", "Tools", ("1",)),
+    ("tool.paint", "Paintbrush tool", "Tools", ("2",)),
+    ("tool.stamp", "Icon Stamp tool", "Tools", ("3",)),
+    ("tool.tags", "Tag Stamp tool", "Tools", ("4",)),
+    ("tool.move", "Move tool", "Tools", ("q",)),
+    ("tool.erase", "Erase tool", "Tools", ("w",)),
+    ("tool.path", "Path tool", "Tools", ("e",)),   # 9.13; Southpaw: I
+    ("tool.link", "Link tool", "Tools", ("r",)),   # 9.15; Southpaw: U
+    ("brush.up", "Previous tag in the tree", "Tag Stamp tool", ("Shift+w",)),
+    ("brush.down", "Next tag in the tree", "Tag Stamp tool", ("Shift+s",)),
+    ("brush.collapse", "Collapse the tag, or go to its parent", "Tag Stamp tool",
      ("Shift+a",)),
-    ("brush.expand", "Expand the tag, or go to its first child", "Tag brush tool",
+    ("brush.expand", "Expand the tag, or go to its first child", "Tag Stamp tool",
      ("Shift+d",)),
-    ("view.fit", "Fit grid to window", "View", ("f", "Home")),
-    ("view.zoom_in", "Zoom in", "View", ("plus", "equal", "KP_Add")),
-    ("view.zoom_out", "Zoom out", "View", ("minus", "underscore", "KP_Subtract")),
+    ("view.fit", "Fit grid to window", "View", ("f",)),
+    ("view.zoom_in", "Zoom in", "View", ()),        # the wheel zooms
+    ("view.zoom_out", "Zoom out", "View", ()),
     ("view.labels", "Coordinate labels", "View", ("c",)),
-    ("view.pan_left", "Pan left", "View", ("Left", "Alt+a")),
-    ("view.pan_right", "Pan right", "View", ("Right", "Alt+d")),
-    ("view.pan_up", "Pan up", "View", ("Up", "Alt+w")),
-    ("view.pan_down", "Pan down", "View", ("Down", "Alt+s")),
+    ("view.gaps", "Hex borders", "View", ("v",)),   # 9.16; Southpaw: M
+    ("view.pan_left", "Pan left", "View", ("Alt+a",)),
+    ("view.pan_right", "Pan right", "View", ("Alt+d",)),
+    ("view.pan_up", "Pan up", "View", ("Alt+w",)),
+    ("view.pan_down", "Pan down", "View", ("Alt+s",)),
     ("view.hover", "Hover window", "View", ()),
     ("view.auto_expand", "Auto-expand canvas", "View", ()),
-    ("level.down", "Level down", "Levels and Scales", ("z", "Next")),
-    ("level.up", "Level up", "Levels and Scales", ("x", "Prior")),
+    ("level.down", "Level down", "Levels and Scales", ("z",)),
+    ("level.up", "Level up", "Levels and Scales", ("x",)),
     # The id is Stage 6's ("ghost"), so keys you chose for it still work.
     ("level.ghost", "Show other Levels", "Levels and Scales", ("g",)),
     ("scale.up", "Back up one Scale", "Levels and Scales", ("b",)),
@@ -55,29 +62,79 @@ COMMANDS = (
     ("mode.next", "Next mode", "Modes", ("Tab",)),
     ("mode.previous", "Previous mode", "Modes", ("Shift+Tab",)),
     ("find.focus", "Find hexes", "Find", ("Ctrl+f",)),
-    ("file.new", "New map", "File", ("Ctrl+n", "Ctrl+t")),
-    ("file.open", "Open map", "File", ("Ctrl+o", "Ctrl+r")),
+    ("file.new", "New map", "File", ()),
+    ("file.open", "Open map", "File", ()),
     ("file.save", "Save", "File", ("Ctrl+s",)),
     ("file.save_as", "Save as", "File", ("Ctrl+Shift+s",)),
     ("file.export", "Export image", "File", ("Ctrl+e",)),
     ("edit.undo", "Undo", "Edit", ("Ctrl+z",)),
-    ("edit.redo", "Redo", "Edit", ("Ctrl+y", "Ctrl+Shift+z")),
+    ("edit.redo", "Redo", "Edit", ("Ctrl+y",)),
     ("edit.clear_selection", "Clear selection (leave Showcase)", "Edit", ("Escape",)),
     ("edit.placeholder", "Placeholder names...", "Edit", ()),
     ("edit.rules", "Auto-tag rules...", "Edit", ()),
     ("edit.palettes", "Palettes...", "Edit", ()),
     ("edit.icon_palettes", "Icon palettes...", "Edit", ()),
+    ("edit.path_styles", "Path styles...", "Edit", ()),   # 9.14
     ("edit.shortcuts", "Shortcuts...", "Edit", ()),
 )
 COMMAND_IDS = tuple(c[0] for c in COMMANDS)
 LABELS = {c[0]: c[1] for c in COMMANDS}
 GROUP_OF = {c[0]: c[2] for c in COMMANDS}
-DEFAULTS = {c[0]: tuple(c[3]) for c in COMMANDS}
+DEFAULTS = {c[0]: tuple(c[3]) for c in COMMANDS}   # the Orthodox layout
 # Commands that are gone: a key the user gave one is dropped, not kept (the Fill tool
 # became Shift+click with the Paintbrush in 8.07).
 REMOVED = frozenset({"tool.fill"})
 # Commands that only work while one tool is active: command id -> tool.
 TOOL_OF = {cid: "tags" for cid in COMMAND_IDS if cid.startswith("brush.")}
+
+# ------------------------------------------------------------ layouts (9.02)
+ORTHODOX, SOUTHPAW = "orthodox", "southpaw"
+LAYOUTS = (ORTHODOX, SOUTHPAW)
+LAYOUT_NAMES = {ORTHODOX: "Orthodox", SOUTHPAW: "Southpaw"}
+# Southpaw puts every key at its mirror place on the right of the keyboard: rows of five
+# keys swap end for end, F1 to F6 swap with F12 to F7, and Tab with Backslash.
+_MIRROR = {}
+for _left, _right in (("1 2 3 4 5", "0 9 8 7 6"), ("q w e r t", "p o i u y"),
+                      ("a s d f g", "semicolon l k j h"),
+                      ("z x c v b", "slash period comma m n"), ("Tab", "backslash")):
+    for _a, _b in zip(_left.split(), _right.split()):
+        _MIRROR[_a], _MIRROR[_b] = _b, _a
+for _i in range(1, 7):
+    _MIRROR[f"F{_i}"], _MIRROR[f"F{13 - _i}"] = f"F{13 - _i}", f"F{_i}"
+# Directions keep their meaning: W, A, S, D (up, left, down, right) become O, K, L and
+# ; (up, left, down, right under the right hand), not the positional ;, L, K.
+_DIRECTIONAL_MIRROR = dict(_MIRROR, a="k", d="semicolon", k="a", semicolon="d")
+DIRECTIONAL = frozenset({"view.pan_left", "view.pan_right", "view.pan_up", "view.pan_down",
+                         "brush.up", "brush.down", "brush.collapse", "brush.expand"})
+
+
+def mirror_spec(spec, directional=False):
+    """A key's Southpaw mirror (or the reverse). Ctrl shortcuts, Esc and keys with no
+    mirror place stay as they are."""
+    mods, key = split(spec)
+    if "Ctrl" in mods:
+        return spec
+    table = _DIRECTIONAL_MIRROR if directional else _MIRROR
+    if key not in table:
+        return spec
+    return "".join(("Alt+" if "Alt" in mods else "", "Shift+" if "Shift" in mods else "",
+                    table[key]))
+
+
+def drop_new_defaults(stored):
+    """The one-time update to the Orthodox defaults (9.02): the user's own keys were
+    made the defaults, so a saved entry equal to its command's new default is dropped
+    (it would otherwise count as the user's own and not follow the Southpaw switch).
+    Every entry that differs is kept, and so are unknown commands'."""
+    if not isinstance(stored, dict):
+        return {}
+    out = {}
+    for cid, keys in stored.items():
+        if cid in DEFAULTS and isinstance(keys, list) and keys == list(DEFAULTS[cid]):
+            continue
+        out[cid] = keys
+    return out
+
 
 # Keys kept free for commands still to come. Not bound now; the Shortcuts window warns
 # before you give one of them to another command. (Stage 6 used the last of them.)
@@ -95,6 +152,13 @@ _SHIFTABLE = frozenset({
     "Delete", "Left", "Right", "Up", "Down",
 } | {f"F{i}" for i in range(1, 25)} | set("0123456789"))
 
+# Shift with a punctuation key arrives as its shifted character ("colon" for Shift+;).
+# Southpaw needs Shift+; and Shift+backslash (9.02): with Shift held these are stored as
+# the unshifted key with Shift, so they show and match as typed whatever Tk calls them.
+_SHIFTED = {"colon": "semicolon", "bar": "backslash", "less": "comma", "greater": "period",
+            "question": "slash"}
+_SHIFTABLE = _SHIFTABLE | frozenset(_SHIFTED.values())
+
 _NAMES = {
     "plus": "+", "minus": "-", "equal": "=", "underscore": "_", "KP_Add": "Keypad +",
     "KP_Subtract": "Keypad -", "KP_Multiply": "Keypad *", "KP_Divide": "Keypad /",
@@ -107,6 +171,10 @@ _NAMES = {
     "asterisk": "*", "parenleft": "(", "parenright": ")", "less": "<", "greater": ">",
     "question": "?", "bar": "|",
 }
+
+# Tk 9 can report a punctuation key by its character ("\\", ";"), Tk 8.6 by its name
+# ("backslash"): specs always use the name.
+_CHAR_KEYSYMS = {v: k for k, v in _NAMES.items() if len(v) == 1}
 
 SHIFT, CTRL_BIT = 0x1, 0x4
 
@@ -132,8 +200,12 @@ def make_spec(keysym, ctrl=False, alt=False, shift=False, char=""):
     """The spec for a key press, or None for a modifier key on its own."""
     if not keysym or keysym in MODIFIER_KEYSYMS or keysym == "??":
         return None
+    if len(keysym) == 1 and not keysym.isalnum():
+        keysym = _CHAR_KEYSYMS.get(keysym, keysym)
     if keysym == "ISO_Left_Tab":   # Shift+Tab on Linux
         keysym, shift = "Tab", True
+    if shift and keysym in _SHIFTED:
+        keysym = _SHIFTED[keysym]
     letter = _is_letter(keysym, char)
     if letter:
         keysym = keysym.lower()
@@ -187,7 +259,8 @@ def is_valid_spec(spec):
 class Shortcuts:
     """The current key for every command: the defaults with your changes on top."""
 
-    def __init__(self, stored=None):
+    def __init__(self, stored=None, layout=ORTHODOX):
+        self.layout = layout if layout in LAYOUTS else ORTHODOX
         self.overrides = {}   # command id -> list of specs, only for changed commands
         self.unknown = {}     # entries for commands this version doesn't have, kept on save
         self.listeners = []
@@ -201,6 +274,17 @@ class Shortcuts:
                 elif isinstance(cid, str) and cid not in REMOVED:
                     self.unknown[cid] = keys
         self._build()
+
+    @property
+    def defaults(self):
+        """Every command's default keys in the layout in use."""
+        return LAYOUT_DEFAULTS[self.layout]
+
+    def set_layout(self, layout):
+        """Orthodox or Southpaw: every default changes at once; your own keys stay."""
+        if layout in LAYOUTS and layout != self.layout:
+            self.layout = layout
+            self._changed()
 
     # ------------------------------------------------------------ reading
     def _build(self):
@@ -216,7 +300,7 @@ class Shortcuts:
             if cid in self.overrides:
                 keys = [k for k in self.overrides[cid] if claimed.get((scope, k)) == cid]
             else:
-                keys = [k for k in DEFAULTS[cid] if claimed.get((scope, k), cid) == cid]
+                keys = [k for k in self.defaults[cid] if claimed.get((scope, k), cid) == cid]
             self._keys[cid] = keys
         self._owner = {}   # (scope, spec) -> command id
         for cid in COMMAND_IDS:
@@ -234,7 +318,8 @@ class Shortcuts:
     def lookup(self, spec, tool=None):
         """The command for a key press. While `tool` is active its own commands come
         first. A Shift+letter with no command of its own runs the plain letter's
-        command, so Shift doesn't get in the way."""
+        command, so Shift doesn't get in the way. Not with Ctrl: Ctrl+Shift+Z isn't
+        Undo (it was Redo's second key before 9.02)."""
         if spec is None:
             return None
         if tool is not None and (tool, spec) in self._owner:
@@ -242,7 +327,7 @@ class Shortcuts:
         cid = self._owner.get((None, spec))
         if cid is None:
             mods, key = split(spec)
-            if "Shift" in mods and len(key) == 1 and key.isalpha():
+            if "Shift" in mods and "Ctrl" not in mods and len(key) == 1 and key.isalpha():
                 mods.discard("Shift")
                 cid = self._owner.get((None, make_spec(key, "Ctrl" in mods, "Alt" in mods)))
         return cid
@@ -266,7 +351,7 @@ class Shortcuts:
     # ------------------------------------------------------------ changing
     def _set(self, cid, keys):
         keys = _dedupe(keys)
-        if keys == list(DEFAULTS[cid]) and all(self._claimed_by(k, TOOL_OF.get(cid)) in (None, cid)
+        if keys == list(self.defaults[cid]) and all(self._claimed_by(k, TOOL_OF.get(cid)) in (None, cid)
                                                for k in keys):
             self.overrides.pop(cid, None)
         else:
@@ -324,7 +409,7 @@ class Shortcuts:
         """Back to the command's default keys, taking them back from any command you
         gave them to. Returns the ids of the commands that lost a key."""
         losers = []
-        for spec in DEFAULTS[cid]:
+        for spec in self.defaults[cid]:
             other = self._claimed_by(spec, TOOL_OF.get(cid))
             if other is not None and other != cid:
                 self.overrides[other] = [k for k in self.overrides[other] if k != spec]
@@ -354,3 +439,8 @@ def _dedupe(keys):
         if k not in out:
             out.append(k)
     return out
+
+
+SOUTHPAW_DEFAULTS = {cid: tuple(mirror_spec(k, cid in DIRECTIONAL) for k in keys)
+                     for cid, keys in DEFAULTS.items()}
+LAYOUT_DEFAULTS = {ORTHODOX: DEFAULTS, SOUTHPAW: SOUTHPAW_DEFAULTS}

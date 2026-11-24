@@ -9,12 +9,14 @@ from hexmap import modes
 from hexmap.icons import Icon
 from hexmap.model import (EDIT_CLEAR, EDIT_DETAILS, EDIT_GRID, EDIT_ICONS, EDIT_KINDS,
                           EDIT_LEVELS, EDIT_LIBRARY, EDIT_MOVE, EDIT_PAINT, EDIT_PALETTES,
-                          EDIT_ICON_PALETTES, EDIT_TAGS, SCOPE_MAP, SWAP, EditBlocked, FieldDef,
-                          GridSpec)
+                          EDIT_PATH_STYLES, EDIT_PATHS, EDIT_ICON_PALETTES, EDIT_TAGS, SCOPE_MAP,
+                          SWAP, EditBlocked, FieldDef, GridSpec)
+from hexmap.paths import BETWEEN, THROUGH, hex_corners, segments
 from hexmap.sheets import SURFACE
 from hexmap.photos import PhotoFill
 
-ANNOTATE_KINDS = {EDIT_PAINT, EDIT_TAGS, EDIT_DETAILS, EDIT_ICONS, EDIT_MOVE}   # move: 8.13
+# move: 8.13; paths: 9.12
+ANNOTATE_KINDS = {EDIT_PAINT, EDIT_TAGS, EDIT_DETAILS, EDIT_ICONS, EDIT_MOVE, EDIT_PATHS}
 
 
 def photo():
@@ -43,6 +45,17 @@ ROUTES = [
     ("remove icon", EDIT_ICONS, lambda d: d.remove_icons([d._icon])),
     ("move hexes", EDIT_MOVE, lambda d: d.move_hexes([(2, 2)], (1, 0))),
     ("swap hexes", EDIT_MOVE, lambda d: d.move_hexes([(2, 2)], (1, 1), SWAP)),
+    ("draw path", EDIT_PATHS, lambda d: d.draw_path(THROUGH, [(1, 1), (2, 1)], "ps_road")),
+    ("cut path", EDIT_PATHS,
+     lambda d: d.cut_paths(segments(BETWEEN, d.paths[d._path].points)[:1])),
+    ("rename path", EDIT_PATHS, lambda d: d.rename_path(d._path, "Silverrun")),
+    ("restyle path", EDIT_PATHS, lambda d: d.restyle_path(d._path, "ps_stream")),
+    ("delete path", EDIT_PATHS, lambda d: d.delete_path(d._path)),
+    ("new path style", EDIT_PATH_STYLES, lambda d: d.create_path_style("Lava")),
+    ("edit path style", EDIT_PATH_STYLES, lambda d: d.update_path_style(d._style, width=0.3)),
+    ("rename path style", EDIT_PATH_STYLES, lambda d: d.rename_path_style(d._style, "Ash")),
+    ("duplicate path style", EDIT_PATH_STYLES, lambda d: d.duplicate_path_style("ps_road")),
+    ("delete path style", EDIT_PATH_STYLES, lambda d: d.delete_path_style(d._style)),
     ("save icon", EDIT_ICON_PALETTES, lambda d: d.save_icon_to_palette(Icon(shape="ring"), "R")),
     ("new icon palette", EDIT_ICON_PALETTES, lambda d: d.create_icon_palette("More")),
     ("rename icon palette", EDIT_ICON_PALETTES,
@@ -85,6 +98,8 @@ def prepare():
     d._palette = d.create_palette("Mine")
     d._level = d.add_level("Sky", 0)
     d.show_level(SURFACE)
+    d._path = d.draw_path(BETWEEN, hex_corners((3, 3))[:4], "ps_river")
+    d._style = d.create_path_style("Mine")
     d.mark_saved()
     return d
 

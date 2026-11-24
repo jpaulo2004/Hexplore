@@ -82,6 +82,32 @@ def center_window(win, root, size=None):
     win.deiconify()
 
 
+def tip_area(root, x, y):
+    """(x, y, w, h) a tooltip at the point (x, y) must stay in (9.05): on Windows the
+    work area of the monitor showing that point (or the main window's), elsewhere the
+    screen Tk reports."""
+    if sys.platform.startswith("win"):
+        area = _windows_monitor(root, (x, y, 1, 1)) or _windows_monitor(root)
+        if area:
+            return area
+    return (0, 0, root.winfo_screenwidth(), root.winfo_screenheight())
+
+
+def tip_position(area, w, h, x, y, flip_y):
+    """Where a tooltip w by h goes (9.05): at (x, y), below its widget or the pointer,
+    when it fits in `area`. Past the right edge it slides in from the edge; past the
+    bottom it flips above, its bottom edge at `flip_y`; it never leaves the area's top
+    or left."""
+    ax, ay, aw, ah = area
+    if x + w > ax + aw:
+        x = ax + aw - w
+    if y + h > ay + ah:
+        y = flip_y - h
+    x = max(ax, x)
+    y = max(ay, min(y, ay + ah - h))
+    return int(x), int(y)
+
+
 def parse_geometry(text):
     """(w, h, x, y) from Tk's "WxH+X+Y" (X and Y may be negative), or None."""
     m = re.fullmatch(r"(\d+)x(\d+)\+(-?\d+)\+(-?\d+)", (text or "").strip())

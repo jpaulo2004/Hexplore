@@ -130,22 +130,25 @@ class Stage8GuiTest(unittest.TestCase):
         self.assertEqual(self.docked()[:4], ["Find", "View", "Overlays on selected hex",
                                              "Layers"])
 
-        # Gaps between hexes, in the View section, is the View menu's setting.
+        # Hex borders (Gaps between hexes until 9.16), in the View section, is the View
+        # menu's setting.
         check = app.gaps_check
         self.assertTrue(app.gaps_var.get() and app.renderer.show_gaps)
         check.invoke()
         self.pump(3)
         self.assertFalse(app.gaps_var.get())
         self.assertFalse(app.renderer.show_gaps)
-        app.view_menu.invoke("Gaps Between Hexes")
+        app.view_menu.invoke("Hex Borders")
         self.pump(3)
         self.assertTrue(app.gaps_var.get(), "the menu item and the box are one setting")
         self.assertTrue(app.renderer.show_gaps)
         self.mode(self.ANNOTATE)
-        self.assertTrue(check.instate(["disabled"]), "greyed in Annotate, as the menu item")
-        self.assertEqual(app.view_menu.entrycget("Gaps Between Hexes", "state"), "disabled")
-        self.mode(self.PAINT)
+        # 9.16: Annotate has its own setting (off to start), not greyed.
         self.assertFalse(check.instate(["disabled"]))
+        self.assertEqual(app.view_menu.entrycget("Hex Borders", "state"), "normal")
+        self.assertFalse(app.gaps_var.get())
+        self.mode(self.PAINT)
+        self.assertTrue(app.gaps_var.get())
 
         # Change things, then View > Reset Panel Layout puts the defaults back.
         app.move_section("Tags", 0)
@@ -526,7 +529,7 @@ class Stage8GuiTest(unittest.TestCase):
             self.pump(2)
         self.assertEqual(FIELDS_HELP, (
             "A field is a labeled box that a tag adds to every hex carrying it, so you can "
-            "fill in, search and compare the same fact across hexes.\nExamples:\n\n"
+            "fill in, search and compare the same fact across hexes.\n\nExamples:\n"   # 9.05
             "* An \"Explored\" yes/no field on every biome hex lets a rule mark unexplored "
             "hexes so the party's progress shows on the map.\n"
             "* A \"Controlled by\" pick-from-a-list field holding your factions lets Find "
@@ -655,25 +658,26 @@ class Stage8GuiTest(unittest.TestCase):
         from hexmap.ui.map_view import TOOL_HINTS
         app = self.app
         d = self.fresh_map(self.GridSpec("Rectangle", True, 8, 6))
-        # 8.14 puts Move at place 5.
-        names = ["Select", "Paintbrush", "Icon Stamp", "Tag brush", "Move", "Erase"]
+        # 8.14 puts Move at place 5; 9.13 adds Path after Erase, 9.15 Link after Path.
+        names = ["Select", "Paintbrush", "Icon Stamp", "Tag Stamp", "Move", "Erase", "Path",
+                 "Link"]
         self.assertEqual([b.cget("text") for b in app.tool_buttons.values()], names)
         bar = [b.cget("text") for b in app.annotate_bar.tools.winfo_children()
                if b.winfo_class() == "TRadiobutton"]
         self.assertEqual(bar, names, "Annotate's toolbar too")
-        self.assertEqual(app.tool_buttons["paint"].tooltip.current_text(), "Paintbrush (W or 2)")
-        self.assertEqual(app.tool_buttons["stamp"].tooltip.current_text(), "Icon Stamp (S or 3)")
-        for keysym, tool in (("2", "paint"), ("3", "stamp"), ("4", "tags"), ("6", "erase"),
-                             ("1", "select"), ("w", "paint"), ("s", "stamp"), ("t", "tags"),
-                             ("e", "erase"), ("q", "select")):
+        # 9.02: the Orthodox keys.
+        self.assertEqual(app.tool_buttons["paint"].tooltip.current_text(), "Paintbrush (2)")
+        self.assertEqual(app.tool_buttons["stamp"].tooltip.current_text(), "Icon Stamp (3)")
+        for keysym, tool in (("2", "paint"), ("3", "stamp"), ("4", "tags"), ("w", "erase"),
+                             ("q", "move"), ("1", "select")):
             self.press(keysym)
             self.assertEqual(app.tool_var.get(), tool, keysym)
-        for keysym in ("r",):   # R was Fill's (V and 5 are Move's since 8.14)
+        for keysym in ("5", "6"):   # 5 and 6 went in 9.02 (R, Fill's, is Link's since 9.15)
             self.press(keysym)
             self.assertEqual(app.tool_var.get(), "select", keysym)
         help_text = app.help_text()
-        self.assertIn("W, 2: Paintbrush tool", help_text)
-        self.assertIn("S, 3: Icon Stamp tool", help_text)
+        self.assertIn("2: Paintbrush tool", help_text)
+        self.assertIn("3: Icon Stamp tool", help_text)
         self.assertNotIn("Fill", help_text)
         self.assertIn("Shift+click with the Paintbrush: fill", help_text)
         self.assertIn("Shift+click fills", TOOL_HINTS["paint"])
@@ -714,8 +718,12 @@ class Stage8GuiTest(unittest.TestCase):
         from hexmap.ui.icon_editor import IconEditor
         app = self.app
         d = self.fresh_map(self.GridSpec("Rectangle", True, 8, 6))
+        app.tool_var.set("paint")   # 9.03: the strip shows with the Paintbrush only
+        app._on_tool_change()
+        self.pump(3)
         values = list(app.palette_cb.cget("values"))
-        self.assertEqual(values[:4], ["Terrain & Biomes", "Muted Terrain", "Basic", "Political"])
+        self.assertEqual(values[:6], ["Terrain & Biomes", "Muted Terrain", "Underground",
+                                      "Muted Underground", "Basic", "Political"])   # 9.11
         self.assertEqual(d.active_palette, "pal_terrain", "a new map uses Terrain & Biomes")
         self.assertEqual(app.strip.palette.name, "Terrain & Biomes")
         self.assertEqual([sw.name for sw in app.strip.items()[:2]], ["Air", "Void"])
@@ -870,7 +878,8 @@ class Stage8GuiTest(unittest.TestCase):
         # Dragging an icon from the strip onto the map drops it there.
         c = self.canvas
         hx, hy = self.xy((4, 4))
-        sx = strip._spans[strip.index_of(icon.id)][0] + strip.s // 2
+        # In window pixels: the strip may be scrolled (9.03 made it narrower).
+        sx = strip._spans[strip.index_of(icon.id)][0] + strip.s // 2 - strip.canvas.canvasx(0)
         strip._press(E(x=sx, y=4, x_root=0, y_root=0))
         strip._drag_motion(E(x_root=c.winfo_rootx() + hx, y_root=c.winfo_rooty() + hy))
         strip._release(E(x_root=c.winfo_rootx() + hx, y_root=c.winfo_rooty() + hy))
@@ -1151,7 +1160,7 @@ class Stage8GuiTest(unittest.TestCase):
 
     def test_8_12_erase_shows_what_it_erases(self):
         from hexmap.colors import ERASE
-        from hexmap.ui.erase_legend import KEYS, PARTS
+        from hexmap.ui.erase_legend import CHIPS, KEYS
         from hexmap.ui.map_view import ALT, MULTI
         from hexmap.ui.theme import FIELD
         app = self.app
@@ -1164,12 +1173,11 @@ class Stage8GuiTest(unittest.TestCase):
         self.assertFalse(app.strip.winfo_ismapped())
 
         def lit():
-            return [name for name, _p in PARTS
-                    if str(legend.chips[name].cget("bg")) != FIELD]
+            return [name for name in CHIPS if str(legend.chips[name].cget("bg")) != FIELD]
 
-        def name():
-            return str(legend.name.cget("text"))
-        self.assertEqual((name(), lit()), ("Erase paint", ["Paint"]))
+        def name():   # 9.03: the chips say the mode; this is its undo label
+            return legend.mode[0]
+        self.assertEqual((name(), lit()), ("Erase", ["Paint"]))
         self.assertEqual(str(legend.chips["Paint"].cget("bg")), ERASE)
         self.assertIn(f"{MULTI}+{ALT}: everything", KEYS)
         # It follows the keys as they go down and up, before any click and wherever the
@@ -1180,12 +1188,12 @@ class Stage8GuiTest(unittest.TestCase):
         steps = [("KeyPress-Shift_L", 0, "Erase icons", ["Icons"]),
                  ("KeyPress-Control_L", 0x1, "Erase icons and tags", ["Icons", "Tags"]),
                  ("KeyRelease-Shift_L", 0x5, "Erase tags", ["Tags"]),
-                 ("KeyPress-Alt_L", 0x4, "Erase everything", [n for n, _p in PARTS]),
-                 ("KeyPress-Shift_L", 0x4 | alt, "Erase everything", [n for n, _p in PARTS]),
+                 ("KeyPress-Alt_L", 0x4, "Erase everything", list(CHIPS)),
+                 ("KeyPress-Shift_L", 0x4 | alt, "Erase everything", list(CHIPS)),
                  ("KeyRelease-Control_L", 0x5 | alt, "Erase paint, tags and icons",
                   ["Paint", "Icons", "Tags"]),
                  ("KeyRelease-Alt_L", 0x1 | alt, "Erase icons", ["Icons"]),
-                 ("KeyRelease-Shift_L", 0x1, "Erase paint", ["Paint"])]
+                 ("KeyRelease-Shift_L", 0x1, "Erase", ["Paint"])]
         for event, state, want_name, want_lit in steps:
             c.focus_force()
             c.event_generate(f"<{event}>", state=state)
@@ -1202,7 +1210,7 @@ class Stage8GuiTest(unittest.TestCase):
         c.event_generate("<ButtonPress-1>", x=x, y=y, state=0)
         c.event_generate("<KeyPress-Control_L>", state=0x100)
         self.pump(2)
-        self.assertEqual(name(), "Erase paint")
+        self.assertEqual(name(), "Erase")
         c.event_generate("<ButtonRelease-1>", x=x, y=y, state=0x104)
         c.event_generate("<KeyRelease-Control_L>", state=0x4)
         self.pump(2)
@@ -1218,7 +1226,7 @@ class Stage8GuiTest(unittest.TestCase):
         c.focus_force()
         c.event_generate("<KeyPress-Shift_L>", state=0)
         self.pump(2)
-        self.assertEqual(str(bar.erase_legend.name.cget("text")), "Erase icons")
+        self.assertEqual(bar.erase_legend.mode[0], "Erase icons")
         c.event_generate("<KeyRelease-Shift_L>", state=0x1)
         self.mode(self.PAINT)
         app.tool_var.set("select")
@@ -1256,15 +1264,15 @@ class Stage8GuiTest(unittest.TestCase):
         c = self.canvas
         for h, name in (((2, 2), "A"), ((3, 2), "B"), ((2, 3), "C"), ((5, 3), "X")):
             d.set_name([h], name)
-        self.press("v")
+        self.press("q")   # Q since 9.02
         self.assertEqual(app.tool_var.get(), "move")
         self.press("1")
-        self.press("5")
+        self.press("q")
         self.assertEqual(app.tool_var.get(), "move")
-        self.assertEqual(app.tool_buttons["move"].tooltip.current_text(), "Move (V or 5)")
+        self.assertEqual(app.tool_buttons["move"].tooltip.current_text(), "Move (Q)")
         bar = app.move_bar
         self.assertTrue(bar.winfo_ismapped())
-        self.assertEqual(str(bar.text.cget("text")), IDLE_TEXT)
+        self.assertEqual(bar.line, IDLE_TEXT)
         self.assertIn("Move tool: drag a hex", app.help_text())
         self.assertIn("Shift held to swap", app.tool_hint("move"))
 
@@ -1296,7 +1304,7 @@ class Stage8GuiTest(unittest.TestCase):
         press((2, 2))
         self.assertEqual(len(c.find_withtag("move_ghost")), 3)
         drag((5, 2))
-        self.assertEqual((mode_name(), str(bar.text.cget("text"))),
+        self.assertEqual((mode_name(), bar.line),
                          ("Move", "Move 3 hexes: 1 will be overwritten"))
         ghost = c.find_withtag("move_ghost")[0]
         self.assertEqual(c.itemcget(ghost, "outline"), MODES[MOVE][1])
@@ -1304,7 +1312,7 @@ class Stage8GuiTest(unittest.TestCase):
         c.event_generate("<KeyPress-Shift_L>", state=0x100)
         self.pump(2)
         self.assertEqual(mode_name(), "Swap")
-        self.assertEqual(str(bar.text.cget("text")), "Swap 3 hexes with the 1 hex there")
+        self.assertEqual(bar.line, "Swap 3 hexes with the 1 hex there")
         self.assertEqual(c.itemcget(ghost, "outline"), MODES[SWAP][1])
         self.assertEqual(str(c.cget("cursor")), MODES[SWAP][2])
         c.event_generate("<KeyRelease-Shift_L>", state=0x101)
@@ -1318,7 +1326,7 @@ class Stage8GuiTest(unittest.TestCase):
         # Esc cancels: nothing moves, the selection stays.
         self.key("Escape")
         self.assertFalse(c.find_withtag("move_ghost"))
-        self.assertEqual(str(bar.text.cget("text")), IDLE_TEXT)
+        self.assertEqual(bar.line, IDLE_TEXT)
         self.assertEqual(d.cells[(2, 2)].name, "A")
         self.assertEqual(app.selection.hexes, {(2, 2), (3, 2), (2, 3)})
         drop((5, 2))
@@ -1374,7 +1382,7 @@ class Stage8GuiTest(unittest.TestCase):
         self.assertTrue(app.annotate_bar.move_bar.winfo_ismapped())
         press((2, 2))
         drag((2, 4))
-        self.assertEqual(str(app.annotate_bar.move_bar.text.cget("text")), "Move 1 hex")
+        self.assertEqual(app.annotate_bar.move_bar.line, "Move 1 hex")
         drop((2, 4))
         self.assertEqual(d.cells[(2, 4)].name, "A")
         self.mode(self.PAINT)
@@ -1428,7 +1436,7 @@ class Stage8GuiTest(unittest.TestCase):
         # Drawn over the hexes: tiles with Pillow, an outline and a note without.
         if pillow:
             self.assertTrue(c.find_withtag("images"))
-            self.assertIn("never the Level you work on", panel.image_note.cget("text"))
+            self.assertIn("never the Level you work on", panel.image_note.more)   # 9.07
         else:
             self.assertEqual(len(c.find_withtag("images")), 2)   # outline and its name
             self.assertIn("Install Pillow", panel.image_note.cget("text"))

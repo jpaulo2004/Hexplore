@@ -11,10 +11,10 @@ from ..colors import CELL
 from ..model import EDIT_ICON_PALETTES
 from ..render import draw_icon
 from .dialogs import StringDialog
-from .swatch_strip import Strip, hex_points
-from .theme import ACCENT, FG, FIELD
+from .icon_images import NORMAL, STATE2, icon_image
+from .swatch_strip import Strip
 
-THUMB_BG = "#2a3140"   # behind each icon, so white and black icons both show
+THUMB_R = 24 * 0.48   # the radius of icon-thumb's hex at 100%
 
 
 def icon_text(doc, icon):
@@ -30,17 +30,18 @@ def icon_text(doc, icon):
 def draw_icon_thumb(canvas, icon, cx, cy, r, family, tags=(), selected=False):
     """An icon on a small hex of radius r, as the strip and the icon palette manager show
     them: at the hex's center, not too big, a dot in the corner when it keeps its
-    position."""
-    canvas.create_polygon(hex_points(cx, cy, r), fill=THUMB_BG, outline=FG if selected else "",
-                          width=2 if selected else 1, tags=tags)
+    position. The hex (framed when selected) and the dot are icons icon-thumb and
+    icon-thumb-dot (9.17), their 24-pixel size scaled to r."""
+    scale = r / THUMB_R
+    canvas.create_image(cx, cy, tags=tags, image=icon_image(
+        "icon-thumb", scale, STATE2 if selected else NORMAL, canvas, canvas.cget("bg")))
     shown = icon.copy()
     shown.x = shown.y = 0.0
     shown.scale = min(shown.scale, 1.2)
     draw_icon(canvas, shown, cx, cy, r * 1.45, True, CELL, family, tags)
     if icon.keeps_position:
-        d = max(2.0, r * 0.22)
-        canvas.create_oval(cx + r * 0.95 - 2 * d, cy + r * 0.95 - 2 * d, cx + r * 0.95,
-                           cy + r * 0.95, fill=ACCENT, outline=FIELD, tags=tags)
+        canvas.create_image(cx, cy, tags=tags,
+                            image=icon_image("icon-thumb-dot", scale, master=canvas))
 
 
 class IconStrip(Strip):

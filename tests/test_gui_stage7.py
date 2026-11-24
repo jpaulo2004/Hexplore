@@ -253,16 +253,30 @@ class Stage7GuiTest(unittest.TestCase):
         app, c = self.app, self.canvas
         d = self.fresh_map(self.GridSpec("Rectangle", True, 8, 6))
         app.use_palette("pal_terrain")
+        app.tool_var.set("paint")   # 9.03: the strip shows with the Paintbrush only
+        app._on_tool_change()
         self.wait(0.3)
         # Pointing at a swatch names its tags in the status bar.
         strip = app.strip
-        x = 2 + 2 * (strip.s + 2) + strip.s // 2   # the first swatch after Air and Void
+        # The first swatch after Air and Void. With eight tools (9.15) the strip shows
+        # two or three swatches at 1280 px (S9-10) and none much narrower: the test
+        # window opens at 94% of the screen, so it is put at 1280 for this, and the
+        # swatch scrolled into view.
+        geometry = self.root.geometry()
+        self.root.geometry("1280x800+0+0")
+        self.wait(0.4)
+        strip.show_index(2)
+        self.pump(1)
+        a, b = strip._spans[2]
+        x = int((a + b) / 2 - strip.canvas.canvasx(0))
         strip.canvas.event_generate("<Motion>", x=x, y=strip.s // 2)
         self.pump(2)
         self.assertIn("tags: deep ocean", app.status_var.get())
         # Clicking it, then painting, links the hex: it has the swatch's tags.
         strip.canvas.event_generate("<Button-1>", x=x, y=strip.s // 2)
         self.pump(2)
+        self.root.geometry(geometry)
+        self.wait(0.4)
         self.assertEqual(app.current_link, ("pal_terrain", "sw_terrain_0"))
         app.tool_var.set("paint")
         app._on_tool_change()
@@ -668,11 +682,11 @@ class Stage7GuiTest(unittest.TestCase):
         wheel(False)   # wraps round to the last
         self.assertEqual(app.current_link[1], pal.swatches[-1].id)
         strip = app.strip
-        step = strip.s + 2
-        first = int(round(strip.canvas.canvasx(0) / step))
-        fits = strip.canvas.winfo_width() // step
-        last = 2 + len(pal.swatches) - 1   # Air and Void come first (7.17)
-        self.assertTrue(first <= last < first + max(1, fits),
+        left = strip.canvas.canvasx(0)
+        a, b = strip._spans[2 + len(pal.swatches) - 1]   # Air and Void come first (7.17)
+        # The strip can be narrow (two or three swatches at 1280 px, 9.15): the last
+        # swatch is the one in view at its right.
+        self.assertTrue(left <= b <= left + strip.canvas.winfo_width() + 1,
                         "the strip scrolled to the last swatch")
         self.assertEqual(app.map_view.size, size, "Shift+wheel doesn't zoom")
         c.event_generate("<MouseWheel>", x=x, y=y, delta=-120, state=0x1)
@@ -729,16 +743,16 @@ class Stage7GuiTest(unittest.TestCase):
         strip = app.annotate_bar.tag_strip
         self.assertEqual(strip.items()[strip.index_of(app.brush_tag)][0], app.brush_tag)
         self.mode(self.PAINT)
-        # With another tool, Shift+W still picks Paint (S5-4).
+        # With another tool, Shift+W still picks W's tool (S5-4): Erase since 9.02.
         app.tool_var.set("select")
         app._on_tool_change()
         key("w")
-        self.assertEqual(app.tool_var.get(), "paint")
-        self.assertIn("Tag brush tool", app.help_text())
+        self.assertEqual(app.tool_var.get(), "erase")
+        self.assertIn("Tag Stamp tool", app.help_text())
         app.open_shortcuts()
         self.pump(3)
         win = app.shortcuts_window
-        self.assertTrue(win.tree.exists("group:Tag brush tool"))
+        self.assertTrue(win.tree.exists("group:Tag Stamp tool"))
         self.assertEqual(win.tree.set("brush.up", "key"), "Shift+W")
         win.close()
         self.pump(2)
@@ -793,7 +807,7 @@ class Stage7GuiTest(unittest.TestCase):
                 return {"name": answers["name"], "scope": "library",
                         "parent": answers["parent"], "color": None, "fields": [],
                         "icon": None, "photo": None, "movement": {}, "advanced": False,
-                        "elevation": None,
+                        "elevation": None, "obstructed": None,
                         "tick": True}
         orig = tag_panel.TagDialog
         tag_panel.TagDialog = FakeTagDialog
@@ -1772,7 +1786,7 @@ class Stage7GuiTest(unittest.TestCase):
         app = self.app
         d = self.fresh_map(self.GridSpec("Rectangle", True, 8, 6))
         # The tag editor says what a tag's elevation comes to.
-        dlg = TagDialog(self.root, app, tag_id="t_deep_ocean")
+        dlg = TagDialog(self.root, app, tag_id="t_warm_ocean")   # 9.10 gave deep ocean 0
         self.pump(2)
         self.assertEqual(dlg.elevation_var.get(), "")
         self.assertIn("Comes to 0, from the parent.", dlg.elevation_note.cget("text"))
@@ -1792,7 +1806,7 @@ class Stage7GuiTest(unittest.TestCase):
         # A rule from the builder: elevation is at least 1.
         d.assign_tag([(1, 1)], "t_hills")
         d.assign_tag([(2, 1)], "t_mountain")
-        d.assign_tag([(3, 1)], "t_forest")
+        d.assign_tag([(3, 1)], "t_village")   # no elevation (9.10 gave forest 0)
         d.seal_history()
         app.open_rules_editor()
         self.pump(5)

@@ -1,4 +1,4 @@
-"""The Tags section (tag manager tree, brush options) and the Tag priority section."""
+"""The Tags section (tag manager tree, Tag Stamp options) and the Tag priority section."""
 
 import tkinter as tk
 from tkinter import messagebox, ttk
@@ -8,6 +8,7 @@ from ..photos import fill_color
 from .dialogs import TOP_LEVEL, ChoiceDialog, StringDialog, TagDialog
 from .drag_reorder import for_treeview
 from .theme import FG, MAP_TAG, MUTED, WARNING
+from .widgets import Description, TreeTooltip
 
 
 def scope_text(doc, tid):
@@ -19,7 +20,7 @@ def scope_text(doc, tid):
 
 class TagPanel:
     """Tag tree with every tag this map can use: the global library's plus the
-    map's own. Selecting a tag makes it the brush tag."""
+    map's own. Selecting a tag makes it the current tag."""
 
     def __init__(self, parent, app):
         self.app = app
@@ -32,6 +33,11 @@ class TagPanel:
         self.tree = ttk.Treeview(frame, columns=("scope", "count"), show="tree headings",
                                  height=10, selectmode="browse")
         self.tree.heading("#0", text="Tag", anchor="w")
+        # Rows and headings have tooltips (9.06).
+        TreeTooltip(self.tree, lambda iid: (f"{self.doc.path(iid)}: click to make it the "
+                                            "current tag; double-click to edit it; "
+                                            "right-click for more")
+                    if iid in self.doc.tags else "")
         self.tree.heading("scope", text="Saved in", anchor="w")
         self.tree.heading("count", text="Hexes", anchor="e")
         self.tree.column("#0", width=px(150), minwidth=px(90), stretch=True)
@@ -56,10 +62,11 @@ class TagPanel:
         self.more.configure(menu=self.more_menu)
         self.more.pack(side="left")
 
-        ttk.Label(parent, text="Blue: this map only. Grey: library tags not in this map yet. "
-                               "Orange: library tags from another computer.",
-                  style="Hint.TLabel", wraplength=px(300), justify="left").pack(
-            anchor="w", pady=(px(6), 0))
+        Description(parent, app, "tags.colors", wrap=px(300),
+                    text="Blue: this map only. Grey: not in this map yet. Orange: from "
+                         "another computer.",
+                    more="Grey: library tags not in this map yet. Orange: library tags from "
+                         "another computer.").pack(anchor="w", fill="x", pady=(px(6), 0))
 
         brush = ttk.Frame(parent)
         brush.pack(fill="x", pady=(px(10), 0))
@@ -75,8 +82,6 @@ class TagPanel:
             ttk.Radiobutton(modes, text=text, value=value, variable=app.brush_mode_var,
                             command=app.on_brush_mode, takefocus=0).pack(side="left",
                                                                          padx=(0, px(10)))
-        ttk.Label(brush, text="Hold Shift while brushing to remove.", style="Hint.TLabel").pack(
-            anchor="w")
 
         self.context = tk.Menu(self.tree, tearoff=False)
         self.tree.bind("<<TreeviewSelect>>", self._on_select)
@@ -89,7 +94,7 @@ class TagPanel:
 
     def update_brush_title(self):
         keys = self.app.shortcut_text("tool.tags")
-        self.brush_title.configure(text=f"Tag brush ({keys})" if keys else "Tag brush")
+        self.brush_title.configure(text=f"Tag Stamp ({keys})" if keys else "Tag Stamp")
 
     # ------------------------------------------------------------ refresh
     def selected(self):
@@ -155,9 +160,9 @@ class TagPanel:
         return out
 
     def walk(self, how):
-        """Shift+W/A/S/D with the Tag brush (7.10): move through the tree as the arrow
+        """Shift+W/A/S/D with the Tag Stamp (7.10): move through the tree as the arrow
         keys do ("up", "down", "collapse": close or go to the parent, "expand": open or
-        go to the first child). The tag reached becomes the brush tag (S1-14)."""
+        go to the first child). The tag reached becomes the current tag (S1-14)."""
         t = self.tree
         cur = self.app.brush_tag
         if cur is None or not t.exists(cur):
@@ -187,7 +192,7 @@ class TagPanel:
             return
         self.select(target)
         self.app.set_brush_tag(target)
-        self.app.flash_status("Tag brush: " + self.doc.path(target))
+        self.app.flash_status("Current tag: " + self.doc.path(target))
 
     def select(self, tid):
         if self.tree.exists(tid):
@@ -202,7 +207,7 @@ class TagPanel:
             self.brush_label.configure(text=self.doc.path(tid), foreground=FG)
         else:
             self.brush_label.configure(text="Pick a tag in the tree above, or in the Tag "
-                                            "brush's strip.", foreground=MUTED)
+                                            "Stamp's strip.", foreground=MUTED)
 
     # ------------------------------------------------------------ events
     def _on_select(self, e=None):
@@ -292,7 +297,8 @@ class TagPanel:
         try:
             tid = self._run(doc.create_tag, got["name"], got["parent"], got["scope"],
                             got["color"], got["fields"], got["icon"], got["photo"],
-                            got["movement"], got["advanced"], got["elevation"], window=window)
+                            got["movement"], got["advanced"], got["elevation"],
+                            got["obstructed"], window=window)
             if tid and got.get("tick"):
                 doc.assign_tag(list(hexes), tid)
         finally:
@@ -311,7 +317,8 @@ class TagPanel:
             self._run(self.doc.update_tag, tid, name=got["name"], color=got["color"],
                       fields=got["fields"], parent=got["parent"], icon=got["icon"],
                       photo=got["photo"], movement=got["movement"], advanced=got["advanced"],
-                      elevation=got["elevation"], window=window)
+                      elevation=got["elevation"], obstructed=got["obstructed"],
+                      window=window)
 
     def rename(self, tid=None, window=None):
         tid = tid or self.selected()
@@ -389,15 +396,19 @@ class PriorityPanel:
         self.app = app
         self.doc = app.doc
         px = app.px
-        ttk.Label(parent, text="When a hex with no hand paint has several tags with a look "
-                               "(Advanced, in the tag editor), the highest one here is shown. "
-                               "Drag a row, or use Move up and Move down.",
-                  style="Hint.TLabel", wraplength=px(300), justify="left").pack(
-            anchor="w", pady=(0, px(6)))
+        Description(parent, app, "priority.about", wrap=px(300),
+                    text="The highest tag here gives a hex its look.",
+                    more="When a hex with no hand paint has several tags with a look "
+                         "(Advanced, in the tag editor), the highest one here is shown. "
+                         "Drag a row, or use Move up and Move down.").pack(
+            anchor="w", fill="x", pady=(0, px(6)))
         frame = ttk.Frame(parent)
         frame.pack(fill="x")
         self.tree = ttk.Treeview(frame, show="tree", height=6, selectmode="browse")
         self.tree.tag_configure("plain", foreground=MUTED)
+        TreeTooltip(self.tree, lambda iid: "Drag it, or use Move up and Move down: where a "
+                                           "hex has several tags, the higher one's color "
+                                           "and icon win")
         sb = ttk.Scrollbar(frame, orient="vertical", command=self.tree.yview)
         self.tree.configure(yscrollcommand=sb.set)
         self.tree.pack(side="left", fill="x", expand=True)

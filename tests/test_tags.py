@@ -15,8 +15,9 @@ class TagTreeTest(unittest.TestCase):
         self.assertEqual(d.ancestors("t_warm_ocean"), ("t_ocean", "t_biome"))
         self.assertEqual(d.path("t_capital"), "settlement > capital")
         self.assertIn("t_warm_ocean", d.descendants("t_biome"))
-        self.assertEqual(d.children(None), ["t_settlement", "t_dungeon", "t_biome", "t_hazardous",
-                                            "t_faction", "t_coast"])
+        self.assertEqual(d.children(None), ["t_settlement", "t_dungeon", "t_biome",
+                                            "t_underground", "t_hazardous", "t_faction",
+                                            "t_coast"])   # 9.11 added underground
 
     def test_starter_library(self):
         d = self.doc
@@ -25,18 +26,24 @@ class TagTreeTest(unittest.TestCase):
         biomes = [d.tags[t].name for t in d.children("t_biome")]
         self.assertEqual(biomes, ["ocean", "grassland", "meadow", "forest", "jungle", "hills",
                                   "mountain", "snow", "desert", "swamp", "tundra", "beach",
-                                  "lava"])
+                                  "lava", "coral reef", "mudflats", "savanna", "farmland",
+                                  "taiga", "glacier", "badlands", "blighted land",
+                                  "high peaks", "chasm"])   # 9.09 added the last ten
         self.assertEqual([d.tags[t].name for t in d.children("t_ocean")],
                          ["warm ocean", "cold ocean", "deep ocean", "shallow ocean"])
         self.assertEqual([d.tags[t].name for t in d.children("t_faction")],
                          ["Church of Moradin", "Cult of Kurtulmak", "Primordial Conclave"])
-        from hexmap.model import STARTER_ELEVATION
+        from hexmap.model import STARTER_ELEVATION, STARTER_TERRAIN
         for t in d.tags:
             # Stage 7: starter tags are plain (the Advanced switch off, no values), but
-            # for the few with an elevation (7.23), which have the switch on.
+            # for the few with an elevation (7.23) or terrain values (9.10), which have
+            # the switch on.
             tag = d.tags[t]
-            self.assertEqual(tag.advanced, t in STARTER_ELEVATION, d.path(t))
-            self.assertEqual(tag.elevation, STARTER_ELEVATION.get(t), d.path(t))
+            terrain = STARTER_TERRAIN.get(t, (None, None))
+            self.assertEqual(tag.advanced, t in STARTER_ELEVATION or t in STARTER_TERRAIN,
+                             d.path(t))
+            self.assertEqual(tag.elevation, STARTER_ELEVATION.get(t, terrain[0]), d.path(t))
+            self.assertEqual(tag.obstructed, terrain[1], d.path(t))
             self.assertFalse(tag.color or tag.photo or tag.icon or tag.movement, d.path(t))
         self.assertEqual([f.name for f in d.tags["t_settlement"].fields], ["population"])
 

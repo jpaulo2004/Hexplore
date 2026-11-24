@@ -20,9 +20,10 @@ from ..model import EDIT_ICON_PALETTES, EDIT_ICONS, EDIT_LIBRARY, EDIT_PAINT
 from ..photos import MODES, PhotoFill, fill_color
 from ..render import draw_icon
 from .dialogs import Dialog, StringDialog
+from .icon_images import icon_image, scale_of
 from .place import center_window
 from .theme import ACCENT, BORDER, FIELD, MUTED, PANEL
-from .widgets import make_listbox
+from .widgets import Description, make_listbox
 
 SCOPES = (("hex", "This hex only"), ("copies", "All copies"),
           ("tags", "All hexes with these tags:"))
@@ -269,10 +270,10 @@ class IconEditor(tk.Toplevel):
         self.plain_var = tk.BooleanVar(value=bool(app.settings.get("editor_plain")))
         ttk.Checkbutton(left, text="Plain background", variable=self.plain_var, takefocus=0,
                         command=self._on_plain).pack(anchor="w", pady=(px(6), 0))
-        ttk.Label(left, text="Drag an icon to move it. Drag a corner to scale, the round knob "
-                             "to rotate (hold Shift to snap to 15°).",
-                  style="Hint.TLabel", wraplength=size, justify="left").pack(
-            anchor="w", pady=(px(6), 0))
+        Description(left, app, "icon_editor.help", wrap=size,
+                    text="Drag an icon to move it, a corner to scale it, the knob to turn it.",
+                    more="Hold Shift while turning to snap to 15°.").pack(
+            anchor="w", fill="x", pady=(px(6), 0))
         if hasattr(session, "build_extra"):
             # A swatch's name, color and tags, or a palette icon's name: under the
             # picture, so the window stays short enough for small screens.
@@ -596,9 +597,9 @@ class IconEditor(tk.Toplevel):
             s = int(sw.cget("width"))
             if color:
                 sw.create_rectangle(2, 2, s - 2, s - 2, fill=color, outline=BORDER)
-            else:
-                sw.create_rectangle(2, 2, s - 2, s - 2, fill="", outline=BORDER)
-                sw.create_line(3, s - 3, s - 3, 3, fill=MUTED)
+            else:   # icon no-color-chip (9.17)
+                sw.create_image(s / 2, s / 2, image=icon_image(
+                    "no-color-chip", scale_of(self.px), master=sw, bg=sw.cget("bg")))
         self._loading = False
 
     @staticmethod
@@ -816,17 +817,14 @@ class IconEditor(tk.Toplevel):
         icon = self.icon()
         if icon is not None:
             box = screen_box(icon, cx, cy, r)
-            c.create_polygon([v for p in box for v in p], fill="", outline=ACCENT, dash=(4, 3),
-                             width=1.5)
+            c.create_polygon([v for p in box for v in p], fill="", outline=ACCENT, width=1.5)
             hs = self.px(5)
             for x, y in box:
                 c.create_rectangle(x - hs, y - hs, x + hs, y + hs, fill=ACCENT, outline="#ffffff")
             kx, ky = self._knob(icon)
             tx, ty = (box[0][0] + box[1][0]) / 2, (box[0][1] + box[1][1]) / 2
             c.create_line(tx, ty, kx, ky, fill=ACCENT, width=1.5)
-            kr = self.px(6)
-            c.create_oval(kx - kr, ky - kr, kx + kr, ky + kr, fill="#ffffff", outline=ACCENT,
-                          width=2)
+            c.create_image(kx, ky, image=icon_image("knob", scale_of(self.px), master=c))
 
     def _knob(self, icon):
         """The rotation knob sits beyond the middle of the box's top edge."""

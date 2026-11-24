@@ -17,7 +17,7 @@ from .dialogs import ChoiceDialog, StringDialog
 from .icon_editor import PHOTO_ID, PHOTO_PROPS, IconEditor
 from .place import center_window
 from .theme import BORDER, MUTED, PANEL
-from .widgets import make_listbox
+from .widgets import make_listbox, take_typing
 
 PALETTE_FILES = [("Hex palette", "*.hexpalette"), ("All files", "*.*")]
 
@@ -326,6 +326,7 @@ class DraftSwatchSession(SwatchSession):
 
     def build_extra(self, parent, editor):
         super().build_extra(parent, editor)
+        take_typing(self.name_entry)   # a new swatch: its name takes the typing (9.08)
         # A photo instead of a color (it needs Pillow, as photo swatches always have).
         ttk.Button(self.color_button.master, text="Photo...", style="Small.TButton",
                    takefocus=0, command=self._choose_photo).pack(

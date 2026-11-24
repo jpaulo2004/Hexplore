@@ -3,9 +3,13 @@
 The top row has the tools Annotate allows (all of them), Undo and Redo, and buttons
 for the details panel and Find. The row below shows the current tool's options:
 the palette and its swatches for the Paintbrush, the icon palette and its icons for the
-Icon Stamp (8.09), the tag strip for the Tag brush (8.11), what a click takes for Erase
-(8.12). Drag the toolbar by its grip; the "–" button folds it down to a single line. Its
-place and folded state are remembered.
+Icon Stamp (8.09), the tag strip for the Tag Stamp (8.11), what a click takes for Erase
+(8.12), the style strip and Between / Through for the Path tool (9.13), Two-way /
+One-way and the marker for the Link tool (9.15). Drag the
+toolbar by its grip; the "–" button folds it down to a single line. The corner at its
+bottom right makes it wider, so its strips show more, or narrower down to
+what its top row needs, where they scroll (9.04). Its place, width and folded state are
+remembered.
 """
 
 import tkinter as tk
@@ -13,12 +17,16 @@ from tkinter import ttk
 
 from .erase_legend import EraseLegend
 from .move_tool import MoveBar
+from .path_tool import PathBar
+from .link_tool import LinkBar
 from .icon_strip import IconStrip
 from .map_view import TOOLS
 from .tag_strip import TagStrip
 from .mode_widgets import Grip
 from .swatch_strip import SwatchStrip
+from .floating import draw_resize_corner
 from .theme import BORDER, PANEL
+from .tips import TOOLBAR_TIPS, apply_tips, tip
 from .widgets import Tooltip
 
 MARGIN = 12
@@ -36,12 +44,18 @@ class AnnotateToolbar:
         self.x = int(saved.get("x", px(MARGIN)))
         self.y = int(saved.get("y", px(MARGIN)))
         self.collapsed = bool(saved.get("collapsed"))
+        # The width set with the corner (design pixels), or None for the narrowest.
+        try:
+            self.width = max(1, int(saved["width"])) if saved.get("width") else None
+        except (TypeError, ValueError):
+            self.width = None
+        self._size_from = None
         self.visible = False
         self._drag_from = None
 
         f = self.frame = tk.Frame(parent, bg=PANEL, highlightthickness=1,
                                   highlightbackground=BORDER)
-        top = ttk.Frame(f, padding=(px(4), px(6), px(6), px(6)))
+        top = self.top = ttk.Frame(f, padding=(px(4), px(6), px(6), px(6)))
         top.pack(fill="x")
         Grip(top, px, self._drag, self._drop).pack(side="left", padx=(0, px(6)))
         self.title = ttk.Label(top, text="", style="Sub.TLabel")
@@ -82,6 +96,9 @@ class AnnotateToolbar:
         self.contexts["erase"] = self.erase_legend
         self.move_bar = self.contexts["move"] = MoveBar(self.options, app, style="TFrame",
                                                         wrap=px(420))
+        self.path_bar = self.contexts["path"] = PathBar(self.options, app, style="TFrame")
+        self.link_bar = self.contexts["link"] = LinkBar(self.options, app, style="TFrame",
+                                                        bg=PANEL)
 
         paint = ttk.Frame(self.options)
         self.palette_cb = ttk.Combobox(paint, state="readonly", width=16, takefocus=0)
@@ -92,8 +109,9 @@ class AnnotateToolbar:
         self.current_swatch.pack(side="right", padx=(px(6), 0))
         ttk.Button(paint, text="Custom...", style="Small.TButton", takefocus=0,
                    command=app.choose_color).pack(side="right", padx=(px(6), 0))
+        # The strips ask for all their items; the toolbar's width decides what shows.
         self.strip = SwatchStrip(paint, app, tooltips=True,   # no status bar in Annotate
-                                 on_add=app.new_swatch, max_width=px(320))
+                                 on_add=app.new_swatch)
         self.strip.pack(side="left")
         self.contexts["paint"] = paint
         self._palette_ids = []
@@ -104,7 +122,7 @@ class AnnotateToolbar:
                             command=app.on_brush_mode, takefocus=0).pack(side="right",
                                                                          padx=(px(8), 0))
         # The same strip as Paint's (8.11), in place of the tag menu.
-        self.tag_strip = TagStrip(tags, app, tooltips=True, max_width=px(320))
+        self.tag_strip = TagStrip(tags, app, tooltips=True)
         self.tag_strip.pack(side="left")
         self.contexts["tags"] = tags
 
@@ -115,13 +133,25 @@ class AnnotateToolbar:
         ttk.Checkbutton(stamp, text="At the hex center", variable=app.stamp_center_var,
                         takefocus=0).pack(side="right", padx=(px(6), 0))
         # Its + says icon palettes are edited in Paint, as the swatch strip's does.
-        self.icon_strip = IconStrip(stamp, app, tooltips=True, on_add=app.new_palette_icon,
-                                    max_width=px(320))
+        self.icon_strip = IconStrip(stamp, app, tooltips=True, on_add=app.new_palette_icon)
         self.icon_strip.pack(side="left")
         self.contexts["stamp"] = stamp
         self._icon_palette_ids = []
         self._shown_context = None
+        # The corner to size it by (9.04), like a pop-out's.
+        c = self.corner = tk.Canvas(f, width=px(14), height=px(14), bg=PANEL,
+                                    highlightthickness=0, bd=0, cursor="bottom_right_corner")
+        draw_resize_corner(c, px)
+        Tooltip(c, "Drag to make the toolbar wider (its strip shows more) or narrower")
+        c.bind("<ButtonPress-1>", self._size_press)
+        c.bind("<B1-Motion>", self._size_motion)
+        c.bind("<ButtonRelease-1>", lambda e: setattr(self, "_size_from", None))
         self._apply_fold()
+        # Tooltips (9.06): by their text, as in Paint's toolbar.
+        tip(self.palette_cb, "The palette the strip shows")
+        tip(self.icon_palette_cb, "The icon palette the strip shows")
+        tip(self.current_swatch, "The color the Paintbrush paints with")
+        apply_tips(f, TOOLBAR_TIPS, app)
 
     # ------------------------------------------------------------ contents
     def sync(self):
@@ -190,6 +220,18 @@ class AnnotateToolbar:
         else:
             self.frame.place_forget()
 
+    def min_width(self):
+        """The narrowest it gets: what its top row needs (every tool shows)."""
+        self.top.update_idletasks()
+        return self.top.winfo_reqwidth() + 2 * int(self.frame.cget("highlightthickness"))
+
+    def shown_width(self):
+        """Its width now: folded, its one line; else the width set, at least min_width."""
+        if self.collapsed:
+            return self.frame.winfo_reqwidth()
+        least = self.min_width()
+        return max(least, self.app.px(self.width)) if self.width else least
+
     def place(self):
         """Put the toolbar at its position, kept inside the map."""
         if not self.visible:
@@ -197,10 +239,28 @@ class AnnotateToolbar:
         f = self.frame
         f.update_idletasks()
         pw, ph = self.parent.winfo_width(), self.parent.winfo_height()
-        self.x = max(0, min(self.x, pw - f.winfo_reqwidth()))
+        w = min(self.shown_width(), max(1, pw))
+        self.x = max(0, min(self.x, pw - w))
         self.y = max(0, min(self.y, ph - f.winfo_reqheight()))
-        f.place(x=self.x, y=self.y)
+        f.place(x=self.x, y=self.y, width=w)
+        if self.collapsed:
+            self.corner.place_forget()
+        else:
+            # Made after the rows, so it stays above them.
+            self.corner.place(relx=1.0, rely=1.0, anchor="se")
         f.lift()
+
+    def _size_press(self, e):
+        self._size_from = (e.x_root, self.frame.winfo_width())
+
+    def _size_motion(self, e):
+        """Drag the corner: wider or narrower (the height follows the content)."""
+        if self._size_from is None:
+            return
+        x0, w0 = self._size_from
+        w = max(self.min_width(), w0 + e.x_root - x0)
+        self.width = max(1, round(w / self.app.ui_scale))
+        self.place()
 
     def _drag(self, dx, dy):
         if self._drag_from is None:
@@ -212,9 +272,10 @@ class AnnotateToolbar:
         self._drag_from = None
 
     def state(self):
-        return {"x": self.x, "y": self.y, "collapsed": self.collapsed}
+        return {"x": self.x, "y": self.y, "collapsed": self.collapsed, "width": self.width}
 
     def reset(self):
-        """Back to its default place, the map's top left."""
+        """Back to its default place, the map's top left, at its narrowest."""
         self.x = self.y = self.app.px(MARGIN)
+        self.width = None
         self.place()
