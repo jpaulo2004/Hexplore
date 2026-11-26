@@ -6,65 +6,71 @@ import tkinter as tk
 from ..hexmath import grid_bounds, hex_line
 from ..render import Renderer, View
 from .hover import HoverCard
-from ..colors import CANVAS_BG, ERASE, HOVER
-from ..model import (EDIT_ICONS, EDIT_PAINT, EDIT_TAGS, ERASE_ALL, ERASE_ICONS, ERASE_PAINT,
-                     ERASE_TAGS)
-from ..photos import fill_color
+from ..colors import ERASE, HOVER
+from ..model import (EDIT_ICONS, EDIT_PAINT, ERASE_ALL, ERASE_ICONS, ERASE_PAINT,
+                     ERASE_ROUTES)
 from ..shortcuts import modifiers
-from .theme import ACCENT, IS_MAC
+from .theme import IS_MAC
 from .move_tool import MoveGesture, can_start
-from .path_tool import CutGesture, PathGesture, can_draw, path_menu, path_near
+from .path_tool import PathGesture, RouteEraseGesture, can_draw, path_menu, route_at
 from .link_tool import LinkPicker
 from .image_handles import ImageHandles
+from . import theme
 
-# The tools, left to right (8.07). The Fill tool went: Shift+click with the Paintbrush
-# fills instead. Path is tool 7 (9.13), Link tool 8 (9.15).
-TOOLS = (("select", "Select"), ("paint", "Paintbrush"), ("stamp", "Icon Stamp"),
-         ("tags", "Tag Stamp"), ("move", "Move"), ("erase", "Erase"), ("path", "Path"),
-         ("link", "Link"))
+# The tools, left to right (8.07), as the toolbar names them. The Fill tool went:
+# Shift+click with the Swatch Tool fills instead. The Tag Stamp went in 10.01: tags go
+# on hexes by hand in Hex details. 10.02 named them as the user reads them; their ids
+# (paint, stamp, path, link) stay, so settings and shortcuts carry on.
+TOOLS = (("select", "Select"), ("paint", "Swatches"), ("stamp", "Icons"),
+         ("move", "Move"), ("erase", "Erase"), ("path", "Routes"), ("link", "Portals"))
+# A tool's name everywhere else the user reads it (tooltips, hints, Help, messages):
+# "the Swatch Tool", so it isn't taken for the left panel's Icons section (10.02).
+TOOL_NAMES = {"select": "Select", "paint": "Swatch Tool", "stamp": "Icon Tool",
+              "move": "Move", "erase": "Erase", "path": "Route Tool", "link": "Portal Tool"}
 # Strokes with these tools grow the map near its edge (auto-expand); Erase, Select and
 # the Paintbrush's Shift+click fill never do.
-EXPANDING_TOOLS = ("paint", "tags", "stamp")
-TOOL_CURSORS = {"select": "arrow", "paint": "pencil", "erase": "dotbox", "tags": "tcross",
-                "stamp": "plus", "move": "fleur", "path": "crosshair", "link": "target"}
+EXPANDING_TOOLS = ("paint", "stamp")
+TOOL_CURSORS = {"select": "arrow", "paint": "pencil", "erase": "dotbox", "stamp": "plus",
+                "move": "fleur", "path": "crosshair", "link": "target"}
 MULTI = "Cmd" if IS_MAC else "Ctrl"
 ALT = "Option" if IS_MAC else "Alt"
 TOOL_HINTS = {
-    "select": f"Click a hex to select it, {MULTI}+click to add more, Shift+drag to box-select. "
-              "Drag to pan, scroll to zoom.",
+    "select": f"Click a hex to select it, {MULTI}+click to add more, {MULTI}+drag to add every "
+              "hex you pass over, Shift+drag to box-select. Drag to pan, scroll to zoom.",
     "paint": "Click or drag to paint. Shift+click fills the connected area of the same color. "
              "Shift+scroll picks the next or previous swatch. Right-drag to pan.",
-    "erase": f"Click or drag to erase paint. Shift: icons. {MULTI}: tags. Shift+{MULTI}: both. "
-             f"{ALT}: paint, tags and icons. {MULTI}+{ALT}: everything.",
-    # The keys that move through the tag tree are added after this (app.tool_hint).
-    "tags": "Click or drag to add the current tag (pick it in the strip or the Tags panel). "
-            "Hold Shift to remove it. Shift+scroll picks the next or previous tag in the "
-            "strip.",
+    "erase": f"Click or drag to erase paint. Shift: icons. {ALT}: routes (click a route to "
+             f"delete it, drag to erase the sections you cross). {MULTI}+{ALT}: paint and "
+             f"icons. {MULTI}+Shift+{ALT}: everything, and the routes touching it.",
     "stamp": "Click or drag to stamp the icon picked in the strip. Shift+click removes an "
              "icon. Shift+scroll picks the next or previous icon. Right-drag to pan.",
     "move": f"Drag a hex, or the selection, to a new place. Let go with Shift held to swap "
             f"with the hexes there, {MULTI} to duplicate. Esc cancels. Right-drag to pan.",
-    "path": "Drag to draw a path (Between: corner to corner; Through: center to center); go "
-            "back to take a point off. Start on a path's end to extend it, end on another's "
-            "to join. Shift+drag cuts. Right-click a path to rename, restyle or delete it. "
-            "Shift+scroll: next style. Esc cancels.",
+    "path": "Drag to draw a route (Between: corner to corner; Through: center to center); "
+            "go back to take a point off. Start on a route's end to extend it, end on "
+            "another's to join. Right-click a route to rename or restyle it; Erase deletes "
+            "routes. Shift+scroll: next style. Esc cancels.",
     # The Level keys are added after this (app.tool_hint).
-    "link": "Click a hex, then another, to link them (Two-way or One-way, with the "
-            "marker in the options). Esc cancels. Right-drag to pan.",
+    "link": "Click a hex, then another, for a portal between them (Two-way or One-way, "
+            "with the marker in the options). Esc cancels. Right-drag to pan.",
 }
-STROKE_LABELS = {"paint": "Paint", "erase": "Erase", "tags": "Tag Stamp", "stamp": "Stamp icon"}
-STROKE_KINDS = {"paint": EDIT_PAINT, "erase": EDIT_PAINT, "tags": EDIT_TAGS, "stamp": EDIT_ICONS}
-# The Erase tool's modifier keys (7.09): (Ctrl, Alt, Shift) -> what goes, the undo
+STROKE_LABELS = {"paint": "Paint", "erase": "Erase", "stamp": "Stamp icon"}
+STROKE_KINDS = {"paint": EDIT_PAINT, "erase": EDIT_PAINT, "stamp": EDIT_ICONS}
+# The Erase tool's modifier keys (7.09, 10.09): (Ctrl, Alt, Shift) -> what goes, the undo
 # label, and the hover outline color that shows it. Ctrl is Cmd and Alt is Option on
-# macOS. With Alt held, Shift changes nothing.
+# macOS. Ctrl alone and Shift with Alt change nothing; hand tags go only with
+# everything. Alt alone is routes only (ROUTES_ONLY): no hex outline, the route under the
+# pointer lit in the erase color instead (path_tool.RouteEraseGesture).
+ROUTES_ONLY = (ERASE_ROUTES,)
 ERASE_MODES = {
     (False, False, False): ((ERASE_PAINT,), "Erase", ERASE),
+    (True, False, False): ((ERASE_PAINT,), "Erase", ERASE),
     (False, False, True): ((ERASE_ICONS,), "Erase icons", "#ffb74d"),
-    (True, False, False): ((ERASE_TAGS,), "Erase tags", "#b39ddb"),
-    (True, False, True): ((ERASE_ICONS, ERASE_TAGS), "Erase icons and tags", "#f48fb1"),
-    (False, True, False): ((ERASE_PAINT, ERASE_TAGS, ERASE_ICONS),
-                           "Erase paint, tags and icons", "#ff5252"),
-    (True, True, False): ((ERASE_ALL,), "Erase everything", HOVER),
+    (True, False, True): ((ERASE_ICONS,), "Erase icons", "#ffb74d"),
+    (False, True, False): (ROUTES_ONLY, "Delete route", ERASE),
+    (False, True, True): (ROUTES_ONLY, "Delete route", ERASE),
+    (True, True, False): ((ERASE_PAINT, ERASE_ICONS), "Erase paint and icons", "#ff5252"),
+    (True, True, True): ((ERASE_ALL, ERASE_ROUTES), "Erase everything", HOVER),
 }
 
 MIN_SIZE, MAX_SIZE = 5.0, 160.0
@@ -76,7 +82,7 @@ class MapView:
     def __init__(self, parent, app):
         self.app = app
         self.px = app.px
-        self.canvas = tk.Canvas(parent, bg=CANVAS_BG, highlightthickness=0, bd=0, takefocus=1)
+        self.canvas = tk.Canvas(parent, bg=theme.MAP_BG, highlightthickness=0, bd=0, takefocus=1)
         self.view = View(30.0 * app.ui_scale, app.doc.pointy)
         self.renderer = Renderer(self.canvas, app.doc, self.view, app.fonts, app.px)
         self.renderer.selection = app.selection
@@ -85,7 +91,7 @@ class MapView:
                                     bool(app.settings.get("hover_visible")))
         # Showcase mode sets this: editing tools then behave like Select.
         self.read_only = False
-        self._over_card = False   # the pointer is over a hover window that lists links
+        self._over_card = False   # the pointer is over a hover window's links or folds
         self.handles = ImageHandles(self)   # the picked image layer's handles (8.16)
         self.link = LinkPicker(self)   # the Link tool's first hex (9.15)
         self.renderer.after_redraw = self.handles.draw
@@ -104,6 +110,8 @@ class MapView:
         self.cover_right = 0
         self.frozen = False    # see freeze()
         self._missed = False   # a redraw was wanted while frozen
+        self._pointer = None   # where the pointer last was on the map (10.08)
+        self._keys = 0         # the modifier keys last seen held (event state)
         self._bind()
 
     # ------------------------------------------------------------ helpers
@@ -129,7 +137,7 @@ class MapView:
     def erase_mode(self, state):
         """The Erase tool's (parts, undo label, hover color) for the keys held."""
         ctrl, alt, shift = modifiers(state, self.app.platform)
-        return ERASE_MODES[(ctrl, alt, shift and not alt)]
+        return ERASE_MODES[(ctrl, alt, shift)]
 
     def hover_color(self, state=0):
         tool = self.tool()
@@ -137,15 +145,10 @@ class MapView:
         if tool == "paint":
             return self.app.current_color()
         if tool == "erase":
-            return self.erase_mode(state)[2]
+            parts, _label, color = self.erase_mode(state)
+            return None if parts == ROUTES_ONLY else color   # Alt: the route lights instead
         if tool == "stamp":
-            return ERASE if shift else ACCENT
-        if tool == "tags":
-            if shift or self.app.brush_mode_var.get() == "remove":
-                return ERASE
-            tid = self.app.brush_tag
-            src = self.app.doc.fill_source(tid) if tid in self.app.doc.tags else None
-            return fill_color(src[1]) if src else ACCENT
+            return ERASE if shift else theme.ACCENT
         return HOVER
 
     # ------------------------------------------------------------ events
@@ -153,7 +156,7 @@ class MapView:
         c = self.canvas
         c.bind("<Configure>", self._on_configure)
         c.bind("<Motion>", self._on_motion)
-        c.bind("<Leave>", lambda e: self.set_hover(None) if self._press is None else None)
+        c.bind("<Leave>", self._on_leave)
         c.bind("<ButtonPress-1>", self._on_left_press)
         c.bind("<B1-Motion>", self._on_left_drag)
         c.bind("<ButtonRelease-1>", self._on_left_release)
@@ -224,10 +227,14 @@ class MapView:
 
     def _on_motion(self, e):
         card = self.hover_card
-        if card.has_links() and card.contains(e.x, e.y) and self._press is None:
-            # Over a hover window that lists links: it keeps showing its hex, so a link
-            # can be clicked. Anywhere else the window lets the pointer through.
-            self._set_cursor("hand2" if card.link_at(e.x, e.y) is not None else "arrow")
+        fold = card.fold_at(e.x, e.y)
+        if (card.has_links() and card.contains(e.x, e.y) or fold is not None) \
+                and self._press is None:
+            # Over a hover window that lists links, or over a fold row (10.10): it keeps
+            # showing its hex, so a link or the row can be clicked. Anywhere else the
+            # window lets the pointer through.
+            over = card.link_at(e.x, e.y) is not None or fold is not None
+            self._set_cursor("hand2" if over else "arrow")
             self._over_card = True
             return
         if self._over_card:
@@ -235,6 +242,7 @@ class MapView:
             self.restore_cursor()
         if self._press is None and self._pan_last is None:
             self.set_hover(self._hex(e), state=e.state)
+            self.light_route(e.x, e.y, state=e.state)
             self.link.motion(e.x, e.y)   # the line from the Link tool's first hex
             if self.tool() == "erase":   # in case keys changed while the map was away
                 self.app.show_erase_mode(e.state)
@@ -246,6 +254,29 @@ class MapView:
             elif self._over_handles:
                 self._over_handles = False
                 self.restore_cursor()
+
+    def _on_leave(self, e):
+        if self._press is None:
+            self.set_hover(None)
+            self._pointer = None
+            self.light_route()
+
+    def light_route(self, x=None, y=None, state=None):
+        """Light up the route under the pointer, so a click's target shows: while the
+        Route Tool is active (10.08), and with Erase while Alt alone is held, in the erase
+        color (10.09); at (x, y), or where the pointer last was, with the keys in `state`
+        (or the ones last seen)."""
+        if x is not None:
+            self._pointer = (x, y)
+        if state is not None:
+            self._keys = state
+        tool, color = self.tool(), HOVER
+        if tool == "erase" and self.erase_mode(self._keys)[0] == ROUTES_ONLY:
+            tool, color = "path", ERASE
+        hit = None
+        if tool == "path" and self._press is None and self._pointer is not None:
+            hit = route_at(self, *self._pointer)
+        self.renderer.light_route(hit.id if hit is not None else None, color)
 
     def modifier_key(self, e, pressed):
         """A modifier key went down or up: redraw the hover outline, whose color shows
@@ -262,6 +293,7 @@ class MapView:
             self.app.show_erase_mode(state)
         if self.hovered is not None:
             self.set_hover(self.hovered, state=state)
+        self.light_route(state=state)   # Alt lights the route Erase would take (10.09)
 
     def set_hover(self, h, state=0, force=False):
         if h is not None and h not in self.app.doc.view_set:
@@ -288,6 +320,10 @@ class MapView:
         if end is not None:
             self.app.follow_link(end)
             return
+        fold = self.hover_card.fold_at(e.x, e.y)
+        if fold is not None:   # a fold row folds; it never reaches the map (10.10)
+            self.app.toggle_hover_fold(fold)
+            return
         if (modifiers(e.state, self.app.platform)[1] and self.tool() != "erase"
                 and not self.hover_card.contains(e.x, e.y)):
             # Alt+click (Option+click on macOS), with any tool but Erase: the next
@@ -310,8 +346,9 @@ class MapView:
             return
         if tool == "path":
             if can_draw(self.app):
-                gesture = CutGesture(self, e) if e.state & SHIFT else PathGesture(self, e)
-                self._press = {"kind": "path", "gesture": gesture}
+                # The Route Tool only draws (10.08): Shift+drag no longer cuts.
+                self.renderer.light_route(None, HOVER)
+                self._press = {"kind": "path", "gesture": PathGesture(self, e)}
             return
         if tool == "link":
             self.link.click(h)
@@ -319,7 +356,7 @@ class MapView:
         if tool == "select":
             if e.state & SHIFT:
                 # A solid line (9.19): dashes come out rough on Windows.
-                rect = self.canvas.create_rectangle(e.x, e.y, e.x, e.y, outline=ACCENT,
+                rect = self.canvas.create_rectangle(e.x, e.y, e.x, e.y, outline=theme.ACCENT,
                                                     width=self.px(1), tags=("rubber",))
                 self._press = {"kind": "box", "x0": e.x, "y0": e.y, "add": multi, "rect": rect,
                                "start": h}
@@ -333,13 +370,9 @@ class MapView:
                 if h in self.app.doc.view_set:
                     self.app.doc.flood_fill(h, self.app.current_fill, link=self.app.current_link)
                 return
-            if tool == "tags" and self.app.brush_tag not in self.app.doc.tags:
-                self.app.flash_status("Choose a tag in the Tag Stamp's strip or the Tags "
-                                      "panel first, then stamp it onto hexes.")
-                return
             if tool == "stamp":
                 if self.app.doc.palette_icon(self.app.stamp_icon) is None:
-                    self.app.flash_status("Choose an icon in the Icon Stamp's strip first.")
+                    self.app.flash_status("Choose an icon in the Icon Tool's strip first.")
                     return
                 if e.state & SHIFT:
                     self._unstamp(h)
@@ -353,9 +386,13 @@ class MapView:
                 # The keys held at the press decide what the whole stroke erases.
                 parts, label, _color = self.erase_mode(e.state)
                 self.app.show_erase_mode(e.state)
+                if parts == ROUTES_ONLY:
+                    # Alt: routes only (10.09), where routes can be drawn; hexes stay.
+                    if can_draw(self.app):
+                        self.renderer.light_route(None, ERASE)
+                        self._press = {"kind": "path", "gesture": RouteEraseGesture(self, e)}
+                    return
             self.app.doc.begin(label, kind=kind)
-            if tool == "tags":   # the strip's recent tags (8.11)
-                self.app.note_brush_use(self.app.brush_tag)
             self._press = {"kind": "stroke", "tool": tool, "last": h, "erase": parts,
                            "stamped": set(), "limit_noted": False}
             self._stroke_at(h, e)
@@ -366,7 +403,7 @@ class MapView:
             return
         p = self._press
         tool = p["tool"]
-        if tool in EXPANDING_TOOLS and not (tool == "tags" and self._removing(e)):
+        if tool in EXPANDING_TOOLS:
             self.app.expand_at(h)
         if tool == "paint":
             doc.set_paint(h, self.app.current_fill, link=self.app.current_link)
@@ -386,16 +423,19 @@ class MapView:
                 cx, cy = self.view.center(h)
                 at = ((e.x - cx) / self.view.size, (e.y - cy) / self.view.size)
             doc.place_icon([h], icon, at=at, label="Stamp icon")
-        else:
-            tid = self.app.brush_tag
-            if self._removing(e):
-                doc.unassign_tag([h], tid, with_descendants=True)
-            else:
-                doc.assign_tag([h], tid)
 
-    def _removing(self, e):
-        """Whether the Tag Stamp takes the current tag off (Shift, or Remove tag chosen)."""
-        return bool(e.state & SHIFT) or self.app.brush_mode_var.get() == "remove"
+    def _gather(self, h, p):
+        """Select's Ctrl+drag reached hex h: it and the hexes on the line from the last
+        one (a fast drag skips none) join the selection; the last becomes the anchor."""
+        last = p["last"]
+        line = hex_line(last, h) if last is not None and h != last else [h]
+        p["last"] = h
+        cells = self.app.doc.view_set
+        new = [x for x in line if x in cells]
+        if new:
+            sel = self.app.selection
+            sel.set_many(new, add=True, anchor=new[-1])
+            self.renderer.draw_selection()
 
     def limit_noted(self):
         """True if this stroke already said the map is at its size limit (it says so
@@ -442,10 +482,19 @@ class MapView:
         elif kind == "click":
             if not p["moved"] and abs(e.x - p["x0"]) + abs(e.y - p["y0"]) > 4:
                 p["moved"] = True
+                if p["toggle"]:
+                    # Ctrl+drag (Cmd on macOS) gathers (10.01): every hex the drag passes
+                    # over joins the selection, from the hex it started on.
+                    p["kind"], p["last"] = "gather", None
+                    self._gather(self.view.hex_at(p["x0"], p["y0"]), p)
+                    self._gather(self._hex(e), p)
+                    return
                 self._set_cursor("fleur")
             if p["moved"]:
                 self.pan_by(e.x - p["x"], e.y - p["y"])
                 p["x"], p["y"] = e.x, e.y
+        elif kind == "gather":
+            self._gather(self._hex(e), p)
         elif kind in ("move", "path"):
             p["gesture"].drag(e)
         elif kind == "image":
@@ -494,6 +543,8 @@ class MapView:
             elif not p["toggle"]:
                 sel.clear()
             self.app.selection_changed()
+        elif kind == "gather":
+            self.app.selection_changed()
         elif kind == "stroke":
             self.app.doc.commit()
         elif kind in ("move", "path"):
@@ -525,6 +576,8 @@ class MapView:
                 self.app.doc.commit()
             elif p["kind"] == "box":
                 self.canvas.delete(p["rect"])
+            elif p["kind"] == "gather":   # the hexes gathered so far stay selected
+                self.app.selection_changed()
             elif p["kind"] == "hud":
                 self.hover_card.drag_end()
             elif p["kind"] in ("move", "path"):
@@ -538,7 +591,8 @@ class MapView:
         # <ButtonPress-1>. Only a plain Select double-click opens the details
         # window; anything else is handled as an ordinary press.
         if (self.tool() != "select" or e.state & (SHIFT | MULTI_MASK)
-                or self.hover_card.hit_header(e.x, e.y)):
+                or self.hover_card.hit_header(e.x, e.y)
+                or self.hover_card.fold_at(e.x, e.y) is not None):
             self._on_left_press(e)
             return
         h = self._hex(e)
@@ -569,8 +623,9 @@ class MapView:
         if (self.tool() == "path" and start is not None
                 and e.num == (2 if self.app.is_mac else 3)
                 and abs(e.x - start[0]) + abs(e.y - start[1]) <= 4):
-            # A right-click (no drag) on a path with the Path tool: its menu (9.13).
-            p = path_near(self, e.x, e.y)
+            # A right-click (no drag) on a route with the Route Tool: its menu (9.13),
+            # within the route's click zone (10.08).
+            p = route_at(self, e.x, e.y)
             if p is not None:
                 path_menu(self, p, e)
 
@@ -587,10 +642,10 @@ class MapView:
 
     def _wheel(self, e, steps):
         """Wheel up (steps > 0) zooms in. With Shift it steps through the strip of the
-        Paintbrush (7.10), the Icon Stamp or the Tag Stamp (9.04), or the Path tool's
-        styles (9.13) instead: up goes back, down forward."""
+        Paintbrush (7.10), the Icon Stamp (9.04), or the Path tool's styles (9.13)
+        instead: up goes back, down forward."""
         step = {"paint": self.app.step_swatch, "stamp": self.app.step_icon,
-                "tags": self.app.step_tag, "path": self.app.step_path_style}.get(self.tool())
+                "path": self.app.step_path_style}.get(self.tool())
         if e.state & SHIFT and step is not None:
             step(-1 if steps > 0 else 1)
             return

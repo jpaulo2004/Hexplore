@@ -99,7 +99,7 @@ class ExportDialog(Dialog):
         f = ttk.Frame(g)
         f.grid(row=row, column=1, sticky="w", pady=px(4))
         for key, text in (("gaps", "Hex borders"), ("labels", "Coordinate labels"),   # 9.16
-                          ("icons", "Icons"), ("markers", "Link markers")):
+                          ("icons", "Icons"), ("markers", "Portal markers")):
             ttk.Checkbutton(f, text=text, variable=self.vars[key]).pack(anchor="w")
         ttk.Checkbutton(f, text="Elevation shading", variable=self.shading_var).pack(anchor="w")
         row += 1

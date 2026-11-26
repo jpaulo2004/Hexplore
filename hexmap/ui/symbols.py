@@ -9,15 +9,15 @@ second state (near-white) under the pointer.
 import tkinter as tk
 
 from .icon_images import NORMAL, STATE2, icon_image, scale_of
-from .theme import BORDER, BUTTON
 from .widgets import Tooltip
+from . import theme
 
 # A header button's symbol -> its icon id. A stash button (boxed) shows "stash-<symbol>".
 HEADER_ICONS = {"close": "close", "stash": "stash", "popout": "popout",
                 "window": "popout-window", "float": "popout-float", "dock": "dock",
                 "undock": "undock", "plushex": "plus-hexagon"}
-STASH_ICONS = {"find", "layers", "grid", "view", "overlays", "tags", "priority", "icons",
-               "details", "hover", "levels"}
+STASH_ICONS = {"find", "layers", "scales", "grid", "view", "overlays", "tags", "priority",
+               "icons", "details", "hover", "levels"}   # scales: 10.11
 
 
 def symbol_icon(symbol, boxed):
@@ -33,10 +33,12 @@ class SymbolButton(tk.Canvas):
     border, a little bigger); otherwise it is a bare symbol for a panel header.
     `size` (pixels) overrides either size (the strips' + hexagon, 8.08)."""
 
-    def __init__(self, parent, px, symbol, command, tip="", bg=BUTTON, boxed=False, size=None):
+    def __init__(self, parent, px, symbol, command, tip="", bg=None, boxed=False, size=None):
         s = size or (px(24) if boxed else px(18))
+        bg = bg or theme.BUTTON   # the current theme's (10.13)
         super().__init__(parent, width=s, height=s, bg=bg, highlightthickness=1 if boxed else 0,
-                         highlightbackground=BORDER, highlightcolor=BORDER, bd=0, cursor="hand2")
+                         highlightbackground=theme.BORDER, highlightcolor=theme.BORDER, bd=0,
+                         cursor="hand2")
         self.px, self.size, self.command, self.boxed = px, s, command, boxed
         self.symbol = None
         self._state = NORMAL

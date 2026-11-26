@@ -261,7 +261,7 @@ class PathStyle:
     def from_dict(cls, d, scope=SCOPE_GLOBAL):
         extra = {k: copy.deepcopy(v) for k, v in d.items() if k not in cls.KNOWN}
         tags = d.get("tags") if isinstance(d.get("tags"), list) else ()
-        return cls(str(d.get("id") or new_style_id()), str(d.get("name") or "Path"),
+        return cls(str(d.get("id") or new_style_id()), str(d.get("name") or "Route"),
                    d.get("color"), d.get("width"), d.get("line"), d.get("shape"),
                    d.get("border"), d.get("border_color"), d.get("placement"), tags,
                    scope=scope, extra=extra)
@@ -271,16 +271,3 @@ def clean_width(raw):
     if isinstance(raw, bool) or not isinstance(raw, (int, float)) or raw != raw:
         return 0.12
     return max(MIN_WIDTH, min(MAX_WIDTH, float(raw)))
-
-
-# The built-in styles (9.12): read-only, all Between by default. They give no tags (the
-# starter library has no river or road tag); an editable copy can.
-BUILTIN_STYLES = [
-    PathStyle("ps_river", "River", "#3f86c9", 0.16, SOLID, CURVED, builtin=True),
-    PathStyle("ps_stream", "Stream", "#7fb7e6", 0.08, SOLID, CURVED, builtin=True),
-    PathStyle("ps_road", "Road", "#d2b27c", 0.12, SOLID, STRAIGHT, border=True,
-              border_color="#3b2f22", builtin=True),
-    PathStyle("ps_trail", "Trail", "#b08d5e", 0.06, DASHED, STRAIGHT, builtin=True),
-]
-BUILTIN_STYLE_IDS = {s.id for s in BUILTIN_STYLES}
-DEFAULT_STYLE = "ps_river"

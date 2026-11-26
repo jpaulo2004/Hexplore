@@ -15,15 +15,16 @@ can't show, so such a rule stays in text.
 """
 
 import tkinter as tk
-from tkinter import messagebox, simpledialog, ttk
+from tkinter import messagebox, ttk
 
-from ..model import SCOPE_MAP, STANDARD, STANDARD_FIELDS, TagError, format_field_value
+from ..model import STANDARD, STANDARD_FIELDS, format_field_value
 from ..rule_text import fits_builder, parse_rule, rule_to_text
 from ..rules import (ELEV_LABELS, ELEV_OPS, FIELD_OPS, OP_LABELS, OPS_FOR_TYPE, Condition,
                      Group, Rule, elevation_value, rule_cycles)
 from .place import center_window
-from .theme import FG, FIELD, PANEL
+from .tips import tip
 from .widgets import make_listbox
+from . import theme
 
 GROUP_MODES = (("all of", "and", False), ("any of", "or", False), ("none of", "or", True),
                ("not all of", "and", True))
@@ -49,7 +50,7 @@ class RulesWindow(tk.Toplevel):
         self.doc = app.doc
         px = app.px
         self.title("Auto-tag rules")
-        self.configure(bg=PANEL)
+        self.configure(bg=theme.PANEL)
         self.transient(app.root)
         self.minsize(px(760), px(480))
         self.protocol("WM_DELETE_WINDOW", self.close)
@@ -125,7 +126,7 @@ class RulesWindow(tk.Toplevel):
         when_label.pack(anchor="w", pady=(px(12), px(4)))
         canvas_frame = ttk.Frame(self.editor)
         canvas_frame.pack(fill="both", expand=True)
-        self.cond_canvas = tk.Canvas(canvas_frame, bg=PANEL, highlightthickness=0, bd=0)
+        self.cond_canvas = tk.Canvas(canvas_frame, bg=theme.PANEL, highlightthickness=0, bd=0)
         sb = ttk.Scrollbar(canvas_frame, orient="vertical", command=self.cond_canvas.yview)
         self.cond_canvas.configure(yscrollcommand=sb.set)
         self.cond_canvas.pack(side="left", fill="both", expand=True)
@@ -142,8 +143,10 @@ class RulesWindow(tk.Toplevel):
         self.then_cb = ttk.Combobox(then, textvariable=self.then_var, state="readonly", width=34)
         self.then_cb.pack(side="left", padx=(px(8), px(6)))
         self.then_cb.bind("<<ComboboxSelected>>", lambda e: self._edited())
-        ttk.Button(then, text="New tag...", style="Small.TButton",
-                   command=self.new_target_tag).pack(side="left")
+        # Rules pick existing tags (S7-52); new tags are made only in Hex details and the
+        # Tags section (10.03).
+        tip(self.then_cb, "The tag this rule adds. New tags are made in Hex details or the "
+                          "Tags section.")
         # What the builder shows, packed again in this order when it comes back.
         self.builder_parts = ((when_label, dict(anchor="w", pady=(px(12), px(4)))),
                               (canvas_frame, dict(fill="both", expand=True)),
@@ -153,8 +156,9 @@ class RulesWindow(tk.Toplevel):
         self.text_part = ttk.Frame(self.editor)
         tf = ttk.Frame(self.text_part)
         tf.pack(fill="both", expand=True)
-        self.text = tk.Text(tf, wrap="none", undo=True, font=app.fonts.mono, bg=FIELD, fg=FG,
-                            insertbackground=FG, relief="flat", highlightthickness=0,
+        self.text = tk.Text(tf, wrap="none", undo=True, font=app.fonts.mono, bg=theme.FIELD,
+                            fg=theme.FG, insertbackground=theme.FG, relief="flat",
+                            highlightthickness=0,
                             padx=px(8), pady=px(6), height=12)
         tsb = ttk.Scrollbar(tf, orient="vertical", command=self.text.yview)
         self.text.configure(yscrollcommand=tsb.set)
@@ -639,21 +643,6 @@ class RulesWindow(tk.Toplevel):
     def _rebuild_soon(self):
         # Rebuild after the combobox's own event handling has finished.
         self.after_idle(self._build_conditions)
-
-    def new_target_tag(self):
-        name = simpledialog.askstring("New tag", "Name of the tag this rule adds:", parent=self)
-        if not name or not name.strip() or self.draft is None:
-            return
-        self._flush()
-        try:
-            tid = self._doc(self.doc.create_tag, name.strip(), scope=SCOPE_MAP)
-        except TagError as exc:
-            messagebox.showerror("New tag", str(exc), parent=self)
-            return
-        self.draft.add = tid
-        self.then_cb.configure(values=[p for _, p in self.tag_choices()])
-        self.then_var.set(self.tag_label(tid))
-        self._edited()
 
     # ------------------------------------------------------------ applying
     def _edited(self, live=True):

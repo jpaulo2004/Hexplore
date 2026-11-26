@@ -300,7 +300,7 @@ class Stage7GuiTest(unittest.TestCase):
         c.event_generate("<Motion>", x=x, y=y)
         self.pump(3)
         app.update_hover_card()
-        body = c.itemcget(app.map_view.hover_card.body, "text")
+        body = app.map_view.hover_card.section_text("tags")   # Tags & Fields (10.10)
         self.assertIn("[color: deep water (Terrain & Biomes)]", body)
         # Block on this hex.
         form._override("t_deep_ocean", "block")
@@ -321,24 +321,17 @@ class Stage7GuiTest(unittest.TestCase):
         pm.tree.selection_set(sid)
         self.pump(3)
         asked = []
-
-        class FakeChoice:
-            def __init__(self, *a):
-                pass
-
-            def show(self):
-                return "biome > swamp"
-        orig = palette_dialog.ChoiceDialog, palette_dialog.messagebox.askyesno
-        palette_dialog.ChoiceDialog = FakeChoice
+        # 10.03: the tag checklist (ticks only) in place of Add tag...
+        orig = palette_dialog.messagebox.askyesno
         palette_dialog.messagebox.askyesno = lambda *a, **k: asked.append(a[1]) or True
         try:
-            pm._add_tag()
+            pm.tag_picker._toggle("t_swamp")
         finally:
-            palette_dialog.ChoiceDialog, palette_dialog.messagebox.askyesno = orig
+            palette_dialog.messagebox.askyesno = orig
         self.wait(0.3)
         self.assertIn("to the 2 hexes already painted with this color", asked[0])
         self.assertEqual(d.all_tags((4, 4)), ["t_swamp"])
-        self.assertEqual(pm.tag_list.get(0), "biome > swamp")
+        self.assertEqual(pm.tag_picker.value(), ["t_swamp"])
         self.assertEqual(pm.tree.set(sid, "tags"), "swamp")
         d.undo()
         self.assertEqual(d.all_tags((4, 4)), ())
@@ -374,7 +367,8 @@ class Stage7GuiTest(unittest.TestCase):
         c.event_generate("<Motion>", x=x, y=y)
         self.pump(3)
         app.update_hover_card()
-        self.assertIn("Ring (from color)", c.itemcget(app.map_view.hover_card.body, "text"))
+        self.assertIn("Ring (from color)",   # the Icons fold (10.10)
+                      app.map_view.hover_card.section_text("icons"))
         # The icon editor shows it, read-only.
         app.open_icon_editor((2, 2))
         self.pump(5)
@@ -602,9 +596,11 @@ class Stage7GuiTest(unittest.TestCase):
         c.event_generate("<Motion>", x=x, y=y, state=0)
         self.pump(2)
         self.assertEqual(r.hover_color, ERASE)
-        c.event_generate("<Motion>", x=x, y=y, state=ctrl | alt)
+        c.event_generate("<Motion>", x=x, y=y, state=ctrl | alt | 0x1)   # 10.09's keys
         self.pump(2)
         self.assertEqual(r.hover_color, "#ffffff")
+        c.event_generate("<Motion>", x=x, y=y, state=0)
+        self.pump(2)
         app.map_view.modifier_key(SimpleNamespace(keysym="Shift_L", state=0), True)
         self.assertEqual(r.hover_color, "#ffb74d")
         app.map_view.modifier_key(SimpleNamespace(keysym="Shift_L", state=0x1), False)
@@ -622,20 +618,25 @@ class Stage7GuiTest(unittest.TestCase):
         self.assertEqual(d.history.undo_stack[-1].label, "Erase icons")
         d.undo()
         self.assertTrue(all(d.cells[h].icons for h in row))
-        # Ctrl+click: hand tags only.
+        # Ctrl+click: since 10.09 Ctrl changes nothing (paint, hand tags stay).
         self.click((2, 3), state=ctrl)
-        self.assertEqual(d.cells[(2, 3)].tags, [])
+        self.assertEqual(d.cells[(2, 3)].tags, ["t_village"])
+        self.assertIsNone(d.cells[(2, 3)].paint)
         self.assertEqual(len(d.cells[(2, 3)].icons), 1)
-        # Alt+click erases with Erase (no diving); name stays.
+        # Alt+click is routes only since 10.09 (no diving); here there is none.
         sheet = d.sheet.key
+        n = len(d.history.undo_stack)
         self.click((6, 3), state=alt)
         self.assertEqual(d.sheet.key, sheet, "Erase's Alt+click doesn't dive")
+        self.assertEqual(len(d.history.undo_stack), n, "no route: nothing erased")
+        # Ctrl+Alt+click (10.09): paint and icons; name and hand tags stay.
+        self.click((6, 3), state=ctrl | alt)
         cell = d.cells[(6, 3)]
         self.assertEqual((cell.paint, cell.tags, cell.icons, cell.name),
-                         (None, [], [], "Here"))
-        self.assertEqual(d.history.undo_stack[-1].label, "Erase paint, tags and icons")
-        # Ctrl+Alt+click: a blank hex.
-        self.click((7, 3), state=ctrl | alt)
+                         (None, ["t_village"], [], "Here"))
+        self.assertEqual(d.history.undo_stack[-1].label, "Erase paint and icons")
+        # Ctrl+Shift+Alt+click (10.09; Ctrl+Alt until then): a blank hex.
+        self.click((7, 3), state=ctrl | alt | 0x1)
         self.assertNotIn((7, 3), d.cells)
         empty = next(h for h in d.grid_order if h not in d.cells and h != (7, 3))
         self.assertEqual(self.shown_fill((7, 3)), self.shown_fill(empty))
@@ -706,54 +707,26 @@ class Stage7GuiTest(unittest.TestCase):
         self.assertEqual(app.current_link[1], pal.swatches[2].id)
         self.mode(self.PAINT)
 
-        # The Tag brush walks the tag tree with Shift+W/A/S/D.
+        # The Tag brush and its walk through the tag tree went in 10.01: Shift+W/S/A/D
+        # fall back to the plain letters (S5-4), so Shift+W picks W's tool, the Route
+        # Tool, and Shift+S, A and D do nothing.
         def key(k):
             app._on_key(SimpleNamespace(keysym=k.upper(), state=0x1, char=k.upper(),
                                         widget=c))
             self.pump(2)
-        tree = app.tag_panel.tree
-        app.tool_var.set("tags")
-        app._on_tool_change()
-        app.set_brush_tag("t_biome")
-        tree.item("t_biome", open=False)
-        key("d")
-        self.assertTrue(tree.item("t_biome", "open"))
-        self.assertEqual(app.brush_tag, "t_biome")
-        key("d")
-        kids = tree.get_children("t_biome")
-        self.assertEqual(app.brush_tag, kids[0])
-        self.assertEqual(tree.selection(), (kids[0],))
-        key("s")
-        self.assertEqual(app.brush_tag, kids[1] if not tree.item(kids[0], "open")
-                         else tree.get_children(kids[0])[0])
-        key("w")
-        self.assertEqual(app.brush_tag, kids[0])
-        tree.item(kids[0], open=False)
-        key("a")
-        self.assertEqual(app.brush_tag, "t_biome", "a closed tag goes to its parent")
-        key("a")
-        self.assertFalse(tree.item("t_biome", "open"), "an open one closes")
-        self.assertEqual(app.tool_var.get(), "tags")
-        self.assertIn("move through the tag tree", app.tool_hint("tags"))
-        # Annotate's tag strip follows (8.11: it was a menu of tags).
-        self.mode(self.ANNOTATE)
-        app.tool_var.set("tags")
-        app._on_tool_change()
-        key("s")
-        strip = app.annotate_bar.tag_strip
-        self.assertEqual(strip.items()[strip.index_of(app.brush_tag)][0], app.brush_tag)
-        self.mode(self.PAINT)
-        # With another tool, Shift+W still picks W's tool (S5-4): Erase since 9.02.
         app.tool_var.set("select")
         app._on_tool_change()
+        for k in "sad":
+            key(k)
+            self.assertEqual(app.tool_var.get(), "select", k)
         key("w")
-        self.assertEqual(app.tool_var.get(), "erase")
-        self.assertIn("Tag Stamp tool", app.help_text())
+        self.assertEqual(app.tool_var.get(), "path")
+        self.assertNotIn("Tag Stamp", app.help_text())
         app.open_shortcuts()
         self.pump(3)
         win = app.shortcuts_window
-        self.assertTrue(win.tree.exists("group:Tag Stamp tool"))
-        self.assertEqual(win.tree.set("brush.up", "key"), "Shift+W")
+        self.assertFalse(win.tree.exists("group:Tag Stamp tool"))
+        self.assertFalse(win.tree.exists("brush.up"))
         win.close()
         self.pump(2)
 
@@ -811,6 +784,8 @@ class Stage7GuiTest(unittest.TestCase):
                         "tick": True}
         orig = tag_panel.TagDialog
         tag_panel.TagDialog = FakeTagDialog
+        # 10.03: a new tag with no look warns that it won't show; carry on.
+        app.notice = lambda *a: "ok"
         try:
             answers["name"] = "ruins"
             undo_len = len(d.history.undo_stack)
@@ -829,6 +804,7 @@ class Stage7GuiTest(unittest.TestCase):
             self.assertEqual(d.tags[hamlet].parent, "t_village")
         finally:
             tag_panel.TagDialog = orig
+            del app.notice
         d.undo()
         self.assertNotIn(hamlet, d.tags)
         self.assertIn(ruins, d.tags)
@@ -1275,9 +1251,10 @@ class Stage7GuiTest(unittest.TestCase):
     def test_7_17_air_and_void(self):
         from hexmap.colors import CELL, blend
         from hexmap.photos import AIR, VOID
-        from hexmap.render import AIR_FADE, HOLE
+        from hexmap.render import AIR_FADE
         from hexmap.sheets import SURFACE
         app = self.app
+        HOLE = app.renderer.bg   # Void shows the theme's map background (10.13)
         d = self.fresh_map(self.GridSpec("Rectangle", True, 8, 6))
         # Air and Void open every palette's strip, in Paint and in Annotate.
         for strip in (app.strip, app.annotate_bar.strip):
@@ -1383,7 +1360,7 @@ class Stage7GuiTest(unittest.TestCase):
             Fake.answer = ((S, (4, 3)), "both")
             form.link_buttons[0].invoke()
             self.pump(5)
-            self.assertEqual(form.link_list.get(0, "end"), ("Link: Surface (4, 3)",))
+            self.assertEqual(form.link_list.get(0, "end"), ("Portal: Surface (4, 3)",))
             link = d.link_between((S, (1, 1)), (S, (4, 3)))
             self.assertEqual(link.shape, "circle")
             self.assertEqual(form.link_list.itemcget(0, "foreground"), link.color)
@@ -1405,13 +1382,13 @@ class Stage7GuiTest(unittest.TestCase):
         app.go_to_hex((1, 1))
         self.pump(5)
         lines = form.link_list.get(0, "end")
-        self.assertEqual(lines[1], "Linked from Surface (2, 4)")
+        self.assertEqual(lines[1], "Portal from Surface (2, 4)")
         form.link_list.selection_clear(0, "end")
         form.link_list.selection_set(1)
         form._sync_link_buttons()
         self.assertTrue(form.link_buttons[1].instate(["disabled"]), "no Go")
         form._follow_link()
-        self.assertIn("can't be followed", app.status_var.get())
+        self.assertIn("can't be used", app.status_var.get())
         self.assertEqual(app.selection.hexes, {(1, 1)})
         # The hover window: the incoming line isn't clickable; the Showcase card lists it.
         x, y = self.xy((1, 1))
@@ -1419,9 +1396,9 @@ class Stage7GuiTest(unittest.TestCase):
         self.pump(3)
         card = app.map_view.hover_card
         self.assertEqual([end for _item, end in card._links], [(S, (4, 3))])
-        self.assertIn("Linked from Surface (2, 4)", card.canvas.itemcget(card.body, "text"))
-        self.assertIn("Linked from Surface (2, 4)", app.describe_hex((1, 1), brief=False)[2])
-        self.assertIn("Link (one-way): Surface (1, 1)", app.describe_hex((2, 4))[2])
+        self.assertIn("Portal from Surface (2, 4)", card.canvas.itemcget(card.body, "text"))
+        self.assertIn("Portal from Surface (2, 4)", app.describe_hex((1, 1), brief=False)[2])
+        self.assertIn("Portal (one-way): Surface (1, 1)", app.describe_hex((2, 4))[2])
         # Its marker is hollow at (1, 1): dark inside a rim of its color.
         color = d.link_between((S, (1, 1)), (S, (2, 4))).color
         outlines = {self.canvas.itemcget(i, "outline") for i in app.renderer.icon_items[(1, 1)]
@@ -1504,7 +1481,7 @@ class Stage7GuiTest(unittest.TestCase):
             self.assertIn("#ff0000", fills)
             win._choose((1, 1))
             win.ok()
-            self.assertIn("can't link to itself", str(win.error.cget("text")))
+            self.assertIn("can't lead from a hex to itself", str(win.error.cget("text")))
             # One way, from the chosen hex to this one.
             win._choose((5, 4))
             win.one_way_var.set(True)
@@ -1568,20 +1545,20 @@ class Stage7GuiTest(unittest.TestCase):
         self.assertEqual(seen, [True, "redraw"], "frozen while open; one redraw after")
         self.assertFalse(mv.frozen)
         self.assertEqual(d.link_between(((cave, 0), (2, 2)), (S, (1, 1))).way, "out")
-        self.assertEqual(app.details.link_list.get(0, "end"), ("Linked from Caves (2, 2)",))
+        self.assertEqual(app.details.link_list.get(0, "end"), ("Portal from Caves (2, 2)",))
         mv.redraw()
 
     # ------------------------------------------------------------ 7.20
     def test_7_20_scales_grow_both_ways(self):
         from hexmap.sheets import SURFACE
-        from hexmap.ui import layers_panel
+        from hexmap.ui import scales_panel   # its own section since 10.11
         app = self.app
         d = self.fresh_map(self.GridSpec("Rectangle", True, 12, 10))
-        for t, sec in app.sections.items():   # only the Layers section open
-            if sec.collapsed != (t != "Layers"):
+        for t, sec in app.sections.items():   # only the Scales section open (10.11)
+            if sec.collapsed != (t != "Scales"):
                 sec.toggle()
         self.wait(0.2)
-        panel = app.layers_panel
+        panel = app.scales_panel
         tree = panel.scale_tree
         # One Scale to start: no breadcrumb, nothing to remove.
         self.assertEqual([tree.item(i, "text") for i in tree.get_children()], ["Base"])
@@ -1599,12 +1576,12 @@ class Stage7GuiTest(unittest.TestCase):
 
             def show(self):
                 return asked[-1][1], 4, "one"
-        real = layers_panel.ScaleDialog
-        layers_panel.ScaleDialog = FakeDialog
+        real = scales_panel.ScaleDialog
+        scales_panel.ScaleDialog = FakeDialog
         try:
             buttons["Add larger"].invoke()
         finally:
-            layers_panel.ScaleDialog = real
+            scales_panel.ScaleDialog = real
         self.pump(5)
         self.assertEqual(asked[0][:2], ("A Scale above Base, with bigger hexes:", "Region"))
         self.assertEqual([tree.item(i, "text") for i in tree.get_children()],
@@ -1650,12 +1627,12 @@ class Stage7GuiTest(unittest.TestCase):
         self.assertEqual(self.shown_fill(other), "#00ff00")
         self.assertEqual(self.shown_fill((5, 5)), "#ff0000")
         # Remove the larger Scale (it has hexes, so it asks); Undo brings it back.
-        real = layers_panel.messagebox.askyesno
-        layers_panel.messagebox.askyesno = lambda *a, **k: True
+        real = scales_panel.messagebox.askyesno
+        scales_panel.messagebox.askyesno = lambda *a, **k: True
         try:
             buttons["Remove largest"].invoke()
         finally:
-            layers_panel.messagebox.askyesno = real
+            scales_panel.messagebox.askyesno = real
         self.pump(5)
         self.assertEqual([sc.name for sc in d.scales], ["Base"])
         self.assertFalse(app.crumbs.shown)
@@ -1666,7 +1643,7 @@ class Stage7GuiTest(unittest.TestCase):
     # ------------------------------------------------------------ 7.21
     def test_7_21_shared_rows(self):
         from hexmap.sheets import FIT_ONE, FIT_SHARED, SURFACE
-        from hexmap.ui import layers_panel
+        from hexmap.ui import scales_panel   # its own section since 10.11
         from hexmap.ui.dialogs import ScaleDialog
         app = self.app
         d = self.fresh_map(self.GridSpec("Rectangle", True, 12, 10))
@@ -1679,11 +1656,11 @@ class Stage7GuiTest(unittest.TestCase):
         self.assertEqual(dlg.across_var.get(), "5")
         dlg.ok()
         self.assertEqual(dlg.result, ("Kingdom", 5, FIT_SHARED))
-        for t, sec in app.sections.items():   # only the Layers section open
-            if sec.collapsed != (t != "Layers"):
+        for t, sec in app.sections.items():   # only the Scales section open (10.11)
+            if sec.collapsed != (t != "Scales"):
                 sec.toggle()
         self.wait(0.2)
-        panel = app.layers_panel
+        panel = app.scales_panel
         buttons = {b.cget("text"): b for b in panel.scale_buttons}
         asked = []
 
@@ -1693,12 +1670,12 @@ class Stage7GuiTest(unittest.TestCase):
 
             def show(self):
                 return "Kingdom", 5, FIT_SHARED
-        real = layers_panel.ScaleDialog
-        layers_panel.ScaleDialog = FakeDialog
+        real = scales_panel.ScaleDialog
+        scales_panel.ScaleDialog = FakeDialog
         try:
             buttons["Add larger"].invoke()
         finally:
-            layers_panel.ScaleDialog = real
+            scales_panel.ScaleDialog = real
         self.pump(5)
         self.assertEqual(asked, [FIT_ONE], "the fit chosen last, One owner at first")
         self.assertEqual(app.settings.get("scale_fit"), FIT_SHARED, "remembered")
@@ -1739,8 +1716,8 @@ class Stage7GuiTest(unittest.TestCase):
     def test_7_22_diving_hides_the_big_hexes_around(self):
         app = self.app
         d = self.fresh_map(self.GridSpec("Rectangle", True, 12, 10))
-        for t, sec in app.sections.items():   # only the Layers section open
-            if sec.collapsed != (t != "Layers"):
+        for t, sec in app.sections.items():   # only the Scales section open (10.11)
+            if sec.collapsed != (t != "Scales"):
                 sec.toggle()
         self.wait(0.2)
         d.add_scale("Street", 5)
@@ -1757,8 +1734,9 @@ class Stage7GuiTest(unittest.TestCase):
         filled = max((max(xs) - min(xs)) / mv._open_width(),
                      (max(ys) - min(ys)) / self.canvas.winfo_height())
         self.assertGreater(filled, 0.6)   # 0.4 or so with the wider margin
-        # The advanced option, in a fold under the Scales that starts closed.
-        panel = app.layers_panel
+        # The advanced option, in a fold under the Scales that starts closed (in the
+        # Scales section since 10.11).
+        panel = app.scales_panel
         self.assertEqual(panel.adv_head.cget("text"), "Advanced")
         self.assertFalse(panel.adv_body.winfo_ismapped())
         panel.toggle_advanced()
@@ -1768,7 +1746,7 @@ class Stage7GuiTest(unittest.TestCase):
         panel._around_changed()
         self.pump(5)
         self.assertTrue(app.settings.get("show_around"))
-        self.assertIn("big hexes around shown", panel.adv_head.cget("text"))
+        self.assertEqual(panel.adv_head.cget("text"), "Advanced", "just that (10.11)")
         self.assertEqual(set(r.cell_items), d.grid_set, "Stage 6's view: the six around too")
         self.assertTrue(r.around)
         panel.around_var.set(False)
@@ -2166,11 +2144,20 @@ class Stage7GuiTest(unittest.TestCase):
         self.pump(5)
         self.assertEqual((pop.kind, round(f.rect[0]), round(f.rect[1])), (FLOAT, 60, 120))
         self.assertIs(grid.frame.winfo_toplevel(), self.root)
-        # Stashed while out, it comes back out; Annotate hides it, Paint shows it again.
+        # Stashed while out, it goes back into the panel, and unstashing puts it there
+        # (10.11: until then it came back out, floating). Annotate hides a pop-out,
+        # Paint shows it again.
         app.stash.stash("section:Grid")
         self.pump(3)
         self.assertFalse(f.visible)
+        self.assertIsNone(pop.kind)
+        self.assertNotIn("section:Grid", app.settings.get("popouts"))
         app.stash.unstash("section:Grid")
+        self.pump(3)
+        self.assertFalse(f.visible)
+        self.assertEqual(app.docked_sections(), before)
+        pop.pop()
+        self.pump(5)
         self.assertTrue(f.visible)
         self.mode(self.ANNOTATE)
         self.assertFalse(f.visible)

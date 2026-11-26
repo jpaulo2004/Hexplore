@@ -89,7 +89,7 @@ When the whole WHEN is one group, write it on the WHEN line: WHEN ANY OF:
 
 Names
 Tag and field names with spaces go in quotes: this hex has "cold ocean". A name that
-two tags share is written as its path: this hex has "biome > ocean". A tag that is
+two tags share is written with its parents: this hex has "biome > ocean". A tag that is
 missing from this map shows as its id after @ (@t_coast), and a choice not made yet
 as ?. Lines starting with # are notes and are skipped.
 
@@ -151,7 +151,7 @@ class _Names:
                 return hits[0]
             if len(hits) > 1:
                 raise RuleTextError(f"“{value}” is the name of more than one tag: "
-                                    f"write its path, like {_quoted(doc.path(hits[0]))}.")
+                                    f"write it with its parents, like {_quoted(doc.path(hits[0]))}.")
         raise RuleTextError(f"No tag is called “{value}”.")
 
     # fields

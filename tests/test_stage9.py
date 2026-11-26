@@ -28,28 +28,14 @@ class Step901NameTest(unittest.TestCase):
         self.assertTrue(storage.APP_NAME.startswith("Hexplore"))
 
     def test_internal_names_stay(self):
-        # The package, the map files and the ids stay, so nothing saved breaks.
+        # The package, the map files and the ids stay, so nothing saved breaks. (The Tag
+        # Stamp's ids went with it in 10.01: their saved keys are dropped, REMOVED.)
         self.assertTrue(os.path.isdir(os.path.join(ROOT, "hexmap")))
         ids = [c[0] for c in shortcuts.COMMANDS]
-        for cid in ("tool.tags", "brush.up", "brush.down", "brush.collapse", "brush.expand"):
+        for cid in ("tool.paint", "tool.stamp", "tool.path", "tool.link"):
             self.assertIn(cid, ids)
-
-    def test_tag_stamp_wording(self):
-        self.assertIn("Tag Stamp tool", shortcuts.GROUPS)
-        self.assertNotIn("Tag brush tool", shortcuts.GROUPS)
-        label = {c[0]: c[1] for c in shortcuts.COMMANDS}["tool.tags"]
-        self.assertEqual(label, "Tag Stamp tool")
-        # No user-visible string says "brush" for the Tag Stamp.
-        import re
-        for parts in (("hexmap", "ui", "map_view.py"), ("hexmap", "ui", "tag_panel.py"),
-                      ("hexmap", "ui", "tag_strip.py"), ("hexmap", "ui", "app.py")):
-            text = source(*parts)
-            for s in re.findall(r'"([^"\n]*)"', text):
-                low = s.lower()
-                if "paintbrush" in low:
-                    continue
-                self.assertNotIn("tag brush", low, (parts, s))
-                self.assertNotIn("brush tag", low, (parts, s))
+        for cid in ("tool.tags", "brush.up", "brush.down", "brush.collapse", "brush.expand"):
+            self.assertIn(cid, shortcuts.REMOVED)
 
     def test_maps_still_save_and_open(self):
         d = make_doc()
@@ -69,13 +55,13 @@ class Step901NameTest(unittest.TestCase):
 class Step902ShortcutsTest(unittest.TestCase):
     """9.02: the Orthodox defaults, the Southpaw mirror and the one-time update."""
 
+    # Stage 10's tool keys (10.01): the Tag Stamp went; Move 4, Erase Q, the Route
+    # Tool W, the Portal Tool E.
     ORTHODOX = {
-        "tool.select": "1", "tool.paint": "2", "tool.stamp": "3", "tool.tags": "4",
-        "tool.move": "q", "tool.erase": "w", "tool.path": "e",   # Path: 9.13
-        "tool.link": "r",   # Link: 9.15
+        "tool.select": "1", "tool.paint": "2", "tool.stamp": "3", "tool.move": "4",
+        "tool.erase": "q", "tool.path": "w", "tool.link": "e",
         "view.gaps": "v",   # Hex borders: 9.16
-        "brush.up": "Shift+w", "brush.down": "Shift+s",
-        "brush.collapse": "Shift+a", "brush.expand": "Shift+d", "view.fit": "f",
+        "view.fit": "f",
         "view.labels": "c", "view.pan_left": "Alt+a", "view.pan_right": "Alt+d",
         "view.pan_up": "Alt+w", "view.pan_down": "Alt+s", "level.down": "z",
         "level.up": "x", "level.ghost": "g", "scale.up": "b", "mode.paint": "F1",
@@ -86,11 +72,9 @@ class Step902ShortcutsTest(unittest.TestCase):
     }
     # The brief's Southpaw table, key by key.
     SOUTHPAW = dict(ORTHODOX, **{
-        "tool.select": "0", "tool.paint": "9", "tool.stamp": "8", "tool.tags": "7",
-        "tool.move": "p", "tool.erase": "o", "tool.path": "i", "tool.link": "u",
+        "tool.select": "0", "tool.paint": "9", "tool.stamp": "8", "tool.move": "7",
+        "tool.erase": "p", "tool.path": "o", "tool.link": "i",
         "view.gaps": "m",
-        "brush.up": "Shift+o", "brush.down": "Shift+l",
-        "brush.collapse": "Shift+k", "brush.expand": "Shift+semicolon",
         "view.pan_left": "Alt+k", "view.pan_right": "Alt+semicolon", "view.pan_up": "Alt+o",
         "view.pan_down": "Alt+l", "view.fit": "j", "view.labels": "comma",
         "level.down": "slash", "level.up": "period", "level.ghost": "h", "scale.up": "n",
@@ -109,7 +93,7 @@ class Step902ShortcutsTest(unittest.TestCase):
         s = shortcuts.Shortcuts()
         for spec in ("Home", "Left", "Right", "Up", "Down", "Prior", "Next", "plus", "minus",
                      "equal", "underscore", "KP_Add", "KP_Subtract", "Ctrl+n", "Ctrl+t",
-                     "Ctrl+o", "Ctrl+r", "Ctrl+Shift+z", "t", "s", "5", "6"):   # r, v: 9.15, 9.16
+                     "Ctrl+o", "Ctrl+r", "Ctrl+Shift+z", "t", "s", "5", "6", "r"):   # R: 10.01
             self.assertIsNone(s.lookup(spec), spec)
 
     def test_southpaw_mirrors_every_default(self):
@@ -149,7 +133,7 @@ class Step902ShortcutsTest(unittest.TestCase):
         self.assertEqual(shortcuts.make_spec(":", shift=True), "Shift+semicolon")
         self.assertEqual(shortcuts.make_spec(",", alt=True), "Alt+comma")
         s = shortcuts.Shortcuts(layout="southpaw")
-        self.assertEqual(s.lookup("Shift+semicolon", tool="tags"), "brush.expand")
+        self.assertIsNone(s.lookup("Shift+semicolon"), "the Tag Stamp's key went (10.01)")
         self.assertEqual(s.lookup("Shift+backslash"), "mode.previous")
         self.assertEqual(s.lookup("backslash"), "mode.next")
 
@@ -187,7 +171,7 @@ class Step902ShortcutsTest(unittest.TestCase):
         self.assertEqual(shortcuts.drop_new_defaults(None), {})
         # After dropping, the switch moves every one of them.
         s = shortcuts.Shortcuts(shortcuts.drop_new_defaults(saved), layout="southpaw")
-        self.assertEqual(s.keys("tool.erase"), ["o"])
+        self.assertEqual(s.keys("tool.erase"), ["p"], "Stage 10's Southpaw key (10.01)")
 
 
 
@@ -195,18 +179,20 @@ class Step903ToolbarTest(unittest.TestCase):
     """9.03: one toolbar row; Erase's chips; text that fits the room left."""
 
     def test_erase_chips(self):
-        from hexmap.model import ERASE_ALL, ERASE_ICONS, ERASE_PAINT, ERASE_TAGS
+        from hexmap.model import ERASE_ALL, ERASE_ICONS, ERASE_PAINT, ERASE_ROUTES
         try:
             from hexmap.ui.erase_legend import CHIPS, KEYS, erased
         except ImportError:   # no tkinter
             self.skipTest("tkinter is not available")
-        self.assertEqual(CHIPS, ("Paint", "Icons", "Tags", "& everything else"))
+        # 10.09: a Routes chip; hand tags go only with everything.
+        self.assertEqual(CHIPS, ("Paint", "Icons", "Tags", "Routes", "& everything else"))
         self.assertEqual(erased((ERASE_PAINT,)), ["Paint"])
-        self.assertEqual(erased((ERASE_ICONS, ERASE_TAGS)), ["Icons", "Tags"])
+        self.assertEqual(erased((ERASE_PAINT, ERASE_ICONS)), ["Paint", "Icons"])
+        self.assertEqual(erased((ERASE_ROUTES,)), ["Routes"])
         self.assertEqual(erased((ERASE_ALL,)), list(CHIPS))
         if sys.platform != "darwin":
-            self.assertEqual(KEYS, "Shift: icons  Ctrl: tags  Shift+Ctrl: both  Alt: paint, "
-                                   "tags and icons  Ctrl+Alt: everything")
+            self.assertEqual(KEYS, "Shift: icons  Alt: routes (click whole, drag sections)  "
+                                   "Ctrl+Alt: paint and icons  Ctrl+Shift+Alt: everything")
 
     def test_fit_lines(self):
         try:
@@ -673,13 +659,15 @@ class Step912PathsTest(unittest.TestCase):
     """9.12: paths in the document: corners, drawing, tags, files, Levels, Move."""
 
     def setUp(self):
-        from hexmap.model import GridSpec
+        from hexmap.model import Document, GridSpec, starter_library
         from hexmap.paths import PathStyle
-        self.d = make_doc()
+        from hexmap.route_palettes import RoutePalette
+        # A style of your own that gives "hazardous" (9.14 makes them in a window), in a
+        # route palette of yours (10.06).
+        lava = PathStyle("ps_lava", "Lava flow", "#e0502a", tags=["t_hazardous"])
+        self.d = Document(starter_library(), route_palettes=[RoutePalette("rp_mine", "Mine",
+                                                                          [lava])])
         self.d.new_map(GridSpec("Rectangle", True, 10, 8))
-        # A style of your own that gives "hazardous" (9.14 makes them in a window).
-        self.d.path_styles.append(PathStyle("ps_lava", "Lava flow", "#e0502a",
-                                            tags=["t_hazardous"]))
 
     def test_corners(self):
         from hexmap.paths import (corner_hexes, corner_neighbors, corner_of, edge_hexes,
@@ -705,14 +693,14 @@ class Step912PathsTest(unittest.TestCase):
         d = self.d
         ring = hex_corners((4, 4))
         pid = d.draw_path(BETWEEN, ring[:3], "ps_river")
-        self.assertEqual(d.next_undo().label, "Draw path")
+        self.assertEqual(d.next_undo().label, "Draw route")
         self.assertEqual(d.paths[pid].layer, d.sheet.layer)
         self.assertIsNone(d.draw_path(BETWEEN, ring[:1], "ps_river"), "one point: nothing")
         self.assertIsNone(d.draw_path(BETWEEN, [ring[0], ring[3]], "ps_river"),
                           "points must follow on")
         # Extending from its last point, then from its first.
         self.assertEqual(d.draw_path(BETWEEN, ring[2:4], "ps_river", start=(pid, -1)), pid)
-        self.assertEqual(d.next_undo().label, "Extend path")
+        self.assertEqual(d.next_undo().label, "Extend route")
         self.assertEqual(d.paths[pid].points, ring[:4])
         d.draw_path(BETWEEN, [ring[0], ring[5]], "ps_river", start=(pid, 0))
         self.assertEqual(d.paths[pid].points, [ring[5]] + ring[:4])
@@ -722,23 +710,23 @@ class Step912PathsTest(unittest.TestCase):
         d.delete_path(pid)
         pid = d.draw_path(BETWEEN, far[3:5], "ps_river")
         d.draw_path(BETWEEN, far[1:4], "ps_river", start=(other, -1), end=(pid, 0))
-        self.assertEqual(d.next_undo().label, "Join paths")
+        self.assertEqual(d.next_undo().label, "Join routes")
         self.assertEqual(d.paths[other].points, far[:5])
         self.assertNotIn(pid, d.paths)
         pid = other
         # Cutting a step in the middle splits it; renaming, restyling, deleting.
         steps = segments(BETWEEN, d.paths[pid].points)
         d.cut_paths([steps[2]])
-        self.assertEqual(d.next_undo().label, "Cut path")
+        self.assertEqual(d.next_undo().label, "Erase route sections")   # Erase's (10.09)
         self.assertEqual([p.points for p in d.sheet_paths()], [far[:3], far[3:5]])
         d.rename_path(pid, "  Silverrun ")
-        self.assertEqual((d.next_undo().label, d.paths[pid].name), ("Rename path", "Silverrun"))
+        self.assertEqual((d.next_undo().label, d.paths[pid].name), ("Rename route", "Silverrun"))
         self.assertEqual(d.path_label(d.paths[pid]), "Silverrun (Road)")
         d.restyle_path(pid, "ps_lava")
         self.assertIn("t_hazardous", d.in_map, "a style's tags join the map")
-        self.assertEqual(d.next_undo().label, "Change path style")
+        self.assertEqual(d.next_undo().label, "Change route style")
         d.delete_path(pid)
-        self.assertEqual(d.next_undo().label, "Delete path")
+        self.assertEqual(d.next_undo().label, "Delete route")
         while d.next_undo() is not None:
             d.undo()
         self.assertEqual(d.paths, {})
@@ -870,7 +858,7 @@ class Step913PathDrawingTest(unittest.TestCase):
 
     def test_shapes(self):
         from hexmap.path_draw import chaikin, dashes, shaped, wavy, widths, dash
-        from hexmap.paths import BUILTIN_STYLES
+        from hexmap.route_palettes import BUILTIN_ROUTE_PALETTES   # 10.06
         pts = [(0, 0), (10, 0), (10, 10)]
         smooth = chaikin(pts)
         self.assertEqual((smooth[0], smooth[-1]), (pts[0], pts[-1]), "the ends stay")
@@ -882,7 +870,7 @@ class Step913PathDrawingTest(unittest.TestCase):
         runs = dashes([(0, 0), (100, 0)], 10, 5)
         self.assertEqual(len(runs), 7)
         self.assertTrue(all(abs(r[-1][0] - r[0][0]) <= 10.0001 for r in runs))
-        river, stream, road, trail = BUILTIN_STYLES
+        river, stream, road, trail = BUILTIN_ROUTE_PALETTES[0].styles[:4]
         self.assertEqual(widths(river, 50), (8.0, 0.0))
         self.assertGreater(widths(road, 50)[1], widths(road, 50)[0], "a border around it")
         self.assertIsNone(dash(road, 6))
@@ -927,7 +915,7 @@ class Step914PathStylesTest(unittest.TestCase):
         from hexmap.rules import Condition, Group, Rule
         d = self.d
         sid = d.create_path_style("Lava flow", color="#e0502a", tags=["t_hazardous", "t_nope"])
-        self.assertEqual(d.next_undo().label, "New path style")
+        self.assertEqual(d.next_undo().label, "New route style")
         self.assertEqual(d.all_path_styles()[-1].id, sid, "at the end of the strip")
         self.assertEqual(d.path_style(sid).tags, ["t_hazardous"], "existing tags only")
         pid = d.draw_path(THROUGH, [(2, 2), (3, 2)], sid)
@@ -936,7 +924,7 @@ class Step914PathStylesTest(unittest.TestCase):
         self.assertIn("t_dungeon", d.all_tags((2, 2)))
         # Editing the style changes every path drawn with it, and their hexes' tags.
         d.update_path_style(sid, tags=["t_village"], width=0.3)
-        self.assertEqual(d.next_undo().label, "Edit path style")
+        self.assertEqual(d.next_undo().label, "Edit route style")
         self.assertEqual(d.path_tags((2, 2)), ("t_village",))
         self.assertNotIn("t_dungeon", d.all_tags((2, 2)), "rules see it at once")
         self.assertIn("t_village", d.in_map)
@@ -944,19 +932,20 @@ class Step914PathStylesTest(unittest.TestCase):
         self.assertEqual(d.path_tags((2, 2)), ("t_hazardous",))
         self.assertIn("t_dungeon", d.all_tags((2, 2)))
         self.assertEqual(d.paths[pid].style, sid)
-        # Names stay apart; the built-ins can't be changed, but copied.
-        self.assertEqual(d.path_style(d.create_path_style("river")).name, "river 2")
+        # Names stay apart in a palette (10.06); the built-ins can't be changed, but copied.
+        self.assertEqual(d.path_style(d.create_path_style("lava flow")).name, "lava flow 2")
         with self.assertRaises(TagError):
             d.update_path_style("ps_river", width=0.5)
         copy = d.duplicate_path_style("ps_river")
         st = d.path_style(copy)
         self.assertEqual((st.name, st.builtin, st.color), ("River (copy)", False, "#3f86c9"))
         d.rename_path_style(copy, "Big river")
-        self.assertEqual(d.next_undo().label, "Rename path style")
+        self.assertEqual(d.next_undo().label, "Rename route style")
         self.assertEqual(d.path_style(copy).name, "Big river")
-        ids = [x.id for x in d.path_styles]
+        mine = d.route_palette_of(sid)   # yours: "My Routes" (10.06)
+        ids = [x.id for x in mine.styles]
         d.move_path_style(copy, -1)
-        self.assertEqual([x.id for x in d.path_styles], ids[:-2] + [ids[-1], ids[-2]])
+        self.assertEqual([x.id for x in mine.styles], ids[:-2] + [ids[-1], ids[-2]])
         self.assertFalse(d.move_path_style(sid, -1), "already the first of yours")
 
     def test_delete_draws_its_paths_as_river(self):
@@ -966,7 +955,7 @@ class Step914PathStylesTest(unittest.TestCase):
         pid = d.draw_path(THROUGH, [(2, 2), (3, 2)], sid)
         self.assertEqual(d.path_style_usage(sid), 1)
         self.assertEqual(d.delete_path_style(sid), 1)
-        self.assertEqual(d.next_undo().label, "Delete path style")
+        self.assertEqual(d.next_undo().label, "Delete route style")
         self.assertEqual(d.paths[pid].style, "ps_river")
         self.assertEqual(d.path_tags((2, 2)), ())
         d.undo()
@@ -981,11 +970,12 @@ class Step914PathStylesTest(unittest.TestCase):
         d.create_path_style("Unused")
         d.draw_path(THROUGH, [(2, 2), (3, 2)], used)
         with tempfile.TemporaryDirectory() as tmp:
-            f = storage.PathStyleFile(os.path.join(tmp, "path_styles.json"))
-            f.save(d.global_path_styles_for_save())
-            styles, notice = f.load()
+            # Yours are route palettes since 10.06.
+            f = storage.RoutePaletteFile(os.path.join(tmp, "route_palettes.json"))
+            f.save(d.global_route_palettes_for_save())
+            palettes, notice, _write = f.load()
             self.assertIsNone(notice)
-            self.assertEqual([s.name for s in styles], ["Lava flow", "Unused"])
+            self.assertEqual([s.name for s in palettes[0].styles], ["Lava flow", "Unused"])
             raw = storage.map_to_dict(d)
             self.assertEqual([s["name"] for s in raw["path_styles"]], ["Lava flow"])
             # Another computer: no styles of its own; the map's copy comes with it.
@@ -995,14 +985,14 @@ class Step914PathStylesTest(unittest.TestCase):
             other = Document()
             other.load(data)
             self.assertEqual(other.path_style(used).scope, "map")
-            self.assertEqual(other.global_path_styles_for_save(), [])
+            self.assertEqual(other.global_route_palettes_for_save(), [])
             # Here, yours win over the map's copy.
-            mine = Document(path_styles=styles)
+            mine = Document(route_palettes=palettes)
             mine.load(data)
             self.assertEqual(mine.path_style(used).scope, "global")
             with open(os.path.join(tmp, "bad.json"), "w") as fh:
                 fh.write("{")
-            _styles, notice = storage.PathStyleFile(os.path.join(tmp, "bad.json")).load()
+            _pals, notice, _w = storage.RoutePaletteFile(os.path.join(tmp, "bad.json")).load()
             self.assertIn("could not be read", notice)
 
 
@@ -1035,11 +1025,12 @@ class Step917IconSetTest(unittest.TestCase):
         # The ids of the icon pack (claude/system-icons.md) that are images now.
         for icon_id in ("close", "stash", "popout", "popout-window", "popout-float", "dock",
                         "undock", "stash-find", "stash-levels", "stash-square",
-                        "plus-hexagon", "air", "void", "tag-chip-pin", "icon-thumb-dot",
+                        "plus-hexagon", "air", "void", "icon-thumb-dot",
                         "chevron-down", "chevron-right", "chevron-left", "grip-row",
                         "grip-column", "resize-corner", "eye-shown", "eye-hidden",
                         "eye-working", "check-off", "check-blocked", "no-color-chip"):
             self.assertIn(icon_id, self.sizes)
+        self.assertNotIn("tag-chip-pin", self.sizes, "it went with the Tag Stamp (10.01)")
         self.assertEqual(self.sizes["close"], [18, 18])
         self.assertEqual(self.sizes["stash-find"], [24, 24])
         self.assertEqual(self.sizes["eye-shown"], [18, 11])
@@ -1204,8 +1195,8 @@ class Step919MonitorScaleTest(unittest.TestCase):
 
 
 class Step920LauncherTest(unittest.TestCase):
-    """9.20: the launcher names Hexplore and Stage 9, logs to Hexplore.log, and carries
-    the seven-size icon."""
+    """9.20: the launcher names Hexplore and its stage (Stage 10 checks which, 10.16), logs
+    to Hexplore.log, and carries the seven-size icon."""
 
     def test_its_names_and_log(self):
         with open(os.path.join(ROOT, "launcher", "launcher.c"), encoding="utf-8") as f:
@@ -1215,8 +1206,8 @@ class Step920LauncherTest(unittest.TestCase):
         self.assertNotIn("Hex Map", c)
         with open(os.path.join(ROOT, "launcher", "launcher.rc"), encoding="utf-8") as f:
             rc = f.read()
-        for needed in ('"ProductName", "Hexplore"', '"ProductVersion", "Stage 9"',
-                       "FILEVERSION 9,0,0,0"):
+        for needed in ('"ProductName", "Hexplore"', '"ProductVersion", "Stage ',
+                       "FILEVERSION "):
             self.assertIn(needed, rc)
         with open(os.path.join(ROOT, "launcher", "launcher.manifest"), encoding="utf-8") as f:
             self.assertIn('name="Hexplore.Launcher"', f.read())
@@ -1236,7 +1227,7 @@ class Step920LauncherTest(unittest.TestCase):
                 for table in getattr(entry, "StringTable", []):
                     strings.update({k.decode(): v.decode() for k, v in table.entries.items()})
         self.assertEqual(strings.get("ProductName"), "Hexplore")
-        self.assertEqual(strings.get("FileDescription"), "Hexplore launcher (Stage 9)")
+        self.assertTrue(strings.get("FileDescription", "").startswith("Hexplore launcher (Stage "))
         for e in pe.DIRECTORY_ENTRY_RESOURCE.entries:
             if pefile.RESOURCE_TYPE.get(e.id) == "RT_GROUP_ICON":
                 d = e.directory.entries[0].directory.entries[0].data.struct

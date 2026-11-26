@@ -19,16 +19,20 @@ from ..photos import SPECIAL_NAMES, PhotoFill, is_special
 from ..render import LINK_MARK, label_text
 from .dialogs import FieldDialog, MarkerDialog
 from .drag_reorder import DragReorder, merged_order
+from .fit import fit_panel
 from .link_dialog import LinkDialog
 from .place import center_window
-from .theme import ACCENT_HOVER, FIELD, MUTED, PANEL
 from .tips import DETAILS_KEYS, SECTION_TIPS, apply_tips, tip
+from .tag_checklist import TagChecklist
 from .widgets import (Description, Divider, ScrollableFrame, Section, Tooltip, TreeTooltip,
-                      checkbox_images, make_listbox, make_text)
+                      make_listbox, make_text)
+from . import theme
 
 MIXED = "(mixed)"
 # Hex details' sections, in their default order (8.05). The notes are apart (8.06).
-DETAILS_SECTIONS = ("Coordinates", "Name", "Links", "Fields", "Icons", "Tags")
+DETAILS_SECTIONS = ("Coordinates", "Name", "Portals", "Fields", "Icons", "Tags")
+# Sections renamed since a layout may have been saved: Links is Portals (10.02).
+RENAMED_SECTIONS = {"Links": "Portals"}
 NOTES = "Notes"
 # Hex details splits into two sides, the notes at the right, when at least this wide
 # (design pixels): two columns of about 270 pixels, as wide as the docked panel's
@@ -77,10 +81,14 @@ def details_layout(settings):
     "details_sections", shared by every place Hex details shows."""
     saved = settings.get("details_sections")
     saved = saved if isinstance(saved, dict) else {}
-    order = merged_order(saved.get("order"), list(DETAILS_SECTIONS))
+    order = saved.get("order")
+    if isinstance(order, list):
+        order = [RENAMED_SECTIONS.get(t, t) for t in order]
+    order = merged_order(order, list(DETAILS_SECTIONS))
     folded = saved.get("folded")
     foldable = DETAILS_SECTIONS + (NOTES,)
-    folded = {t for t in folded if t in foldable} if isinstance(folded, list) else set()
+    folded = ({RENAMED_SECTIONS.get(t, t) for t in folded} & set(foldable)
+              if isinstance(folded, list) else set())
     return order, folded
 
 
@@ -187,9 +195,9 @@ class BoundText:
         self.text = make_text(self.frame, fonts, height=height, width=30)
         sb = ttk.Scrollbar(self.frame, orient="vertical", command=self.text.yview)
         self.text.configure(yscrollcommand=sb.set)
+        sb.pack(side="right", fill="y")   # first, so it keeps its room (10.12)
         self.text.pack(side="left", fill="both", expand=True)
-        sb.pack(side="right", fill="y")
-        self.text.tag_configure("placeholder", foreground=MUTED)
+        self.text.tag_configure("placeholder", foreground=theme.MUTED)
         self.on_change = on_change
         self.on_done = on_done
         self.mixed = False
@@ -248,18 +256,16 @@ class DetailsForm(ttk.Frame):
         self.fixed = list(targets) if targets is not None else None
         px = app.px
         self._field_sig = None
-        self._tag_sig = None
         self._field_widgets = {}
-        self._check_images = checkbox_images(px)
         # Every Hex details on screen follows one order and the same folds (8.05).
         app.details_forms.append(self)
         self.bind("<Destroy>", self._on_destroy, add="+")
 
         # Two sides (8.06), each scrolling on its own: the sections, in the order the user
         # dragged them to (8.05), and the notes. Too narrow, the notes go below.
-        self.left = ScrollableFrame(self, PANEL, (0, 0, px(4), 0), height=1)
+        self.left = ScrollableFrame(self, theme.PANEL, (0, 0, px(4), 0), height=1)
         self.divider = Divider(self, px, self._split_press, self._split_drag, self._split_drop,
-                               bg=PANEL)
+                               bg=theme.PANEL)
         self._sides = None   # (editing, split) as laid out
         self.sections_box = ttk.Frame(self.left.inner)
         self.sections_box.pack(fill="x")
@@ -271,10 +277,11 @@ class DetailsForm(ttk.Frame):
         # Coordinates: one line naming the hex, and a More toggle for the full lines
         # (coordinates in every style, paint, neighbors, range) underneath.
         c = self.sections["Coordinates"].body
-        self._head = head = tk.Frame(c, bg=FIELD)
+        self._head = head = tk.Frame(c, bg=theme.FIELD)
         head.pack(fill="x")
         self.readout = ttk.Label(head, style="Info.TLabel", justify="left", anchor="nw")
         self.readout.pack(side="left", fill="x", expand=True)
+        self.readout.wraps_in_row = True   # beside More, it wraps (10.12)
         self.more_btn = ttk.Button(head, style="Small.TButton", takefocus=0,
                                    command=self._toggle_more)
         Tooltip(self.more_btn, "Show more about the hex, or less")
@@ -304,16 +311,16 @@ class DetailsForm(ttk.Frame):
                                      justify="left")
         self.att_warning.pack(anchor="w", pady=(px(2), 0))
 
-        b = self.sections["Links"].body
+        b = self.sections["Portals"].body
         self.link_list = make_listbox(b, app.fonts, height=3, selectmode="browse", width=30)
-        Tooltip(self.link_list, "The hex's links: pick one, then Go, Marker... or Remove")
+        Tooltip(self.link_list, "The hex's portals: pick one, then Go, Marker... or Remove")
         self.link_list.pack(fill="x")
         self.link_list.bind("<Double-1>", lambda e: self._follow_link())
         self.link_list.bind("<<ListboxSelect>>", lambda e: self._sync_link_buttons())
         row = ttk.Frame(b)
         row.pack(fill="x", pady=(px(4), 0))
         self.link_buttons = []
-        for text, cmd in (("Link...", self._add_link), ("Go", self._follow_link),
+        for text, cmd in (("Portal...", self._add_link), ("Go", self._follow_link),
                           ("Marker...", self._edit_marker), ("Remove", self._remove_link)):
             btn = ttk.Button(row, text=text, style="Small.TButton", command=cmd, takefocus=0)
             btn.pack(side="left", padx=(0, px(4)))
@@ -382,19 +389,17 @@ class DetailsForm(ttk.Frame):
             btn.pack(fill="x", pady=(0, px(2)))
             Tooltip(btn, tip_text)
             self.tag_buttons.append(btn)
-        self.tag_tree = ttk.Treeview(tf, show="tree", style="Check.Treeview",
-                                     height=8 if big else 7, selectmode="browse")
-        sb = ttk.Scrollbar(tf, orient="vertical", command=self.tag_tree.yview)
-        self.tag_tree.configure(yscrollcommand=sb.set)
-        sb.pack(side="right", fill="y")
-        self.tag_tree.pack(side="left", fill="x", expand=True)
-        self.tag_tree.bind("<Button-1>", self._on_tag_click)
-        self.tag_tree.bind("<space>", self._on_tag_key)
+        # The checklist every tag window shares (10.03); only here and in the Tags
+        # section does it have the six buttons beside it.
+        self.checklist = TagChecklist(tf, app, height=8 if big else 7,
+                                      on_toggle=self._on_tag_toggle)
+        self.checklist.pack(side="left", fill="x", expand=True)
+        self.tag_tree = self.checklist.tree
         # Rule tags: right-click for Keep / Block; the pointer over one names its rule.
         for seq in ("<Button-3>",) + (("<Button-2>", "<Control-Button-1>") if app.is_mac else ()):
             self.tag_tree.bind(seq, self._on_tag_menu)
-        self.tag_tree.tag_configure("rule", foreground=ACCENT_HOVER)
-        self.tag_tree.tag_configure("blocked", foreground=MUTED)
+        self.tag_tree.tag_configure("rule", foreground=theme.ACCENT_HOVER)
+        self.tag_tree.tag_configure("blocked", foreground=theme.MUTED)
         self._rule_rows = {}   # tag id -> tooltip text, for the rows a rule is behind
         TreeTooltip(self.tag_tree, lambda iid: self._rule_rows.get(iid, ""))
         self.rule_note = Description(b, app, "details.rules", wrap=px(280))
@@ -554,8 +559,8 @@ class DetailsForm(ttk.Frame):
             self.placeholder.configure(
                 text="The hex this window was opened for is no longer in the grid."
                 if self.fixed is not None else
-                "Select a hex to see and edit its details. Ctrl+click or Shift+drag selects "
-                "several at once.")
+                "Select a hex to see and edit its details. Ctrl+click, Ctrl+drag or "
+                "Shift+drag selects several at once.")
             self.placeholder.pack(anchor="w", pady=(self.app.px(10), 0))
             return
         self.placeholder.pack_forget()
@@ -628,8 +633,9 @@ class DetailsForm(ttk.Frame):
         shown = bool(self.app.settings.get("details_more"))
         if more:
             self.more_btn.configure(text="Less" if shown else "More")
+            # Before the text, so a narrow panel wraps the text, not the button (10.12).
             self.more_btn.pack(side="right", anchor="n", padx=self.app.px(6),
-                               pady=self.app.px(5))
+                               pady=self.app.px(5), before=self.readout)
         else:
             self.more_btn.pack_forget()
         if more and shown:
@@ -639,14 +645,8 @@ class DetailsForm(ttk.Frame):
 
     # ------------------------------------------------------------ tags
     def _refresh_tags(self, targets, cells):
-        doc, tree = self.doc, self.tag_tree
-        sig = tuple((t, doc.tags[t].parent, doc.tags[t].name) for t in doc.walk())
-        if sig != self._tag_sig:
-            self._tag_sig = sig
-            opened = {iid for iid in self._tag_items() if tree.item(iid, "open")}
-            tree.delete(*tree.get_children())
-            for tid, parent, name in sig:
-                tree.insert(parent or "", "end", iid=tid, text=" " + name, open=tid in opened)
+        doc = self.doc
+        self.checklist.rebuild()
         n = len(cells)
         assigned, implied, ruled, inherited, colored, iconed = {}, set(), {}, {}, {}, {}
         pathed = {}
@@ -670,10 +670,10 @@ class DetailsForm(ttk.Frame):
                 ruled.setdefault(t, []).append(doc.tag_state(h, t))
         self._rule_rows = {}
         above = doc.scale_name(doc.sheet.scale - 1) if sub else ""
-        for tid in self._tag_items():
+        for tid in self.checklist.items():
             count = assigned.get(tid, 0)
             states = [x for x in ruled.get(tid, ()) if x in ("auto", "kept", "blocked")]
-            label = " " + doc.tags[tid].name
+            label = ""   # what follows the name: "   route", "   from World"
             row_tags = ()
             if count == n:
                 state = "on"
@@ -709,10 +709,10 @@ class DetailsForm(ttk.Frame):
                 # From a path (9.12): shown like a color tag.
                 state = "on" if len(pathed[tid]) == n else "mixed"
                 row_tags = ("rule",)
-                label += "   path"
+                label += "   route"
                 names = ", ".join(f"\u201c{x}\u201d" for x in
                                   dict.fromkeys(x for xs in pathed[tid] for x in xs))
-                self._rule_rows[tid] = (f"From the path {names}. Right-click to block it on "
+                self._rule_rows[tid] = (f"From the route {names}. Right-click to block it on "
                                         + ("this hex." if n == 1 else "these hexes."))
             elif states and all(x == "blocked" for x in states):
                 state, row_tags = "blocked", ("blocked",)
@@ -727,11 +727,10 @@ class DetailsForm(ttk.Frame):
                 state = "off"
             if states and count < n:
                 self._rule_rows[tid] = self._rule_tip(tid, states, n)
-            tree.item(tid, image=self._check_images[state], text=label, tags=row_tags)
+            self.checklist.set_row(tid, state, label, row_tags)
             if (count or states or tid in inherited or tid in colored or tid in iconed
                     or tid in pathed):
-                for a in doc.ancestors(tid):
-                    tree.item(a, open=True)
+                self.checklist.open_to(tid)
         notes = []
         if any(x in ("auto", "kept", "blocked") for xs in ruled.values() for x in xs):
             notes.append("Right-click a rule tag to keep or block it on "
@@ -743,7 +742,7 @@ class DetailsForm(ttk.Frame):
         if iconed:
             notes.append("Tags marked \u201cicon\u201d come with an icon on the hex.")
         if pathed:
-            notes.append("Tags marked \u201cpath\u201d come with a path through or along it.")
+            notes.append("Tags marked \u201croute\u201d come with a route through or along it.")
         self.rule_note.configure(text=" ".join(notes))
         self._refresh_tag_buttons()
         own = sub and any(c.own or c.tags or c.paint is not None for c in cells)
@@ -769,8 +768,7 @@ class DetailsForm(ttk.Frame):
             self.library_note.pack(anchor="w", after=self.rule_note)
 
     def _chosen_tag(self):
-        sel = self.tag_tree.selection()
-        return sel[0] if sel and sel[0] in self.doc.tags else None
+        return self.checklist.chosen()
 
     def _new_tag(self, child):
         if not self.doc.allows(EDIT_LIBRARY):
@@ -800,13 +798,7 @@ class DetailsForm(ttk.Frame):
             self._choose_row(tid)
 
     def _choose_row(self, tid):
-        tree = self.tag_tree
-        if tree.exists(tid):
-            for a in self.doc.ancestors(tid):
-                tree.item(a, open=True)
-            tree.selection_set(tid)
-            tree.focus(tid)
-            tree.see(tid)
+        self.checklist.choose(tid)
         self._refresh_tag_buttons()
 
     def _inherit_again(self):
@@ -842,11 +834,11 @@ class DetailsForm(ttk.Frame):
         menu = tk.Menu(tree, tearoff=False)
         if states & {"auto", "kept", "blocked", "color", "icon", "path"} \
                 and not doc.rules_adding(tid):
-            # A tag from the paint's swatch, an icon (8.10) or a path (9.12): it can only
+            # A tag from the paint's swatch, an icon (8.10) or a route (9.12): it can only
             # be blocked here, or let back.
             src = "icon" if any(tid in doc.palette_icon_tags(i.link) for h in targets
                                 for i in (doc.cells[h].icons if h in doc.cells else ())) \
-                else "path" if any(tid in doc.path_style_tags(p.style) for h in targets
+                else "route" if any(tid in doc.path_style_tags(p.style) for h in targets
                                    for p in doc.paths_at(h)) else "color"
             menu.add_command(label=f"Block on this hex (its {src} doesn't add it here)",
                              command=lambda: self._override(tid, "block"),
@@ -891,28 +883,10 @@ class DetailsForm(ttk.Frame):
         if targets:
             self.doc.set_rule_override(targets, tid, mode)
 
-    def _tag_items(self):
-        out, stack = [], list(self.tag_tree.get_children())
-        while stack:
-            iid = stack.pop()
-            out.append(iid)
-            stack.extend(self.tag_tree.get_children(iid))
-        return out
-
-    def _on_tag_click(self, e):
-        tree = self.tag_tree
-        iid = tree.identify_row(e.y)
-        if not iid or "indicator" in tree.identify_element(e.x, e.y):
-            return None  # let the expand/collapse arrow work
-        self._choose_row(iid)
-        self._toggle_tag(iid)
-        return "break"
-
-    def _on_tag_key(self, e):
-        iid = self.tag_tree.focus()
-        if iid:
-            self._toggle_tag(iid)
-        return "break"
+    def _on_tag_toggle(self, tid):
+        """A click or Space on a checklist row (it is the chosen row now)."""
+        self._refresh_tag_buttons()
+        self._toggle_tag(tid)
 
     def _toggle_tag(self, tid):
         targets = self.targets()
@@ -995,6 +969,7 @@ class DetailsForm(ttk.Frame):
         self._field_widgets = {}
         self._standard_clear, self._standard_tips = {}, {}
         g = self.fields_frame
+        # In a narrow panel the boxes get narrower and the names wrap (10.12).
         g.columnconfigure(1, weight=1)
         row = 0
         if std:
@@ -1038,6 +1013,7 @@ class DetailsForm(ttk.Frame):
                            command=lambda fid=f.id: self._remove_local_field(fid)).grid(
                     row=row, column=2, padx=(px(4), 0))
             row += 1
+        fit_panel([g], px(4))
 
     def _add_local_field(self):
         targets = self.targets()
@@ -1070,13 +1046,13 @@ class DetailsForm(ttk.Frame):
         tag_icon, src = self.doc.tag_icon_info(targets[0])
         if tag_icon is not None:
             lb.insert("end", f"{tag_icon.label()} (from tag {self.doc.tags[src].name})")
-            lb.itemconfigure("end", foreground=MUTED)
+            lb.itemconfigure("end", foreground=theme.MUTED)
         color_icons = self.doc.color_icons(targets[0])
         for icon in reversed(color_icons):
             lb.insert("end", f"{icon.label()} (from color)")
-            lb.itemconfigure("end", foreground=MUTED)
+            lb.itemconfigure("end", foreground=theme.MUTED)
         self.icons_note.configure(text="" if cells[0].icons or tag_icon or color_icons else
-                                  "No icons. Use the Icon Stamp "
+                                  "No icons. Use the Icon Tool "
                                   f"({self.app.shortcut_text('tool.stamp') or 'no key'}), "
                                   "drag one from its strip, or Edit icons.")
 
@@ -1091,15 +1067,15 @@ class DetailsForm(ttk.Frame):
             lb.insert("end", self.app.link_line(link))
             lb.itemconfigure(i, foreground=link.color or LINK_MARK)
         if not single:
-            text = "Select a single hex to link it."
+            text = "Select a single hex to give it a portal."
         elif any(not link.can_go for link in self._link_ends):
-            text = ("Go (or double-click) jumps along a link. \"Linked from\" is a one-way "
-                    "link from that hex to this one: it can't be followed from here.")
+            text = ("Go (or double-click) goes through a portal. \"Portal from\" is a "
+                    "one-way portal from that hex to this one: it can't be used from here.")
         elif self._link_ends:
-            text = "Go (or double-click) jumps to the linked hex."
+            text = "Go (or double-click) goes to the hex at the portal's other end."
         else:
-            text = ("Link this hex to another, on this Level or another: stairs, a cave "
-                    "mouth, a portal.")
+            text = ("A portal joins this hex to another, on this Level or another: stairs, "
+                    "a cave mouth, a magic gate.")
         self.links_note.configure(text=text)
         self._sync_link_buttons()
 
@@ -1132,7 +1108,7 @@ class DetailsForm(ttk.Frame):
         a, b = (end, here) if way == LINK_IN else (here, end)
         try:
             if not self.doc.add_link(a, b, one_way=way != LINK_BOTH):
-                self.app.flash_status("Those hexes are linked already.")
+                self.app.flash_status("Those hexes have a portal between them already.")
         except TagError as exc:
             self.app.flash_status(str(exc))
 
@@ -1141,8 +1117,8 @@ class DetailsForm(ttk.Frame):
         if link is None:
             return
         if not link.can_go:
-            self.app.flash_status(f"This one-way link goes from {self.app.link_text(link.end)} "
-                                  "to here: it can't be followed from this hex.")
+            self.app.flash_status(f"This one-way portal goes from {self.app.link_text(link.end)} "
+                                  "to here: it can't be used from this hex.")
             return
         self.app.follow_link(link.end)
 
@@ -1150,9 +1126,9 @@ class DetailsForm(ttk.Frame):
         targets, link = self.targets(), self._selected_link()
         if len(targets) != 1 or link is None:
             return
-        got = MarkerDialog(self, self.app, "Link marker", link.shape or MARKER_DEFAULT["shape"],
+        got = MarkerDialog(self, self.app, "Portal marker", link.shape or MARKER_DEFAULT["shape"],
                            link.color or LINK_MARK, link.way,
-                           note="Both ends of the link show it.").show()
+                           note="Both ends of the portal show it.").show()
         if got is not None:
             self.doc.set_link_marker((self.doc.sheet.layer, targets[0]), link.end, got["shape"],
                                      got["color"])
@@ -1299,7 +1275,7 @@ class DetailsWindow(tk.Toplevel):
     def __init__(self, app, targets):
         super().__init__(app.root)
         self.app = app
-        self.configure(bg=PANEL)
+        self.configure(bg=theme.PANEL)
         px = app.px
         self.minsize(px(640), px(480))
         outer = ttk.Frame(self, padding=(px(16), px(12)))
@@ -1308,7 +1284,7 @@ class DetailsWindow(tk.Toplevel):
         foot = ttk.Frame(outer)
         foot.pack(side="bottom", fill="x", pady=(px(10), 0))
         ttk.Button(foot, text="Close", command=self.close).pack(side="right")
-        self.scroll = ScrollableFrame(outer, PANEL, (0, 0, px(6), 0), stretch=True)
+        self.scroll = ScrollableFrame(outer, theme.PANEL, (0, 0, px(6), 0), stretch=True)
         self.scroll.pack(fill="both", expand=True)
         self.form = DetailsForm(self.scroll.inner, app, big=True, targets=targets)
         self.form.pack(fill="both", expand=True)

@@ -12,8 +12,8 @@ from ..photos import AIR, PhotoFill, is_special
 from .icon_images import NORMAL, STATE2, icon_image, scale_of
 from .smooth import hex_image
 from .symbols import SymbolButton
-from .theme import MUTED, TOOLBAR
 from .widgets import Chevron, Tooltip
+from . import theme
 
 AIR_MARK = "#8fc1e3"    # the sky blue of Air's symbol
 VOID_MARK = "#6b7280"   # the grey rim of Void's
@@ -69,7 +69,7 @@ class Strip(tk.Frame):
     """A toolbar strip of items in a row that scrolls sideways (mouse wheel or the arrows)
     when they don't all fit, with an optional + hexagon at the far right that stays in
     view (8.08). Subclasses say what the items are and draw them; the items may differ
-    in width (the Tag Stamp's chips, 8.11). Pointing at an item names it in the status
+    in width (draw_item returns each one's). Pointing at an item names it in the status
     bar, or with `tooltips` (Annotate's strips: it has no status bar) in a tooltip.
 
     The strip asks for the width of its items, at most `max_width`, so the + follows the
@@ -78,7 +78,7 @@ class Strip(tk.Frame):
     GAP = 2
 
     def __init__(self, parent, app, tooltips=False, on_add=None, add_tip="", max_width=None):
-        super().__init__(parent, bg=TOOLBAR)
+        super().__init__(parent, bg=theme.TOOLBAR)
         self.app = app
         px = app.px
         self.s = px(24)
@@ -86,13 +86,13 @@ class Strip(tk.Frame):
         self._spans = []   # (left, right) of each item on the canvas
         self.plus = None
         if on_add is not None:
-            self.plus = SymbolButton(self, px, "plushex", on_add, add_tip, bg=TOOLBAR,
+            self.plus = SymbolButton(self, px, "plushex", on_add, add_tip, bg=theme.TOOLBAR,
                                      size=self.s)
             self.plus.pack(side="right", padx=(px(4), 0))
-        self.left = Chevron(self, px, 14, "left", bg=TOOLBAR)
-        self.canvas = tk.Canvas(self, height=self.s, bg=TOOLBAR, highlightthickness=0, bd=0,
+        self.left = Chevron(self, px, 14, "left", bg=theme.TOOLBAR)
+        self.canvas = tk.Canvas(self, height=self.s, bg=theme.TOOLBAR, highlightthickness=0, bd=0,
                                 width=px(120), cursor="hand2")
-        self.right = Chevron(self, px, 14, "right", bg=TOOLBAR)
+        self.right = Chevron(self, px, 14, "right", bg=theme.TOOLBAR)
         self.canvas.pack(side="left", fill="x", expand=True)
         self.left.bind("<Button-1>", lambda e: self.canvas.xview_scroll(-3, "units"))
         self.right.bind("<Button-1>", lambda e: self.canvas.xview_scroll(3, "units"))
@@ -236,7 +236,7 @@ class SwatchStrip(Strip):
                 c.create_image(x + s / 2, s / 2, image=img, tags=(tag,))
                 return s
         # A smooth hexagon (9.18): laid over the strip's color, except inside the ring.
-        fill, outline = (sw.fill.avg, MUTED) if isinstance(sw.fill, PhotoFill) else (sw.fill,
+        fill, outline = (sw.fill.avg, theme.MUTED) if isinstance(sw.fill, PhotoFill) else (sw.fill,
                                                                                       None)
         c.create_image(x + s / 2, s / 2, tags=(tag,), image=hex_image(
             fill, s, 0.32 if active else 0.42, outline=outline, master=c,

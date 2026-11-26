@@ -14,8 +14,8 @@ from tkinter import ttk
 
 from ..modes import ANNOTATE, PAINT, SHOWCASE
 from .floating import Floater, Spot
-from .theme import FG, MUTED, PANEL
 from .widgets import Tooltip
+from . import theme
 
 
 class LevelControl:
@@ -27,18 +27,18 @@ class LevelControl:
                              on_stash=lambda: app.stash.stash("levels"))
         app.stash.add("levels", "Levels and Scales", "levels", (ANNOTATE, SHOWCASE),
                       self.refresh, self.refresh)
-        f = self.frame = tk.Frame(self.float.body, bg=PANEL)
+        f = self.frame = tk.Frame(self.float.body, bg=theme.PANEL)
         f.pack(fill="both", expand=True)
-        self.levels = f = tk.Frame(f, bg=PANEL)
+        self.levels = f = tk.Frame(f, bg=theme.PANEL)
         self.up = ttk.Button(f, text="Up", style="Small.TButton", takefocus=0,
                              command=lambda: app.step_level(-1))
         self.up.pack(side="left", padx=(px(6), 0), pady=px(5))
         Tooltip(self.up, lambda: app.tip("level.up", "Level up"))
-        box = tk.Frame(f, bg=PANEL)
+        box = tk.Frame(f, bg=theme.PANEL)
         box.pack(side="left", padx=px(10))
-        self.name = tk.Label(box, bg=PANEL, fg=FG, font=app.fonts.bold)
+        self.name = tk.Label(box, bg=theme.PANEL, fg=theme.FG, font=app.fonts.bold)
         self.name.pack()
-        self.where = tk.Label(box, bg=PANEL, fg=MUTED, font=app.fonts.small)
+        self.where = tk.Label(box, bg=theme.PANEL, fg=theme.MUTED, font=app.fonts.small)
         self.where.pack()
         self.down = ttk.Button(f, text="Down", style="Small.TButton", takefocus=0,
                                command=lambda: app.step_level(1))
@@ -49,12 +49,12 @@ class LevelControl:
                                       takefocus=0, command=app.toggle_others)
         self.others.pack(side="left", padx=px(10))
         Tooltip(self.others, lambda: app.tip("level.ghost", "Show other Levels"))
-        s = self.scales = tk.Frame(self.frame, bg=PANEL)
-        box = tk.Frame(s, bg=PANEL)
+        s = self.scales = tk.Frame(self.frame, bg=theme.PANEL)
+        box = tk.Frame(s, bg=theme.PANEL)
         box.pack(side="left", padx=px(10))
-        self.scale_name = tk.Label(box, bg=PANEL, fg=FG, font=app.fonts.bold)
+        self.scale_name = tk.Label(box, bg=theme.PANEL, fg=theme.FG, font=app.fonts.bold)
         self.scale_name.pack()
-        self.scale_hint = tk.Label(box, bg=PANEL, fg=MUTED, font=app.fonts.small)
+        self.scale_hint = tk.Label(box, bg=theme.PANEL, fg=theme.MUTED, font=app.fonts.small)
         self.scale_hint.pack()
         self.back = ttk.Button(s, text="Back up", style="Small.TButton", takefocus=0,
                                command=app.scale_up)

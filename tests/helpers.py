@@ -86,8 +86,9 @@ def doc_state(d):
 
 
 # The left panel's order up to Stage 7, with no section stashed (8.01 starts Find,
-# Overlays and Tag priority stashed, and Find at the top).
-STAGE7_SECTIONS = ["Layers", "Grid", "View", "Overlays on selected hex", "Tags",
+# Overlays and Tag priority stashed, and Find at the top). Scales, part of Layers then,
+# is its own section after it since 10.11.
+STAGE7_SECTIONS = ["Layers", "Scales", "Grid", "View", "Overlays on selected hex", "Tags",
                    "Tag priority", "Icons", "Find"]
 
 

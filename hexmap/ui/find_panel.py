@@ -4,9 +4,9 @@ import tkinter as tk
 from tkinter import ttk
 
 from ..render import label_text
-from .theme import MUTED
 from .tips import SECTION_TIPS, apply_tips
 from .widgets import Tooltip, make_listbox
+from . import theme
 
 MAX_RESULTS = 1000
 
@@ -33,8 +33,8 @@ class FindPanel:
         self.tag_list = make_listbox(frame, app.fonts, height=5, selectmode="multiple")
         sb = ttk.Scrollbar(frame, orient="vertical", command=self.tag_list.yview)
         self.tag_list.configure(yscrollcommand=sb.set)
+        sb.pack(side="right", fill="y")   # first, so it keeps its room (10.12)
         self.tag_list.pack(side="left", fill="x", expand=True)
-        sb.pack(side="right", fill="y")
         self.tag_list.bind("<<ListboxSelect>>", lambda e: self.run())
 
         row = ttk.Frame(parent)
@@ -53,8 +53,8 @@ class FindPanel:
         self.result_list = make_listbox(frame, app.fonts, height=7, selectmode="browse")
         sb = ttk.Scrollbar(frame, orient="vertical", command=self.result_list.yview)
         self.result_list.configure(yscrollcommand=sb.set)
+        sb.pack(side="right", fill="y")   # first, so it keeps its room (10.12)
         self.result_list.pack(side="left", fill="x", expand=True)
-        sb.pack(side="right", fill="y")
         self.result_list.bind("<<ListboxSelect>>", self._on_result)
         # Tooltips (9.06).
         Tooltip(self.result_list, "The hexes found: click one to go to it")
@@ -137,4 +137,4 @@ def fill_results(listbox, panel, hexes):
     for i, h in enumerate(hexes):
         listbox.insert("end", panel.result_label(h))
         if not panel.doc.hex_title(h)[1]:
-            listbox.itemconfigure(i, foreground=MUTED)
+            listbox.itemconfigure(i, foreground=theme.MUTED)

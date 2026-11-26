@@ -16,9 +16,9 @@ from ..modes import ANNOTATE, PAINT, SHOWCASE
 from .details import DetailsForm
 from .find_panel import MAX_RESULTS, fill_results
 from .floating import Floater
-from .theme import ACCENT, MUTED, PANEL
 from .tips import SECTION_TIPS, apply_tips
 from .widgets import ScrollableFrame, Tooltip, make_listbox, make_text, take_typing
+from . import theme
 
 WIDTH = 370      # design pixels
 
@@ -176,7 +176,7 @@ class ShowcaseCard(ttk.Frame):
             w.pack_forget()
         px = app.px
         # A placeholder name (nothing typed) is muted and italic.
-        self.title.configure(text=title, foreground="" if named else MUTED,
+        self.title.configure(text=title, foreground="" if named else theme.MUTED,
                              font=app.fonts.big_italic if not named else app.fonts.big)
         self.coords.configure(text=coords)
         self.coords.pack(anchor="w", pady=(px(2), 0))
@@ -213,9 +213,10 @@ class ShowcaseCard(ttk.Frame):
             row.pack(anchor="w", fill="x")
             ttk.Label(row, text=path).pack(side="left")
             if state:
-                badge = tk.Label(row, text=state, bg=PANEL, fg=ACCENT, font=self.app.fonts.small,
-                                 highlightthickness=1, highlightbackground=ACCENT, padx=px(4),
-                                 pady=0, bd=0)
+                # The badge says "route" for a route's tag (its state is "path", 10.02).
+                badge = tk.Label(row, text="route" if state == "path" else state, bg=theme.PANEL,
+                                 fg=theme.ACCENT, font=self.app.fonts.small, highlightthickness=1,
+                                 highlightbackground=theme.ACCENT, padx=px(4), pady=0, bd=0)
                 badge.pack(side="left", padx=(px(6), 0))
                 if state == "from":
                     badge.configure(text=f"from {rule}")
@@ -225,7 +226,7 @@ class ShowcaseCard(ttk.Frame):
                 elif state == "icon":
                     Tooltip(badge, f"From the icon \u201c{rule}\u201d")
                 elif state == "path":
-                    Tooltip(badge, f"From the path \u201c{rule}\u201d")
+                    Tooltip(badge, f"From the route \u201c{rule}\u201d")
                 else:
                     verb = "Kept from" if state == "kept" else "Added by"
                     Tooltip(badge, f"{verb} rule \u201c{rule}\u201d")
@@ -267,7 +268,7 @@ class OverlayPanels:
                                      on_close=lambda: app.set_annotate_details(False),
                                      on_stash=lambda: stash.stash("details"))
         # Stretched: Hex details scrolls inside itself (8.06), so it gets the whole height.
-        self.editor = ScrollableFrame(self.details_float.body, PANEL,
+        self.editor = ScrollableFrame(self.details_float.body, theme.PANEL,
                                       (px(14), px(8), px(14), px(12)), stretch=True)
         self.editor.pack(fill="both", expand=True)
         self.details = DetailsForm(self.editor.inner, app)

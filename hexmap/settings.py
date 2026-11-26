@@ -34,8 +34,18 @@ def palette_library_path():
 
 
 def path_styles_path():
-    """Your own path styles (9.14), kept for every map as your palettes are."""
+    """Stage 9's own route styles (9.14): read once, into your route palettes (10.06)."""
     return os.path.join(user_data_dir(), "path_styles.json")
+
+
+def themes_path():
+    """Your own themes (10.15), kept for every map; maps don't carry themes."""
+    return os.path.join(user_data_dir(), "themes.json")
+
+
+def route_palettes_path():
+    """Your own route palettes (10.06), kept for every map as your palettes are."""
+    return os.path.join(user_data_dir(), "route_palettes.json")
 
 
 def photos_dir():
@@ -57,6 +67,7 @@ DEFAULTS = {
     "right_collapsed": False,
     "collapsed_sections": [],   # titles of folded sidebar sections
     "hover_visible": True,
+    "hover_folds": [],          # the hover window's folded sections: coords, tags, icons (10.10)
     "hover_position": None,     # {"x": .., "y": .., "anchor": "top" | "bottom"}
     "mode": "paint",            # the mode the app opens in: "paint" or "annotate"
     "annotate_toolbar": None,   # {"x": .., "y": .., "collapsed": bool}
@@ -85,11 +96,12 @@ DEFAULTS = {
     "dont_ask": [],             # questions answered with "Don't ask again" (8.04)
     "details_sections": {},     # Hex details' section order and folds (ui/details.py, 8.05)
     "details_split": 0.5,       # the sections' share of Hex details' width when split (8.06)
-    "brush_pins": [],           # tags pinned to the Tag Stamp's strip (ui/tag_strip.py, 8.11)
-    "brush_recent": [],         # the tags stamped most recently, newest first (8.11)
     "shortcut_layout": "orthodox",   # the default keys: "orthodox" or "southpaw" (9.02)
     "shortcut_updates": [],     # one-time shortcut updates that have run (9.02)
     "path_style": "ps_river",   # the Path tool's style: the next path is drawn in it (9.13)
+    "route_palette": "rp_overworld",   # the route palette the Route Tool's strip shows (10.07)
+    "theme": "color-no-216-190-216",   # the theme's id (10.13); this default from 10.14
+    "theme_updates": [],   # one-time theme updates already run (10.14)
     "link_one_way": False,      # the Link tool's next link goes one way (9.15)
     # Hex borders (the lines between hexes) per mode (9.16): Paint shows them, Annotate
     # and Showcase hide them, as before, until you change it.

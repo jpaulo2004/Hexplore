@@ -1,40 +1,53 @@
 """Erase's legend (8.12, one row since 9.03): what a click with Erase takes right now,
-in the options row where the Paintbrush's strip sits. It follows Shift, Ctrl (Cmd) and
-Alt (Option) as they go down and up, before any click: the chips Paint, Icons and Tags,
-and "& everything else" for the rest of a hex, lit in the hover outline's color when
-they go, then the keys that change the mode. The modes are map_view.ERASE_MODES (7.09)."""
+in the options row where the Swatch Tool's strip sits. It follows Shift, Ctrl (Cmd) and
+Alt (Option) as they go down and up, before any click: the chips Paint, Icons, Tags,
+Routes and "& everything else" for the rest of a hex, lit in the hover outline's color
+when they go (the erase color for routes), then the keys that change the mode. The
+modes are map_view.ERASE_MODES (7.09, 10.09)."""
 
+import colorsys
 import tkinter as tk
 from tkinter import ttk
 
-from ..model import ERASE_ALL, ERASE_ICONS, ERASE_PAINT, ERASE_TAGS
+from ..model import ERASE_ALL, ERASE_ICONS, ERASE_PAINT, ERASE_ROUTES
 from .map_view import ALT, MULTI
-from .tag_strip import text_on
-from .theme import BORDER, FIELD, MUTED, TOOLBAR
 from .widgets import FitText, Tooltip
+from . import theme
 
-# The parts of a hex, and what takes each.
-PARTS = (("Paint", ERASE_PAINT), ("Icons", ERASE_ICONS), ("Tags", ERASE_TAGS),
-         ("Name and notes", ERASE_ALL), ("Fields", ERASE_ALL), ("Attachment", ERASE_ALL),
-         ("Keep and Block", ERASE_ALL), ("Links", ERASE_ALL))
-# The chips (9.03): the parts a plain or Shift/Ctrl/Alt click can take, then one chip for
-# everything only Ctrl+Alt takes.
+DARK_TEXT, LIGHT_TEXT = "#15171c", "#f2efe6"
+
+
+def text_on(color):
+    """Dark or light text, whichever reads better on `color` (a lit chip)."""
+    r, g, b = (int(color[i:i + 2], 16) / 255.0 for i in (1, 3, 5))
+    return DARK_TEXT if colorsys.rgb_to_hls(r, g, b)[1] > 0.55 else LIGHT_TEXT
+
+
+# The chips (9.03, 10.09): the parts of a hex a click can take, the routes, then one chip
+# for everything only Ctrl+Shift+Alt takes. Hand tags go only with everything; the tags
+# a color, icon or route brings go with it.
 EVERYTHING_ELSE = "& everything else"
-CHIPS = ("Paint", "Icons", "Tags", EVERYTHING_ELSE)
+CHIPS = ("Paint", "Icons", "Tags", "Routes", EVERYTHING_ELSE)
 TIPS = {"Paint": "Its hand paint, with the tags and icons its color brings",
-        "Icons": "Its own icons",
-        "Tags": "Its hand tags (rule tags come back while a rule matches)",
-        EVERYTHING_ELSE: (f"Name and notes, fields, the attachment, Keep and Block, and links "
-                          f"(from both ends): only with {MULTI}+{ALT}")}
-KEYS = (f"Shift: icons  {MULTI}: tags  Shift+{MULTI}: both  {ALT}: paint, tags and icons  "
-        f"{MULTI}+{ALT}: everything")
+        "Icons": "Its own icons, with the tags they bring",
+        "Tags": (f"The tags added to it by hand: only with {MULTI}+Shift+{ALT}. Tags a color, "
+                 "icon or route brings go with it (rule tags come back while a rule "
+                 "matches)"),
+        "Routes": (f"{ALT}: click a route to delete it whole, drag to erase the sections you "
+                   f"cross; hexes stay. {MULTI}+Shift+{ALT}: every route touching an erased "
+                   "hex, whole"),
+        EVERYTHING_ELSE: (f"Name and notes, fields, the attachment, Keep and Block, and portals "
+                          f"(from both ends): only with {MULTI}+Shift+{ALT}")}
+KEYS = (f"Shift: icons  {ALT}: routes (click whole, drag sections)  {MULTI}+{ALT}: paint "
+        f"and icons  {MULTI}+Shift+{ALT}: everything")
 
 
 def erased(parts):
     """The chips the mode's `parts` light."""
     if ERASE_ALL in parts:
         return list(CHIPS)
-    return [name for name, p in PARTS[:3] if p in parts]
+    return [name for name, p in (("Paint", ERASE_PAINT), ("Icons", ERASE_ICONS),
+                                 ("Routes", ERASE_ROUTES)) if p in parts]
 
 
 class EraseLegend(ttk.Frame):
@@ -50,7 +63,7 @@ class EraseLegend(ttk.Frame):
         self.chips = {}
         for name in CHIPS:
             chip = tk.Label(row, text=name, font=app.fonts.small, padx=px(6), pady=px(2),
-                            bd=0, highlightthickness=1, highlightbackground=BORDER)
+                            bd=0, highlightthickness=1, highlightbackground=theme.BORDER)
             chip.pack(side="left", padx=(0, px(3)))
             Tooltip(chip, TIPS[name])
             self.chips[name] = chip
@@ -60,7 +73,7 @@ class EraseLegend(ttk.Frame):
             Tooltip(keys, "Hold these keys while you click to choose what Erase takes")
         else:   # in the room Paint's one row leaves (9.03); the tooltip has it all
             ttk.Separator(row, orient="vertical").pack(side="left", fill="y", padx=px(8))
-            keys = FitText(row, KEYS, app.fonts.small, TOOLBAR)
+            keys = FitText(row, KEYS, app.fonts.small, theme.TOOLBAR)
             keys.pack(side="left", fill="x", expand=True)
         self.keys = keys
         # (undo label, color) of the mode shown; set once the tools are set up
@@ -79,4 +92,4 @@ class EraseLegend(ttk.Frame):
             if name in on:
                 chip.configure(bg=color, fg=text_on(color), highlightbackground=color)
             else:
-                chip.configure(bg=FIELD, fg=MUTED, highlightbackground=BORDER)
+                chip.configure(bg=theme.FIELD, fg=theme.MUTED, highlightbackground=theme.BORDER)

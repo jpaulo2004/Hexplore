@@ -16,11 +16,12 @@ from ..colors import CELL
 from ..icons import ICON_TAGS, KEEP_POSITION, Icon
 from ..icon_palettes import SCOPE_GLOBAL, make_palette_icon
 from ..model import EDIT_ICON_PALETTES, TagError
-from .dialogs import ChoiceDialog, Dialog, StringDialog
+from .dialogs import Dialog, StringDialog
 from .icon_strip import draw_icon_thumb, icon_text
 from .place import center_window
-from .theme import ACCENT, FIELD, MUTED, PANEL
+from .tag_checklist import TagPicker
 from .widgets import Description, make_listbox, take_typing
+from . import theme
 
 BUILTIN_NOTE = ("Built-in icon palettes can't be changed. Duplicate this one to make your "
                 "own copy.")
@@ -55,16 +56,6 @@ def set_icon_tags(window, app, pid, iid, tags):
         app.doc.set_palette_icon_tags(pid, iid, tags, ask_to_link(window, app, iid, new))
     except TagError as exc:
         messagebox.showerror("Icon tags", str(exc), parent=window)
-
-
-def pick_tag(window, app, exclude, prompt):
-    """Ask for one tag (not in `exclude`); its id, or None."""
-    doc = app.doc
-    choices = [t for t in doc.walk() if t not in exclude]
-    paths = [doc.path(t) for t in choices]
-    got = ChoiceDialog(window, app.px, "Add tag to icon", prompt, paths,
-                       paths[0] if paths else "").show()
-    return choices[paths.index(got)] if got in paths else None
 
 
 class PaletteIconSession:
@@ -163,25 +154,16 @@ class PaletteIconSession:
         # The tags it carries (8.10): every hex with this icon has them.
         ttk.Label(g, text="Tags").grid(row=2, column=0, sticky="nw", padx=(0, px(10)),
                                        pady=px(2))
-        tf = ttk.Frame(g)
-        tf.grid(row=2, column=1, sticky="ew", pady=px(2))
-        self.tag_list = make_listbox(tf, self.app.fonts, height=3, selectmode="browse",
-                                     width=24)
-        self.tag_list.pack(side="left", fill="x", expand=True)
-        bf = ttk.Frame(tf)
-        bf.pack(side="left", anchor="n", padx=(px(6), 0))
-        self.tag_buttons = []
-        for text, cmd in (("Add...", self._add_tag), ("Remove", self._remove_tag)):
-            b = ttk.Button(bf, text=text, style="Small.TButton", takefocus=0, command=cmd)
-            b.pack(fill="x", pady=(0, px(4)))
-            self.tag_buttons.append(b)
-        self._tag_ids = []
+        # The tag checklist, ticks only (10.03).
+        self.tag_picker = TagPicker(g, self.app, height=5, on_change=self._on_tags,
+                                    wrap=editor.canvas_size)
+        self.tag_picker.grid(row=2, column=1, sticky="ew", pady=px(2))
         self.note = ttk.Label(g, text="", style="Hint.TLabel", wraplength=editor.canvas_size,
                               justify="left")
         self.note.grid(row=3, column=0, columnspan=2, sticky="w", pady=(px(4), 0))
 
     def refresh_extra(self):
-        icon, doc = self.icon, self.doc
+        icon = self.icon
         if self.editor.focus_get() is not self.name_entry:
             self.name_var.set(icon.name)
         self.keep_var.set(icon.keeps_position)
@@ -189,12 +171,8 @@ class PaletteIconSession:
         state = ["!disabled"] if editable else ["disabled"]
         self.name_entry.state(state)
         self.keep_check.state(state)
-        self._tag_ids = [t for t in icon.carried_tags if t in doc.tags]
-        self.tag_list.delete(0, "end")
-        for t in self._tag_ids:
-            self.tag_list.insert("end", doc.path(t))
-        self.tag_buttons[0].state(state)
-        self.tag_buttons[1].state(["!disabled"] if editable and self._tag_ids else ["disabled"])
+        self.tag_picker.set_tags(icon.carried_tags)
+        self.tag_picker.set_enabled(editable)
         self.note.configure(text=BUILTIN_NOTE if self._builtin() else
                             "Icons already stamped keep their own look. " + POSITION_NOTE
                             + " " + TAGS_NOTE)
@@ -213,19 +191,14 @@ class PaletteIconSession:
                                          label="Keep icon position")
         self.editor.refresh()
 
-    def _add_tag(self):
+    def _on_tags(self, tags):
+        """A tick in the checklist: the icon carries the tags ticked now (one undo step;
+        the editor applies its edits as they are made)."""
         if self.can_edit(None):
-            tid = pick_tag(self.editor, self.app, self._tag_ids,
-                           f"Tag for “{self.icon.name or self.icon.label()}”:")
-            if tid is not None:
-                set_icon_tags(self.editor, self.app, self.pid, self.iid, self._tag_ids + [tid])
-
-    def _remove_tag(self):
-        sel = self.tag_list.curselection()
-        if self._tag_ids and self.can_edit(None):
-            tid = self._tag_ids[sel[0] if sel else 0]
-            set_icon_tags(self.editor, self.app, self.pid, self.iid,
-                          [t for t in self._tag_ids if t != tid])
+            set_icon_tags(self.editor, self.app, self.pid, self.iid, tags)
+        else:
+            self.explain(None)
+        self.editor.refresh()
 
 
 class DraftPaletteIconSession(PaletteIconSession):
@@ -284,24 +257,13 @@ class DraftPaletteIconSession(PaletteIconSession):
             self.draft.extra.pop(KEEP_POSITION, None)
         self.editor.refresh()
 
-    def _set_tags(self, tags):
+    def _on_tags(self, tags):
         """The draft's tags: nothing has this icon yet, so there is nothing to link."""
         if tags:
             self.draft.extra[ICON_TAGS] = list(tags)
         else:
             self.draft.extra.pop(ICON_TAGS, None)
         self.editor.refresh()
-
-    def _add_tag(self):
-        tid = pick_tag(self.editor, self.app, self._tag_ids, "Tag for the new icon:")
-        if tid is not None:
-            self._set_tags(self._tag_ids + [tid])
-
-    def _remove_tag(self):
-        sel = self.tag_list.curselection()
-        if self._tag_ids:
-            tid = self._tag_ids[sel[0] if sel else 0]
-            self._set_tags([t for t in self._tag_ids if t != tid])
 
     def finish(self, ok):
         if ok:
@@ -314,8 +276,9 @@ class DraftPaletteIconSession(PaletteIconSession):
 
 
 class IconTagsDialog(Dialog):
-    """Link icon to tag (8.10): tick the tags an icon carries. The result is the tag ids
-    ticked, in tree order, or None."""
+    """Link icon to tag (8.10): tick the tags an icon carries, in the tag checklist
+    (10.03; ticks only). The result is the tag ids ticked, in tree order, or None: the
+    ticks apply on OK, and Cancel leaves the icon as it was."""
 
     def __init__(self, parent, app, iid):
         doc = app.doc
@@ -325,19 +288,14 @@ class IconTagsDialog(Dialog):
         head = ttk.Frame(self.body)
         head.pack(fill="x", pady=(0, px(8)))
         size = px(40)
-        thumb = tk.Canvas(head, width=size, height=size, bg=PANEL, highlightthickness=0)
+        thumb = tk.Canvas(head, width=size, height=size, bg=theme.PANEL, highlightthickness=0)
         thumb.pack(side="left")
         draw_icon_thumb(thumb, icon, size / 2, size / 2, size * 0.48,
                         app.fonts.ui.actual("family"))
         ttk.Label(head, text=f"Tags “{icon.name or icon.label()}” ({pal.name}) carries:",
                   style="Sub.TLabel").pack(side="left", padx=(px(8), 0))
-        self.ids = list(doc.walk())
-        self.lb = make_listbox(self.body, app.fonts, height=14, width=44, selectmode="multiple")
-        self.lb.pack(fill="both", expand=True)
-        for i, t in enumerate(self.ids):
-            self.lb.insert("end", doc.path(t))
-            if t in icon.carried_tags:
-                self.lb.selection_set(i)
+        self.picker = TagPicker(self.body, app, icon.carried_tags, height=14, wrap=px(380))
+        self.picker.pack(fill="both", expand=True)
         note = TAGS_NOTE
         if pal.builtin:
             note += (f" “{pal.name}” is built in, so OK first makes an editable copy, "
@@ -349,7 +307,7 @@ class IconTagsDialog(Dialog):
         self.add_button("OK", self.ok, default=True)
 
     def ok(self):
-        self.result = [self.ids[i] for i in self.lb.curselection()]
+        self.result = self.picker.value()
         self.close()
 
 
@@ -362,7 +320,7 @@ class IconPaletteManager(tk.Toplevel):
         self.doc = app.doc
         px = app.px
         self.title("Icon Palettes")
-        self.configure(bg=PANEL)
+        self.configure(bg=theme.PANEL)
         self.transient(app.root)
         self.protocol("WM_DELETE_WINDOW", self.close)
         self.bind("<Escape>", lambda e: self.close())
@@ -407,7 +365,7 @@ class IconPaletteManager(tk.Toplevel):
         gf.pack(fill="both", expand=True)
         cols = self.PER_ROW
         self.canvas = tk.Canvas(gf, width=cols * (self.thumb + px(4)) + px(4),
-                                height=5 * (self.thumb + px(4)) + px(4), bg=FIELD,
+                                height=5 * (self.thumb + px(4)) + px(4), bg=theme.FIELD,
                                 highlightthickness=0, bd=0)
         sb = ttk.Scrollbar(gf, orient="vertical", command=self.canvas.yview)
         self.canvas.configure(yscrollcommand=sb.set)
@@ -453,7 +411,7 @@ class IconPaletteManager(tk.Toplevel):
             mark = "▸ " if p.id == self.doc.active_icon_palette else "   "
             self.list.insert("end", f"{mark}{p.name}{suffix}")
             if p.builtin:
-                self.list.itemconfigure("end", foreground=MUTED)
+                self.list.itemconfigure("end", foreground=theme.MUTED)
             self._ids.append(p.id)
         if keep in self._ids:
             self.list.selection_set(self._ids.index(keep))
@@ -505,7 +463,7 @@ class IconPaletteManager(tk.Toplevel):
                             family)
             if icon.id == self.selected_icon:   # over the thumbnail's image (9.17)
                 c.create_rectangle(x - px(2), y - px(2), x + self.thumb + px(2),
-                                   y + self.thumb + px(2), outline=ACCENT, width=2)
+                                   y + self.thumb + px(2), outline=theme.ACCENT, width=2)
         rows = (len(pal.icons) + self.PER_ROW - 1) // self.PER_ROW if pal else 0
         c.configure(scrollregion=(0, 0, self.PER_ROW * step, max(1, rows * step + px(4))))
         icon = pal.icon(self.selected_icon) if pal and self.selected_icon else None

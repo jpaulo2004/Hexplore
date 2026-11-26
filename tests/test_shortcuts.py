@@ -42,17 +42,19 @@ class KeySpecTest(unittest.TestCase):
 class ShortcutTableTest(unittest.TestCase):
     def test_defaults(self):
         s = Shortcuts()
-        # 9.02: the Orthodox layout, one key each (the user's own keys).
+        # 9.02: the Orthodox layout, one key each (the user's own keys); Stage 10's tool
+        # keys (10.01): Move 4, Erase Q, the Route Tool W, the Portal Tool E.
         for key, cid in (("1", "tool.select"), ("2", "tool.paint"), ("3", "tool.stamp"),
-                         ("4", "tool.tags"), ("q", "tool.move"), ("w", "tool.erase"),
+                         ("4", "tool.move"), ("q", "tool.erase"), ("w", "tool.path"),
+                         ("e", "tool.link"),
                          ("c", "view.labels"), ("f", "view.fit"),
                          ("Escape", "edit.clear_selection"),
                          ("Tab", "mode.next"), ("Shift+Tab", "mode.previous"),
                          ("F3", "mode.showcase"), ("Ctrl+f", "find.focus"),
                          ("Ctrl+y", "edit.redo")):
             self.assertEqual(s.lookup(key), cid, key)
-        # e is Path's (9.13), r Link's (9.15).
-        for key in ("Home", "Ctrl+Shift+z", "Ctrl+o", "Ctrl+r"):
+        # R is free since 10.01.
+        for key in ("Home", "Ctrl+Shift+z", "Ctrl+o", "Ctrl+r", "r"):
             self.assertIsNone(s.lookup(key), key)
         # Reserved for Levels and Scales: not bound.
         for key in RESERVED:
@@ -63,10 +65,10 @@ class ShortcutTableTest(unittest.TestCase):
 
     def test_shift_letter_falls_back_to_the_letter(self):
         s = Shortcuts()
-        self.assertEqual(s.lookup("Shift+w"), "tool.erase")
-        s.assign("view.fit", "Shift+w", replace=False)
-        self.assertEqual(s.lookup("Shift+w"), "view.fit")   # its own binding wins
-        self.assertEqual(s.lookup("w"), "tool.erase")
+        self.assertEqual(s.lookup("Shift+q"), "tool.erase")
+        s.assign("view.fit", "Shift+q", replace=False)
+        self.assertEqual(s.lookup("Shift+q"), "view.fit")   # its own binding wins
+        self.assertEqual(s.lookup("q"), "tool.erase")
 
     def test_conflict_swap_and_move(self):
         s = Shortcuts()
@@ -92,8 +94,8 @@ class ShortcutTableTest(unittest.TestCase):
         self.assertEqual(set(stored), {"tool.erase", "stage9.teleport"})
 
     def test_a_stored_key_beats_another_commands_default(self):
-        s = Shortcuts({"view.fit": ["w"]})
-        self.assertEqual(s.lookup("w"), "view.fit")
+        s = Shortcuts({"view.fit": ["q"]})
+        self.assertEqual(s.lookup("q"), "view.fit")
         self.assertEqual(s.keys("tool.erase"), [])
 
     def test_clear_and_reset(self):

@@ -115,7 +115,7 @@ class Stage8GuiTest(unittest.TestCase):
         app = self.app
         self.fresh_map()
         self.assertEqual(app.section_order, DEFAULT_SECTION_ORDER)
-        self.assertEqual(self.docked(), ["View", "Layers", "Grid", "Icons", "Tags"])
+        self.assertEqual(self.docked(), ["View", "Layers", "Scales", "Grid", "Icons", "Tags"])
         for title in ("Find", "Overlays on selected hex", "Tag priority"):
             self.assertTrue(app.stash.is_stashed("section:" + title), title)
             self.assertIn("section:" + title, app.stash.buttons, "its button shows")
@@ -165,7 +165,7 @@ class Stage8GuiTest(unittest.TestCase):
         app.view_menu.invoke("Reset Panel Layout")
         self.pump(10)
         self.assertEqual(app.section_order, DEFAULT_SECTION_ORDER)
-        self.assertEqual(self.docked(), ["View", "Layers", "Grid", "Icons", "Tags"])
+        self.assertEqual(self.docked(), ["View", "Layers", "Scales", "Grid", "Icons", "Tags"])
         self.assertFalse(app.sections["Grid"].collapsed, "every section open")
         self.assertIsNone(app.popouts["section:Layers"].kind, "pop-outs back in the panel")
         self.assertIsNone(find.spot, "floating panels at their default places")
@@ -485,7 +485,7 @@ class Stage8GuiTest(unittest.TestCase):
         self.assertEqual(self.shown_sections(form), ["Coordinates"], "nothing selected")
         self.click((2, 2))
         self.assertEqual(list(DETAILS_SECTIONS),
-                         ["Coordinates", "Name", "Links", "Fields", "Icons", "Tags"])
+                         ["Coordinates", "Name", "Portals", "Fields", "Icons", "Tags"])
         self.assertEqual(self.shown_sections(form), list(DETAILS_SECTIONS))
         self.assertIs(form.attachment.entry.master, form.sections["Name"].body,
                       "the attachment is in Name, under the name box")
@@ -658,28 +658,28 @@ class Stage8GuiTest(unittest.TestCase):
         from hexmap.ui.map_view import TOOL_HINTS
         app = self.app
         d = self.fresh_map(self.GridSpec("Rectangle", True, 8, 6))
-        # 8.14 puts Move at place 5; 9.13 adds Path after Erase, 9.15 Link after Path.
-        names = ["Select", "Paintbrush", "Icon Stamp", "Tag Stamp", "Move", "Erase", "Path",
-                 "Link"]
+        # 8.14 puts Move at place 5; 9.13 adds Path after Erase, 9.15 Link after Path;
+        # 10.01 takes the Tag Stamp out.
+        names = ["Select", "Swatches", "Icons", "Move", "Erase", "Routes", "Portals"]   # 10.02
         self.assertEqual([b.cget("text") for b in app.tool_buttons.values()], names)
         bar = [b.cget("text") for b in app.annotate_bar.tools.winfo_children()
                if b.winfo_class() == "TRadiobutton"]
         self.assertEqual(bar, names, "Annotate's toolbar too")
         # 9.02: the Orthodox keys.
-        self.assertEqual(app.tool_buttons["paint"].tooltip.current_text(), "Paintbrush (2)")
-        self.assertEqual(app.tool_buttons["stamp"].tooltip.current_text(), "Icon Stamp (3)")
-        for keysym, tool in (("2", "paint"), ("3", "stamp"), ("4", "tags"), ("w", "erase"),
-                             ("q", "move"), ("1", "select")):
+        self.assertEqual(app.tool_buttons["paint"].tooltip.current_text(), "Swatch Tool (2)")
+        self.assertEqual(app.tool_buttons["stamp"].tooltip.current_text(), "Icon Tool (3)")
+        for keysym, tool in (("2", "paint"), ("3", "stamp"), ("4", "move"), ("q", "erase"),
+                             ("w", "path"), ("e", "link"), ("1", "select")):
             self.press(keysym)
             self.assertEqual(app.tool_var.get(), tool, keysym)
-        for keysym in ("5", "6"):   # 5 and 6 went in 9.02 (R, Fill's, is Link's since 9.15)
+        for keysym in ("5", "6", "r"):   # 5 and 6 went in 9.02, R in 10.01
             self.press(keysym)
             self.assertEqual(app.tool_var.get(), "select", keysym)
         help_text = app.help_text()
-        self.assertIn("2: Paintbrush tool", help_text)
-        self.assertIn("3: Icon Stamp tool", help_text)
+        self.assertIn("2: Swatch Tool", help_text)
+        self.assertIn("3: Icon Tool", help_text)
         self.assertNotIn("Fill", help_text)
-        self.assertIn("Shift+click with the Paintbrush: fill", help_text)
+        self.assertIn("Shift+click with the Swatch Tool: fill", help_text)
         self.assertIn("Shift+click fills", TOOL_HINTS["paint"])
         self.assertNotIn("fill", TOOL_HINTS)
 
@@ -953,16 +953,11 @@ class Stage8GuiTest(unittest.TestCase):
         # The icon editor's Tags area (Edit icon... in the strip, Edit... in the manager).
         ed = app.edit_palette_icon(pid, town)
         self.pump(5)
-        real_pick = ipd.pick_tag
-        ipd.pick_tag = lambda *a: "t_city"
-        try:
-            ed.session._add_tag()
-        finally:
-            ipd.pick_tag = real_pick
+        ed.session.tag_picker._toggle("t_city")   # the tag checklist (10.03)
         self.assertEqual(d.palette_icon(town).carried_tags, ["t_city"])
         self.assertEqual(d.next_undo().label, "Icon tags")
         self.wait(0.2)
-        self.assertEqual(ed.session.tag_list.get(0, "end"), ("settlement > city",))
+        self.assertEqual(ed.session.tag_picker.value(), ["t_city"])
         ed.close()
 
         # Stamped, the hex has the tag: marked "icon" in Hex details, named in the hover
@@ -1008,7 +1003,7 @@ class Stage8GuiTest(unittest.TestCase):
         app.icon_panel._fill_menu()
         entries = [menu.entrycget(i, "label") for i in range(menu.index("end") + 1)
                    if menu.type(i) != "separator"]
-        self.assertEqual(entries[0], "The Icon Stamp's icon (Star)...")
+        self.assertEqual(entries[0], "The Icon Tool's icon (Star)...")
         self.assertIn("Shapes", entries)
         self.assertIn("Places", entries)
         asked = []
@@ -1039,7 +1034,7 @@ class Stage8GuiTest(unittest.TestCase):
 
         # The + hexagon's editor has the Tags area too: the new icon carries them.
         def make_it(win):
-            win.session._set_tags(["t_town"])
+            win.session.tag_picker._toggle("t_town")   # the tag checklist (10.03)
             win.session.name_var.set("Hamlet")
             win.ok_button.invoke()
 
@@ -1056,107 +1051,24 @@ class Stage8GuiTest(unittest.TestCase):
         app.stamp_icon = "p_star"
         app._refresh_icon_marks()
 
-    def test_8_11_tag_brush_strip(self):
-        from types import SimpleNamespace as E
-        from hexmap.ui.tag_strip import RECENT
+    def test_8_11_tag_brush_strip_went(self):
+        """8.11's Tag brush strip went with the Tag Stamp in 10.01: tags go on hexes in
+        Hex details. Picking a tag in the Tags tree picks no tool."""
         app = self.app
-        d = self.fresh_map(self.GridSpec("Rectangle", True, 8, 6))
-        app.brush_pins, app.brush_recent = [], []
-        app.tool_var.set("tags")
+        self.fresh_map(self.GridSpec("Rectangle", True, 8, 6))
+        self.assertNotIn("tags", app.tool_buttons)
+        self.assertNotIn("tags", app.option_rows)
+        self.assertFalse(hasattr(app, "tag_strip"))
+        app.tool_var.set("select")
         app._on_tool_change()
-        self.pump(5)
-        strip = app.tag_strip
-        self.assertTrue(strip.winfo_ismapped())
-        self.assertFalse(app.strip.winfo_ismapped() or app.icon_strip.winfo_ismapped())
-        self.assertEqual(strip.items(), [], "nothing pinned or used yet")
-
-        # A tag picked in the tree shows as the brush tag; brushing makes it recent.
         app.tag_panel.select("t_forest")
-        app.tag_panel._on_select()
-        self.assertEqual(strip.items(), [("t_forest", "brush")])
-        self.click((2, 2))
-        self.assertIn("t_forest", d.cells[(2, 2)].tags)
-        self.assertEqual(app.brush_recent[0], "t_forest")
-        self.assertEqual(app.settings.get("brush_recent")[0], "t_forest")
-        self.assertEqual(strip.items(), [("t_forest", "brush")], "shown once")
-
-        # Pins come first, are kept in the settings, and a chip picks the brush tag (the
-        # tree's selection follows, and the Tag brush is picked).
-        app.pin_brush_tag("t_city")
-        app.pin_brush_tag("t_gone")   # a tag this map doesn't have: skipped
-        self.assertEqual(app.settings.get("brush_pins"), ["t_city", "t_gone"])
-        self.assertEqual(strip.items(), [("t_city", "pinned"), ("t_forest", "brush")])
-        app.tool_var.set("select")
-        app._on_tool_change()
-        x = strip._spans[strip.index_of("t_city")][0] + 4
-        strip._motion(E(x=x, y=8))
-        self.assertIn("settlement > city", app.status_var.get())
-        self.assertIn("pinned", app.status_var.get())
-        strip._click(E(x=x, y=8))
-        self.assertEqual((app.brush_tag, app.tool_var.get()), ("t_city", "tags"))
-        self.assertEqual(app.tag_panel.selected(), "t_city")
-        self.assertEqual(strip.items(), [("t_city", "pinned"), ("t_forest", "recent")])
-        # Shift+W/A/S/D still walk the tree.
-        self.key("S", 0x1)
-        self.assertNotEqual(app.brush_tag, "t_city")
-        self.assertEqual(strip.items()[1], (app.brush_tag, "brush"))
-
-        # Right-click pins or unpins.
-        labels, menus = [], []
-
-        def popup(m, x, y):
-            menus.append(m)
-            labels.extend(m.entrycget(i, "label") for i in range(m.index("end") + 1)
-                          if m.type(i) in ("command", "cascade"))
-        real_popup = tk.Menu.tk_popup
-        tk.Menu.tk_popup = popup
-        try:
-            strip._context(E(x=strip._spans[0][0] + 4, y=8, x_root=0, y_root=0))
-            self.assertEqual(labels, ["Unpin “city”"])
-            menus[0].invoke(0)
-            self.assertNotIn("t_city", app.brush_pins)
-            del labels[:], menus[:]
-            # The + hexagon: New tag..., then the tag tree; a tag chosen is pinned.
-            strip.plus.command()
-            self.assertEqual(labels[0], "New tag...")
-            self.assertIn("settlement", labels)
-            self.assertIn("dungeon", labels)
-            menus[0].invoke(labels.index("dungeon") + 1)   # after the separator
-            self.assertIn("t_dungeon", app.brush_pins)
-            self.assertEqual(app.brush_tag, "t_dungeon")
-        finally:
-            tk.Menu.tk_popup = real_popup
-
-        # Only the most recent few show.
-        for tid in list(d.tags)[:RECENT + 3]:
-            app.note_brush_use(tid)
-        self.assertEqual(len([k for _t, k in strip.items() if k == "recent"]), RECENT)
-        # A chip is in its tag's look color.
-        d.update_tag("t_dungeon", color="#7a4b8c", advanced=True)
-        self.wait(0.2)
-        c = strip.canvas
-        fills = [c.itemcget(i, "fill") for i in c.find_withtag("it0")
-                 if c.type(i) == "rectangle"]
-        self.assertEqual(fills, ["#7a4b8c"])
-
-        # Annotate shows the same strip in place of its tag menu; its + can't make a tag.
-        self.mode(self.ANNOTATE)
-        bar = app.annotate_bar
-        app.tool_var.set("tags")
-        app._on_tool_change()
         self.pump(3)
-        self.assertTrue(bar.tag_strip.winfo_ismapped())
-        self.assertEqual(bar.tag_strip.items(), strip.items())
-        states = []
-        tk.Menu.tk_popup = lambda m, x, y: states.append(m.entrycget(0, "state"))
-        try:
-            bar.tag_strip.plus.command()
-        finally:
-            tk.Menu.tk_popup = real_popup
-        self.assertEqual(states, ["disabled"])
+        self.assertEqual(app.tool_var.get(), "select")
+        self.assertIsNone(app.settings.get("brush_pins"))
+        self.assertIsNone(app.settings.get("brush_recent"))
+        self.mode(self.ANNOTATE)
+        self.assertNotIn("tags", app.annotate_bar.contexts)
         self.mode(self.PAINT)
-        app.tool_var.set("select")
-        app._on_tool_change()
 
     def test_8_12_erase_shows_what_it_erases(self):
         from hexmap.colors import ERASE
@@ -1179,19 +1091,20 @@ class Stage8GuiTest(unittest.TestCase):
             return legend.mode[0]
         self.assertEqual((name(), lit()), ("Erase", ["Paint"]))
         self.assertEqual(str(legend.chips["Paint"].cget("bg")), ERASE)
-        self.assertIn(f"{MULTI}+{ALT}: everything", KEYS)
+        self.assertIn(f"{MULTI}+Shift+{ALT}: everything", KEYS)   # 10.09's keys
         # It follows the keys as they go down and up, before any click and wherever the
         # pointer is (here, not over a hex).
         app.map_view.set_hover(None)
         alt = 0x8   # Alt's state bit under X11 (Option on macOS, 0x20000 on Windows)
         c = self.canvas
+        # Since 10.09: Ctrl alone changes nothing, Alt is routes, Ctrl+Alt paint and icons,
+        # Ctrl+Shift+Alt everything.
         steps = [("KeyPress-Shift_L", 0, "Erase icons", ["Icons"]),
-                 ("KeyPress-Control_L", 0x1, "Erase icons and tags", ["Icons", "Tags"]),
-                 ("KeyRelease-Shift_L", 0x5, "Erase tags", ["Tags"]),
-                 ("KeyPress-Alt_L", 0x4, "Erase everything", list(CHIPS)),
+                 ("KeyPress-Control_L", 0x1, "Erase icons", ["Icons"]),
+                 ("KeyRelease-Shift_L", 0x5, "Erase", ["Paint"]),
+                 ("KeyPress-Alt_L", 0x4, "Erase paint and icons", ["Paint", "Icons"]),
                  ("KeyPress-Shift_L", 0x4 | alt, "Erase everything", list(CHIPS)),
-                 ("KeyRelease-Control_L", 0x5 | alt, "Erase paint, tags and icons",
-                  ["Paint", "Icons", "Tags"]),
+                 ("KeyRelease-Control_L", 0x5 | alt, "Delete route", ["Routes"]),
                  ("KeyRelease-Alt_L", 0x1 | alt, "Erase icons", ["Icons"]),
                  ("KeyRelease-Shift_L", 0x1, "Erase", ["Paint"])]
         for event, state, want_name, want_lit in steps:
@@ -1202,10 +1115,10 @@ class Stage8GuiTest(unittest.TestCase):
         # The hover outline still shows the mode in its color (7.09).
         d.set_paint((2, 2), "#e57373")
         x, y = self.xy((2, 2))
-        c.event_generate("<Motion>", x=x, y=y, state=0x4)
+        c.event_generate("<Motion>", x=x, y=y, state=0x5)
         self.pump(2)
-        self.assertEqual(name(), "Erase tags")
-        self.assertEqual(app.renderer.hover_color, str(legend.chips["Tags"].cget("bg")))
+        self.assertEqual(name(), "Erase icons")
+        self.assertEqual(app.renderer.hover_color, str(legend.chips["Icons"].cget("bg")))
         # A stroke keeps the mode it began with.
         c.event_generate("<ButtonPress-1>", x=x, y=y, state=0)
         c.event_generate("<KeyPress-Control_L>", state=0x100)
@@ -1264,12 +1177,12 @@ class Stage8GuiTest(unittest.TestCase):
         c = self.canvas
         for h, name in (((2, 2), "A"), ((3, 2), "B"), ((2, 3), "C"), ((5, 3), "X")):
             d.set_name([h], name)
-        self.press("q")   # Q since 9.02
+        self.press("4")   # Q since 9.02, 4 since 10.01
         self.assertEqual(app.tool_var.get(), "move")
         self.press("1")
-        self.press("q")
+        self.press("4")
         self.assertEqual(app.tool_var.get(), "move")
-        self.assertEqual(app.tool_buttons["move"].tooltip.current_text(), "Move (Q)")
+        self.assertEqual(app.tool_buttons["move"].tooltip.current_text(), "Move (4)")
         bar = app.move_bar
         self.assertTrue(bar.winfo_ismapped())
         self.assertEqual(bar.line, IDLE_TEXT)
@@ -1307,7 +1220,8 @@ class Stage8GuiTest(unittest.TestCase):
         self.assertEqual((mode_name(), bar.line),
                          ("Move", "Move 3 hexes: 1 will be overwritten"))
         ghost = c.find_withtag("move_ghost")[0]
-        self.assertEqual(c.itemcget(ghost, "outline"), MODES[MOVE][1])
+        from hexmap.ui import theme   # the theme's accent (10.13)
+        self.assertEqual(c.itemcget(ghost, "outline"), theme.ACCENT)
         # Keys change the mode as they go down and up, before the drop.
         c.event_generate("<KeyPress-Shift_L>", state=0x100)
         self.pump(2)
@@ -1711,12 +1625,11 @@ class Stage8GuiTest(unittest.TestCase):
             self.assertTrue(app2.hover_docked)
             self.assertEqual(app2.docked_sections()[0], "Hover")
             self.assertFalse(app2.map_view.hover_card.visible)
-            self.assertEqual(app2.settings.get("layout_updates"), ["stage8-left-panel"])
+            self.assertEqual(app2.settings.get("layout_updates"),
+                             ["stage8-left-panel", "stage10-scales-section"])   # 10.11
             # The Paintbrush starts on the default palette's first swatch (8.08).
             terrain = app2.doc.palette("pal_terrain")
             self.assertEqual(app2.current_link, ("pal_terrain", terrain.swatches[0].id))
-            # The Tag brush's pins (8.11).
-            self.assertIn("t_dungeon", app2.brush_pins)
             # Your icon palettes are kept in user_data (8.09).
             self.assertIn("Arrows (copy)", [p.name for p in app2.doc.icon_palettes])
             # "Show images on other Scales" (8.16).

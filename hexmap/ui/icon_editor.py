@@ -21,9 +21,10 @@ from ..photos import MODES, PhotoFill, fill_color
 from ..render import draw_icon
 from .dialogs import Dialog, StringDialog
 from .icon_images import icon_image, scale_of
+from .menu_icons import icon_menu_image
 from .place import center_window
-from .theme import ACCENT, BORDER, FIELD, MUTED, PANEL
 from .widgets import Description, make_listbox
+from . import theme
 
 SCOPES = (("hex", "This hex only"), ("copies", "All copies"),
           ("tags", "All hexes with these tags:"))
@@ -244,7 +245,7 @@ class IconEditor(tk.Toplevel):
         self.session = session
         self.modal = modal
         self.on_close = on_close   # who forgets this window when it closes
-        self.configure(bg=PANEL)
+        self.configure(bg=theme.PANEL)
         px = self.px = app.px
         self.radius = px(165)
         size = self.canvas_size = px(430)
@@ -263,8 +264,8 @@ class IconEditor(tk.Toplevel):
         outer.pack(fill="both", expand=True)
         left = ttk.Frame(outer)
         left.pack(side="left", fill="y")
-        self.canvas = tk.Canvas(left, width=size, height=size, bg=FIELD, highlightthickness=1,
-                                highlightbackground=BORDER, bd=0)
+        self.canvas = tk.Canvas(left, width=size, height=size, bg=theme.FIELD, highlightthickness=1,
+                                highlightbackground=theme.BORDER, bd=0)
         self.canvas.pack()
         # The hexes around are drawn faintly, as on the map, unless this is on.
         self.plain_var = tk.BooleanVar(value=bool(app.settings.get("editor_plain")))
@@ -378,7 +379,7 @@ class IconEditor(tk.Toplevel):
             label(text)
             f = ttk.Frame(g)
             f.grid(row=row, column=1, columnspan=2, sticky="w", pady=pad)
-            sw = tk.Canvas(f, width=px(22), height=px(22), bg=PANEL, highlightthickness=0,
+            sw = tk.Canvas(f, width=px(22), height=px(22), bg=theme.PANEL, highlightthickness=0,
                            cursor="hand2")
             sw.pack(side="left")
             sw.bind("<Button-1>", lambda e, p=prop: self._choose_color(p))
@@ -510,7 +511,7 @@ class IconEditor(tk.Toplevel):
             for i, iid in enumerate(ids):
                 self.layers.insert("end", labels.get(iid, "Photo (base fill)"))
                 if iid == PHOTO_ID or iid.startswith(COLOR_PREFIX):
-                    self.layers.itemconfigure("end", foreground=MUTED)
+                    self.layers.itemconfigure("end", foreground=theme.MUTED)
                 if iid == self.selected:
                     self.layers.selection_set(i)
             if self.scope_buttons and (self._own_selected() or self.selected == PHOTO_ID):
@@ -596,7 +597,7 @@ class IconEditor(tk.Toplevel):
             color = getattr(icon, prop)
             s = int(sw.cget("width"))
             if color:
-                sw.create_rectangle(2, 2, s - 2, s - 2, fill=color, outline=BORDER)
+                sw.create_rectangle(2, 2, s - 2, s - 2, fill=color, outline=theme.BORDER)
             else:   # icon no-color-chip (9.17)
                 sw.create_image(s / 2, s / 2, image=icon_image(
                     "no-color-chip", scale_of(self.px), master=sw, bg=sw.cget("bg")))
@@ -679,8 +680,9 @@ class IconEditor(tk.Toplevel):
         m.delete(0, "end")
         for pal in self.app.doc.all_icon_palettes():
             sub = tk.Menu(m, tearoff=False)
-            for icon in pal.icons:
-                sub.add_command(label=icon.name or icon.label(),
+            for icon in pal.icons:   # each with its picture (10.04)
+                sub.add_command(label=icon.name or icon.label(), compound="left",
+                                image=icon_menu_image(icon, self.app.px, sub),
                                 command=lambda i=icon: self._add(i))
             m.add_cascade(label=pal.name, menu=sub)
 
@@ -768,7 +770,7 @@ class IconEditor(tk.Toplevel):
             nx, ny = hex_to_pixel(dq, dr, r, pointy)
             around.append((cx + nx, cy + ny, fill, icons))
             self.canvas.create_polygon(self._corners(cx + nx, cy + ny, r * 0.985, pointy),
-                                       fill=blend(fill, FIELD, NEIGHBOR_FADE), outline="",
+                                       fill=blend(fill, theme.FIELD, NEIGHBOR_FADE), outline="",
                                        tags=("around",))
         return around
 
@@ -809,21 +811,22 @@ class IconEditor(tk.Toplevel):
             draw_icon(c, tag_icon, cx, cy, r, pointy, base, family, ("tagicon",))
             c.create_text(self.px(8), self.canvas_size - self.px(8), anchor="sw",
                           text=f"Underneath: icon from tag '{self.app.doc.tags[src].name}'",
-                          fill=MUTED, font=self.app.fonts.small)
+                          fill=theme.MUTED, font=self.app.fonts.small)
         for icon in self.session.icons():
             draw_icon(c, icon, cx, cy, r, pointy, base, family, ("icon",))
         # The hex itself: a see-through outline on top, so nothing hides it.
-        c.create_polygon(pts, fill="", outline=BORDER, width=2)
+        c.create_polygon(pts, fill="", outline=theme.BORDER, width=2)
         icon = self.icon()
         if icon is not None:
             box = screen_box(icon, cx, cy, r)
-            c.create_polygon([v for p in box for v in p], fill="", outline=ACCENT, width=1.5)
+            c.create_polygon([v for p in box for v in p], fill="", outline=theme.ACCENT, width=1.5)
             hs = self.px(5)
             for x, y in box:
-                c.create_rectangle(x - hs, y - hs, x + hs, y + hs, fill=ACCENT, outline="#ffffff")
+                c.create_rectangle(x - hs, y - hs, x + hs, y + hs, fill=theme.ACCENT,
+                                   outline=theme.ON_ACCENT)
             kx, ky = self._knob(icon)
             tx, ty = (box[0][0] + box[1][0]) / 2, (box[0][1] + box[1][1]) / 2
-            c.create_line(tx, ty, kx, ky, fill=ACCENT, width=1.5)
+            c.create_line(tx, ty, kx, ky, fill=theme.ACCENT, width=1.5)
             c.create_image(kx, ky, image=icon_image("knob", scale_of(self.px), master=c))
 
     def _knob(self, icon):

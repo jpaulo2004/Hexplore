@@ -14,14 +14,15 @@ from tkinter import ttk
 from ..hexmath import corner_offsets
 from ..model import EDIT_DETAILS, LINK_BOTH, MARKER_DEFAULT, TagError
 from ..render import draw_icon, marker_icon
-from .theme import ACCENT, TOOLBAR
 from .tips import tip
+from . import theme
 
 WAY_NAMES = (("Two-way", False), ("One-way", True))
-WAY_TIPS = {False: "The next link can be followed from both hexes",
-            True: "The next link goes from the first hex you click to the second"}
-MARKER_TIP = ("The marker new links get: click to choose its shape and color (or random "
-              "hues, each link its own color). Hex details' Marker... changes one link's.")
+WAY_TIPS = {False: "The next portal can be used from both hexes",
+            True: "The next portal goes from the first hex you click to the second"}
+MARKER_TIP = ("The marker new portals get: click to choose its shape and color (or random "
+              "hues, each portal its own color). Hex details' Marker... changes one "
+              "portal's.")
 # The chip shows random hues as three markers in these colors.
 RANDOM_HUES = ("#4fc3f7", "#f48fb1", "#aed581")
 DRAFT = "link-draft"
@@ -30,8 +31,9 @@ DRAFT = "link-draft"
 class LinkBar(ttk.Frame):
     """The Link tool's options row: Two-way / One-way, a divider and the marker."""
 
-    def __init__(self, parent, app, style="Toolbar.TFrame", bg=TOOLBAR):
+    def __init__(self, parent, app, style="Toolbar.TFrame", bg=None):
         super().__init__(parent, style=style)
+        bg = bg or theme.TOOLBAR   # the current theme's (10.13)
         self.app = app
         px = app.px
         for text, value in WAY_NAMES:
@@ -92,12 +94,13 @@ class LinkPicker:
             self.start = here
             down, up = app.shortcut_text("level.down"), app.shortcut_text("level.up")
             keys = f" ({down} / {up})" if down and up else ""
-            app.flash_status(f"Linking from {app.link_text(here)}: click the hex to link "
-                             f"it to, on this Level or another{keys}. Esc cancels.", ms=8000)
+            app.flash_status(f"Portal from {app.link_text(here)}: click the hex it leads "
+                             f"to, on this Level or another{keys}. Esc cancels.", ms=8000)
             self.draw()
             return
         if here == self.start:
-            app.flash_status("Click another hex: a hex can't link to itself. Esc cancels.")
+            app.flash_status("Click another hex: a portal can't lead from a hex to itself. "
+                             "Esc cancels.")
             return
         a, b = self.start, here
         one_way = bool(app.link_one_way_var.get())
@@ -110,11 +113,12 @@ class LinkPicker:
             return
         self.cancel()
         if not made:
-            app.flash_status(f"{app.link_text(a)} and {app.link_text(b)} are linked already.")
+            app.flash_status(f"{app.link_text(a)} and {app.link_text(b)} have a portal "
+                             "between them already.")
         elif one_way:
-            app.flash_status(f"One-way link from {app.link_text(a)} to {app.link_text(b)}.")
+            app.flash_status(f"One-way portal from {app.link_text(a)} to {app.link_text(b)}.")
         else:
-            app.flash_status(f"Linked {app.link_text(a)} and {app.link_text(b)}.")
+            app.flash_status(f"Portal between {app.link_text(a)} and {app.link_text(b)}.")
 
     def motion(self, x, y):
         if self.start is not None:
@@ -144,18 +148,18 @@ class LinkPicker:
         other = lid != doc.sheet.level
         pts = [v for dx, dy in corner_offsets(view.size * 0.86, doc.pointy)
                for v in (x + dx, y + dy)]
-        c.create_polygon(pts, fill="", outline=ACCENT, width=lw,
+        c.create_polygon(pts, fill="", outline=theme.ACCENT, width=lw,
                          dash=(6, 4) if other else (), tags=tags)
         r = max(2.5, view.size * 0.1)
-        c.create_oval(x - r, y - r, x + r, y + r, fill=ACCENT, outline="", tags=tags)
+        c.create_oval(x - r, y - r, x + r, y + r, fill=theme.ACCENT, outline="", tags=tags)
         if other:   # the first hex is on another Level: say which
             lv = doc.level(lid)
             c.create_text(x, y - view.size * 0.95, text=f"from {lv.name if lv else '?'}",
-                          fill=ACCENT, font=view.app.fonts.small, anchor="s", tags=tags)
+                          fill=theme.ACCENT, font=view.app.fonts.small, anchor="s", tags=tags)
         if self.pointer is not None:
             px, py = self.pointer
             arrow = "last" if view.app.link_one_way_var.get() else "none"
-            c.create_line(x, y, px, py, fill=ACCENT, width=lw, dash=(6, 4), arrow=arrow,
+            c.create_line(x, y, px, py, fill=theme.ACCENT, width=lw, dash=(6, 4), arrow=arrow,
                           arrowshape=(lw * 5, lw * 6, lw * 2), capstyle="round", tags=tags)
         c.tag_raise(DRAFT)
         c.tag_raise("hud")

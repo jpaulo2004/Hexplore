@@ -172,6 +172,12 @@ class PopOut:
             f.tk.call("wm", "withdraw", f)
 
     # ------------------------------------------------------------ remembering
+    def forget(self):
+        """Forget that it was popped out last time (it starts in its panel)."""
+        pops = dict(self.app.settings.get("popouts") or {})
+        if pops.pop(self.key, None) is not None:
+            self.app.settings.set("popouts", pops)
+
     def _save(self):
         pops = dict(self.app.settings.get("popouts") or {})
         if self.kind is None:

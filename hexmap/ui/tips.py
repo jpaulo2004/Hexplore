@@ -73,8 +73,6 @@ TOOLBAR_TIPS = {
     "Showcase": "Showcase mode: the map full screen, to show it{key:mode.showcase}",
     "Clear paint": "Take the paint off every hex of the Level you work on (asks first)",
     "Custom...": "Paint with a color of your own",
-    "Add tag": "The Tag Stamp adds the current tag",
-    "Remove tag": "The Tag Stamp takes the current tag off (or hold Shift)",
     "Details": "Show or hide Hex details",
     "Find": "Search the hexes{key:find.focus}",
     "–": "Fold the toolbar to one line", "+": "Unfold the toolbar",
@@ -91,28 +89,29 @@ SECTION_TIPS = {
         "Move up": "Move the Level or image picked up the stack",
         "Move down": "Move the Level or image picked down the stack",
         "Delete": "Delete the Level or image picked",
-        "Add larger": "A bigger Scale: each of its hexes holds several of these",
-        "Add smaller": "A smaller Scale: each hex here holds several of its hexes",
-        "Remove largest": "Remove the biggest Scale",
-        "Remove smallest": "Remove the smallest Scale",
-        "Size...": "How many small hexes each big hex holds",
-        "Show the big hexes around": "When you look closer at a big hex, also show the six "
-                                     "big hexes around it, dimmed. You can paint and tag "
-                                     "them too.",
         "X": "The image's center, across (in hexes)",
         "Y": "The image's center, down (in hexes)",
         "Width": "The image's width (in hexes)", "Height": "The image's height (in hexes)",
         "Rotation": "The image's turn, in degrees clockwise",
         "Lock": "Lock the image so the tools work over it",
-        "Scales": "The Scales, biggest first: click one to see it",
+    },
+    # Its own section since 10.11.
+    "Scales": {
+        "Rename...": "Rename the Scale picked",
+        "Size...": "How many small hexes each big hex holds",
+        "Add larger": "A bigger Scale: each of its hexes holds several of these",
+        "Add smaller": "A smaller Scale: each hex here holds several of its hexes",
+        "Remove largest": "Remove the biggest Scale",
+        "Remove smallest": "Remove the smallest Scale",
+        "Show the big hexes around": "When you look closer at a big hex, also show the six "
+                                     "big hexes around it, dimmed. You can paint and tag "
+                                     "them too.",
     },
     "Tags": {
         "+ Tag": "A new tag at the top of the tree",
         "+ Child": "A new tag inside the one picked",
         "Edit": "Change the tag picked", "Delete": "Delete the tag picked",
         "More": "More for the tag picked",
-        "Add tag": "The Tag Stamp adds the current tag",
-        "Remove tag": "The Tag Stamp takes the current tag off (or hold Shift)",
     },
     "Tag priority": {
         "Move up": "Its color and icon win over the tags below it",
@@ -139,10 +138,11 @@ SECTION_TIPS = {
     "Tags ": {   # Hex details' Tags section (the trailing space keeps it apart)
         "Use the big hex's paint and tags": "Copy the big hex's paint and tags onto this one",
     },
-    "Links": {
-        "Link...": "Link this hex to another one", "Go": "Go to the hex linked",
-        "Remove": "Take the link picked away", "Marker...": "The link's mark on the map",
-        "Default marker...": "The mark new links get",
+    "Portals": {
+        "Portal...": "Make a portal from this hex to another one",
+        "Go": "Go to the hex at the portal's other end",
+        "Remove": "Take the portal picked away", "Marker...": "The portal's mark on the map",
+        "Default marker...": "The mark new portals get",
     },
     "Fields": {"+ Field for this hex": "A field on this hex only"},
     "Icons ": {   # Hex details' Icons section

@@ -284,8 +284,9 @@ class Stage6GuiTest(unittest.TestCase):
         finally:
             details.LinkDialog = real
         self.pump(5)
-        # 7.18: lines say "Link:", and the links are Link values with a marker.
-        self.assertEqual(form.link_list.get(0, "end"), ("Link: Caves (5, 5): Flooded cistern",))
+        # 7.18: lines say "Link:" ("Portal:" since 10.02), and the links are Link values
+        # with a marker.
+        self.assertEqual(form.link_list.get(0, "end"), ("Portal: Caves (5, 5): Flooded cistern",))
         self.assertEqual([link.end for link in d.layers[(cave, 0)][(5, 5)].links],
                          [((SURFACE, 0), (4, 3))])
         self.assertIn((4, 3), app.renderer.icon_items)   # the link mark
@@ -308,9 +309,9 @@ class Stage6GuiTest(unittest.TestCase):
         self.pump(5)
         self.assertEqual(d.sheet.level, cave)
         self.assertEqual(app.selection.hexes, {(5, 5)})
-        self.assertIn("Followed the link", app.status_var.get())
+        self.assertIn("Went through the portal", app.status_var.get())
         # Go in the details panel jumps back; Remove takes the link off both hexes.
-        self.assertEqual(form.link_list.get(0, "end"), ("Link: Surface (4, 3)",))
+        self.assertEqual(form.link_list.get(0, "end"), ("Portal: Surface (4, 3)",))
         form.link_buttons[1].invoke()
         self.pump(5)
         self.assertEqual(d.sheet.level, SURFACE)
@@ -373,7 +374,7 @@ class Stage6GuiTest(unittest.TestCase):
 
     def test_5_scales(self):
         from hexmap.sheets import SURFACE
-        from hexmap.ui import layers_panel
+        from hexmap.ui import scales_panel   # its own section since 10.11
         app = self.app
         d = self.fresh_map(self.GridSpec("Rectangle", True, 8, 6))
         d.set_paint((3, 3), "#ff0000")
@@ -427,7 +428,7 @@ class Stage6GuiTest(unittest.TestCase):
         app.redo()
         self.key("b")
         # The Scales list: add a smaller one, remove it.
-        panel = app.layers_panel
+        panel = app.scales_panel
         self.assertEqual(len(panel.scale_tree.get_children()), 3)
 
         class FakeDialog:
@@ -436,12 +437,12 @@ class Stage6GuiTest(unittest.TestCase):
 
             def show(self):   # 7.20: the name and the size; 7.21: the fit
                 return "Site", 5, "one"
-        real = layers_panel.ScaleDialog
-        layers_panel.ScaleDialog = FakeDialog
+        real = scales_panel.ScaleDialog
+        scales_panel.ScaleDialog = FakeDialog
         try:
             next(b for b in panel.scale_buttons if b.cget("text") == "Add smaller").invoke()
         finally:
-            layers_panel.ScaleDialog = real
+            scales_panel.ScaleDialog = real
         self.pump(3)
         self.assertEqual([s.name for s in d.scales], ["World", "Region", "Local", "Site"])
         self.assertEqual(len(panel.scale_tree.get_children()), 4)
@@ -547,7 +548,7 @@ class Stage6GuiTest(unittest.TestCase):
             details.LinkDialog = real
         self.pump(5)
         self.assertEqual(app.details.link_list.get(0, "end"),
-                         (f"Link: Caves, Region ({b[0]}, {b[1]})",))
+                         (f"Portal: Caves, Region ({b[0]}, {b[1]})",))
         app.details.link_buttons[1].invoke()   # Go
         self.pump(5)
         self.assertEqual(d.sheet.key, (cave, 1, (3, 3)))

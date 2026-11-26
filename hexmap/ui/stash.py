@@ -17,7 +17,7 @@ import tkinter as tk
 from ..modes import PAINT
 from .floating import Floater, Spot
 from .symbols import SymbolButton
-from .theme import PANEL
+from . import theme
 
 PER_ROW = 8   # buttons in a row at the top of the left panel
 
@@ -40,8 +40,8 @@ class Stash:
         # In the order they were stashed, so the newest button comes last.
         self.stashed = list(dict.fromkeys(k for k in saved if isinstance(k, str))) \
             if isinstance(saved, list) else []
-        self.row = tk.Frame(app.left.top, bg=PANEL)
-        self.column = tk.Frame(app.left.strip, bg=PANEL)
+        self.row = tk.Frame(app.left.top, bg=theme.PANEL)
+        self.column = tk.Frame(app.left.strip, bg=theme.PANEL)
         self.tray = Floater(app, "stash", "Stashed", side_grip=True,
                             default=Spot(px(12), px(96), "left", "top"))
         self.buttons = {}
@@ -98,7 +98,7 @@ class Stash:
         for i, key in enumerate(keys):
             item = self.items[key]
             b = SymbolButton(holder, px, item.symbol, lambda k=key: self.unstash(k),
-                             f"{item.name} (stashed): click to bring it back", bg=PANEL,
+                             f"{item.name} (stashed): click to bring it back", bg=theme.PANEL,
                              boxed=True)
             if holder is self.row:
                 b.grid(row=i // PER_ROW, column=i % PER_ROW, padx=(0, px(4)), pady=(0, px(4)))

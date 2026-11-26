@@ -471,15 +471,8 @@ class ModesGuiTest(unittest.TestCase):
         app._on_tool_change()
         self.drag([(7, 6)])
         self.assertNotIn((7, 6), d.cells)
-        # 8.11: a chip in the tag strip (it was a menu of tags) picks the brush tag.
-        app.pin_brush_tag("t_desert")
-        strip = bar.tag_strip
-        strip.pick(0, strip.items()[strip.index_of("t_desert")])
-        self.assertEqual(app.tool_var.get(), "tags")
-        self.assertEqual(app.brush_tag, "t_desert")
-        app.unpin_brush_tag("t_desert")
-        self.drag([(6, 7), (7, 7)])
-        self.assertIn("t_desert", d.cells[(7, 7)].tags)
+        # 10.01: no Tag Stamp (tags go on hexes in Hex details), so no tag strip either.
+        self.assertNotIn("tags", bar.contexts)
         app.set_stamp_icon("p_ring")
         self.pump(2)
         # 8.09: the icon strip (it was a menu of icons) marks the stamp's icon.

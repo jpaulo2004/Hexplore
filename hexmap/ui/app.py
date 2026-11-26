@@ -24,26 +24,27 @@ from ..model import (EDIT_CLEAR, EDIT_ICON_PALETTES, EDIT_ICONS, EDIT_LEVELS, ED
                      format_number, starter_library)
 from ..modes import (ANNOTATE, LABELS, ORDER, PAINT, SHOWCASE, allows, blocked_message,
                      command_allowed, next_mode, startup_mode)
-from ..paths import DEFAULT_STYLE
+from ..route_palettes import DEFAULT_STYLE
 from ..rule_text import SYNTAX_HELP
 from ..palettes import SPECIAL_SWATCHES
 from ..render import COORD_MODES, LevelFills
 from ..sheets import sheet_key
 from ..shortcuts import (COMMANDS, GROUPS, LAYOUT_NAMES, RESERVED, Shortcuts, display,
-                         drop_new_defaults, event_spec, split as split_spec)
+                         event_spec, run_shortcut_updates, split as split_spec)
 from ..library_update import pending as pending_library_updates
 from ..library_update import run_updates as run_library_updates
-from ..panel_layout import (DEFAULT_SECTION_ORDER, DEFAULT_STASHED_SECTIONS, run_layout_updates,
-                            section_key)
-from ..settings import (Settings, icon_library_path, icon_palettes_path,
+from ..panel_layout import (DEFAULT_SECTION_ORDER, DEFAULT_STASHED_SECTIONS, SECTION_PREFIX,
+                            run_layout_updates, section_key)
+from ..themes import BUILTIN_THEMES, DEFAULT_THEME, run_theme_update
+from ..settings import (Settings, icon_library_path, icon_palettes_path, themes_path,
                         library_path, palette_library_path, path_styles_path, photos_dir,
-                        rule_library_path)
+                        route_palettes_path, rule_library_path)
 from . import theme
 from .annotate_toolbar import SELECT_HINT, AnnotateToolbar
 from .breadcrumb import Breadcrumb
 from .details import SPLIT_WIDTH, DetailsForm, DetailsWindow, is_url
-from .dialogs import (ConfirmDialog, MarkerDialog, PillowInstallDialog, StringDialog,
-                      ask_save_changes)
+from .dialogs import (ConfirmDialog, MarkerDialog, NoticeDialog, PillowInstallDialog,
+                      StringDialog, ask_save_changes)
 from .export_dialog import ExportDialog, export_choices, export_hex_size
 from .find_panel import FindPanel
 from .fullscreen import FullScreen
@@ -52,13 +53,15 @@ from .icon_palette_dialog import (DraftPaletteIconSession, IconPaletteManager, I
                                   PaletteIconSession, set_icon_tags)
 from .icon_panel import IconPanel
 from .icon_strip import IconStrip, draw_icon_thumb, icon_text
-from .tag_strip import RECENT, TagStrip, fill_tag_menu
 from .erase_legend import EraseLegend
 from .move_tool import MoveBar
 from .path_tool import PathBar, style_text
-from .path_styles import PathStylesWindow, new_style, style_menu
+from .path_styles import RoutePalettesWindow, new_style, style_menu
 from .link_tool import LinkBar
+from .fit import fit_panel
 from .layers_panel import LayersPanel
+from .scales_panel import ScalesPanel
+from .theme_editor import ThemesWindow
 from .level_control import LevelControl
 from .mode_widgets import ModeSwitch, Toast
 from .overlay_column import OverlayPanels
@@ -68,16 +71,17 @@ from .image_tiles import ImageTiles
 from .swatch_strip import SwatchStrip, draw_special, special_color, swatch_text
 from .icon_images import APP_ICON_SIZES, ICON_DIR, scale_of
 from .smooth import hex_image
-from .map_view import MAX_SIZE, MIN_SIZE, TOOL_HINTS, TOOLS, MapView
+from .map_view import MAX_SIZE, MIN_SIZE, TOOL_HINTS, TOOL_NAMES, TOOLS, MapView
 from .tag_panel import PriorityPanel, TagPanel
 from ..colors import LINE, NEIGH, RANGE
-from .theme import BG, BORDER, IS_MAC, PANEL, TOOLBAR
+from .theme import IS_MAC
+from ..naming import update_saved_template
 from .naming_dialog import NamingDialog
 from .rules_window import RulesWindow
 from .shortcuts_window import ShortcutsWindow
 from .drag_reorder import DragReorder, merged_order
 from .floating import STASH_TIP
-from .hover import HoverPanel
+from .hover import SECTIONS as HOVER_SECTIONS, HoverPanel
 from .dpi import MonitorScale
 from .place import center_window, parse_geometry, screen_area
 from .popout import PopOut
@@ -92,14 +96,19 @@ APP_TITLE = "Hexplore"
 OVERLAY_TIPS = {"Neighbors": "Outline the six hexes around the selected hex",
                 "Line to cursor": "Draw the hexes in a line from the selected hex to the pointer",
                 "Range": "Shade the hexes within reach of the selected hex"}
-# The one-time update that made the user's keys the defaults (9.02), in "shortcut_updates".
-STAGE9_KEYS = "stage9-orthodox-keys"
 # The side panels' widths in design pixels (8.02): their dividers set them; these are
 # the defaults (about the panels' natural widths in Stage 7) and the limits.
 PANEL_WIDTHS = {"left": 345, "right": 305}
-MIN_PANEL_WIDTH, MAX_PANEL_WIDTH = 200, 1200
+# The narrowest each panel goes (10.12): where every section still shows everything
+# (text and rows of buttons wrap, fit.py). Measured with DejaVu Sans at 100%: 170 left
+# (the View and Grid sections' rows), 150 right (the fields' boxes); about 15% more for
+# wider fonts.
+MIN_PANEL_WIDTHS = {"left": 200, "right": 180}
+MAX_PANEL_WIDTH = 1200
 MIN_MAP_WIDTH = 240   # what dragging a divider leaves the map, at least
 HOVER = "Hover"       # the docked hover window's section in the left panel (8.03)
+# What the user reads for a tag's state where it differs from its id (10.02).
+STATE_WORDS = {"path": "route"}
 RANGE_MODES = ("Steps", "By movement")
 MOD = "Command" if IS_MAC else "Control"
 ACC = "Cmd" if IS_MAC else "Ctrl"
@@ -126,7 +135,7 @@ def works_in_text(spec):
 POPOUT_TIP = ("Pop out: its own window, floating over the map or anywhere else; "
               "closing it puts it back here")
 # The symbol on each left-panel section's stash button (7.27).
-SECTION_SYMBOLS = {"Layers": "layers", "Grid": "grid", "View": "view",
+SECTION_SYMBOLS = {"Layers": "layers", "Scales": "scales", "Grid": "grid", "View": "view",
                    "Overlays on selected hex": "overlays", "Tags": "tags",
                    "Tag priority": "priority", "Icons": "icons", "Find": "find"}
 
@@ -145,14 +154,10 @@ class HexMapApp:
         Description.default_app = self   # descriptions in dialogs keep their folds (9.07)
         # The Stage 8 left-panel order and stashes, once (8.01); read by the panels below.
         run_layout_updates(self.settings)
+        run_theme_update(self.settings)   # Color No. 216-190-216 for Classic's look, once
         self.platform = "mac" if IS_MAC else ("win" if sys.platform.startswith("win") else "x11")
-        # The user's own keys became the Orthodox defaults (9.02): once, drop the saved
-        # keys that equal them, so they follow the layout switch like any default.
-        updates = self.settings.get("shortcut_updates")
-        updates = [u for u in updates if isinstance(u, str)] if isinstance(updates, list) else []
-        if STAGE9_KEYS not in updates:
-            self.settings.set("shortcuts", drop_new_defaults(self.settings.get("shortcuts")))
-            self.settings.set("shortcut_updates", updates + [STAGE9_KEYS])
+        # The one-time key updates (9.02, 10.01).
+        run_shortcut_updates(self.settings)
         self.shortcuts = Shortcuts(self.settings.get("shortcuts"),
                                    self.settings.get("shortcut_layout"))
         self.shortcuts.listeners.append(self._on_shortcuts_changed)
@@ -167,21 +172,27 @@ class HexMapApp:
         tags, notice = self._load_library()
         icon_palettes, icon_notice, write_icons = self.icon_palette_file.load()
         palettes, palette_notice = self.palette_library.load()
-        self.path_style_file = storage.PathStyleFile(path_styles_path())   # 9.14
-        path_styles, style_notice = self.path_style_file.load()
+        self.route_palette_file = storage.RoutePaletteFile(route_palettes_path(),
+                                                           path_styles_path())   # 10.06
+        route_palettes, style_notice, write_routes = self.route_palette_file.load()
         self.rule_library_file = storage.RuleLibraryFile(rule_library_path())
         self.rule_library, rule_notice = self.rule_library_file.load()
+        self.theme_file = storage.ThemeFile(themes_path())   # your themes (10.15)
+        self.user_themes, theme_notice = self.theme_file.load()
         notice = "\n\n".join(n for n in (notice, icon_notice, palette_notice, style_notice,
-                                          rule_notice) if n)
-        self.doc = Document(tags, icon_palettes, palettes, path_styles)
+                                          rule_notice, theme_notice) if n)
+        self.doc = Document(tags, icon_palettes, palettes, route_palettes)
         if write_icons:   # your presets just became "My icons" (8.09)
             self.save_icon_palettes()
+        if write_routes:   # your Stage 9 route styles just became "My Routes" (10.06)
+            self.save_route_palettes()
         self.doc.permits = self._permits
         self.doc.hide_around = not self.settings.get("show_around")
         self.doc.images_other_scales = bool(self.settings.get("images_other_scales"))
         marker = self.settings.get("link_marker")
         if isinstance(marker, dict):
             self.doc.link_marker.update(marker)
+        update_saved_template(self.settings)   # {swatch}, once (10.05)
         if self.settings.get("placeholder"):
             self.doc.set_global_naming(self.settings.get("placeholder"))
         self.naming_dialog = None
@@ -199,10 +210,6 @@ class HexMapApp:
         self.details_forms = []   # every Hex details on screen: one section order (8.05)
         self.icon_editor = None
         self.stamp_icon = DEFAULT_STAMP_ICON   # the palette icon the Icon Stamp stamps
-        self.brush_tag = None
-        # The Tag Stamp's strip (8.11): pinned tags, and the tags stamped most recently.
-        self.brush_pins = [str(t) for t in self.settings.get("brush_pins") or []]
-        self.brush_recent = [str(t) for t in self.settings.get("brush_recent") or []]
         # What the Paintbrush applies (a color or a PhotoFill), and the swatch it came
         # from, (palette id, swatch id): painting links hexes to it, so they have its tags
         # (None for a custom color). It starts as the default palette's first swatch.
@@ -210,7 +217,8 @@ class HexMapApp:
         self.current_fill = first.fill
         self.current_link = (self.doc.active_palette, first.id)
         self.palette_manager = None
-        self.path_styles_window = None   # Edit > Path Styles... (9.14)
+        self.route_palettes_window = None   # Edit > Route Palettes... (10.07)
+        self.themes_window = None   # View > Theme > Edit Themes... (10.15)
         self.icon_palette_manager = None
         self._jobs = {}
         self._flash = None
@@ -218,6 +226,9 @@ class HexMapApp:
         self._install_dialog = None
         self._title = None
 
+        # The theme (10.13): the one picked last time, else the default.
+        picked = self.theme_by_id(self.settings.get("theme")) or self.theme_by_id(DEFAULT_THEME)
+        theme.use(picked)
         self._setup_window()
         self._make_vars()
         self._build_window()
@@ -252,6 +263,9 @@ class HexMapApp:
         self.refresh_tag_panels()
         self.refresh_palette_ui()
         self.refresh_icon_palette_ui()
+        self.refresh_path_strips()
+        for view in (self.map_view.hover_card, self.hover_panel):
+            view.set_folded(self.hover_folds)
         self.update_title()
         self._update_undo_ui()
         self._on_tool_change()
@@ -260,17 +274,96 @@ class HexMapApp:
     def rescale(self, scale):
         """Draw the main window at another display scale (9.19): it has moved to a
         monitor whose Windows scaling differs (dpi.MonitorScale). Tk 8.6 doesn't follow
-        on its own, so the window is built again as at the start, at the new scale: the
-        px() sizes, Tk's scaling (so the fonts' point sizes), the styles and the icon
-        images (kept per scale). What it shows comes back: the map, the layout as saved
-        in the settings (panels, sections, pop-outs, stashed panels), the mode, the tool,
-        the selection, the view (the same place, the same size on the monitor) and the
-        search. The window keeps its size on the monitor too. Windows of their own
-        (dialogs, Palettes, Shortcuts...) keep theirs until they are opened again.
-        Returns whether it was drawn again."""
+        on its own, so the window is built again as at the start, at the new scale (see
+        _draw_again). Returns whether it was drawn again."""
         scale = max(1.0, scale)
         if abs(scale - self.ui_scale) < 0.01:
             return False
+        self._draw_again(scale)
+        return True
+
+    # ------------------------------------------------------------ themes (10.13)
+    def all_themes(self):
+        """The built-in themes, then the user's own (10.15)."""
+        return list(BUILTIN_THEMES) + list(self.user_themes)
+
+    def theme_by_id(self, theme_id):
+        return next((t for t in self.all_themes() if t.id == theme_id), None)
+
+    def set_theme(self, theme_id):
+        """Switch to another theme: the main window is drawn again in its colors, the way
+        a change of monitor draws it again (_draw_again), keeping the view, the layout,
+        the mode, the tool, the selection and the search. Remembered in the settings.
+        Windows of their own keep the colors they were opened with until they are opened
+        again. Returns whether it switched."""
+        t = self.theme_by_id(theme_id)
+        if t is None:
+            return False
+        self.settings.set("theme", t.id)
+        if theme.current is not None and t.colors() == theme.current.colors():
+            theme.use(t)
+            self.theme_var.set(t.id)
+            return False
+        theme.use(t)
+        self.theme_var.set(t.id)
+        self._draw_again(self.ui_scale)
+        return True
+
+    def _fill_theme_menu(self):
+        tm = self.theme_menu
+        tm.delete(0, "end")
+        self.theme_var.set(theme.current.id)
+        for i, group in enumerate((BUILTIN_THEMES, self.user_themes)):
+            if i and group:
+                tm.add_separator()
+            for t in group:
+                tm.add_radiobutton(label=t.name, value=t.id, variable=self.theme_var,
+                                   command=lambda tid=t.id: self._pick_theme(tid))
+        tm.add_separator()
+        tm.add_command(label="Edit Themes...", command=self.open_themes_window)   # 10.15
+
+    def open_themes_window(self):
+        """View > Theme > Edit Themes... (10.15): the themes manager."""
+        if self.themes_window is not None and self.themes_window.winfo_exists():
+            self.themes_window.lift()
+            return
+        self.themes_window = ThemesWindow(self)
+
+    def save_themes(self):
+        try:
+            self.theme_file.save(self.user_themes)
+        except OSError as exc:
+            self.flash_status(f"Could not save your themes: {exc}")
+
+    def add_user_theme(self, t):
+        self.user_themes.append(t)
+        self.save_themes()
+
+    def replace_user_theme(self, t):
+        self.user_themes = [t if u.id == t.id else u for u in self.user_themes]
+        self.save_themes()
+
+    def delete_user_theme(self, theme_id):
+        """Delete one of your themes; if it is in use, the default takes its place."""
+        self.user_themes = [u for u in self.user_themes if u.id != theme_id]
+        self.save_themes()
+        if theme.current.id == theme_id:
+            self.set_theme(DEFAULT_THEME)
+
+    def _pick_theme(self, theme_id):
+        """A theme picked in View > Theme: switched once the menu is closed (switching
+        draws the menus again)."""
+        self.root.after_idle(lambda: self.set_theme(theme_id))
+
+    def _draw_again(self, scale):
+        """Build the main window again, as at the start, at the UI scale `scale` and in
+        the current theme: the px() sizes, Tk's scaling (so the fonts' point sizes), the
+        styles and the icon images (kept per scale and theme). What it shows comes back:
+        the map, the layout as saved in the settings (panels, sections, pop-outs,
+        stashed panels), the mode, the tool, the selection, the view (the same place,
+        the same size on the monitor) and the search. At another scale the window keeps
+        its size on the monitor too. Windows of their own (dialogs, Palettes,
+        Shortcuts...) keep theirs until they are opened again."""
         ratio = scale / self.ui_scale
         mode = self.mode
         if mode != PAINT:   # Showcase's full screen is left and entered again
@@ -294,13 +387,15 @@ class HexMapApp:
             if not isinstance(w, tk.Toplevel):
                 w.destroy()
         self._menu_keys = []
-        self.ui_scale = scale
-        self.root.tk.call("tk", "scaling", scale * 96 / 72.0)
-        for name in tkfont.names(self.root):   # Tk's own fonts, in points
-            if name.startswith("Tk"):
-                font = tkfont.Font(root=self.root, name=name, exists=True)
-                font.configure(size=font.cget("size"))
-        self._resize_window(ratio)
+        if abs(ratio - 1.0) >= 0.001:
+            self.ui_scale = scale
+            self.root.tk.call("tk", "scaling", scale * 96 / 72.0)
+            for name in tkfont.names(self.root):   # Tk's own fonts, in points
+                if name.startswith("Tk"):
+                    font = tkfont.Font(root=self.root, name=name, exists=True)
+                    font.configure(size=font.cget("size"))
+            self._resize_window(ratio)
+        self.root.configure(bg=theme.BG)
         self._build_window()
         self._refresh_window()
         if view is not None:
@@ -321,7 +416,6 @@ class HexMapApp:
         if mode != PAINT:
             self.set_mode(mode)
         self.map_view.canvas.focus_set()
-        return True
 
     def _min_size(self):
         sw, sh = self.root.winfo_screenwidth(), self.root.winfo_screenheight()
@@ -383,7 +477,7 @@ class HexMapApp:
             h = min(self.px(860), int(sh * 0.9))
         root.geometry(f"{max(400, w)}x{max(300, h)}")
         root.minsize(*self._min_size())
-        root.configure(bg=BG)
+        root.configure(bg=theme.BG)
         if self.settings.get("window_zoomed"):
             try:
                 root.state("zoomed")
@@ -401,6 +495,7 @@ class HexMapApp:
             root.iconphoto(True, *self._icon)
 
     def _make_vars(self):
+        self.theme_var = tk.StringVar(value=theme.current.id)   # View > Theme (10.14)
         g = self.doc.grid
         self.shape_var = tk.StringVar(value=g.shape)
         self.orient_var = tk.StringVar(value="pointy" if g.pointy else "flat")
@@ -422,7 +517,6 @@ class HexMapApp:
         self.range_radius_var = tk.IntVar(value=2)
         self.range_mode_var = tk.StringVar(value=RANGE_MODES[0])
         self.default_cost_var = tk.StringVar(value="1")
-        self.brush_mode_var = tk.StringVar(value="add")
         self.stamp_center_var = tk.BooleanVar(value=True)
         # The Path tool (9.13): the style the next path is drawn in (kept in the
         # settings) and where it runs, which picking a style sets to the style's own.
@@ -430,12 +524,21 @@ class HexMapApp:
         if self.doc.path_style(self.path_style) is None:
             self.path_style = DEFAULT_STYLE
         self.path_kind_var = tk.StringVar(value=self.doc.path_style(self.path_style).placement)
+        # The route palette the strip shows (10.07), picked apart from the swatch
+        # palette and kept in the settings; the picked style's if it is gone.
+        self.route_palette = self.settings.get("route_palette")
+        if self.doc.route_palette(self.route_palette) is None:
+            self.route_palette = self.doc.route_palette_of(self.path_style).id
         # The Link tool (9.15): whether the next link goes one way (kept in the settings).
         self.link_one_way_var = tk.BooleanVar(value=bool(self.settings.get("link_one_way")))
         # Find: matches stand out by dimming everything else; the outline is optional.
         self.dim_var = tk.BooleanVar(value=True)
         self.highlight_var = tk.BooleanVar(value=False)
         self.hover_visible_var = tk.BooleanVar(value=bool(self.settings.get("hover_visible")))
+        # The hover window's folded sections (10.10), the same floating and docked.
+        folds = self.settings.get("hover_folds")
+        self.hover_folds = [k for k, _name in HOVER_SECTIONS
+                            if isinstance(folds, list) and k in folds]
         self.left_var = tk.BooleanVar(value=not self.settings.get("left_collapsed"))
         self.right_var = tk.BooleanVar(value=not self.settings.get("right_collapsed"))
         self.status_var = tk.StringVar()
@@ -491,13 +594,13 @@ class HexMapApp:
         root = self.root
         self._build_menu()
         self._build_toolbar()
-        self.top_rule = tk.Frame(root, height=1, bg=BORDER)
+        self.top_rule = tk.Frame(root, height=1, bg=theme.BORDER)
         self.top_rule.pack(side="top", fill="x")
         self._build_statusbar()
-        self.bottom_rule = tk.Frame(root, height=1, bg=BORDER)
+        self.bottom_rule = tk.Frame(root, height=1, bg=theme.BORDER)
         self.bottom_rule.pack(side="bottom", fill="x")
 
-        body = self.body = tk.Frame(root, bg=BG)
+        body = self.body = tk.Frame(root, bg=theme.BG)
         body.pack(side="top", fill="both", expand=True)
         self.left = SidePanel(body, "left", self.px, self._on_panel_toggle)
         self.left.pack(side="left", fill="y")
@@ -513,12 +616,13 @@ class HexMapApp:
                 lambda dx, p=panel: self._divider_drag(p, dx),
                 lambda p=panel: self._divider_drop(p))
         # The map, with the breadcrumb strip above it below the top Scale.
-        self.map_area = tk.Frame(body, bg=BG)
+        self.map_area = tk.Frame(body, bg=theme.BG)
         self.map_area.pack(side="left", fill="both", expand=True)
         self.map_view = MapView(self.map_area, self)
         self.map_view.canvas.pack(side="top", fill="both", expand=True)
         self.crumbs = Breadcrumb(self.map_area, self)
         self.renderer = self.map_view.renderer
+        self.renderer.bg = theme.MAP_BG   # the theme's map background (10.13)
         self.renderer.show_gaps = self.gaps_var.get()   # Paint's own (9.16)
         self.renderer.photos = self.photos
         self.image_tiles = self.renderer.image_tiles = ImageTiles(
@@ -546,9 +650,12 @@ class HexMapApp:
         self.stash.refresh()
         for p in self.popouts.values():   # the pop-outs open last time open again
             kind = p.saved_kind()
-            if kind and (p.key != "hover" or self.hover_docked):
+            if kind and p.key.startswith(SECTION_PREFIX) and self.stash.is_stashed(p.key):
+                p.forget()   # a stashed section comes back into the panel (10.11)
+            elif kind and (p.key != "hover" or self.hover_docked):
                 p.pop(kind)
         self._apply_hover_place()
+        self.fit_panels()
 
     def _build_menu(self):
         m = tk.Menu(self.root)
@@ -578,8 +685,8 @@ class HexMapApp:
         add(em, "command", "edit.palettes", label="Palettes...", command=self.open_palette_manager)
         add(em, "command", "edit.icon_palettes", label="Icon Palettes...",
             command=self.open_icon_palette_manager)
-        add(em, "command", "edit.path_styles", label="Path Styles...",
-            command=self.open_path_styles)
+        add(em, "command", "edit.path_styles", label="Route Palettes...",
+            command=self.open_route_palettes)
         add(em, "command", "edit.placeholder", label="Placeholder Names...",
             command=self.open_placeholder_dialog)
         add(em, "command", "edit.rules", label="Auto-tag Rules...", command=self.open_rules_editor)
@@ -619,6 +726,12 @@ class HexMapApp:
         vm.add_separator()
         add(vm, "checkbutton", "view.auto_expand", label="Auto-expand Canvas",
             variable=self.auto_expand_var, command=self._on_auto_expand)
+        vm.add_separator()
+        # View > Theme (10.14): the built-in themes, then the user's own, the current one
+        # marked; filled again each time it opens.
+        self.theme_menu = tk.Menu(vm, tearoff=False, postcommand=self._fill_theme_menu)
+        self._fill_theme_menu()
+        vm.add_cascade(label="Theme", menu=self.theme_menu)
         m.add_cascade(label="View", menu=vm)
 
         mm = tk.Menu(m, tearoff=False)
@@ -652,7 +765,7 @@ class HexMapApp:
         return self.shortcuts.label(cid, self.is_mac)
 
     def tip(self, cid, text):
-        """Tooltip text: "Paintbrush (W or 2)", or just the text when it has no key."""
+        """Tooltip text: "Swatch Tool (2)", or just the text when it has no key."""
         keys = self.shortcut_text(cid)
         return f"{text} ({keys})" if keys else text
 
@@ -686,7 +799,7 @@ class HexMapApp:
                                 style="Toolbutton", command=self._on_tool_change, takefocus=0)
             b.pack(side="left", padx=1)
             self.tool_buttons[key] = b
-            b.tooltip = Tooltip(b, lambda k=key, t=label: self.tip(f"tool.{k}", t))
+            b.tooltip = Tooltip(b, lambda k=key: self.tip(f"tool.{k}", TOOL_NAMES[k]))
 
         # The current tool's options, between the tools and Undo (9.03): every tool has
         # its own row, which `_sync_tool_options` swaps in. Packed last, so it is what
@@ -698,7 +811,7 @@ class HexMapApp:
         big = px(26)
 
         # Select has no palette or colors (9.03), just what a click does.
-        self.option_rows["select"] = FitText(opts, SELECT_HINT, self.fonts.small, TOOLBAR)
+        self.option_rows["select"] = FitText(opts, SELECT_HINT, self.fonts.small, theme.TOOLBAR)
 
         colors = self.option_rows["colors"] = ttk.Frame(opts, style="Toolbar.TFrame")
         self.palette_var = tk.StringVar()
@@ -706,7 +819,7 @@ class HexMapApp:
                                        width=11, takefocus=0)   # narrower for one row (9.03)
         self.palette_cb.pack(side="left", padx=(0, px(6)))
         self.palette_cb.bind("<<ComboboxSelected>>", self._on_palette_pick)
-        self.current_swatch = tk.Canvas(colors, width=big, height=big, bg=TOOLBAR,
+        self.current_swatch = tk.Canvas(colors, width=big, height=big, bg=theme.TOOLBAR,
                                         highlightthickness=0, bd=0)
         self.current_swatch.pack(side="right", padx=(px(6), 0))
         ttk.Button(colors, text="Custom...", command=self.choose_color, takefocus=0,
@@ -722,20 +835,12 @@ class HexMapApp:
                                             state="readonly", width=11, takefocus=0)
         self.icon_palette_cb.pack(side="left", padx=(0, px(6)))
         self.icon_palette_cb.bind("<<ComboboxSelected>>", self._on_icon_palette_pick)
-        self.current_icon = tk.Canvas(icons, width=big, height=big, bg=TOOLBAR,
+        self.current_icon = tk.Canvas(icons, width=big, height=big, bg=theme.TOOLBAR,
                                       highlightthickness=0, bd=0)
         self.current_icon.pack(side="right", padx=(px(6), 0))
         self.icon_strip = IconStrip(icons, self, tooltips=True, on_add=self.new_palette_icon)
         self.icon_strip.pack(side="left")
         self._icon_palette_ids = []
-
-        tags = self.option_rows["tags"] = ttk.Frame(opts, style="Toolbar.TFrame")
-        for text, value in (("Remove tag", "remove"), ("Add tag", "add")):
-            ttk.Radiobutton(tags, text=text, value=value, variable=self.brush_mode_var,
-                            command=self.on_brush_mode, takefocus=0).pack(
-                side="right", padx=(px(10), 0))
-        self.tag_strip = TagStrip(tags, self, tooltips=True)
-        self.tag_strip.pack(side="left")
 
         # Erase's row shows what a click takes with the keys held now (8.12); the Move
         # tool's, what the drop will do (8.14).
@@ -749,13 +854,13 @@ class HexMapApp:
                              "of the list")
         tip(self.icon_palette_cb, "The icon palette the strip shows; Edit icon palettes... "
                                   "is at the end of the list")
-        tip(self.current_swatch, "The color the Paintbrush paints with")
-        tip(self.current_icon, "The icon the Icon Stamp stamps")
+        tip(self.current_swatch, "The color the Swatch Tool paints with")
+        tip(self.current_icon, "The icon the Icon Tool stamps")
         apply_tips(self.toolbar, TOOLBAR_TIPS, self)
 
     # Which options row each tool shows (9.03). A tool without one shows none.
-    TOOL_ROWS = {"select": "select", "paint": "colors", "stamp": "icons", "tags": "tags",
-                 "move": "move", "erase": "erase", "path": "path", "link": "link"}
+    TOOL_ROWS = {"select": "select", "paint": "colors", "stamp": "icons", "move": "move",
+                 "erase": "erase", "path": "path", "link": "link"}
 
     def _build_statusbar(self):
         px = self.px
@@ -774,21 +879,37 @@ class HexMapApp:
         sec = Section(parent, title, self.px, collapsed, host=self.body, tools=tools)
         self.sections[title] = sec
         self.left.body.members.append(sec.frame)
-        pop = self.popouts[key] = PopOut(self, key, title, sec.frame,
-                                         lambda: self._undock_section(title),
-                                         lambda: self._dock_section(title),
-                                         self.left.inner.winfo_reqwidth)
+        self.popouts[key] = PopOut(self, key, title, sec.frame,
+                                   lambda: self._undock_section(title),
+                                   lambda: self._dock_section(title),
+                                   self.left.inner.winfo_reqwidth)
         self.stash.add(key, title, SECTION_SYMBOLS.get(title, ""), (PAINT,),
-                       lambda: pop.refresh() if pop.kind else sec.frame.pack_forget(),
-                       lambda: pop.refresh() if pop.kind else self._show_section(title))
+                       lambda: self._stash_section(title), lambda: self._unstash_section(title))
         return sec.body
+
+    def _stash_section(self, title):
+        """A left-panel section goes into the stash (7.27). A popped-out one goes back
+        into the panel first (10.11), so it is never left floating out of sight."""
+        pop = self.popouts[section_key(title)]
+        if pop.kind:
+            pop.close()
+        self.sections[title].frame.pack_forget()
+
+    def _unstash_section(self, title):
+        """Back from the stash: always into its place in the left panel, never floating
+        (10.11). Until then a section stashed while popped out came back popped out, as
+        the user's Overlays on selected hex did; it floats only from its pop-out button."""
+        pop = self.popouts[section_key(title)]
+        if pop.kind:
+            pop.close()
+        self._show_section(title)
 
     def _panel_tools(self, header, key):
         """The stash and pop-out buttons at the right of a panel's header."""
         SymbolButton(header, self.px, "stash", lambda: self.stash.stash(key), STASH_TIP,
-                     bg=PANEL).pack(side="right")
+                     bg=theme.PANEL).pack(side="right")
         SymbolButton(header, self.px, "popout", lambda: self.popouts[key].pop(), POPOUT_TIP,
-                     bg=PANEL).pack(side="right", padx=(0, self.px(2)))
+                     bg=theme.PANEL).pack(side="right", padx=(0, self.px(2)))
 
     def _undock_section(self, title):
         sec = self.sections[title]
@@ -900,6 +1021,9 @@ class HexMapApp:
 
         self.layers_panel = LayersPanel(self._section(side, "Layers"), self)
         self.layers_panel.refresh()
+        # Scales: a section of its own, right after Layers (10.11).
+        self.scales_panel = ScalesPanel(self._section(side, "Scales"), self)
+        self.scales_panel.refresh()
 
         g = self._section(side, "Grid")
         g.columnconfigure(1, weight=1)
@@ -1022,7 +1146,7 @@ class HexMapApp:
         self.priority_panel = PriorityPanel(self._section(side, "Tag priority"), self)
         self.icon_panel = IconPanel(self._section(side, "Icons"), self)
         self.find = FindPanel(self._section(side, "Find"), self)
-        for title in ("Layers", "Tags", "Tag priority", "Icons"):   # 9.06 (Find: its own)
+        for title in ("Layers", "Scales", "Tags", "Tag priority", "Icons"):   # 9.06, 10.11
             apply_tips(self.sections[title].body, SECTION_TIPS[title], self)
 
     # ------------------------------------------------------------ docked hover window (8.03)
@@ -1036,13 +1160,14 @@ class HexMapApp:
         def tools(header):
             self._panel_tools(header, "hover")
             SymbolButton(header, self.px, "undock", self.undock_hover,
-                         "Float it over the map again", bg=PANEL).pack(
+                         "Float it over the map again", bg=theme.PANEL).pack(
                 side="right", padx=(0, self.px(2)))
         sec = self.hover_section = Section(side, HOVER, self.px, collapsed, host=self.body,
                                            tools=tools)
         sec.frame.pack_forget()
         self.left.body.members.append(sec.frame)
-        self.hover_panel = HoverPanel(sec.body, self.fonts, self.px, self.follow_link)
+        self.hover_panel = HoverPanel(sec.body, self.fonts, self.px, self.follow_link,
+                                      self.toggle_hover_fold)
         self.popouts["hover"] = PopOut(self, "hover", HOVER, sec.frame,
                                        lambda: self._undock_section(HOVER),
                                        lambda: self._dock_section(HOVER),
@@ -1102,8 +1227,10 @@ class HexMapApp:
         px = self.px
         head = self.details_head = ttk.Frame(side)
         head.pack(fill="x", pady=(px(12), px(6)))
-        ttk.Label(head, text="HEX DETAILS", style="Header.TLabel").pack(side="left")
-        self._panel_tools(head, "details")
+        self._panel_tools(head, "details")   # before the title, which wraps (10.12)
+        title = ttk.Label(head, text="HEX DETAILS", style="Header.TLabel")
+        title.pack(side="left")
+        title.wraps_in_row = True
         self.details = DetailsForm(side, self)
         self.details.pack(fill="both", expand=True)
         # Hex details is one panel to stash: Paint's right panel and Annotate's floating one.
@@ -1147,13 +1274,20 @@ class HexMapApp:
         self._place_dividers()
 
     # ------------------------------------------------------------ panel widths (8.02)
+    def fit_panels(self):
+        """Side panels never hide anything (10.12): their text wraps and their rows of
+        buttons wrap (fit.fit_panel). Run again for widgets made later (it leaves the
+        ones already done)."""
+        fit_panel([self.left.column, self.right.column] + list(self.left.body.members),
+                  self.px(4))
+
     def _saved_panel_width(self, side):
         default = PANEL_WIDTHS[side]
         try:
             w = int(self.settings.get(side + "_width"))
         except (TypeError, ValueError):
             w = default
-        return self.px(max(MIN_PANEL_WIDTH, min(MAX_PANEL_WIDTH, w)))
+        return self.px(max(MIN_PANEL_WIDTHS[side], min(MAX_PANEL_WIDTH, w)))
 
     def _place_dividers(self):
         """A divider stands beside each side panel that is open in the window. Packed
@@ -1180,7 +1314,7 @@ class HexMapApp:
             room -= other.winfo_width()
         room -= panel.winfo_width() - panel.width()   # its strip and border
         want = self._divider_from + (dx if panel is self.left else -dx)
-        panel.set_width(max(self.px(MIN_PANEL_WIDTH), min(room, want)))
+        panel.set_width(max(self.px(MIN_PANEL_WIDTHS[panel.side]), min(room, want)))
 
     def _divider_drop(self, panel):
         self.settings.set(panel.side + "_width", round(panel.width() / self.ui_scale))
@@ -1247,9 +1381,6 @@ class HexMapApp:
     def run_command(self, cid):
         """Run a shortcut's command the way its key does. Returns "break", so Tk's own
         handling of the key (Tab moving the focus) doesn't also run."""
-        if cid.startswith("brush."):
-            self.tag_panel.walk(cid[6:])
-            return "break"
         if cid.startswith("tool."):
             tool = cid[5:]
             if self.mode == SHOWCASE:
@@ -1307,7 +1438,7 @@ class HexMapApp:
             "edit.rules": self.open_rules_editor,
             "edit.palettes": self.open_palette_manager,
             "edit.icon_palettes": self.open_icon_palette_manager,
-            "edit.path_styles": self.open_path_styles,
+            "edit.path_styles": self.open_route_palettes,
             "edit.shortcuts": self.open_shortcuts,
         }
         actions[cid]()
@@ -1510,6 +1641,7 @@ class HexMapApp:
         self.update_hover_card()
         self.update_status()
         self.layers_panel.refresh()
+        self.scales_panel.refresh()
         self.level_control.refresh()
 
     def toggle_labels(self):
@@ -1528,7 +1660,7 @@ class HexMapApp:
         if self.map_view.cancel_move():
             return
         if self.map_view.link.cancel():   # the Link tool's first hex (9.15)
-            self.flash_status("Link cancelled.", ms=2000)
+            self.flash_status("Portal cancelled.", ms=2000)
             return
         if self.layers_panel.image is not None and self.mode == PAINT:
             self.layers_panel.pick_image(None)   # back to the working Level
@@ -1612,7 +1744,7 @@ class HexMapApp:
             self.expand_note.grid_remove()
 
     def expand_at(self, h):
-        """A paint, Tag Stamp or Icon Stamp stroke reached h: grow the map if it is near the
+        """A paint or Icon Stamp stroke reached h: grow the map if it is near the
         edge and auto-expand is on. Never in Showcase (nothing is painted there)."""
         if not self.auto_expand_var.get() or self.mode == SHOWCASE:
             return
@@ -1633,8 +1765,7 @@ class HexMapApp:
         self.settings.set("shortcuts", self.shortcuts.to_settings())
         self.settings.set("shortcut_layout", self.shortcuts.layout)
         self.settings.save()
-        self.tag_panel.update_brush_title()
-        self.icon_panel.mark_selected()   # "Icon Stamp (3):"
+        self.icon_panel.mark_selected()   # "Icon Tool (3):"
         if self.help_window is not None:
             self.help_window.refresh()
 
@@ -1727,8 +1858,8 @@ class HexMapApp:
             self.palette_manager.close()
         if self.mode != PAINT and self.icon_palette_manager is not None:
             self.icon_palette_manager.close()
-        if self.mode != PAINT and self.path_styles_window is not None:
-            self.path_styles_window.close()
+        if self.mode != PAINT and self.route_palettes_window is not None:
+            self.route_palettes_window.close()
         if self.mode == SHOWCASE and self.shortcuts_window is not None:
             self.shortcuts_window.close()
         if self.mode != PAINT and self.naming_dialog is not None:
@@ -1778,6 +1909,7 @@ class HexMapApp:
             self.crumbs.refresh()
         if ch.levels or ch.reset:
             self.layers_panel.refresh()
+            self.scales_panel.refresh()
             self.level_control.refresh()
             self.later("status", 100, self.update_status)
         elif ch.images:
@@ -1787,11 +1919,12 @@ class HexMapApp:
             self.map_view.handles.draw()
         if ch.paths and not ch.reset:   # 9.13: the paths drawn again
             self.renderer.paths_changed()
+        if ch.paths or ch.reset:   # the route palettes and strips (10.07)
             self.refresh_path_strips()
-        if ch.path_styles:   # 9.14: yours are kept for every map
-            self.save_path_styles()
-        if (ch.paths or ch.reset) and self.path_styles_window is not None:
-            self.later("path_styles", 20, self.path_styles_window.refresh)
+        if ch.route_palettes:   # 10.06: yours are kept for every map
+            self.save_route_palettes()
+        if (ch.paths or ch.reset) and self.route_palettes_window is not None:
+            self.later("route_palettes", 20, self.route_palettes_window.refresh)
         # Other Levels' colors are worked out again when they may have changed; an eye
         # or opacity change only mixes the colors again.
         if ch.levels or ch.tags or ch.reset or ch.palettes or ch.rules:
@@ -1802,8 +1935,6 @@ class HexMapApp:
         if ch.reset:
             self.selection.clear()
             mv.link.cancel()   # the Link tool's first hex was on the old map
-            if self.brush_tag not in self.doc.tags:
-                self.brush_tag = None
             self._sync_grid_controls()
             mv.view.pointy = self.doc.pointy
             mv.hovered = None
@@ -1838,11 +1969,8 @@ class HexMapApp:
                     self.renderer.add_hexes(ch.cells)
                 self.later("status", 100, self.update_status)
             if ch.tags or ch.priority:
-                if self.brush_tag not in self.doc.tags:
-                    self.brush_tag = None
                 self.renderer.refresh_all_fills()
                 self.later("tags", 30, self.refresh_tag_panels)
-                self.later("tag_strips", 30, self.refresh_tag_strips)
                 self.later("details", 30, self.refresh_details)
                 self.later("find", 200, self._rerun_find)
                 self.later("icon_editor", 15, self._refresh_icon_editor)
@@ -1972,18 +2100,20 @@ class HexMapApp:
     def update_hover_card(self):
         h = self.map_view.hovered
         views = (self.map_view.hover_card, self.hover_panel)   # floating and docked (8.03)
-        if h is None:
-            for view in views:
-                view.set_content("Hover over a hex", "", "", muted_title=True)
-            return
-        title, named, lines, coords = self.describe_hex(h, with_links=False)
-        # Links that can be followed are clickable lines; an incoming one is plain text.
-        links = self.doc.links(h)
-        lines += [self.link_line(link) for link in links if not link.can_go]
+        content = (dict(title="Hover over a hex", muted_title=True) if h is None
+                   else self.hover_content(h))
         for view in views:
-            view.set_content(title, "\n".join(lines), coords, muted_title=not named,
-                             links=[(self.link_line(link), link.end) for link in links
-                                    if link.can_go])
+            view.set_content(**content)
+
+    def toggle_hover_fold(self, key):
+        """Fold or unfold one of the hover window's folds (10.10): the same in the
+        floating and the docked window, kept in the settings."""
+        folded = set(self.hover_folds)
+        folded ^= {key}
+        self.hover_folds = [k for k, _name in HOVER_SECTIONS if k in folded]
+        self.settings.set("hover_folds", self.hover_folds)
+        for view in (self.map_view.hover_card, self.hover_panel):
+            view.set_folded(self.hover_folds)
 
     def link_text(self, end):
         """How a link's far end is named: "Caves (3, 4)", with the hex's name if it has one."""
@@ -1997,22 +2127,22 @@ class HexMapApp:
         return f"{where} ({q}, {r}){name}"
 
     def link_line(self, link):
-        """A link as the hover window, Hex details and the Showcase card list it:
-        "Link: Caves (3, 4)", "Link (one-way): ..." or, for an incoming one, "Linked from
-        ..."."""
+        """A portal as the hover window, Hex details and the Showcase card list it:
+        "Portal: Caves (3, 4)", "Portal (one-way): ..." or, for one that only comes in,
+        "Portal from ..." (10.02)."""
         far = self.link_text(link.end)
         if link.way == LINK_IN:
-            return f"Linked from {far}"
-        return f"Link (one-way): {far}" if link.way == LINK_OUT else f"Link: {far}"
+            return f"Portal from {far}"
+        return f"Portal (one-way): {far}" if link.way == LINK_OUT else f"Portal: {far}"
 
     def choose_default_marker(self, parent=None):
         """The marker new links get (7.18): kept in the settings, so it applies to every
         map on this computer."""
         d = self.doc.link_marker
-        got = MarkerDialog(parent or self.root, self, "Default link marker", d.get("shape"),
+        got = MarkerDialog(parent or self.root, self, "Default portal marker", d.get("shape"),
                            d.get("color") or MARKER_DEFAULT["color"], random=d.get("random", True),
-                           note="New links get this marker. Change one link's marker with "
-                                "Marker... under Links in Hex details.").show()
+                           note="New portals get this marker. Change one portal's marker with "
+                                "Marker... under Portals in Hex details.").show()
         if got is not None:
             self.doc.link_marker = dict(got)
             self.settings.set("link_marker", dict(got))
@@ -2031,56 +2161,73 @@ class HexMapApp:
         layer, h = end
         lv = self.doc.level(layer[0])
         if lv is None or not self.doc.has_scale(layer[1]):
-            self.flash_status("That link leads to a Level or Scale that no longer exists.")
+            self.flash_status("That portal leads to a Level or Scale that no longer exists.")
             return
         self.map_view.cancel_gesture()
         self._land(h, lambda: self.doc.show_sheet(self.doc.sheet_key_for(layer, h)))
-        self.flash_status(f"Followed the link to {self.link_text(end)}.")
+        self.flash_status(f"Went through the portal to {self.link_text(end)}.")
 
     def describe_hex(self, h, brief=True, with_tags=True, with_links=True):
-        """(title, named, lines, coords) for a hex. The brief form is the hover
-        window's: long lists are cut short, and the notes and attachment are included.
-        The full form is the Showcase card's, which shows those two on their own."""
+        """(title, named, lines, coords) for a hex. The brief form is cut short as the
+        hover window is, and includes the notes and attachment. The full form is the
+        Showcase card's, which shows those two on their own."""
+        p = self.hex_parts(h, brief)
+        lines = (p["tags"] if with_tags else []) + p["fields"] + (p["notes"] if brief else [])
+        lines += p["paint"] + p["shared"] + p["icons"]
+        if with_links:
+            lines += [self.link_line(link) for link in self.doc.links(h)]
+        title, named = self.doc.hex_title(h)
+        return title, named, lines, p["coords"]
+
+    def hex_parts(self, h, brief=True):
+        """The parts of a hex's description, as lists of lines (10.10): "tags" (its tag
+        lines), "fields" (the standard fields, then the others), "notes" (its notes and
+        attachment), "paint" (a photo's, Air's or Void's line), "shared" (a hex two or
+        three big hexes share), "icons" ("Icons: ..."), and "coords" (a line). The brief
+        form, the hover window's, cuts long lists short ("+N more")."""
         doc = self.doc
         cell = doc.cells.get(h)
-        lines = []
-        if with_tags:
-            # Rule tags are marked, with the rule's name: the hover window never takes
-            # the pointer, so its badge can't show the name on hover. Tags a small hex
-            # takes from its big hex say so: [from World]; tags from the paint's swatch
-            # name it: [color: deep water (Terrain & Biomes)], and from an icon, the icon:
-            # [icon: Star (Shapes)].
-            paths = [path + (f"  [from {rule}]" if state == "from" else
-                             f"  [{state}: {rule}]" if state else "")
-                     for path, state, rule in self.tag_rows(h)]
-            lines += paths[:4] if brief else paths
-            if brief and len(paths) > 4:
-                lines.append(f"+{len(paths) - 4} more tags")
+        out = {"tags": [], "fields": [], "notes": [], "paint": [], "shared": [], "icons": []}
+        # Rule tags are marked, with the rule's name: the hover window never takes the
+        # pointer, so its badge can't show the name on hover. Tags a small hex takes from
+        # its big hex say so: [from World]; tags from the paint's swatch name it: [color:
+        # deep water (Terrain & Biomes)], from an icon, the icon: [icon: Star (Shapes)],
+        # and from a route, the route: [route: Ashrun (River)].
+        paths = [path + (f"  [from {rule}]" if state == "from" else
+                         f"  [{STATE_WORDS.get(state, state)}: {rule}]" if state else "")
+                 for path, state, rule in self.tag_rows(h)]
+        out["tags"] = paths[:4] if brief else paths
+        if brief and len(paths) > 4:
+            out["tags"].append(f"+{len(paths) - 4} more tags")
         # The standard fields (9.10) first, each on its line: "Elevation: 1 (set here)".
-        lines += [f"{f.name}: {format_field_value(f, v)}" + (" (set here)" if own else "")
-                  for f, v, own in doc.standard_fields(h) if v is not None]
+        fields = out["fields"]
+        fields += [f"{f.name}: {format_field_value(f, v)}" + (" (set here)" if own else "")
+                   for f, v, own in doc.standard_fields(h) if v is not None]
         if cell is not None or h in doc.auto or doc.has_above() or doc.paths_at(h):
             values = [(f, cell.fields.get(f.id) if cell else None) for f, _ in doc.hex_fields(h)]
             shown = [f"{f.name}: {format_field_value(f, v)}" for f, v in values if v is not None]
-            lines += shown[:5] if brief else shown
+            fields += shown[:5] if brief else shown
             if brief and len(shown) > 5:
-                lines.append(f"+{len(shown) - 5} more fields")
+                fields.append(f"+{len(shown) - 5} more fields")
         if cell is not None:
-            if brief and cell.notes:
+            if cell.notes:
                 note = " ".join(cell.notes.split())
-                lines.append(note if len(note) <= 150 else note[:147].rstrip() + "...")
-            if brief and cell.attachment:
-                lines.append("Attachment: " + (cell.attachment if is_url(cell.attachment)
-                                               else os.path.basename(cell.attachment)))
+                out["notes"].append(note if len(note) <= 150 or not brief
+                                    else note[:147].rstrip() + "...")
+            if cell.attachment:
+                out["notes"].append("Attachment: " + (
+                    cell.attachment if is_url(cell.attachment)
+                    else os.path.basename(cell.attachment)))
         fill, src = doc.fill_info(h)
         if isinstance(fill, PhotoFill):
             where = doc.source_label(src, h)
-            lines.append(f"Photo, {'tiled' if fill.mode == 'tile' else 'cropped'} ({where})")
+            out["paint"].append(f"Photo, {'tiled' if fill.mode == 'tile' else 'cropped'} "
+                                f"({where})")
         elif is_special(fill):
-            lines.append(f"{SPECIAL_NAMES[fill]} ({doc.source_label(src, h)})")
+            out["paint"].append(f"{SPECIAL_NAMES[fill]} ({doc.source_label(src, h)})")
         shared = doc.shared_note(h)   # a hex two or three big hexes share (7.21)
         if shared:
-            lines.append(shared)
+            out["shared"].append(shared)
         icon_names = [i.label() for i in reversed(cell.icons)] if cell is not None else []
         tag_icon = doc.tag_icon_info(h)
         if tag_icon[0] is not None:
@@ -2091,14 +2238,30 @@ class HexMapApp:
                 shown = ", ".join(icon_names[:4]) + f", +{len(icon_names) - 4} more"
             else:
                 shown = ", ".join(icon_names)
-            lines.append(f"Icons: {shown}")
-        if with_links:
-            lines += [self.link_line(link) for link in doc.links(h)]
+            out["icons"].append(f"Icons: {shown}")
         q, r = h
         col, row = axial_to_offset(q, r, doc.pointy)
-        coords = f"axial {q},{r}   offset {col},{row}"
+        out["coords"] = f"axial {q},{r}   offset {col},{row}"
+        return out
+
+    def hover_content(self, h):
+        """What the hover window shows for hex h (10.10), as `set_content`'s keywords: the
+        name; its notes and attachment; its portals (clickable when they can be gone
+        through, an incoming one as plain text, under the notes); then the folds:
+        Coordinates (with the shared-hex note), Tags & Fields (the tag lines, Elevation
+        and Obstructed View?, the other fields, then the paint line for a photo, Air or
+        Void) and Icons (their names, without "Icons:")."""
+        doc = self.doc
+        p = self.hex_parts(h)
         title, named = doc.hex_title(h)
-        return title, named, lines, coords
+        links = doc.links(h)
+        body = p["notes"] + [self.link_line(link) for link in links if not link.can_go]
+        icons = p["icons"][0][len("Icons: "):] if p["icons"] else ""
+        return dict(title=title, muted_title=not named, body="\n".join(body),
+                    links=[(self.link_line(link), link.end) for link in links if link.can_go],
+                    sections={"coords": "\n".join([p["coords"]] + p["shared"]),
+                              "tags": "\n".join(p["tags"] + p["fields"] + p["paint"]),
+                              "icons": icons})
 
     def tag_rows(self, h):
         """[(path, state, rule name)] for a hex's tags: state is "" for a tag assigned by
@@ -2205,18 +2368,13 @@ class HexMapApp:
         self.status_var.set(text)
 
     def tool_hint(self, tool):
-        """The status bar's hint for a tool, with the Tag Stamp's own keys as they are now."""
+        """The status bar's hint for a tool, with the Level keys as they are now."""
         hint = TOOL_HINTS.get(tool, "")
-        if tool == "tags":
-            keys = [self.shortcuts.accelerator(c, self.is_mac) for c in
-                    ("brush.up", "brush.down", "brush.collapse", "brush.expand")]
-            if any(keys):
-                hint += f" {', '.join(k for k in keys if k)}: move through the tag tree."
-        elif tool == "link":
+        if tool == "link":
             keys = " / ".join(k for k in (self.shortcut_text("level.down"),
                                           self.shortcut_text("level.up")) if k)
-            hint += (f" {keys} between the clicks: link across Levels." if keys else
-                     " Change Level between the clicks to link across Levels.")
+            hint += (f" {keys} between the clicks: a portal across Levels." if keys else
+                     " Change Level between the clicks for a portal across Levels.")
         return hint
 
     def update_title(self):
@@ -2251,6 +2409,7 @@ class HexMapApp:
         self.show_erase_mode(0)
         self.map_view.restore_cursor()
         self.map_view.set_hover(self.map_view.hovered, force=True)
+        self.map_view.light_route()   # the Route Tool's lit route comes or goes (10.08)
         self.update_status_left()
         self.annotate_bar.sync()
 
@@ -2308,84 +2467,108 @@ class HexMapApp:
             strip.show_index(i)
         self.flash_status(icon_text(self.doc, icons[i]), ms=2500)
 
-    def step_tag(self, delta):
-        """Shift+wheel with the Tag Stamp (9.04): the next (+1) or previous (-1) tag of
-        its strip only (pinned, then recent), wrapping round, made the current tag."""
-        tids = [tid for tid, _kind in self.tag_strip.items()]
-        if not tids:
-            self.flash_status("The Tag Stamp's strip is empty: pin a tag with its +.")
-            return
-        n = len(tids)
-        i = ((tids.index(self.brush_tag) + delta) % n if self.brush_tag in tids
-             else 0 if delta > 0 else n - 1)
-        tid = tids[i]
-        self.tag_panel.select(tid)
-        self.set_brush_tag(tid)
-        for strip in (self.tag_strip, self.annotate_bar.tag_strip):
-            strip.show_index(strip.index_of(tid))
-        self.flash_status("Current tag: " + self.doc.path(tid), ms=2500)
-
-    def set_path_style(self, sid):
-        """Pick the Path tool's style (9.13): the next path is drawn in it, Between or
-        Through as the style says (the switch can change it), and the tool is picked."""
+    def set_path_style(self, sid, pick_tool=True):
+        """Pick the Route Tool's style (9.13): the next route is drawn in it, Between or
+        Through as the style says (the switch can change it), and the tool is picked. A
+        style of another route palette brings its palette on show (10.07)."""
         st = self.doc.path_style(sid)
         if st is None:
             return
         self.path_style = sid
         self.settings.set("path_style", sid)
         self.path_kind_var.set(st.placement)
+        pal = self.doc.route_palette_of(sid)
+        if pal is not None and pal.id != self.route_palette:
+            self.use_route_palette(pal.id, pick=False)
         self.refresh_path_strips()
-        if self.tool_var.get() != "path":
+        if pick_tool and self.tool_var.get() != "path":
             self.tool_var.set("path")
             self._on_tool_change()
 
+    def route_styles(self):
+        """The styles of the route palette on show: the strip's."""
+        pal = self.doc.route_palette(self.route_palette)
+        return pal.styles if pal is not None else []
+
+    def use_route_palette(self, pid, pick=True):
+        """Show a route palette in the Route Tool's strip (10.07), remembered in the
+        settings; not an undo step. With `pick`, its style of the same name as the one
+        picked (a muted twin's River for River) is picked, else its first; the tool isn't."""
+        pal = self.doc.route_palette(pid)
+        if pal is None:
+            return
+        self.route_palette = pid
+        self.settings.set("route_palette", pid)
+        if pick and pal.styles and self.path_style not in {st.id for st in pal.styles}:
+            old = self.doc.path_style(self.path_style)
+            same = next((st for st in pal.styles if old is not None and st.name == old.name),
+                        pal.styles[0])
+            self.set_path_style(same.id, pick_tool=False)
+        self.refresh_path_strips()
+        if self.route_palettes_window is not None:
+            self.route_palettes_window.refresh()
+
+    def show_path_style(self, sid):
+        """Scroll the strips so a style of the palette on show is in view."""
+        ids = [st.id for st in self.route_styles()]
+        if sid in ids:
+            for bar in (self.path_bar, self.annotate_bar.path_bar):
+                bar.strip.show_index(ids.index(sid))
+
     def step_path_style(self, delta):
-        """Shift+wheel with the Path tool: the next (+1) or previous (-1) style, wrapping
-        round, picked and named."""
-        styles = self.doc.all_path_styles()
+        """Shift+wheel with the Route Tool: the next (+1) or previous (-1) style of the
+        palette on show, wrapping round, picked and named."""
+        styles = self.route_styles()
+        if not styles:
+            return
         ids, n = [st.id for st in styles], len(styles)
         i = ((ids.index(self.path_style) + delta) % n if self.path_style in ids
              else 0 if delta > 0 else n - 1)
         self.set_path_style(ids[i])
-        for strip in (self.path_bar.strip, self.annotate_bar.path_bar.strip):
-            strip.show_index(i)
+        self.show_path_style(ids[i])
         self.flash_status(style_text(self.doc, styles[i]), ms=2500)
 
     def new_path_style(self):
-        """The + at the end of the style strip (9.14)."""
+        """The + at the end of the style strip (9.14, 10.07)."""
         return new_style(self)
 
     def path_style_menu(self, strip, e):
         """Right-click a style in the strip: Edit style..., Rename..., Delete."""
         return style_menu(self, strip, e)
 
-    def open_path_styles(self):
-        """Edit > Path Styles... (Paint only, as palettes are)."""
+    def open_route_palettes(self):
+        """Edit > Route Palettes... (10.07; Paint only, as palettes are)."""
         if not self._permits(EDIT_PATH_STYLES):
             self.explain_blocked(EDIT_PATH_STYLES)
             return
-        if self.path_styles_window is None:
-            self.path_styles_window = PathStylesWindow(self)
+        if self.route_palettes_window is None:
+            self.route_palettes_window = RoutePalettesWindow(self)
         else:
-            self.path_styles_window.lift()
+            self.route_palettes_window.lift()
 
-    def save_path_styles(self):
+    def save_route_palettes(self):
         try:
-            self.path_style_file.save(self.doc.global_path_styles_for_save())
+            self.route_palette_file.save(self.doc.global_route_palettes_for_save())
         except OSError as exc:
-            self.flash_status(f"Could not save your path styles: {exc}")
+            self.flash_status(f"Could not save your route palettes: {exc}")
 
     def refresh_path_strips(self):
-        if self.doc.path_style(self.path_style) is None:
+        """The Route Tool's rows: the route palette dropdowns and strips. A picked style
+        or a palette on show that is gone (deleted, undone, or another map's) gives way:
+        the style to River, the palette to the picked style's (10.07)."""
+        doc = self.doc
+        if doc.path_style(self.path_style) is None:
             self.path_style = DEFAULT_STYLE
+        if doc.route_palette(self.route_palette) is None:
+            self.route_palette = doc.route_palette_of(self.path_style).id
         for bar in (self.path_bar, self.annotate_bar.path_bar):
-            bar.strip.redraw()
+            bar.refresh()
 
     def rename_path(self, pid):
         p = self.doc.paths.get(pid)
         if p is None:
             return
-        name = StringDialog(self.root, self.px, "Rename path", "Path name (empty: none):",
+        name = StringDialog(self.root, self.px, "Rename route", "Route name (empty: none):",
                             p.name).show()
         if name is not None:
             self.doc.rename_path(pid, name)
@@ -2505,13 +2688,6 @@ class HexMapApp:
             return None, None
         return PhotoFill(name, "crop", avg=avg), path
 
-    def set_brush_tag(self, tid):
-        self.brush_tag = tid
-        self.tag_panel.update_brush_label()
-        self.refresh_tag_strips()
-        self.map_view.set_hover(self.map_view.hovered, force=True)
-
-    # ------------------------------------------------------------ the Tag Stamp's strip (8.11)
     def show_move_text(self, name, text):
         """The Move tool's options rows: the drop's mode and what it will do (8.14)."""
         for bar in (self.move_bar, self.annotate_bar.move_bar):
@@ -2521,68 +2697,6 @@ class HexMapApp:
         """Erase's legends follow the modifier keys held (event `state`), 8.12."""
         for legend in (self.erase_legend, self.annotate_bar.erase_legend):
             legend.show(state)
-
-    def refresh_tag_strips(self):
-        for strip in (self.tag_strip, self.annotate_bar.tag_strip):
-            strip.redraw()
-
-    def pick_brush_tag(self, tid):
-        """A chip in the strip: the current tag, selected in the tree, and the Tag Stamp."""
-        self.tag_panel.select(tid)
-        self.set_brush_tag(tid)
-        if self.tool_var.get() != "tags":
-            self.tool_var.set("tags")
-            self._on_tool_change()
-
-    def _store_brush_tags(self):
-        self.settings.set("brush_pins", list(self.brush_pins))
-        self.settings.set("brush_recent", list(self.brush_recent))
-        self.settings.save()
-        self.refresh_tag_strips()
-
-    def note_brush_use(self, tid):
-        """A Tag Stamp stroke used tid: it goes to the front of the recent tags."""
-        if tid is None or (self.brush_recent and self.brush_recent[0] == tid):
-            return
-        self.brush_recent = ([tid] + [t for t in self.brush_recent if t != tid])[:RECENT * 2]
-        self._store_brush_tags()
-
-    def pin_brush_tag(self, tid):
-        if tid not in self.brush_pins:
-            self.brush_pins.append(tid)
-            self._store_brush_tags()
-
-    def unpin_brush_tag(self, tid):
-        if tid in self.brush_pins:
-            self.brush_pins.remove(tid)
-            self._store_brush_tags()
-
-    def add_brush_pin(self):
-        """The + hexagon at the end of the tag strip: pin a tag from the tree (it becomes
-        the current tag too), or make a new one and pin it."""
-        widget = self.tag_strip.plus if self.mode == PAINT else self.annotate_bar.tag_strip.plus
-        menu = tk.Menu(widget, tearoff=False)
-        new_state = "normal" if self.doc.allows(EDIT_LIBRARY) else "disabled"
-        menu.add_command(label="New tag...", command=self._new_pinned_tag, state=new_state)
-        menu.add_separator()
-
-        def pin(tid):
-            self.pin_brush_tag(tid)
-            self.pick_brush_tag(tid)
-        fill_tag_menu(menu, self.doc, pin)
-        try:
-            menu.tk_popup(widget.winfo_rootx(), widget.winfo_rooty() + widget.winfo_height())
-        finally:
-            menu.grab_release()
-
-    def _new_pinned_tag(self):
-        tid = self.tag_panel.new_tag(None)
-        if tid:
-            self.pin_brush_tag(tid)
-            self.pick_brush_tag(tid)
-
-    def on_brush_mode(self):
-        self.map_view.set_hover(self.map_view.hovered, force=True)
 
     # ------------------------------------------------------------ icons
     def set_stamp_icon(self, iid):
@@ -2610,7 +2724,7 @@ class HexMapApp:
     def _sync_tool_options(self):
         """Show the current tool's own options in the toolbar's row (9.03): Select's
         hint, the color palette for the Paintbrush, the icon palette for the Icon Stamp,
-        the tag strip, Move's line, Erase's legend. No tool falls back to the colors."""
+        Move's line, Erase's legend, the Path and Link tools' rows."""
         row = self.option_rows.get(self.TOOL_ROWS.get(self.tool_var.get()))
         if row is not self._shown_options:
             if self._shown_options is not None:
@@ -3057,6 +3171,19 @@ class HexMapApp:
             self.settings.set("dont_ask", skipped + [qid])
         return True
 
+    def notice(self, qid, title, text, alt):
+        """A warning you can carry on from (10.03): "alt" when `alt` (something to do
+        about it) was chosen, else "ok". "Don't ask again" ticked keeps it away, whichever
+        was chosen, until Help > Show Warnings Again."""
+        skipped = self.settings.get("dont_ask")
+        skipped = skipped if isinstance(skipped, list) else []
+        if qid in skipped:
+            return "ok"
+        what, skip = NoticeDialog(self.root, self.px, title, text, alt).show() or ("ok", False)
+        if skip:
+            self.settings.set("dont_ask", skipped + [qid])
+        return what
+
     def show_warnings_again(self):
         """Help > Show Warnings Again: every "Don't ask again" question asks again."""
         self.settings.set("dont_ask", [])
@@ -3391,44 +3518,46 @@ class HexMapApp:
         lines = [
             "Mouse",
             "  Left click: use the current tool",
-            "  Left drag: paint / stamp icons / stamp tags / erase (pans with Select)",
+            "  Left drag: paint / stamp icons / erase (pans with Select)",
             f"  {ACC}+click: add or remove a hex from the selection",
+            f"  {ACC}+drag with Select: add every hex the drag passes over",
             f"  Shift+drag: box-select ({ACC}+Shift+drag adds)",
             "  Double-click: open the hex in a details window",
             f"  {ALT}+click: see the hex at the next smaller Scale (not with Erase)",
             "  Right or middle drag: pan",
             "  Mouse wheel: zoom around the cursor",
-            "  Shift+click with the Paintbrush: fill the connected area of the same color",
-            "  Shift+wheel with the Paintbrush: the previous (up) or next (down) swatch",
-            "  Shift+wheel with the Icon Stamp or the Tag Stamp: the previous or next icon,",
-            "    or tag, in its strip",
+            "  Shift+click with the Swatch Tool: fill the connected area of the same color",
+            "  Shift+wheel with the Swatch Tool: the previous (up) or next (down) swatch",
+            "  Shift+wheel with the Icon Tool: the previous or next icon in its strip",
             "  Drag the hover window by its header",
-            "  Shift+click with the Icon Stamp: remove an icon",
-            "  Drag an icon from the Icon Stamp's strip onto the map: place it there",
+            "  Shift+click with the Icon Tool: remove an icon",
+            "  Drag an icon from the Icon Tool's strip onto the map: place it there",
             "  Move tool: drag a hex, or the selection, to a new place; when you let go,",
             f"    nothing held moves it, Shift swaps it with the hexes there, {ACC} duplicates",
             "    it; Esc cancels",
-            "  Path tool: drag to draw a path in the style picked in its strip, Between",
-            "    hexes (corner to corner along the edges) or Through hexes (center to",
-            "    center); going back takes the last point off; start on a path's end to",
-            "    extend it, end on another path's end to join them; Shift+drag takes off",
-            "    the parts it crosses; Shift+wheel: the previous or next style; Esc cancels;",
-            "    right-click a path: Rename..., Change style, Delete",
-            "  Link tool: click a hex, then another, to link them, Two-way or One-way (from",
-            "    the first to the second), with the marker in its options; a line follows",
-            "    the pointer after the first click; change Level between the clicks to",
-            "    link across Levels; Esc cancels",
+            "  Route Tool: drag to draw a route in the style picked in its strip (the",
+            "    route palette picked beside it), Between hexes (corner to corner along the",
+            "    edges) or Through hexes (center to center); going back takes the last point",
+            "    off; start on a route's end to extend it, end on another route's end to",
+            "    join them; Shift+wheel: the previous or next style; Esc cancels; the route",
+            "    under the pointer lights up (a quarter of a hex either side counts);",
+            "    right-click a route: Rename..., Change style. Erase deletes routes",
+            "  Portal Tool: click a hex, then another, for a portal between them, Two-way",
+            "    or One-way (from the first to the second), with the marker in its options;",
+            "    a line follows the pointer after the first click; change Level between",
+            "    the clicks for a portal across Levels; Esc cancels",
             "  An image picked in Layers: drag it to move it, a corner to resize it (Shift",
             "    keeps its shape), the round knob to turn it (Shift: 15 degree steps); Esc",
             "    goes back to the Level",
-            "  Shift with the Tag Stamp: remove the current tag",
-            "  Erase: click erases paint (with the tags and icons its color brings)",
-            "    Shift+click: the hex's own icons",
-            f"    {ACC}+click: its hand tags (rule tags come back while a rule matches)",
-            f"    Shift+{ACC}+click: its own icons and hand tags",
-            f"    {ALT}+click: paint, tags and icons (name, notes and fields stay)",
-            f"    {ACC}+{ALT}+click: everything, leaving a blank hex (name, notes, fields,",
-            "      attachment, Keep and Block, links)",
+            "  Erase: click erases paint (with the tags and icons its color brings);",
+            f"    {ACC} changes nothing",
+            "    Shift+click: the hex's own icons (with the tags they bring)",
+            f"    {ALT}+click on a route: deletes the whole route; {ALT}+drag: erases the",
+            "      sections of routes it crosses; hexes stay (the route lights up first)",
+            f"    {ACC}+{ALT}+click: paint and icons (name, notes and hand tags stay)",
+            f"    {ACC}+Shift+{ALT}+click: everything, leaving a blank hex (hand tags, name,",
+            "      notes, fields, attachment, Keep and Block, portals), and every route",
+            "      touching it, whole",
             "",
             f"Keyboard: the {LAYOUT_NAMES[self.shortcuts.layout]} layout "
             "(change keys and layout in Edit > Shortcuts...)",

@@ -40,7 +40,7 @@ _PAINT_ONLY = {
     EDIT_LIBRARY: "Changing the tag library or tag priority",
     EDIT_PALETTES: "Editing palettes",
     EDIT_ICON_PALETTES: "Editing icon palettes",
-    EDIT_PATH_STYLES: "Editing path styles",
+    EDIT_PATH_STYLES: "Editing route palettes and their styles",
     EDIT_GRID: "Changing the grid",
     EDIT_LEVELS: "Changing the Levels, Scales or image layers",
 }

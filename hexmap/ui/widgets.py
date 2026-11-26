@@ -7,10 +7,10 @@ from tkinter import ttk
 
 from . import theme
 from .drag_reorder import THRESHOLD
+from .fit import pack_room
 from .icon_images import NORMAL, STATE2, icon_image, scale_of
 from .place import tip_area, tip_position
 from .smooth import hex_image
-from .theme import ACCENT, BG, BORDER, FIELD, MUTED, PANEL
 
 
 # ---------------------------------------------------------------------------
@@ -61,8 +61,9 @@ class Chevron(tk.Canvas):
     """A fold or scroll arrow, from the icon set (9.17): `size` is its design size, 10,
     12 or 14 pixels (icons chevron-<direction>, -12 and -10)."""
 
-    def __init__(self, parent, px, size, direction, bg=PANEL):
+    def __init__(self, parent, px, size, direction, bg=None):
         s = px(size)
+        bg = bg or theme.PANEL   # the current theme's (10.13)
         super().__init__(parent, width=s, height=s, bg=bg, highlightthickness=0, bd=0,
                          cursor="hand2")
         self.px, self.design = px, size
@@ -141,7 +142,8 @@ class ScrollableFrame(tk.Frame):
     def _update_bar(self):
         need = self.inner.winfo_reqheight() > self._canvas.winfo_height() + 1
         if need and not self._bar_shown:
-            self._vbar.pack(side="right", fill="y")
+            # Before the canvas, so a panel narrower than its content keeps it (10.12).
+            self._vbar.pack(side="right", fill="y", before=self._canvas)
             self._bar_shown = True
         elif not need and self._bar_shown:
             self._vbar.pack_forget()
@@ -191,22 +193,22 @@ class SidePanel(tk.Frame):
     the part that scrolls (the stash buttons, 7.27); the strip can hold buttons too."""
 
     def __init__(self, parent, side, px, on_toggle, stretch=False):
-        super().__init__(parent, bg=PANEL)
+        super().__init__(parent, bg=theme.PANEL)
         self.side = side
         self.on_toggle = on_toggle
         self.collapsed = False
-        self.strip = tk.Frame(self, bg=PANEL, width=px(16), cursor="hand2")
+        self.strip = tk.Frame(self, bg=theme.PANEL, width=px(16), cursor="hand2")
         self.chevron = Chevron(self.strip, px, 14, "left" if side == "left" else "right")
         self.chevron.pack(side="top", pady=(px(8), 0))
-        self.column = tk.Frame(self, bg=PANEL)
-        self.top = tk.Frame(self.column, bg=PANEL)
+        self.column = tk.Frame(self, bg=theme.PANEL)
+        self.top = tk.Frame(self.column, bg=theme.PANEL)
         self.top.pack(side="top", fill="x")
-        self.body = ScrollableFrame(self.column, PANEL, (px(14), 0, px(14), px(12)), stretch)
+        self.body = ScrollableFrame(self.column, theme.PANEL, (px(14), 0, px(14), px(12)), stretch)
         self.body.pack(side="top", fill="both", expand=True)
         self.inner = self.body.inner
         strip_side = "right" if side == "left" else "left"
         self.strip.pack(side=strip_side, fill="y")
-        self.border = tk.Frame(self, width=1, bg=BORDER)
+        self.border = tk.Frame(self, width=1, bg=theme.BORDER)
         self.border.pack(side=strip_side, fill="y")
         self.column.pack(side=strip_side, fill="both", expand=True)
         for w in (self.strip, self.chevron):
@@ -267,7 +269,7 @@ class Section:
         self.grow = grow   # the body takes the height it is given (Hex details' notes)
         self.on_toggle = on_toggle
         self.parent = parent
-        self.frame = tk.Frame(host or parent, bg=PANEL)
+        self.frame = tk.Frame(host or parent, bg=theme.PANEL)
         self.frame.pack(in_=parent, fill="x")
         self.header = ttk.Frame(self.frame, cursor="hand2")
         self._header_pady = (px(12), px(5))
@@ -277,12 +279,15 @@ class Section:
         self.chevron.pack(side="left", padx=(0, px(4)))
         self.label = ttk.Label(self.header, text=title.upper(), style="Header.TLabel",
                                cursor="hand2")
+        # The buttons are packed before the title, so a narrow panel wraps the title
+        # rather than pushing them out (10.12).
+        if tools is not None:
+            tools(self.header)
         self.label.pack(side="left")
+        self.label.wraps_in_row = True
         # Section headers fold and move (9.06 gives them a tooltip).
         for w in (self.header, self.label):
             Tooltip(w, "Click to fold or unfold it; drag it up or down to move it")
-        if tools is not None:
-            tools(self.header)
         self.body = ttk.Frame(self.frame)
         self.collapsed = False
         self._pressed = None
@@ -346,22 +351,22 @@ class Divider(tk.Frame):
     panel and the map (8.02), or Hex details' two sides (8.06). `on_press()` runs on
     the press, `on_drag(dx)` with the distance moved since, `on_drop()` on release."""
 
-    def __init__(self, parent, px, on_press, on_drag, on_drop, bg=BG):
-        super().__init__(parent, bg=bg, width=px(6), cursor="sb_h_double_arrow")
+    def __init__(self, parent, px, on_press, on_drag, on_drop, bg=None):
+        super().__init__(parent, bg=bg or theme.BG, width=px(6), cursor="sb_h_double_arrow")
         self.on_press, self.on_drag, self.on_drop = on_press, on_drag, on_drop
-        self.line = tk.Frame(self, bg=BORDER, width=1, cursor="sb_h_double_arrow")
+        self.line = tk.Frame(self, bg=theme.BORDER, width=1, cursor="sb_h_double_arrow")
         self.line.place(relx=0.5, rely=0, relheight=1, anchor="n")
         self._x = None
         for w in (self, self.line):
-            w.bind("<Enter>", lambda e: self.line.configure(bg=MUTED))
-            w.bind("<Leave>", lambda e: self._x is None and self.line.configure(bg=BORDER))
+            w.bind("<Enter>", lambda e: self.line.configure(bg=theme.MUTED))
+            w.bind("<Leave>", lambda e: self._x is None and self.line.configure(bg=theme.BORDER))
             w.bind("<ButtonPress-1>", self._press)
             w.bind("<B1-Motion>", self._motion)
             w.bind("<ButtonRelease-1>", self._release)
 
     def _press(self, e):
         self._x = e.x_root
-        self.line.configure(bg=ACCENT)
+        self.line.configure(bg=theme.ACCENT)
         self.on_press()
 
     def _motion(self, e):
@@ -371,7 +376,7 @@ class Divider(tk.Frame):
     def _release(self, e):
         if self._x is not None:
             self._x = None
-            self.line.configure(bg=BORDER)
+            self.line.configure(bg=theme.BORDER)
             self.on_drop()
 
 
@@ -393,9 +398,9 @@ def make_text(parent, fonts, **kw):
 def legend_hex(parent, color, size):
     """The small outlined hexagon used as a legend next to overlay checkboxes (smooth,
     9.18)."""
-    cv = tk.Canvas(parent, width=size, height=size, bg=PANEL, highlightthickness=0, bd=0)
+    cv = tk.Canvas(parent, width=size, height=size, bg=theme.PANEL, highlightthickness=0, bd=0)
     cv.create_image(size / 2, size / 2, image=hex_image(None, size, 0.42, outline=color,
-                                                        bg=PANEL, master=cv, line=2))
+                                                        bg=theme.PANEL, master=cv, line=2))
     return cv
 
 
@@ -460,8 +465,8 @@ class Tooltip:
         tip = self._tip = tk.Toplevel(self.widget)
         tip.withdraw()   # measured first, then shown where it fits
         tip.wm_overrideredirect(True)
-        label = tk.Label(tip, text=text, bg=FIELD, fg=theme.FG, bd=0, padx=7, pady=3,
-                         highlightthickness=1, highlightbackground=BORDER, justify="left",
+        label = tk.Label(tip, text=text, bg=theme.FIELD, fg=theme.FG, bd=0, padx=7, pady=3,
+                         highlightthickness=1, highlightbackground=theme.BORDER, justify="left",
                          wraplength=self.wrap)
         label.pack()
         # Kept on the screen, or the monitor's work area on Windows (9.05), through the
@@ -517,6 +522,106 @@ class TreeTooltip(Tooltip):
         return x + 14, y + 12, y - 8
 
 
+class ListTooltip(Tooltip):
+    """A tooltip for the rows of a Listbox, like TreeTooltip: `text(index)` gives a
+    row's text ("" for none)."""
+
+    def __init__(self, listbox, text):
+        super().__init__(listbox, "")
+        self.row_text = text
+        self._row = None
+        listbox.bind("<Motion>", self._motion, add="+")
+
+    def current_text(self):
+        return self.row_text(self._row) if self._row is not None else ""
+
+    def _motion(self, e):
+        if self.disabled:
+            return
+        lb = self.widget
+        row = lb.nearest(e.y) if lb.size() else None
+        box = lb.bbox(row) if row is not None else None
+        if not box or not box[1] <= e.y < box[1] + box[3]:
+            row = None
+        if row != self._row:
+            self._row = row
+            self._leave()
+            if row is not None and self.current_text():
+                self._job = self.widget.after(self.DELAY, self._show)
+
+    anchor = TreeTooltip.anchor
+
+
+def _measure(widget, font, text):
+    return int(widget.tk.call("font", "measure", font, text))
+
+
+def tree_row_cut(tree, iid):
+    """A Treeview row's text when its column is too narrow to show all of it, else ""."""
+    try:
+        text = str(tree.item(iid, "text"))
+        box = tree.bbox(iid, "#0")
+    except tk.TclError:
+        return ""
+    if not text or not box:
+        return ""
+    style = ttk.Style(tree)
+    name = str(tree.cget("style")) or "Treeview"
+    try:   # str(): Tk 9 gives Tcl objects
+        indent = int(float(str(style.lookup(name, "indent")) or 20))
+    except ValueError:
+        indent = 20
+    font = str(style.lookup(name, "font")) or "TkDefaultFont"
+    for tag in tree.item(iid, "tags") or ():
+        f = str(tree.tag_configure(tag, "font") or "")
+        if f:
+            font = f
+    depth, p = 0, tree.parent(iid)
+    while p:
+        depth, p = depth + 1, tree.parent(p)
+    image = tree.item(iid, "image")
+    image = str(image[0] if isinstance(image, (list, tuple)) and image else image or "")
+    width = int(tree.tk.call("image", "width", image)) if image else 0
+    need = (depth + 1) * indent + width + _measure(tree, font, text) + 6
+    room = min(box[2], tree.winfo_width() - box[0])
+    return text if need > room else ""
+
+
+def list_row_cut(listbox, index):
+    """A Listbox row's text when the list is too narrow to show all of it, else ""."""
+    try:
+        text = str(listbox.get(index))
+        room = listbox.winfo_width() - 2 * (int(listbox.cget("borderwidth"))
+                                            + int(listbox.cget("highlightthickness"))) - 4
+    except (tk.TclError, ValueError):
+        return ""
+    return text if text and _measure(listbox, str(listbox.cget("font")), text) > room else ""
+
+
+def cut_row_tips(widget):
+    """Rows cut off at a narrow panel's edge show their whole text in the row's tooltip
+    (10.12), before what the tooltip said already. Once per Treeview or Listbox."""
+    if getattr(widget, "_cut_tips", False):
+        return
+    widget._cut_tips = True
+    old = getattr(widget, "_tooltip", None)
+    is_tree = widget.winfo_class() == "Treeview"
+    cut = tree_row_cut if is_tree else list_row_cut
+    if isinstance(old, (TreeTooltip, ListTooltip)) and not old.disabled:
+        base = old.row_text
+    elif old is not None and not old.disabled:
+        base = lambda row, t=old: t.current_text()   # one hint for the whole list
+    else:
+        base = lambda row: ""
+
+    def text(row):
+        return "\n\n".join(t for t in (cut(widget, row), base(row)) if t)
+    if isinstance(old, (TreeTooltip, ListTooltip)) and not old.disabled:
+        old.row_text = text
+    else:
+        (TreeTooltip if is_tree else ListTooltip)(widget, text)
+
+
 # Widgets you type into (9.08); a read-only dropdown isn't one.
 TEXT_BOXES = ("TEntry", "Entry", "TSpinbox", "Spinbox", "TCombobox", "Text")
 
@@ -569,8 +674,10 @@ class FitText(tk.Label):
     so the toolbar never changes height), cut with "…" past that. Its tooltip always
     has the whole text."""
 
-    def __init__(self, parent, text, font, bg, fg=MUTED, lines=2, tip_wrap=420):
-        super().__init__(parent, text=text, font=font, bg=bg, fg=fg, justify="left",
+    fits_itself = True   # fit.fit_panel leaves it alone (10.12)
+
+    def __init__(self, parent, text, font, bg, fg=None, lines=2, tip_wrap=420):
+        super().__init__(parent, text=text, font=font, bg=bg, fg=fg or theme.MUTED, justify="left",
                          anchor="w", bd=0, padx=0, pady=0)
         self.full = text
         self.lines = lines
@@ -631,12 +738,18 @@ class Description(tk.Frame):
     _all = weakref.WeakSet()
     SETTING = "folded_descriptions"
     default_app = None   # the app, for dialogs that aren't given it (set by the app)
+    fits_itself = True   # it wraps to the room it has (10.12); fit.fit_panel leaves it
 
-    def __init__(self, parent, app, key, text="", wrap=300, more="", bg=PANEL):
+    def __init__(self, parent, app, key, text="", wrap=300, more="", bg=None):
+        bg = bg or theme.PANEL   # the current theme's (10.13)
         super().__init__(parent, bg=bg)
         app = app or Description.default_app
         self.app, self.key, self.wrap = app, key, wrap
         self.full, self.more = text, more
+        # `wrap` is the widest its lines get; narrower where its line has less room
+        # (a narrow side panel, 10.12).
+        self._room = None
+        parent.bind("<Configure>", lambda e: self._fit_room(), add="+")
         px = app.px
         s = px(12)
         # The "i" (icon "info"; brighter under the pointer, 9.17).
@@ -649,12 +762,28 @@ class Description(tk.Frame):
         self.icon.bind("<Leave>", lambda e: self._draw_icon(NORMAL), add="+")
         Tooltip(self.icon, lambda: "Show the whole description" if self.folded()
                 else "Fold the description to one line")
-        self.label = tk.Label(self, bg=bg, fg=MUTED, font=app.fonts.small, justify="left",
+        self.label = tk.Label(self, bg=bg, fg=theme.MUTED, font=app.fonts.small, justify="left",
                               anchor="w", bd=0, padx=0, pady=0)
         self.label.bind("<Button-1>", lambda e: self.folded() and self.toggle())
         Tooltip(self.label, self._tip, wrap=px(360))
         Description._all.add(self)
         self._apply()
+
+    def _fit_room(self):
+        try:
+            room = pack_room(self)
+        except tk.TclError:
+            return
+        if room is None or room <= 1:
+            return
+        room -= self.app.px(12) + self.app.px(4)   # the "i" and its gap
+        if room != self._room:
+            self._room = room
+            self._apply()
+
+    def width(self):
+        """How wide its lines may be: `wrap`, or less where there is less room."""
+        return max(self.app.px(40), min(self.wrap, self._room)) if self._room else self.wrap
 
     def _draw_icon(self, state):
         self.icon.itemconfigure(self._icon_item, image=icon_image(
@@ -699,10 +828,10 @@ class Description(tk.Frame):
             self.configure(height=1)
             return
         if self.folded():
-            text = fit_lines(self.full, tkfont_of(self.label), self.wrap, 1)
+            text = fit_lines(self.full, tkfont_of(self.label), self.width(), 1)
             self.label.configure(text=text, wraplength=0, cursor="hand2")
         else:
-            self.label.configure(text=self.full, wraplength=self.wrap, cursor="")
+            self.label.configure(text=self.full, wraplength=self.width(), cursor="")
         if not self.icon.winfo_manager():
             self.icon.pack(side="left", anchor="n", padx=(0, self.app.px(4)),
                            pady=(self.app.px(1), 0))

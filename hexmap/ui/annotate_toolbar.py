@@ -2,10 +2,10 @@
 
 The top row has the tools Annotate allows (all of them), Undo and Redo, and buttons
 for the details panel and Find. The row below shows the current tool's options:
-the palette and its swatches for the Paintbrush, the icon palette and its icons for the
-Icon Stamp (8.09), the tag strip for the Tag Stamp (8.11), what a click takes for Erase
-(8.12), the style strip and Between / Through for the Path tool (9.13), Two-way /
-One-way and the marker for the Link tool (9.15). Drag the
+the palette and its swatches for the Swatch Tool, the icon palette and its icons for the
+Icon Tool (8.09), what a click takes for Erase (8.12), the route palette, its style strip
+and Between / Through for the Route Tool (9.13, 10.07), Two-way / One-way and the marker
+for the Portal Tool (9.15). Drag the
 toolbar by its grip; the "–" button folds it down to a single line. The corner at its
 bottom right makes it wider, so its strips show more, or narrower down to
 what its top row needs, where they scroll (9.04). Its place, width and folded state are
@@ -20,17 +20,15 @@ from .move_tool import MoveBar
 from .path_tool import PathBar
 from .link_tool import LinkBar
 from .icon_strip import IconStrip
-from .map_view import TOOLS
-from .tag_strip import TagStrip
+from .map_view import TOOL_NAMES, TOOLS
 from .mode_widgets import Grip
 from .swatch_strip import SwatchStrip
 from .floating import draw_resize_corner
-from .theme import BORDER, PANEL
 from .tips import TOOLBAR_TIPS, apply_tips, tip
 from .widgets import Tooltip
+from . import theme
 
 MARGIN = 12
-TOOL_NAMES = dict(TOOLS)
 SELECT_HINT = "Click a hex to select it. Double-click opens it in a window."
 
 
@@ -53,8 +51,8 @@ class AnnotateToolbar:
         self.visible = False
         self._drag_from = None
 
-        f = self.frame = tk.Frame(parent, bg=PANEL, highlightthickness=1,
-                                  highlightbackground=BORDER)
+        f = self.frame = tk.Frame(parent, bg=theme.PANEL, highlightthickness=1,
+                                  highlightbackground=theme.BORDER)
         top = self.top = ttk.Frame(f, padding=(px(4), px(6), px(6), px(6)))
         top.pack(fill="x")
         Grip(top, px, self._drag, self._drop).pack(side="left", padx=(0, px(6)))
@@ -69,7 +67,7 @@ class AnnotateToolbar:
                                 style="Small.Toolbutton", takefocus=0,
                                 command=app._on_tool_change)
             b.pack(side="left", padx=1)
-            Tooltip(b, lambda k=key, t=label: app.tip(f"tool.{k}", t))
+            Tooltip(b, lambda k=key: app.tip(f"tool.{k}", TOOL_NAMES[k]))
         ttk.Separator(self.tools, orient="vertical").pack(side="left", fill="y", padx=px(8))
         self.undo_button = ttk.Button(self.tools, text="Undo", style="Small.TButton",
                                       takefocus=0, command=app.undo)
@@ -96,15 +94,17 @@ class AnnotateToolbar:
         self.contexts["erase"] = self.erase_legend
         self.move_bar = self.contexts["move"] = MoveBar(self.options, app, style="TFrame",
                                                         wrap=px(420))
-        self.path_bar = self.contexts["path"] = PathBar(self.options, app, style="TFrame")
+        # Annotate picks route palettes but doesn't edit them (10.07).
+        self.path_bar = self.contexts["path"] = PathBar(self.options, app, style="TFrame",
+                                                        edit_entry=False, width=16)
         self.link_bar = self.contexts["link"] = LinkBar(self.options, app, style="TFrame",
-                                                        bg=PANEL)
+                                                        bg=theme.PANEL)
 
         paint = ttk.Frame(self.options)
         self.palette_cb = ttk.Combobox(paint, state="readonly", width=16, takefocus=0)
         self.palette_cb.pack(side="left", padx=(0, px(6)))
         self.palette_cb.bind("<<ComboboxSelected>>", self._pick_palette)
-        self.current_swatch = tk.Canvas(paint, width=px(24), height=px(24), bg=PANEL,
+        self.current_swatch = tk.Canvas(paint, width=px(24), height=px(24), bg=theme.PANEL,
                                         highlightthickness=0, bd=0)
         self.current_swatch.pack(side="right", padx=(px(6), 0))
         ttk.Button(paint, text="Custom...", style="Small.TButton", takefocus=0,
@@ -115,16 +115,6 @@ class AnnotateToolbar:
         self.strip.pack(side="left")
         self.contexts["paint"] = paint
         self._palette_ids = []
-
-        tags = ttk.Frame(self.options)
-        for text, value in (("Remove tag", "remove"), ("Add tag", "add")):
-            ttk.Radiobutton(tags, text=text, value=value, variable=app.brush_mode_var,
-                            command=app.on_brush_mode, takefocus=0).pack(side="right",
-                                                                         padx=(px(8), 0))
-        # The same strip as Paint's (8.11), in place of the tag menu.
-        self.tag_strip = TagStrip(tags, app, tooltips=True)
-        self.tag_strip.pack(side="left")
-        self.contexts["tags"] = tags
 
         stamp = ttk.Frame(self.options)
         self.icon_palette_cb = ttk.Combobox(stamp, state="readonly", width=16, takefocus=0)
@@ -139,7 +129,7 @@ class AnnotateToolbar:
         self._icon_palette_ids = []
         self._shown_context = None
         # The corner to size it by (9.04), like a pop-out's.
-        c = self.corner = tk.Canvas(f, width=px(14), height=px(14), bg=PANEL,
+        c = self.corner = tk.Canvas(f, width=px(14), height=px(14), bg=theme.PANEL,
                                     highlightthickness=0, bd=0, cursor="bottom_right_corner")
         draw_resize_corner(c, px)
         Tooltip(c, "Drag to make the toolbar wider (its strip shows more) or narrower")
@@ -150,7 +140,7 @@ class AnnotateToolbar:
         # Tooltips (9.06): by their text, as in Paint's toolbar.
         tip(self.palette_cb, "The palette the strip shows")
         tip(self.icon_palette_cb, "The icon palette the strip shows")
-        tip(self.current_swatch, "The color the Paintbrush paints with")
+        tip(self.current_swatch, "The color the Swatch Tool paints with")
         apply_tips(f, TOOLBAR_TIPS, app)
 
     # ------------------------------------------------------------ contents

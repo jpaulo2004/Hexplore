@@ -13,38 +13,35 @@ from ..model import EDIT_PALETTES, TagError
 from ..palettes import SCOPE_GLOBAL, Swatch
 from ..settings import ASSETS_DIR
 from ..photos import MODE_LABELS, PhotoFill, fill_color
-from .dialogs import ChoiceDialog, StringDialog
+from .dialogs import StringDialog
 from .icon_editor import PHOTO_ID, PHOTO_PROPS, IconEditor
 from .place import center_window
-from .theme import BORDER, MUTED, PANEL
+from .tag_checklist import TagPicker
 from .widgets import make_listbox, take_typing
+from . import theme
 
 PALETTE_FILES = [("Hex palette", "*.hexpalette"), ("All files", "*.*")]
 
 
-def add_swatch_tag(window, app, pid, sid):
-    """Ask for a tag and give it to the swatch. If the map has hexes painted with the
-    swatch's color that aren't linked to it, offer to link them too (one undo step)."""
+def set_swatch_tags(window, app, pid, sid, tags):
+    """Give the swatch exactly `tags` (ticked in the tag checklist, 10.03). When that adds
+    tags and the map has hexes painted with the swatch's color that aren't linked to it,
+    offer to link them too (one undo step)."""
     doc = app.doc
     sw = doc.swatches_by_link().get((pid, sid))
     if sw is None:
         return
-    choices = [t for t in doc.walk() if t not in sw.tags]
-    paths = [doc.path(t) for t in choices]
-    got = ChoiceDialog(window, app.px, "Add tag to swatch",
-                       f"Tag for “{sw.label()}”:", paths,
-                       paths[0] if paths else "").show()
-    if not got or got not in paths:
-        return
-    tid = choices[paths.index(got)]
-    link = doc.unlinked_hexes(pid, sid)
-    if link and not messagebox.askyesno(
-            "Add tag", f"Also add “{doc.tags[tid].name}” to the {len(link)} "
-            f"hex{'es' if len(link) != 1 else ''} already painted with this color?\n\n"
-            "Yes links them to this swatch, so they get all its tags. You can undo this.",
-            parent=window):
-        link = []
-    doc.set_swatch_tags(pid, sid, sw.tags + [tid], link)
+    added = [t for t in tags if t not in sw.tags]
+    link = doc.unlinked_hexes(pid, sid) if added else []
+    if link:
+        names = ", ".join(f"“{doc.tags[t].name}”" for t in added)
+        if not messagebox.askyesno(
+                "Add tag", f"Also add {names} to the {len(link)} "
+                f"hex{'es' if len(link) != 1 else ''} already painted with this color?\n\n"
+                "Yes links them to this swatch, so they get all its tags. You can undo this.",
+                parent=window):
+            link = []
+    doc.set_swatch_tags(pid, sid, list(tags), link)
 
 
 class SwatchSession:
@@ -195,7 +192,7 @@ class SwatchSession:
         ttk.Label(g, text="Color").grid(row=1, column=0, sticky="w", padx=(0, px(10)))
         cf = ttk.Frame(g)
         cf.grid(row=1, column=1, sticky="w", pady=px(2))
-        self.chip = tk.Canvas(cf, width=px(40), height=px(20), bg=PANEL, highlightthickness=0)
+        self.chip = tk.Canvas(cf, width=px(40), height=px(20), bg=theme.PANEL, highlightthickness=0)
         self.chip.pack(side="left")
         self.color_button = ttk.Button(cf, text="Choose...", style="Small.TButton",
                                        takefocus=0, command=self._choose_color)
@@ -204,42 +201,28 @@ class SwatchSession:
         self.color_hint.pack(side="left", padx=(px(6), 0))
         ttk.Label(g, text="Tags").grid(row=2, column=0, sticky="nw", padx=(0, px(10)),
                                        pady=px(2))
-        tf = ttk.Frame(g)
-        tf.grid(row=2, column=1, sticky="ew", pady=px(2))
-        self.tag_list = make_listbox(tf, self.app.fonts, height=3, selectmode="browse",
-                                     width=24)
-        self.tag_list.pack(side="left", fill="x", expand=True)
-        bf = ttk.Frame(tf)
-        bf.pack(side="left", anchor="n", padx=(px(6), 0))
-        self.tag_buttons = []
-        for text, cmd in (("Add...", self._add_tag), ("Remove", self._remove_tag)):
-            b = ttk.Button(bf, text=text, style="Small.TButton", takefocus=0, command=cmd)
-            b.pack(fill="x", pady=(0, px(4)))
-            self.tag_buttons.append(b)
+        # The tag checklist, ticks only (10.03).
+        self.tag_picker = TagPicker(g, self.app, height=5, on_change=self._on_tags,
+                                    wrap=editor.canvas_size)
+        self.tag_picker.grid(row=2, column=1, sticky="ew", pady=px(2))
         self.note = ttk.Label(g, text="", style="Hint.TLabel", wraplength=editor.canvas_size,
                               justify="left")
         self.note.grid(row=3, column=0, columnspan=2, sticky="w", pady=(px(4), 0))
-        self._tag_ids = []
 
     def refresh_extra(self):
-        sw, doc, px = self.swatch, self.doc, self.app.px
+        sw, px = self.swatch, self.app.px
         if self.editor.focus_get() is not self.name_entry:
             self.name_var.set(sw.name)
         self.chip.delete("all")
         self.chip.create_rectangle(1, 1, px(40) - 1, px(20) - 1, fill=self.base(),
-                                   outline=BORDER)
-        self._tag_ids = [t for t in sw.tags if t in doc.tags]
-        self.tag_list.delete(0, "end")
-        for t in self._tag_ids:
-            self.tag_list.insert("end", doc.path(t))
+                                   outline=theme.BORDER)
+        self.tag_picker.set_tags(sw.tags)
         editable = self.can_edit(None)
         photo = isinstance(sw.fill, PhotoFill)
         self.name_entry.state(["!disabled"] if editable else ["disabled"])
         self.color_button.state(["!disabled"] if editable and not photo else ["disabled"])
         self.color_hint.configure(text="photo: adjust it in the layers below" if photo else "")
-        self.tag_buttons[0].state(["!disabled"] if editable else ["disabled"])
-        self.tag_buttons[1].state(["!disabled"] if editable and self._tag_ids
-                                  else ["disabled"])
+        self.tag_picker.set_enabled(editable)
         if self._builtin():
             text = "Built-in palettes are read-only. Duplicate the palette to edit a copy."
         else:
@@ -263,19 +246,17 @@ class SwatchSession:
             self.doc.update_swatch(self.pid, self.sid, fill=str(got[1]).lower(),
                                    label="Swatch color")
 
-    def _add_tag(self):
+    def _on_tags(self, tags):
+        """A tick in the checklist: the swatch gives the tags ticked now (one undo step;
+        the editor applies its edits as they are made)."""
         if self.can_edit(None):
             try:
-                add_swatch_tag(self.editor, self.app, self.pid, self.sid)
+                set_swatch_tags(self.editor, self.app, self.pid, self.sid, tags)
             except TagError as exc:
                 messagebox.showerror("Swatch", str(exc), parent=self.editor)
-
-    def _remove_tag(self):
-        sel = self.tag_list.curselection()
-        if self._tag_ids and self.can_edit(None):
-            tid = self._tag_ids[sel[0] if sel else 0]
-            self.doc.set_swatch_tags(self.pid, self.sid,
-                                     [t for t in self.swatch.tags if t != tid])
+        else:
+            self.explain(None)
+        self.editor.refresh()
 
 
 class DraftSwatchSession(SwatchSession):
@@ -359,22 +340,10 @@ class DraftSwatchSession(SwatchSession):
                 self.name_var.set(self.draft.name)
             self._changed()
 
-    def _add_tag(self):
-        doc = self.doc
-        choices = [t for t in doc.walk() if t not in self.draft.tags]
-        paths = [doc.path(t) for t in choices]
-        got = ChoiceDialog(self.editor, self.app.px, "Add tag to swatch", "Tag for the new swatch:",
-                           paths, paths[0] if paths else "").show()
-        if got in paths:
-            self.draft.tags.append(choices[paths.index(got)])
-            self._changed()
-
-    def _remove_tag(self):
-        sel = self.tag_list.curselection()
-        if self._tag_ids:
-            tid = self._tag_ids[sel[0] if sel else 0]
-            self.draft.tags = [t for t in self.draft.tags if t != tid]
-            self._changed()
+    def _on_tags(self, tags):
+        """The draft's tags: OK gives them to the new swatch."""
+        self.draft.tags = list(tags)
+        self._changed()
 
     def finish(self, ok):
         if ok:
@@ -391,7 +360,7 @@ class PaletteManager(tk.Toplevel):
         self.doc = app.doc
         px = app.px
         self.title("Palettes")
-        self.configure(bg=PANEL)
+        self.configure(bg=theme.PANEL)
         self.transient(app.root)
         self.protocol("WM_DELETE_WINDOW", self.close)
         self.bind("<Escape>", lambda e: self.close())
@@ -461,18 +430,10 @@ class PaletteManager(tk.Toplevel):
         # The selected swatch's tags: every hex painted with it has them.
         ttk.Label(right, text="Tags of the selected swatch", style="Sub.TLabel").pack(
             anchor="w", pady=(px(12), px(3)))
-        tags_row = ttk.Frame(right)
-        tags_row.pack(fill="x")
-        self.tag_list = make_listbox(tags_row, app.fonts, height=3, selectmode="browse")
-        self.tag_list.pack(side="left", fill="x", expand=True)
-        tag_buttons = ttk.Frame(tags_row)
-        tag_buttons.pack(side="left", anchor="n", padx=(px(6), 0))
-        self.tag_buttons = []
-        for text, cmd in (("Add tag...", self._add_tag), ("Remove", self._remove_tag)):
-            b = ttk.Button(tag_buttons, text=text, style="Small.TButton", command=cmd,
-                           takefocus=0)
-            b.pack(fill="x", pady=(0, px(4)))
-            self.tag_buttons.append(b)
+        # The tag checklist, ticks only (10.03): each tick is one undo step.
+        self.tag_picker = TagPicker(right, app, height=6, on_change=self._on_tags,
+                                    wrap=px(440))
+        self.tag_picker.pack(fill="x")
         self.tag_note = ttk.Label(right, text="", style="Hint.TLabel", wraplength=px(440),
                                   justify="left")
         self.tag_note.pack(anchor="w", pady=(px(2), 0))
@@ -499,7 +460,7 @@ class PaletteManager(tk.Toplevel):
             mark = "▸ " if p.id == self.doc.active_palette else "   "
             self.list.insert("end", f"{mark}{p.name}{suffix}")
             if p.builtin:
-                self.list.itemconfigure("end", foreground=MUTED)
+                self.list.itemconfigure("end", foreground=theme.MUTED)
             self._ids.append(p.id)
         if keep in self._ids:
             self.list.selection_set(self._ids.index(keep))
@@ -565,31 +526,19 @@ class PaletteManager(tk.Toplevel):
 
     def _show_tags(self):
         pal, sw = self._swatch()
-        self.tag_list.delete(0, "end")
-        self._tag_ids = [t for t in (sw.tags if sw else ()) if t in self.doc.tags]
-        for t in self._tag_ids:
-            self.tag_list.insert("end", self.doc.path(t))
-        editable = sw is not None and not pal.builtin
-        self.tag_buttons[0].state(["!disabled"] if editable else ["disabled"])
-        self.tag_buttons[1].state(["!disabled"] if editable and self._tag_ids else ["disabled"])
+        self.tag_picker.set_tags(sw.tags if sw else ())
+        self.tag_picker.set_enabled(sw is not None and not pal.builtin)
         if sw is None:
             self.tag_note.configure(text="Pick a swatch to see its tags.")
         else:
             self.tag_note.configure(text="Hexes painted with this swatch have these tags, and "
                                          "follow when they change.")
 
-    def _add_tag(self):
+    def _on_tags(self, tags):
         pal, sw = self._swatch()
         if sw is not None and not pal.builtin:
-            self._run(add_swatch_tag, self, self.app, pal.id, sw.id)
-
-    def _remove_tag(self):
-        pal, sw = self._swatch()
-        sel = self.tag_list.curselection()
-        if sw is None or pal.builtin or not self._tag_ids:
-            return
-        tid = self._tag_ids[sel[0] if sel else 0]
-        self._run(self.doc.set_swatch_tags, pal.id, sw.id, [t for t in sw.tags if t != tid])
+            self._run(set_swatch_tags, self, self.app, pal.id, sw.id, tags)
+        self._show_tags()
 
     def _run(self, fn, *args):
         try:

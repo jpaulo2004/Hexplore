@@ -16,7 +16,7 @@ from ..images import drag_place
 from ..model import EDIT_LEVELS
 from ..modes import PAINT
 from .icon_images import icon_image, scale_of
-from .theme import ACCENT, MUTED
+from . import theme
 
 GRAB = 9        # how near a handle a press takes it (design pixels)
 HANDLE = 5      # a corner handle's half side
@@ -81,19 +81,19 @@ class ImageHandles:
             im.set_place(*place)
         pts = [self.to_canvas(x, y) for x, y in im.corners()]
         tags = ("world", "imghandle")
-        color = MUTED if im.locked else ACCENT
+        color = theme.MUTED if im.locked else theme.ACCENT
         c.create_polygon([v for p in pts for v in p], fill="", outline=color, width=2,
                          tags=tags)   # solid (9.19): dashes come out rough on Windows
         if im.locked:
             c.create_text(pts[0][0], pts[0][1] - self.app.px(4), anchor="sw", text="Locked",
-                          fill=MUTED, font=self.app.fonts.small, tags=tags)
+                          fill=theme.MUTED, font=self.app.fonts.small, tags=tags)
         else:
             hs = self.app.px(HANDLE)
             for x, y in pts:
-                c.create_rectangle(x - hs, y - hs, x + hs, y + hs, fill=ACCENT,
+                c.create_rectangle(x - hs, y - hs, x + hs, y + hs, fill=theme.ACCENT,
                                    outline="#ffffff", tags=tags)
             (tx, ty), (kx, ky) = self._knob(pts)
-            c.create_line(tx, ty, kx, ky, fill=ACCENT, width=1.5, tags=tags)
+            c.create_line(tx, ty, kx, ky, fill=theme.ACCENT, width=1.5, tags=tags)
             c.create_image(kx, ky, tags=tags, image=icon_image(   # icon knob (9.17)
                 "knob", scale_of(self.app.px), master=c))
         c.tag_raise("imghandle")

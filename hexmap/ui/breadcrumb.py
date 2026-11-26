@@ -11,23 +11,23 @@ import tkinter as tk
 from tkinter import ttk
 
 from ..modes import PAINT
-from .theme import ACCENT, BORDER, FG, MUTED, TOOLBAR
 from .widgets import Tooltip
+from . import theme
 
 
 class Breadcrumb:
     def __init__(self, parent, app):
         self.app = app
         px = app.px
-        self.frame = tk.Frame(parent, bg=TOOLBAR, highlightthickness=0)
-        self.rule = tk.Frame(parent, height=1, bg=BORDER)
-        self.trail = tk.Frame(self.frame, bg=TOOLBAR)
+        self.frame = tk.Frame(parent, bg=theme.TOOLBAR, highlightthickness=0)
+        self.rule = tk.Frame(parent, height=1, bg=theme.BORDER)
+        self.trail = tk.Frame(self.frame, bg=theme.TOOLBAR)
         self.trail.pack(side="left", padx=px(12), pady=px(4))
         self.back = ttk.Button(self.frame, text="Back up", style="Small.TButton", takefocus=0,
                                command=app.scale_up)
         self.back.pack(side="right", padx=px(10), pady=px(3))
         Tooltip(self.back, lambda: app.tip("scale.up", "Back up one Scale"))
-        self.hint = tk.Label(self.frame, bg=TOOLBAR, fg=MUTED, font=app.fonts.small)
+        self.hint = tk.Label(self.frame, bg=theme.TOOLBAR, fg=theme.MUTED, font=app.fonts.small)
         self.hint.pack(side="right", padx=px(6))
         self.shown = False
 
@@ -43,17 +43,17 @@ class Breadcrumb:
             w.destroy()
         font, bold = app.fonts.ui, app.fonts.bold
         if len(doc.levels) > 1:
-            tk.Label(self.trail, text=f"{doc.level(doc.sheet.level).name}:", bg=TOOLBAR,
-                     fg=MUTED, font=font).pack(side="left", padx=(0, app.px(8)))
+            tk.Label(self.trail, text=f"{doc.level(doc.sheet.level).name}:", bg=theme.TOOLBAR,
+                     fg=theme.MUTED, font=font).pack(side="left", padx=(0, app.px(8)))
         crumbs = doc.breadcrumb()
         for i, (k, focus) in enumerate(crumbs):
             if i:
-                tk.Label(self.trail, text=">", bg=TOOLBAR, fg=MUTED, font=font).pack(
+                tk.Label(self.trail, text=">", bg=theme.TOOLBAR, fg=theme.MUTED, font=font).pack(
                     side="left", padx=app.px(6))
             text = doc.scale_name(k) + (f" ({focus[0]}, {focus[1]})" if focus else "")
             last = i == len(crumbs) - 1
-            lbl = tk.Label(self.trail, text=text, bg=TOOLBAR, font=bold if last else font,
-                           fg=FG if last else ACCENT, cursor="" if last else "hand2")
+            lbl = tk.Label(self.trail, text=text, bg=theme.TOOLBAR, font=bold if last else font,
+                           fg=theme.FG if last else theme.ACCENT, cursor="" if last else "hand2")
             lbl.pack(side="left")
             if not last:
                 lbl.bind("<Button-1>", lambda e, k=k: app.scale_up_to(k))

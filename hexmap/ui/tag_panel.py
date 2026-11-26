@@ -1,4 +1,4 @@
-"""The Tags section (tag manager tree, Tag Stamp options) and the Tag priority section."""
+"""The Tags section (the tag manager tree) and the Tag priority section."""
 
 import tkinter as tk
 from tkinter import messagebox, ttk
@@ -7,8 +7,8 @@ from ..model import EDIT_LIBRARY, SCOPE_MAP, TagError
 from ..photos import fill_color
 from .dialogs import TOP_LEVEL, ChoiceDialog, StringDialog, TagDialog
 from .drag_reorder import for_treeview
-from .theme import FG, MAP_TAG, MUTED, WARNING
 from .widgets import Description, TreeTooltip
+from . import theme
 
 
 def scope_text(doc, tid):
@@ -20,7 +20,8 @@ def scope_text(doc, tid):
 
 class TagPanel:
     """Tag tree with every tag this map can use: the global library's plus the
-    map's own. Selecting a tag makes it the current tag."""
+    map's own. Tags are made, edited and deleted here (and in Hex details); they go on
+    hexes in Hex details (10.01: picking one here picks no tool)."""
 
     def __init__(self, parent, app):
         self.app = app
@@ -34,22 +35,21 @@ class TagPanel:
                                  height=10, selectmode="browse")
         self.tree.heading("#0", text="Tag", anchor="w")
         # Rows and headings have tooltips (9.06).
-        TreeTooltip(self.tree, lambda iid: (f"{self.doc.path(iid)}: click to make it the "
-                                            "current tag; double-click to edit it; "
-                                            "right-click for more")
+        TreeTooltip(self.tree, lambda iid: (f"{self.doc.path(iid)}: double-click to edit "
+                                            "it; right-click for more")
                     if iid in self.doc.tags else "")
         self.tree.heading("scope", text="Saved in", anchor="w")
         self.tree.heading("count", text="Hexes", anchor="e")
         self.tree.column("#0", width=px(150), minwidth=px(90), stretch=True)
         self.tree.column("scope", width=px(78), minwidth=px(60), stretch=False)
         self.tree.column("count", width=px(46), minwidth=px(36), stretch=False, anchor="e")
-        self.tree.tag_configure("map", foreground=MAP_TAG)
-        self.tree.tag_configure("outside", foreground=MUTED)
-        self.tree.tag_configure("foreign", foreground=WARNING)
+        self.tree.tag_configure("map", foreground=theme.MAP_TAG)
+        self.tree.tag_configure("outside", foreground=theme.MUTED)
+        self.tree.tag_configure("foreign", foreground=theme.WARNING)
         sb = ttk.Scrollbar(frame, orient="vertical", command=self.tree.yview)
         self.tree.configure(yscrollcommand=sb.set)
+        sb.pack(side="right", fill="y")   # first, so it keeps its room (10.12)
         self.tree.pack(side="left", fill="x", expand=True)
-        sb.pack(side="right", fill="y")
 
         row = ttk.Frame(parent)
         row.pack(fill="x", pady=(px(6), 0))
@@ -68,33 +68,12 @@ class TagPanel:
                     more="Grey: library tags not in this map yet. Orange: library tags from "
                          "another computer.").pack(anchor="w", fill="x", pady=(px(6), 0))
 
-        brush = ttk.Frame(parent)
-        brush.pack(fill="x", pady=(px(10), 0))
-        # The title shows the tool's current keys (Edit > Shortcuts... can change them).
-        self.brush_title = ttk.Label(brush, text="", style="Sub.TLabel")
-        self.brush_title.pack(anchor="w")
-        self.update_brush_title()
-        self.brush_label = ttk.Label(brush, text="", wraplength=px(300), justify="left")
-        self.brush_label.pack(anchor="w", pady=(px(2), px(2)))
-        modes = ttk.Frame(brush)
-        modes.pack(anchor="w")
-        for text, value in (("Add tag", "add"), ("Remove tag", "remove")):
-            ttk.Radiobutton(modes, text=text, value=value, variable=app.brush_mode_var,
-                            command=app.on_brush_mode, takefocus=0).pack(side="left",
-                                                                         padx=(0, px(10)))
-
         self.context = tk.Menu(self.tree, tearoff=False)
-        self.tree.bind("<<TreeviewSelect>>", self._on_select)
         self.tree.bind("<Double-1>", self._on_double)
         self.tree.bind("<Button-3>", self._on_context)
         if app.is_mac:
             self.tree.bind("<Button-2>", self._on_context)
         self.tree.bind("<Delete>", lambda e: self.delete())
-        self.update_brush_label()
-
-    def update_brush_title(self):
-        keys = self.app.shortcut_text("tool.tags")
-        self.brush_title.configure(text=f"Tag Stamp ({keys})" if keys else "Tag Stamp")
 
     # ------------------------------------------------------------ refresh
     def selected(self):
@@ -132,7 +111,6 @@ class TagPanel:
         if keep in doc.tags:
             tree.selection_set(keep)
             tree.see(keep)
-        self.update_brush_label()
 
     def refresh_counts(self):
         counts = self.doc.tag_use_counts()
@@ -147,53 +125,6 @@ class TagPanel:
             stack.extend(self.tree.get_children(iid))
         return out
 
-    def _visible_rows(self):
-        """The rows the tree shows, top to bottom (children of closed rows left out)."""
-        out = []
-
-        def add(parent):
-            for iid in self.tree.get_children(parent):
-                out.append(iid)
-                if self.tree.item(iid, "open"):
-                    add(iid)
-        add("")
-        return out
-
-    def walk(self, how):
-        """Shift+W/A/S/D with the Tag Stamp (7.10): move through the tree as the arrow
-        keys do ("up", "down", "collapse": close or go to the parent, "expand": open or
-        go to the first child). The tag reached becomes the current tag (S1-14)."""
-        t = self.tree
-        cur = self.app.brush_tag
-        if cur is None or not t.exists(cur):
-            rows = self._visible_rows()
-            target = rows[0] if rows else None
-        else:
-            self.select(cur)   # opens its parents, so it is one of the rows shown
-            rows = self._visible_rows()
-            i = rows.index(cur)
-            children = t.get_children(cur)
-            target = cur
-            if how == "up" and i > 0:
-                target = rows[i - 1]
-            elif how == "down" and i + 1 < len(rows):
-                target = rows[i + 1]
-            elif how == "collapse":
-                if children and t.item(cur, "open"):
-                    t.item(cur, open=False)
-                else:
-                    target = t.parent(cur) or cur
-            elif how == "expand" and children:
-                if t.item(cur, "open"):
-                    target = children[0]
-                else:
-                    t.item(cur, open=True)
-        if target is None:
-            return
-        self.select(target)
-        self.app.set_brush_tag(target)
-        self.app.flash_status("Current tag: " + self.doc.path(target))
-
     def select(self, tid):
         if self.tree.exists(tid):
             for t in self.doc.ancestors(tid):
@@ -201,20 +132,7 @@ class TagPanel:
             self.tree.selection_set(tid)
             self.tree.see(tid)
 
-    def update_brush_label(self):
-        tid = self.app.brush_tag
-        if tid in self.doc.tags:
-            self.brush_label.configure(text=self.doc.path(tid), foreground=FG)
-        else:
-            self.brush_label.configure(text="Pick a tag in the tree above, or in the Tag "
-                                            "Stamp's strip.", foreground=MUTED)
-
     # ------------------------------------------------------------ events
-    def _on_select(self, e=None):
-        tid = self.selected()
-        if tid is not None:
-            self.app.set_brush_tag(tid)
-
     def _on_double(self, e):
         if self.tree.identify_row(e.y):
             self.edit()
@@ -306,13 +224,30 @@ class TagPanel:
         if tid:
             self.refresh()
             self.select(tid)
+            self.warn_if_quiet(tid, window)
         return tid
 
-    def edit(self, tid=None, window=None):
+    def warn_if_quiet(self, tid, window=None):
+        """A new tag that nothing on the map shows or uses (10.03, `doc.tag_is_quiet`):
+        say so, and offer to give it a look. "Don't ask again" (Help > Show Warnings
+        Again brings it back)."""
+        doc = self.doc
+        if tid not in doc.tags or not doc.tag_is_quiet(tid):
+            return
+        name = doc.tags[tid].name
+        if self.app.notice("quiet_tag", "This tag won't show on the map",
+                           f"“{name}” has no look (a color, photo or icon), no Elevation, "
+                           "no Obstructed View? and no movement cost, so nothing on the map "
+                           "shows it. You can still find its hexes with Find's tag filter, "
+                           "and the hover window and Hex details list it.",
+                           "Give it a look...") == "alt":
+            self.edit(tid, window, give_look=True)
+
+    def edit(self, tid=None, window=None, give_look=False):
         tid = tid or self.selected()
         if tid is None:
             return
-        got = TagDialog(window or self.tree, self.app, tag_id=tid).show()
+        got = TagDialog(window or self.tree, self.app, tag_id=tid, give_look=give_look).show()
         if got:
             self._run(self.doc.update_tag, tid, name=got["name"], color=got["color"],
                       fields=got["fields"], parent=got["parent"], icon=got["icon"],
@@ -405,14 +340,14 @@ class PriorityPanel:
         frame = ttk.Frame(parent)
         frame.pack(fill="x")
         self.tree = ttk.Treeview(frame, show="tree", height=6, selectmode="browse")
-        self.tree.tag_configure("plain", foreground=MUTED)
+        self.tree.tag_configure("plain", foreground=theme.MUTED)
         TreeTooltip(self.tree, lambda iid: "Drag it, or use Move up and Move down: where a "
                                            "hex has several tags, the higher one's color "
                                            "and icon win")
         sb = ttk.Scrollbar(frame, orient="vertical", command=self.tree.yview)
         self.tree.configure(yscrollcommand=sb.set)
+        sb.pack(side="right", fill="y")   # first, so it keeps its room (10.12)
         self.tree.pack(side="left", fill="x", expand=True)
-        sb.pack(side="right", fill="y")
         # Rows drag up and down too (7.12); each drag is one undo step.
         self.drag = for_treeview(self.tree, self._dropped, self._may_drag, px)
         row = ttk.Frame(parent)

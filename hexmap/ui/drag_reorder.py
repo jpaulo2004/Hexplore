@@ -17,7 +17,7 @@ dragging past its edges scrolls.
 
 import tkinter as tk
 
-from .theme import ACCENT
+from . import theme
 
 THRESHOLD = 5   # pixels the pointer moves before a press becomes a drag
 
@@ -36,7 +36,7 @@ class DragReorder:
         thick = px(2) if px else 2
         # The drop line is placed over the widget; it lives in the widget's parent unless
         # it has to be made higher up to show above the items (the sections).
-        self.line = tk.Frame(line_parent or widget.master, height=thick, bg=ACCENT)
+        self.line = tk.Frame(line_parent or widget.master, height=thick, bg=theme.ACCENT)
         self._thick = thick
         for w in [widget] if handles is None else handles:
             self.add_handle(w)

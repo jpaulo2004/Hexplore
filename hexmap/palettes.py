@@ -221,9 +221,12 @@ BUILTIN_PALETTES = [
         "#dacdb6", "#717c73", "#7a8f7b", "#a59d75", "#9d9489", "#4c4135", "#706656"],
              UNDERGROUND),
     # The original 12 colors (8.08; it was "Default" and first).
+    # Named in 10.05, so {swatch} names their hexes too.
     _builtin("default", "Basic", [
-        "#e57373", "#f06292", "#ba68c8", "#7986cb", "#4fc3f7", "#4db6ac",
-        "#81c784", "#dce775", "#ffd54f", "#ffb74d", "#a1887f", "#90a4ae"]),
+        ("#e57373", "red"), ("#f06292", "pink"), ("#ba68c8", "purple"),
+        ("#7986cb", "indigo"), ("#4fc3f7", "light blue"), ("#4db6ac", "teal"),
+        ("#81c784", "green"), ("#dce775", "lime"), ("#ffd54f", "amber"),
+        ("#ffb74d", "orange"), ("#a1887f", "brown"), ("#90a4ae", "blue grey")]),
     # Names only: the user's factions. No tags are made for them.
     _builtin("political", "Political", [
         ("#e15759", "T'Msozuet Camp"), ("#4e79a7", "Byberil Haunting"),

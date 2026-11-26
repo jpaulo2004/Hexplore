@@ -208,7 +208,7 @@ class IconGuiTest(unittest.TestCase):
         self.assertTrue(app.renderer.icon_items.get((10, 8)))
         app.update_hover_card()
         app.map_view.set_hover((10, 8))
-        body = app.map_view.canvas.itemcget(app.map_view.hover_card.body, "text")
+        body = app.map_view.hover_card.section_text("icons")   # the Icons fold (10.10)
         self.assertIn("Square (from settlement)", body)
 
         # Very small hexes skip icons.

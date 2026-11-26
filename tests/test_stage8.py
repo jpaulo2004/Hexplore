@@ -24,8 +24,9 @@ from hexmap.model import (DUPLICATE, EDIT_ICON_PALETTES, EDIT_LEVELS, EDIT_MOVE,
 from hexmap.rules import Condition, Group, Rule
 from hexmap.sheets import SURFACE
 from hexmap.palettes import BUILTIN_PALETTES, DEFAULT_PALETTE
-from hexmap.panel_layout import (DEFAULT_SECTION_ORDER, DEFAULT_STASHED_SECTIONS, STAGE8_LAYOUT,
-                                 run_layout_updates, with_default_section_stashes)
+from hexmap.panel_layout import (DEFAULT_SECTION_ORDER, DEFAULT_STASHED_SECTIONS, SCALES_SECTION,
+                                 STAGE8_LAYOUT, run_layout_updates,
+                                 with_default_section_stashes)
 from hexmap.settings import Settings
 from hexmap.shortcuts import COMMAND_IDS, LABELS, Shortcuts
 from hexmap.ui import place
@@ -46,9 +47,9 @@ class PanelLayoutTest(unittest.TestCase):
             json.dump(values, f)
 
     def test_default_order(self):
-        self.assertEqual(DEFAULT_SECTION_ORDER, [
-            "Find", "View", "Overlays on selected hex", "Layers", "Grid", "Icons", "Tags",
-            "Tag priority"])
+        self.assertEqual(DEFAULT_SECTION_ORDER, [   # Scales since 10.11
+            "Find", "View", "Overlays on selected hex", "Layers", "Scales", "Grid", "Icons",
+            "Tags", "Tag priority"])
         self.assertEqual(DEFAULT_STASHED_SECTIONS, ["Find", "Overlays on selected hex",
                                                     "Tag priority"])
 
@@ -58,7 +59,7 @@ class PanelLayoutTest(unittest.TestCase):
         self.assertEqual(s.get("section_order"), DEFAULT_SECTION_ORDER)
         self.assertEqual(s.get("stashed"), ["section:Find", "section:Overlays on selected hex",
                                             "section:Tag priority"])
-        self.assertEqual(s.get("layout_updates"), [STAGE8_LAYOUT])
+        self.assertEqual(s.get("layout_updates"), [STAGE8_LAYOUT, SCALES_SECTION])
 
     def test_a_stage7_setup_is_changed_once(self):
         # The user's own Stage 7 settings, as saved on 2026-11-12 (the parts that matter).
@@ -95,7 +96,7 @@ class PanelLayoutTest(unittest.TestCase):
         s = Settings(self.path)
         self.assertTrue(run_layout_updates(s))
         self.assertEqual(s.get("stashed"), ["section:" + t for t in DEFAULT_STASHED_SECTIONS])
-        self.assertEqual(s.get("layout_updates"), [STAGE8_LAYOUT])
+        self.assertEqual(s.get("layout_updates"), [STAGE8_LAYOUT, SCALES_SECTION])
 
     def test_other_panels_keep_their_stash(self):
         self.assertEqual(with_default_section_stashes(["hover", "section:Grid", "details", 3]),
@@ -164,13 +165,15 @@ class ToolKeysTest(unittest.TestCase):
 
     def test_defaults(self):
         s = Shortcuts()
-        # 9.02: the Orthodox layout (Move is Q, Erase W).
+        # 9.02: the Orthodox layout; 10.01: Move is 4, Erase Q, the Route Tool W, the
+        # Portal Tool E.
         for key, cid in (("1", "tool.select"), ("2", "tool.paint"), ("3", "tool.stamp"),
-                         ("4", "tool.tags"), ("q", "tool.move"), ("w", "tool.erase")):
+                         ("4", "tool.move"), ("q", "tool.erase"), ("w", "tool.path"),
+                         ("e", "tool.link")):
             self.assertEqual(s.lookup(key), cid, key)
-        self.assertEqual(s.lookup("r"), "tool.link")   # 9.15
-        self.assertEqual(LABELS["tool.paint"], "Paintbrush tool")
-        self.assertEqual(LABELS["tool.stamp"], "Icon Stamp tool")
+        self.assertIsNone(s.lookup("r"), "R is free (10.01)")
+        self.assertEqual(LABELS["tool.paint"], "Swatch Tool")   # 10.02
+        self.assertEqual(LABELS["tool.stamp"], "Icon Tool")
         self.assertNotIn("tool.fill", COMMAND_IDS)
 
     def test_the_users_keys(self):
@@ -178,7 +181,7 @@ class ToolKeysTest(unittest.TestCase):
         s = Shortcuts({"tool.paint": ["p"], "tool.fill": ["f", "4"], "later.thing": ["k"]})
         self.assertEqual(s.keys("tool.paint"), ["p"])
         self.assertIsNone(s.lookup("2"))
-        self.assertEqual(s.lookup("4"), "tool.tags", "4 isn't Fill's any more")
+        self.assertEqual(s.lookup("4"), "tool.move", "4 isn't Fill's any more")
         self.assertEqual(s.lookup("f"), "view.fit")
         self.assertEqual(s.to_settings(), {"tool.paint": ["p"], "later.thing": ["k"]})
 
@@ -998,7 +1001,7 @@ class LauncherTest(unittest.TestCase):
         with open(os.path.join(APP_DIR, "launcher", "launcher.rc"), encoding="utf-8") as f:
             rc = f.read()
         for needed in ('ICON "hexmap.ico"', 'RT_MANIFEST "launcher.manifest"',
-                       '"Hexplore launcher (Stage 9)"'):   # the stage's name (9.20)
+                       '"Hexplore launcher (Stage '):   # the stage's name (9.20, 10.16)
             self.assertIn(needed, rc)
         with open(os.path.join(APP_DIR, "launcher", "launcher.manifest"),
                   encoding="utf-8") as f:

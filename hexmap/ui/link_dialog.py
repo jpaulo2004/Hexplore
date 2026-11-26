@@ -11,15 +11,15 @@ import re
 import tkinter as tk
 from tkinter import ttk
 
-from ..colors import CANVAS_BG, CELL, SELECT, blend
+from ..colors import CELL, SELECT, blend
 from ..hexmath import (axial_to_offset, corner_offsets, grid_bounds, hex_to_pixel,
                        offset_to_axial, pixel_to_hex)
 from ..model import LINK_BOTH, LINK_IN, LINK_OUT
 from ..photos import AIR, VOID
 from ..render import AROUND_AMOUNT, LINK_MARK, label_text
 from .dialogs import Dialog
-from .theme import MUTED
 from .widgets import Description, take_typing
+from . import theme
 
 DRAG = 4            # pixels the pointer moves before a press pans instead of choosing
 ZOOM_STEP = 1.15
@@ -59,7 +59,7 @@ class LinkMap:
         self.app = app
         self.doc = app.doc
         self.on_choose = on_choose
-        self.canvas = c = tk.Canvas(parent, width=width, height=height, bg=CANVAS_BG,
+        self.canvas = c = tk.Canvas(parent, width=width, height=height, bg=theme.MAP_BG,
                                     highlightthickness=0, cursor="hand2")
         self.size = 10.0
         self.origin = [0.0, 0.0]
@@ -99,12 +99,12 @@ class LinkMap:
         gap = 1 if self.size >= 4 else 0
         for hx in doc.view_order:
             v = fills.get(hx)
-            color = CANVAS_BG if v in (AIR, VOID) else (v or CELL)
+            color = theme.MAP_BG if v in (AIR, VOID) else (v or CELL)
             if hx in around:
-                color = blend(color, CANVAS_BG, AROUND_AMOUNT)
+                color = blend(color, theme.MAP_BG, AROUND_AMOUNT)
             cx, cy = self.center(hx)
             c.create_polygon([p for dx, dy in corners for p in (cx + dx, cy + dy)], fill=color,
-                             outline=CANVAS_BG if gap else color, width=max(1, gap),
+                             outline=theme.MAP_BG if gap else color, width=max(1, gap),
                              tags=("hex",))
         # The links already there: a dot near each linked hex's top, in its marker's
         # color (hollow at the far end of a one-way link).
@@ -119,7 +119,7 @@ class LinkMap:
                 color = link.color or LINK_MARK
                 hollow = link.way == LINK_IN or link.color is None
                 c.create_oval(cx - r, cy - r, cx + r, cy + r, outline=color,
-                              fill=CANVAS_BG if hollow else color, width=1.5, tags=("mark",))
+                              fill=theme.MAP_BG if hollow else color, width=1.5, tags=("mark",))
 
     def mark(self, h, tag, color):
         """Outline hex h (the one chosen, or the hex being linked)."""
@@ -173,7 +173,7 @@ class LinkDialog(Dialog):
 
     def __init__(self, parent, app, h):
         px = app.px
-        super().__init__(parent, "Link this hex", px)
+        super().__init__(parent, "Portal from this hex", px)
         self.app = app
         doc = self.doc = app.doc
         self.h = h
@@ -189,7 +189,7 @@ class LinkDialog(Dialog):
         where = doc.level(here).name + (f", {doc.scale_name()}" if self.scale else "")
         mode = self.mode = app.coord_mode_var.get()
         name = label_text(h, mode, doc.pointy).replace(",", ", ")
-        ttk.Label(g, text=f"Link hex ({name}) on {where} to:").grid(
+        ttk.Label(g, text=f"A portal from hex ({name}) on {where} to:").grid(
             row=0, column=0, columnspan=2, sticky="w", pady=(0, px(8)))
         self.advanced_var = tk.BooleanVar(value=bool(app.settings.get("link_dialog_advanced")))
         ttk.Checkbutton(g, text="Advanced view", variable=self.advanced_var,
@@ -212,7 +212,7 @@ class LinkDialog(Dialog):
         Description(self.basic, None, "link.help", wrap=px(440),
                     text="Click a hex to choose it.",
                     more="Drag to move the map, scroll to zoom. The white outline is the hex "
-                         "you are linking.").pack(anchor="w", fill="x")
+                         "the portal starts from.").pack(anchor="w", fill="x")
 
         # The advanced view: the coordinates in one box.
         self.advanced = ttk.Frame(g)
@@ -233,7 +233,7 @@ class LinkDialog(Dialog):
         ways = ttk.Frame(g)
         ways.grid(row=3, column=0, columnspan=3, sticky="w", pady=(px(10), 0))
         self.one_way_var = tk.BooleanVar(value=False)
-        ttk.Checkbutton(ways, text="One-way link?", variable=self.one_way_var,
+        ttk.Checkbutton(ways, text="One-way portal?", variable=self.one_way_var,
                         command=self._sync_ways).pack(anchor="w")
         self.way_var = tk.StringVar(value=LINK_OUT)
         self.way_buttons = []
@@ -245,7 +245,7 @@ class LinkDialog(Dialog):
         self.error = ttk.Label(g, text="", style="Warn.TLabel")
         self.error.grid(row=4, column=0, columnspan=3, sticky="w", pady=(px(4), 0))
         self.add_button("Cancel", self.cancel)
-        self.add_button("Link", self.ok, default=True)
+        self.add_button("Make portal", self.ok, default=True)
         self.bind("<Return>", lambda e: self.ok())
         self._sync_ways()
         self._sync_view()
@@ -299,7 +299,7 @@ class LinkDialog(Dialog):
         self.map.mark(h, "chosen", SELECT)   # as the selection on the main map
         self.error.configure(text="")
         if h is None:
-            self.chosen_label.configure(text="Click a hex on the map.", foreground=MUTED)
+            self.chosen_label.configure(text="Click a hex on the map.", foreground=theme.MUTED)
             return
         end = ((self._level(), self.scale), h)
         self.chosen_label.configure(text=f"Chosen: {self.app.link_text(end)}", foreground="")
@@ -314,7 +314,7 @@ class LinkDialog(Dialog):
         else:
             h = self.chosen
             if h is None:
-                self.error.configure(text="Click the hex to link to on the map.")
+                self.error.configure(text="Click the hex the portal leads to on the map.")
                 return
         if not self.doc.hex_exists(self.scale, h):
             col, row = axial_to_offset(h[0], h[1], self.doc.pointy)
@@ -323,7 +323,7 @@ class LinkDialog(Dialog):
             return
         end = ((self._level(), self.scale), h)
         if end == (self.doc.sheet.layer, self.h):
-            self.error.configure(text="Choose another hex: a hex can't link to itself.")
+            self.error.configure(text="Choose another hex: a portal can't lead from a hex to itself.")
             return
         way = self.way_var.get() if self.one_way_var.get() else LINK_BOTH
         self.result = (end, way)

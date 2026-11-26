@@ -17,6 +17,8 @@ from .icons import Icon
 from .images import IMAGE_PREFIX, ImageLayer, ImageView
 from .palettes import Palette
 from .paths import Path, PathStyle
+from .route_palettes import RoutePalette, stage9_palette
+from .themes import BUILTIN_IDS, Theme
 from .photos import MAP_PREFIX
 from .model import (SCOPE_LIBRARY, SCOPE_MAP, Cell, GridSpec, MapData, Tag, normalize_color,
                     starter_library)
@@ -30,12 +32,13 @@ ASSETS_PREFIX = "assets/"
 KNOWN_MAP_KEYS = ("format", "version", "app", "grid", "tags", "priority", "cells", "palettes",
                   "active_palette", "rules", "placeholder", "movement", "levels", "scales",
                   "base_scale", "icon_palettes", "active_icon_palette", "image_layers", "paths",
-                  "path_styles")
-APP_NAME = "Hexplore (stage 9)"
+                  "path_styles", "route_palettes")
+APP_NAME = "Hexplore (stage 10)"
 RULE_LIBRARY_FORMAT = "hexmap-rule-library"
 PALETTE_FORMAT = "hexmap-palette"
 PALETTE_LIBRARY_FORMAT = "hexmap-palette-library"
-PATH_STYLES_FORMAT = "hexmap-path-styles"
+ROUTE_PALETTES_FORMAT = "hexmap-route-palettes"
+THEMES_FORMAT = "hexmap-themes"
 
 LIBRARY_FORMAT = "hexmap-tag-library"
 LIBRARY_VERSION = 1
@@ -116,10 +119,15 @@ def map_to_dict(doc):
     if doc.images:
         d["image_layers"] = [dict(im.to_dict(), **doc.image_view(im.id).to_dict())
                              for im in doc.images]
-    # Stage 9: paths, each with its Level and Scale, and copies of the styles they use
-    # that aren't built in (9.12). Older versions keep both as they found them.
+    # Stage 9: paths, each with its Level and Scale (9.12). Stage 10: copies of the
+    # route palettes they use that aren't built in (10.06), and, for Stage 9, copies of
+    # the styles they use under its key "path_styles". Older versions keep what they
+    # don't know as they found it.
     if doc.paths:
         d["paths"] = [p.to_dict() for p in doc.paths.values()]
+    route_palettes = doc.map_route_palettes_for_save()
+    if route_palettes:
+        d["route_palettes"] = [p.to_dict(include_scope=True) for p in route_palettes]
     styles = doc.map_path_styles_for_save()
     if styles:
         d["path_styles"] = [st.to_dict(include_scope=True) for st in styles]
@@ -155,6 +163,8 @@ def dict_to_mapdata(d, assets=None):
                              if isinstance(x, dict)) if p is not None]
         path_styles = [PathStyle.from_dict(x, scope="map") for x in d.get("path_styles") or ()
                        if isinstance(x, dict)]
+        route_palettes = [RoutePalette.from_dict(x, scope="map")
+                          for x in d.get("route_palettes") or () if isinstance(x, dict)]
     except (KeyError, TypeError, ValueError, AttributeError) as exc:
         raise MapFileError(f"The map data is damaged ({exc}).") from exc
     extra = {k: v for k, v in d.items() if k not in KNOWN_MAP_KEYS}
@@ -164,7 +174,7 @@ def dict_to_mapdata(d, assets=None):
                    active if isinstance(active, str) else None, rules, d.get("placeholder"),
                    d.get("movement"), levels, layers, scales, views, base, icon_palettes,
                    active_icons if isinstance(active_icons, str) else None, images,
-                   image_views, paths, path_styles)
+                   image_views, paths, path_styles, route_palettes)
 
 
 def images_from_list(raw):
@@ -497,31 +507,92 @@ class PaletteLibraryFile:
         _atomic_write(self.path, lambda f: f.write(data))
 
 
-class PathStyleFile:
-    """Your own path styles (9.14), stored as user_data/path_styles.json."""
+class RoutePaletteFile:
+    """Your own route palettes (10.06), stored as user_data/route_palettes.json. (The
+    built-in ones ship with the app and are not stored.)
 
-    KNOWN = ("format", "version", "styles")
+    Stage 9 kept your route styles, without palettes, in user_data/path_styles.json. The
+    first time there is no route palette file, those styles become one palette, "My
+    Routes", with the same ids, so routes drawn with them keep their looks. The old
+    file is left as it was, for older versions."""
+
+    KNOWN = ("format", "version", "palettes")
+
+    def __init__(self, path, stage9_path=None):
+        self.path = path
+        self.stage9_path = stage9_path
+        self.extra = {}
+
+    def load(self):
+        """Return (palettes, notice, write_back): write_back says the file should be
+        written now (Stage 9's styles just moved in)."""
+        if not os.path.exists(self.path):
+            return self._from_stage9()
+        try:
+            with open(self.path, "r", encoding="utf-8") as f:
+                d = json.load(f)
+            palettes = [RoutePalette.from_dict(p) for p in d["palettes"] if isinstance(p, dict)]
+            self.extra = {k: v for k, v in d.items() if k not in self.KNOWN}
+            return palettes, None, False
+        except (OSError, ValueError, KeyError, TypeError, AttributeError) as exc:
+            return [], (f"Your route palettes could not be read ({exc}). "
+                        f"{_set_aside(self.path)}"), False
+
+    def _from_stage9(self):
+        path = self.stage9_path
+        if not path or not os.path.exists(path):
+            return [], None, False
+        try:
+            with open(path, "r", encoding="utf-8") as f:
+                d = json.load(f)
+            styles = [PathStyle.from_dict(s) for s in d["styles"] if isinstance(s, dict)]
+        except (OSError, ValueError, KeyError, TypeError, AttributeError) as exc:
+            return [], f"Your Stage 9 route styles could not be read ({exc}).", False
+        pal = stage9_palette(styles)
+        return ([pal], None, True) if pal is not None else ([], None, False)
+
+    def save(self, palettes):
+        d = {"format": ROUTE_PALETTES_FORMAT, "version": 1,
+             "palettes": [p.to_dict() for p in palettes]}
+        for k, v in self.extra.items():
+            d.setdefault(k, v)
+        data = json.dumps(d, indent=1, ensure_ascii=False).encode("utf-8")
+        os.makedirs(os.path.dirname(os.path.abspath(self.path)), exist_ok=True)
+        _atomic_write(self.path, lambda f: f.write(data))
+
+
+class ThemeFile:
+    """Your own themes (10.15), stored as user_data/themes.json: each one's id, name and
+    the colors it gives (the rest are worked out, themes.work_out). The built-in themes
+    ship with the app and are not stored. Themes are settings: no undo steps."""
+
+    KNOWN = ("format", "version", "themes")
 
     def __init__(self, path):
         self.path = path
         self.extra = {}
 
     def load(self):
-        """Return (styles, notice)."""
+        """Return (themes, notice). A theme without an id, or with a built-in's or an
+        earlier one's id, is left out."""
         if not os.path.exists(self.path):
             return [], None
         try:
             with open(self.path, "r", encoding="utf-8") as f:
                 d = json.load(f)
-            styles = [PathStyle.from_dict(s) for s in d["styles"] if isinstance(s, dict)]
+            themes, seen = [], set(BUILTIN_IDS)
+            for item in d["themes"]:
+                t = Theme.from_dict(item)
+                if t is not None and t.id not in seen:
+                    seen.add(t.id)
+                    themes.append(t)
             self.extra = {k: v for k, v in d.items() if k not in self.KNOWN}
-            return styles, None
+            return themes, None
         except (OSError, ValueError, KeyError, TypeError, AttributeError) as exc:
-            return [], (f"Your path styles could not be read ({exc}). {_set_aside(self.path)}")
+            return [], f"Your themes could not be read ({exc}). {_set_aside(self.path)}"
 
-    def save(self, styles):
-        d = {"format": PATH_STYLES_FORMAT, "version": 1,
-             "styles": [st.to_dict() for st in styles]}
+    def save(self, themes):
+        d = {"format": THEMES_FORMAT, "version": 1, "themes": [t.to_dict() for t in themes]}
         for k, v in self.extra.items():
             d.setdefault(k, v)
         data = json.dumps(d, indent=1, ensure_ascii=False).encode("utf-8")

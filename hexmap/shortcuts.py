@@ -13,32 +13,28 @@ hand, and Southpaw, its mirror on the right of the keyboard for the mouse in the
 hand. Edit > Shortcuts... switches between them ("shortcut_layout"); keys you set
 yourself stay as you set them.
 
-Some commands belong to one tool (TOOL_OF) and only work while it is the tool. Their
-keys are kept apart from the other commands' keys: while that tool is active they are
-looked up first, so Shift+W walks the tag tree with the Tag Stamp and picks the
-Paintbrush otherwise.
+Some commands may belong to one tool (TOOL_OF) and only work while it is the tool
+(S7-45; a standing rule since Stage 10). Their keys are kept apart from the other
+commands' keys: while that tool is active they are looked up first. Stage 9's only ones
+(the Tag Stamp's walk through the tag tree) went with that tool in Stage 10, so every
+command today is universal: picking tools, view toggles, panning and zooming, Levels and
+Scales, modes, Find, file and edit commands.
 """
 
 # Commands in the order the Shortcuts window and the Help list show them.
 # (id, label, group, default keys)
-GROUPS = ("Tools", "Tag Stamp tool", "View", "Levels and Scales", "Modes", "Find", "File",
-          "Edit")
+GROUPS = ("Tools", "View", "Levels and Scales", "Modes", "Find", "File", "Edit")
 COMMANDS = (
-    # The Orthodox layout (9.02), the user's own: one key each, no second keys.
+    # The Orthodox layout (9.02), the user's own: one key each, no second keys. Stage 10
+    # (10.01): the Tag Stamp went, Move is 4, Erase Q, the Route Tool W, the Portal Tool
+    # E; R is free.
     ("tool.select", "Select tool", "Tools", ("1",)),
-    ("tool.paint", "Paintbrush tool", "Tools", ("2",)),
-    ("tool.stamp", "Icon Stamp tool", "Tools", ("3",)),
-    ("tool.tags", "Tag Stamp tool", "Tools", ("4",)),
-    ("tool.move", "Move tool", "Tools", ("q",)),
-    ("tool.erase", "Erase tool", "Tools", ("w",)),
-    ("tool.path", "Path tool", "Tools", ("e",)),   # 9.13; Southpaw: I
-    ("tool.link", "Link tool", "Tools", ("r",)),   # 9.15; Southpaw: U
-    ("brush.up", "Previous tag in the tree", "Tag Stamp tool", ("Shift+w",)),
-    ("brush.down", "Next tag in the tree", "Tag Stamp tool", ("Shift+s",)),
-    ("brush.collapse", "Collapse the tag, or go to its parent", "Tag Stamp tool",
-     ("Shift+a",)),
-    ("brush.expand", "Expand the tag, or go to its first child", "Tag Stamp tool",
-     ("Shift+d",)),
+    ("tool.paint", "Swatch Tool", "Tools", ("2",)),
+    ("tool.stamp", "Icon Tool", "Tools", ("3",)),
+    ("tool.move", "Move tool", "Tools", ("4",)),
+    ("tool.erase", "Erase tool", "Tools", ("q",)),
+    ("tool.path", "Route Tool", "Tools", ("w",)),   # Southpaw: O
+    ("tool.link", "Portal Tool", "Tools", ("e",)),   # Southpaw: I
     ("view.fit", "Fit grid to window", "View", ("f",)),
     ("view.zoom_in", "Zoom in", "View", ()),        # the wheel zooms
     ("view.zoom_out", "Zoom out", "View", ()),
@@ -74,7 +70,7 @@ COMMANDS = (
     ("edit.rules", "Auto-tag rules...", "Edit", ()),
     ("edit.palettes", "Palettes...", "Edit", ()),
     ("edit.icon_palettes", "Icon palettes...", "Edit", ()),
-    ("edit.path_styles", "Path styles...", "Edit", ()),   # 9.14
+    ("edit.path_styles", "Route palettes...", "Edit", ()),   # 9.14; 10.07 its manager
     ("edit.shortcuts", "Shortcuts...", "Edit", ()),
 )
 COMMAND_IDS = tuple(c[0] for c in COMMANDS)
@@ -82,10 +78,17 @@ LABELS = {c[0]: c[1] for c in COMMANDS}
 GROUP_OF = {c[0]: c[2] for c in COMMANDS}
 DEFAULTS = {c[0]: tuple(c[3]) for c in COMMANDS}   # the Orthodox layout
 # Commands that are gone: a key the user gave one is dropped, not kept (the Fill tool
-# became Shift+click with the Paintbrush in 8.07).
-REMOVED = frozenset({"tool.fill"})
-# Commands that only work while one tool is active: command id -> tool.
-TOOL_OF = {cid: "tags" for cid in COMMAND_IDS if cid.startswith("brush.")}
+# became Shift+click with the Paintbrush in 8.07; the Tag Stamp and its walk through the
+# tag tree went in 10.01).
+REMOVED = frozenset({"tool.fill", "tool.tags", "brush.up", "brush.down", "brush.collapse",
+                     "brush.expand"})
+# Commands that only work while one tool is active: command id -> tool (none today).
+TOOL_OF = {}
+# Stage 9's Orthodox defaults, for the one-time updates: 9.02's (S9-4) and 10.01's.
+STAGE9_DEFAULTS = dict(DEFAULTS, **{
+    "tool.tags": ("4",), "tool.move": ("q",), "tool.erase": ("w",), "tool.path": ("e",),
+    "tool.link": ("r",), "brush.up": ("Shift+w",), "brush.down": ("Shift+s",),
+    "brush.collapse": ("Shift+a",), "brush.expand": ("Shift+d",)})
 
 # ------------------------------------------------------------ layouts (9.02)
 ORTHODOX, SOUTHPAW = "orthodox", "southpaw"
@@ -105,6 +108,7 @@ for _i in range(1, 7):
 # ; (up, left, down, right under the right hand), not the positional ;, L, K.
 _DIRECTIONAL_MIRROR = dict(_MIRROR, a="k", d="semicolon", k="a", semicolon="d")
 DIRECTIONAL = frozenset({"view.pan_left", "view.pan_right", "view.pan_up", "view.pan_down",
+                         # Stage 9's Tag Stamp walk, for its mirror in STAGE9_SOUTHPAW
                          "brush.up", "brush.down", "brush.collapse", "brush.expand"})
 
 
@@ -123,17 +127,59 @@ def mirror_spec(spec, directional=False):
 
 def drop_new_defaults(stored):
     """The one-time update to the Orthodox defaults (9.02): the user's own keys were
-    made the defaults, so a saved entry equal to its command's new default is dropped
-    (it would otherwise count as the user's own and not follow the Southpaw switch).
-    Every entry that differs is kept, and so are unknown commands'."""
+    made the defaults, so a saved entry equal to its command's new default (Stage 9's)
+    is dropped (it would otherwise count as the user's own and not follow the Southpaw
+    switch). Every entry that differs is kept, and so are unknown commands'."""
     if not isinstance(stored, dict):
         return {}
     out = {}
     for cid, keys in stored.items():
-        if cid in DEFAULTS and isinstance(keys, list) and keys == list(DEFAULTS[cid]):
+        if (cid in STAGE9_DEFAULTS and isinstance(keys, list)
+                and keys == list(STAGE9_DEFAULTS[cid])):
             continue
         out[cid] = keys
     return out
+
+
+def drop_stage9_defaults(stored):
+    """The one-time update to Stage 10's tool keys (10.01): a saved entry equal to
+    Stage 9's default for its command, in either layout, is dropped, so it follows
+    Stage 10's defaults; so are the keys of commands that went (the Tag Stamp's).
+    Every other entry is kept as the user set it, unknown commands' too."""
+    if not isinstance(stored, dict):
+        return {}
+    out = {}
+    for cid, keys in stored.items():
+        if cid in REMOVED:
+            continue
+        if cid in STAGE9_DEFAULTS and isinstance(keys, list) and keys in (
+                list(STAGE9_DEFAULTS[cid]), list(STAGE9_SOUTHPAW[cid])):
+            continue
+        out[cid] = keys
+    return out
+
+
+# The one-time updates, by their names in the settings' "shortcut_updates".
+STAGE9_KEYS = "stage9-orthodox-keys"    # 9.02: the user's own keys became the defaults
+STAGE10_KEYS = "stage10-tool-keys"      # 10.01: Stage 10's tool keys
+
+
+def run_shortcut_updates(settings):
+    """Run the one-time key updates the settings haven't had, in order, and record
+    them: 9.02's (drop_new_defaults), then 10.01's (drop_stage9_defaults), which also
+    drops the Tag Stamp's settings ("brush_pins", "brush_recent"). A new setup runs
+    them too (on nothing)."""
+    done = settings.get("shortcut_updates")
+    done = [u for u in done if isinstance(u, str)] if isinstance(done, list) else []
+    if STAGE9_KEYS not in done:
+        settings.set("shortcuts", drop_new_defaults(settings.get("shortcuts")))
+        done = done + [STAGE9_KEYS]
+    if STAGE10_KEYS not in done:
+        settings.set("shortcuts", drop_stage9_defaults(settings.get("shortcuts")))
+        for gone in ("brush_pins", "brush_recent"):
+            settings.values.pop(gone, None)
+        done = done + [STAGE10_KEYS]
+    settings.set("shortcut_updates", done)
 
 
 # Keys kept free for commands still to come. Not bound now; the Shortcuts window warns
@@ -312,7 +358,7 @@ class Shortcuts:
 
     def owner(self, spec, scope=None):
         """The command a key runs: among the commands of every tool (scope None), or
-        among one tool's own commands (scope "tags")."""
+        among one tool's own commands (scope: the tool's id)."""
         return self._owner.get((scope, spec))
 
     def lookup(self, spec, tool=None):
@@ -443,4 +489,6 @@ def _dedupe(keys):
 
 SOUTHPAW_DEFAULTS = {cid: tuple(mirror_spec(k, cid in DIRECTIONAL) for k in keys)
                      for cid, keys in DEFAULTS.items()}
+STAGE9_SOUTHPAW = {cid: tuple(mirror_spec(k, cid in DIRECTIONAL) for k in keys)
+                   for cid, keys in STAGE9_DEFAULTS.items()}
 LAYOUT_DEFAULTS = {ORTHODOX: DEFAULTS, SOUTHPAW: SOUTHPAW_DEFAULTS}

@@ -31,7 +31,8 @@ from .photos import AIR, VOID, PhotoFill, fill_color, is_special
 COORD_MODES = ("Axial", "Cube", "Offset")
 # Between the cells and the labels; image layers (8.15) come first, over the hexes'
 # colors and under their icons.
-OVERLAY_LAYERS = ("images", "paths", "icons", "find", "sel", "hover")
+# "route-lit" (10.08): the outline round the route under the pointer, under the routes.
+OVERLAY_LAYERS = ("images", "route-lit", "paths", "icons", "find", "sel", "hover")
 DIM_AMOUNT = 0.72
 AIR_FADE = 0.72   # how far a Level seen through air fades toward an empty hex (S6-11's ghost)
 HOLE = CANVAS_BG  # Void, or air with nothing under it: the bare background
@@ -50,25 +51,26 @@ BULK_ICONS = 150      # updates touching more hexes than this rebuild the icon l
 PHOTO_MIN_SIZE = 6.0
 
 
-def _mix(color, base, opacity, fade):
+def _mix(color, base, opacity, fade, bg=CANVAS_BG):
     """Simulate opacity by mixing with the color underneath (Tk has no alpha),
-    then fade for "Dim others"."""
+    then fade toward the map's background `bg` for "Dim others"."""
     if not color:
         return ""
     c = blend(color, base, 1.0 - opacity) if opacity < 1.0 else color
-    return blend(c, CANVAS_BG, fade) if fade else c
+    return blend(c, bg, fade) if fade else c
 
 
-def draw_icon(canvas, icon, cx, cy, size, pointy, base, family, tags, fade=0.0, alpha=1.0):
+def draw_icon(canvas, icon, cx, cy, size, pointy, base, family, tags, fade=0.0, alpha=1.0,
+              bg=CANVAS_BG):
     """Draw one icon on a canvas. `base` is the color under it, used for opacity
     and the shadow; `alpha` fades the whole icon on top of its own opacity. Returns
     the new item ids."""
     items = []
     opacity = icon.opacity * alpha
-    fill = _mix(icon.fill, base, opacity, fade)
-    outline = _mix(icon.outline, base, opacity, fade)
+    fill = _mix(icon.fill, base, opacity, fade, bg)
+    outline = _mix(icon.outline, base, opacity, fade, bg)
     width = outline_pixels(icon, size)
-    shadow = _mix("#000000", base, 0.55 * opacity, fade) if icon.shadow else ""
+    shadow = _mix("#000000", base, 0.55 * opacity, fade, bg) if icon.shadow else ""
     if icon.shape == "text":
         if not icon.text:
             return items
@@ -205,6 +207,11 @@ class Renderer:
         self.overlays = {"neighbors": False, "line": False, "range": False, "radius": 2}
         self.hovered = None
         self.hover_color = "#ffffff"
+        # The map's background behind the hexes: the theme's (the app sets it, 10.13).
+        # Hex borders, Void and "Dim others" show it; exports keep CANVAS_BG.
+        self.bg = CANVAS_BG
+        self.lit_route, self.lit_color = None, "#ffffff"   # the route lit up (10.08)
+        self._lit_item = None
         self.find_hexes = set()
         self.dim_others = False
         self.find_outline = False   # Find's "Highlight": outline the matching hexes
@@ -247,6 +254,7 @@ class Renderer:
         # Each path's points in map pixels and their box, {path id: (key, points, box)},
         # kept while the zoom and the path stay the same (9.13).
         self._path_px = {}
+        self._lit_shapes = {}   # route id: (its look and points, its shaped map points)
 
     # ------------------------------------------------------------ helpers
     def gap_width(self):
@@ -260,15 +268,15 @@ class Renderer:
 
     def _base(self, h):
         """The color of a hex with the Levels drawn mixed: what its icons sit on."""
-        return self.stack_color(h, self._own(h))
+        return self.stack_color(h, self._own(h), self.bg)
 
-    def stack_color(self, h, own):
+    def stack_color(self, h, own, hole=HOLE):
         """Mix a hex's color through the stack, bottom to top: an empty hex at the
         bottom, then each Level drawn that has a fill there at its opacity, the
         working Level's (`own`) among them. Tk has no transparency, so the colors are
-        mixed. Empty hexes and air are see-through; Void is the bare background, so
-        it hides what is under it. Air with nothing drawn under it looks further down
-        (_look_down)."""
+        mixed. Empty hexes and air are see-through; Void is the bare background
+        (`hole`: the map's on screen, Stage 9's for exports), so it hides what is under
+        it. Air with nothing drawn under it looks further down (_look_down)."""
         color, bare = CELL, True
         for i, (fills, opacity) in enumerate(self.stack):
             if opacity is None:
@@ -278,14 +286,14 @@ class Renderer:
                 continue
             if v == AIR:
                 if bare:
-                    color = self._look_down(h, i)
+                    color = self._look_down(h, i, hole)
                 continue
-            c = HOLE if v == VOID else v
+            c = hole if v == VOID else v
             color = blend(c, color, 1.0 - opacity) if opacity < 1.0 else c
             bare = False
         return color
 
-    def _look_down(self, h, i):
+    def _look_down(self, h, i, hole=HOLE):
         """What air at h on stack entry i shows when nothing drawn under it has a fill
         there: the next Level down, shown or not, faded like Stage 6's ghost, without
         icons. Air there keeps looking down; a blank hex shows blank; Void, or the
@@ -296,8 +304,8 @@ class Renderer:
                 continue
             if v is None:
                 return CELL
-            return HOLE if v == VOID else blend(v, CELL, AIR_FADE)
-        return HOLE
+            return hole if v == VOID else blend(v, CELL, AIR_FADE)
+        return hole
 
     def shown_color(self, h, own):
         """A hex's color through the stack as on screen, for export (7.24): None where
@@ -354,18 +362,19 @@ class Renderer:
     def _shaded(self, h, color):
         """A hex's mixed color shaded by the working Level's elevation there, when the
         shading is on (7.23). Bare background (Void) stays bare."""
-        if not self.elevation_shading or color == HOLE:
+        if not self.elevation_shading or color == self.bg:
             return color
         e = self.doc.elevation(h)
         return color if e is None else elevation_shade(color, e)
 
     def _dimmed(self, h, color):
         """(fill, label color) for a mixed color of hex h after the dimming."""
+        bg = self.bg
         label = label_color_for(color)
         if self.dim_others and self.find_hexes and h not in self.find_hexes:
-            return blend(color, CANVAS_BG, DIM_AMOUNT), blend(label, CANVAS_BG, DIM_AMOUNT)
+            return blend(color, bg, DIM_AMOUNT), blend(label, bg, DIM_AMOUNT)
         if h in self.around:
-            return blend(color, CANVAS_BG, AROUND_AMOUNT), blend(label, CANVAS_BG, AROUND_AMOUNT)
+            return blend(color, bg, AROUND_AMOUNT), blend(label, bg, AROUND_AMOUNT)
         return color, label
 
     def _is_visible(self, h):
@@ -497,7 +506,7 @@ class Renderer:
             fill, _ = shown[hx] = colors[hx] = self.display_colors(hx)
             pts = [v for dx, dy in corners for v in (cx + dx, cy + dy)]
             if self.show_gaps:
-                item = c.create_polygon(pts, fill=fill, outline=CANVAS_BG, width=gap,
+                item = c.create_polygon(pts, fill=fill, outline=self.bg, width=gap,
                                         tags=("world", "cell") + extra)
             else:
                 # Outline in the fill color hides the hairline seams between hexes.
@@ -686,7 +695,7 @@ class Renderer:
         items = []
         for shape, paint in pieces:
             own = paint if paint is None or is_special(paint) else fill_color(paint)
-            fill = self._dimmed(h, self._shaded(h, self.stack_color(h, own)))[0]
+            fill = self._dimmed(h, self._shaded(h, self.stack_color(h, own, self.bg)))[0]
             pts = [v for x, y in shape for v in (cx + x * size, cy + y * size)]
             outline = {"outline": ""} if self.show_gaps else {"outline": fill, "width": 1}
             items.append(c.create_polygon(pts, fill=fill, tags=tags, **outline))
@@ -739,7 +748,7 @@ class Renderer:
         alpha = self.work_opacity
         for icon, _source in shown:
             items += draw_icon(self.canvas, icon, cx, cy, size, pointy, base, family, tags, fade,
-                               alpha)
+                               alpha, self.bg)
         for i, link in enumerate(cell.links if linked else ()):
             # Each link's marker, along the top of the hex (7.18).
             spot = MARKER_SPOTS[min(i, len(MARKER_SPOTS) - 1)]
@@ -747,8 +756,9 @@ class Renderer:
                 x, y = cx + spot[0] * size, cy + spot[1] * size
                 r = max(3.0, MARKER_SCALE * ICON_BASE * size)
                 items.append(self.canvas.create_oval(
-                    x - r, y - r, x + r, y + r, fill=_mix(MARKER_INSIDE, base, alpha, fade),
-                    outline=_mix(LINK_MARK, base, alpha, fade), width=max(1.5, r * 0.45),
+                    x - r, y - r, x + r, y + r,
+                    fill=_mix(MARKER_INSIDE, base, alpha, fade, self.bg),
+                    outline=_mix(LINK_MARK, base, alpha, fade, self.bg), width=max(1.5, r * 0.45),
                     tags=tags))
                 continue
             key = (link.shape, link.color, link.way, spot)
@@ -756,7 +766,7 @@ class Renderer:
             if icon is None:
                 icon = self._markers[key] = marker_icon(link.shape, link.color, link.way, *spot)
             items += draw_icon(self.canvas, icon, cx, cy, size, pointy, base, family, tags, fade,
-                               alpha)
+                               alpha, self.bg)
         if items:
             self.icon_items[h] = items
 
@@ -877,6 +887,8 @@ class Renderer:
     def paths_changed(self):
         """Paths or path styles changed: forget their points and draw them again."""
         self._path_px = {pid: v for pid, v in self._path_px.items() if pid in self.doc.paths}
+        self._lit_shapes = {pid: v for pid, v in self._lit_shapes.items()
+                            if pid in self.doc.paths}
         self.draw_paths()
 
     def draw_paths(self):
@@ -898,6 +910,61 @@ class Renderer:
             drawn = True
         if drawn:
             self._place("paths")
+        self.draw_route_lit()
+
+    def light_route(self, pid, color):
+        """Light up a route (10.08: the one under the pointer), or none. The outline is
+        one canvas line, moved rather than made again, so hovering stays fast."""
+        if (pid, color) == (self.lit_route, self.lit_color):
+            return
+        self.lit_route, self.lit_color = pid, color
+        item = self._lit_item
+        if item is not None and self.canvas.type(item):
+            self._shape_route_lit(item)
+        else:
+            self.draw_route_lit()
+
+    def _lit_line(self):
+        """(points, width) of the lit route's outline, or None."""
+        p = self.doc.paths.get(self.lit_route) if self.lit_route else None
+        if p is None or p.layer != self.doc.sheet.layer:
+            return None
+        style = self.doc.path_style(p.style) or MISSING_STYLE
+        size = self.view.size
+        # Its curves and waves don't depend on where the map is, so they are worked out
+        # once per zoom on the map's own points and moved to the view: the pointer going
+        # from route to route only moves the outline.
+        key = (size, self.view.pointy, tuple(p.points), style.shape, style.line)
+        got = self._lit_shapes.get(p.id)
+        if got is None or got[0] != key:
+            got = self._lit_shapes[p.id] = (key, shaped(self.path_world(p)[0], style, size))
+        ox, oy = self.view.origin
+        w, border = widths(style, size)
+        return ([v for x, y in got[1] for v in (x + ox, y + oy)],
+                max(w, border) + 2 * self.line_width())
+
+    def _shape_route_lit(self, item):
+        got = self._lit_line()
+        if got is None:
+            self.canvas.itemconfigure(item, state="hidden")
+            return
+        self.canvas.coords(item, got[0])
+        self.canvas.itemconfigure(item, fill=self.lit_color, width=got[1], state="normal")
+
+    def draw_route_lit(self):
+        """The lit route's outline: its line drawn wider in the light color, under the
+        routes, so it rings the line (dashes and all). Made again with the routes."""
+        c = self.canvas
+        c.delete("route-lit")
+        self._filled.discard("route-lit")
+        self._lit_item = None
+        got = self._lit_line()
+        if got is None:
+            return
+        self._lit_item = c.create_line(got[0], fill=self.lit_color, width=got[1],
+                                       capstyle="round", joinstyle="round",
+                                       tags=("world", "route-lit"))
+        self._place("route-lit")
 
     # ------------------------------------------------------------ overlay layers
     def draw_find(self):
@@ -961,5 +1028,6 @@ class Renderer:
                 x, y = self.view.center(h)
                 c.create_oval(x - rr, y - rr, x + rr, y + rr, fill=LINE, outline="",
                               tags=("world", "hover"))
-        self._poly(hov, 0.97, "hover", outline=self.hover_color, fill="", width=lw)
+        if self.hover_color is not None:   # None: Erase with Alt shows no outline (10.09)
+            self._poly(hov, 0.97, "hover", outline=self.hover_color, fill="", width=lw)
         self._place("hover")

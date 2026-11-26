@@ -128,7 +128,7 @@ class Stage5GuiTest(unittest.TestCase):
         tool = app.tool_var
         # 9.02: the Orthodox keys.
         for keysym, state, expected in (("2", 0, "paint"), ("1", 0, "select"),
-                                        ("W", CAPS, "erase"), ("Q", SHIFT, "move"),
+                                        ("Q", CAPS, "erase"), ("W", SHIFT, "path"),
                                         ("3", 0, "stamp"), ("1", 0, "select")):
             self.key(self.canvas, keysym, state)
             self.assertEqual(tool.get(), expected, (keysym, state))
@@ -159,8 +159,8 @@ class Stage5GuiTest(unittest.TestCase):
         self.key(self.canvas, "2")
         self.assertEqual(tool.get(), "select")
         self.assertEqual(app.tool_buttons["paint"].tooltip.current_text(),
-                         "Paintbrush (1)")   # renamed in 8.07
-        self.assertIn("1: Paintbrush tool", app.help_text())
+                         "Swatch Tool (1)")   # renamed in 8.07 and 10.02
+        self.assertIn("1: Swatch Tool", app.help_text())
         with open(os.path.join(TMP, "user_data", "settings.json"), encoding="utf-8") as f:
             stored = json.load(f)["shortcuts"]
         self.assertEqual(stored["tool.paint"], ["1"])
@@ -185,7 +185,7 @@ class Stage5GuiTest(unittest.TestCase):
         # Annotate: the same keys, and its floating toolbar's tooltips show them.
         self.mode(self.ANNOTATE)
         self.key(self.canvas, "4")
-        self.assertEqual(tool.get(), "tags")
+        self.assertEqual(tool.get(), "move")   # 10.01
         self.key(self.canvas, "1")   # Paint's since the swap above
         self.assertEqual(tool.get(), "paint")
         # Showcase ignores tool keys.

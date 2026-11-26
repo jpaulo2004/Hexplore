@@ -15,7 +15,7 @@ import tkinter as tk
 
 from .icon_images import icon_image, scale_of
 from .symbols import SymbolButton
-from .theme import BORDER, BUTTON, MUTED, PANEL
+from . import theme
 
 SIDES = ("left", "right", "center")
 EDGES = ("top", "bottom")
@@ -146,29 +146,29 @@ class Floater:
             app.floaters.append(self)
 
         own = frame is None
-        f = self.frame = frame if not own else tk.Frame(app.body, bg=PANEL)
-        f.configure(highlightthickness=1, highlightbackground=BORDER)
-        head = self.header = tk.Frame(f, bg=BUTTON, cursor="fleur")
-        self.tools = tk.Frame(head, bg=BUTTON)
+        f = self.frame = frame if not own else tk.Frame(app.body, bg=theme.PANEL)
+        f.configure(highlightthickness=1, highlightbackground=theme.BORDER)
+        head = self.header = tk.Frame(f, bg=theme.BUTTON, cursor="fleur")
+        self.tools = tk.Frame(head, bg=theme.BUTTON)
         if side_grip:
             head.pack(side="left", fill="y")
-            grip = tk.Canvas(head, width=px(14), height=px(22), bg=BUTTON, highlightthickness=0,
-                             bd=0, cursor="fleur")
+            grip = tk.Canvas(head, width=px(14), height=px(22), bg=theme.BUTTON,
+                             highlightthickness=0, bd=0, cursor="fleur")
             grip.pack(side="top", expand=True)
             # The dots stand in a column here: two columns of three (icon grip-column).
             grip.create_image(px(7), px(11), image=icon_image("grip-column", scale_of(px),
-                                                              master=grip, bg=BUTTON))
+                                                              master=grip, bg=theme.BUTTON))
             self.tools.pack(side="bottom")
             handles = (head, grip)
             self.label = None
         else:
             if own:
                 head.pack(side="top", fill="x")
-            self.label = tk.Label(head, text=title.upper(), bg=BUTTON, fg=MUTED,
+            self.label = tk.Label(head, text=title.upper(), bg=theme.BUTTON, fg=theme.MUTED,
                                   font=app.fonts.header, cursor="fleur")
             self.label.pack(side="left", padx=(px(10), 0), pady=px(2))
             self.tools.pack(side="right", padx=(0, px(4)))
-            grip = self.grip = tk.Canvas(head, width=px(20), height=px(14), bg=BUTTON,
+            grip = self.grip = tk.Canvas(head, width=px(20), height=px(14), bg=theme.BUTTON,
                                          highlightthickness=0, bd=0, cursor="fleur")
             draw_grip(grip, px(10), px(7), px)
             grip.pack(side="right", padx=(0, px(6)))
@@ -180,7 +180,7 @@ class Floater:
             self.stash_button = SymbolButton(self.tools, px, "stash", on_stash, STASH_TIP)
             self.stash_button.pack(side="right" if self.label is not None else "bottom")
         if own:
-            self.body = tk.Frame(f, bg=PANEL)
+            self.body = tk.Frame(f, bg=theme.PANEL)
             self.body.pack(side="left" if side_grip else "top", fill="both", expand=True)
         else:
             self.body = f
@@ -194,7 +194,7 @@ class Floater:
         self.corner = None
         if resizable:
             # The corner to drag the size by, drawn as three short diagonal lines.
-            c = self.corner = tk.Canvas(f, width=px(14), height=px(14), bg=PANEL,
+            c = self.corner = tk.Canvas(f, width=px(14), height=px(14), bg=theme.PANEL,
                                         highlightthickness=0, bd=0, cursor="bottom_right_corner")
             draw_resize_corner(c, px)
             c.bind("<ButtonPress-1>", self._size_press)

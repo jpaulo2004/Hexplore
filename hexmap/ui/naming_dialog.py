@@ -18,14 +18,16 @@ from ..naming import Template
 from ..photos import fill_color
 from ..render import draw_icon
 from .place import center_window
-from .theme import FIELD, MUTED, PANEL
-from .widgets import Description, checkbox_images, take_typing
+from .tag_checklist import TagPicker
+from .widgets import Description, take_typing
+from . import theme
 
 SYNTAX = (
     "{category:N} is the hex's tag at depth N in that category (the category itself is 1). "
     "Alternatives are separated by |; the first one whose placeholders all have a tag is "
-    "used. Write \\{ \\} \\| \\: or \\\\ for those characters as plain text, also inside a "
-    "category name. One category per template."
+    "used. {swatch} is the name of the swatch the hex is painted with (Air and Void too); "
+    "a custom color or no paint has none. Write \\{ \\} \\| \\: or \\\\ for those "
+    "characters as plain text, also inside a category name. One category per template."
 )
 SAMPLES = 5
 
@@ -37,7 +39,7 @@ class NamingDialog(tk.Toplevel):
         self.doc = app.doc
         px = app.px
         self.title("Placeholder names")
-        self.configure(bg=PANEL)
+        self.configure(bg=theme.PANEL)
         self.transient(app.root)
         self.minsize(px(520), px(440))
         # Wide enough for long templates and the preview columns (about 900 pixels at
@@ -123,7 +125,7 @@ class NamingDialog(tk.Toplevel):
         row = ttk.Frame(sel)
         row.pack(fill="x", pady=(px(4), 0))
         self.hex_size = px(96)
-        self.hex_canvas = tk.Canvas(row, width=self.hex_size, height=self.hex_size, bg=PANEL,
+        self.hex_canvas = tk.Canvas(row, width=self.hex_size, height=self.hex_size, bg=theme.PANEL,
                                     highlightthickness=0)
         self.hex_canvas.pack(side="left", anchor="n")
         words = ttk.Frame(row)
@@ -138,37 +140,19 @@ class NamingDialog(tk.Toplevel):
         test = ttk.Frame(box)
         test.pack(side="left", fill="both", expand=True)
         ttk.Label(test, text="A test hex: tick its tags", style="Muted.TLabel").pack(anchor="w")
-        tf = ttk.Frame(test)
-        tf.pack(fill="x", pady=(px(4), 0))
-        self.test_tree = ttk.Treeview(tf, show="tree", style="Check.Treeview", height=5,
-                                      selectmode="none")
-        sb = ttk.Scrollbar(tf, orient="vertical", command=self.test_tree.yview)
-        self.test_tree.configure(yscrollcommand=sb.set)
-        sb.pack(side="right", fill="y")
-        self.test_tree.pack(side="left", fill="x", expand=True)
-        self.test_tree.bind("<Button-1>", self._on_test_click)
-        self._checks = checkbox_images(px)
+        # The tag checklist, ticks only (10.03's rule, 10.05).
         self.test_tags = []
-        doc = self.doc
-        for tid in doc.walk():
-            self.test_tree.insert(doc.tags[tid].parent or "", "end", iid=tid,
-                                  text=" " + doc.tags[tid].name, image=self._checks["off"])
+        self.test_picker = TagPicker(test, self.app, height=5, on_change=self._on_test_tags,
+                                     wrap=half)
+        self.test_picker.pack(fill="x", pady=(px(4), 0))
+        self.test_tree = self.test_picker.tree
         self.test_name = ttk.Label(test, text="", font=self.app.fonts.big, wraplength=half,
                                    justify="left")
         self.test_name.pack(anchor="w", pady=(px(4), 0))
 
-    def _on_test_click(self, e):
-        tree = self.test_tree
-        iid = tree.identify_row(e.y)
-        if not iid or "indicator" in tree.identify_element(e.x, e.y):
-            return None   # the arrow opens and closes as usual
-        if iid in self.test_tags:
-            self.test_tags.remove(iid)
-        else:
-            self.test_tags.append(iid)
-        tree.item(iid, image=self._checks["on" if iid in self.test_tags else "off"])
+    def _on_test_tags(self, tags):
+        self.test_tags = list(tags)
         self.update_example()
-        return "break"
 
     def update_example(self, tpl=None):
         """Draw the selected hex and name both hexes under the template being edited."""
@@ -180,7 +164,7 @@ class NamingDialog(tk.Toplevel):
         c.delete("all")
         h = self.app.selection.anchor
         if h not in doc.view_set:
-            self.sel_name.configure(text="No hex selected", foreground=MUTED)
+            self.sel_name.configure(text="No hex selected", foreground=theme.MUTED)
             self.sel_tags.configure(text="Select a hex on the map to see it here.")
         else:
             cx = cy = s / 2.0
@@ -191,7 +175,8 @@ class NamingDialog(tk.Toplevel):
                 a = math.radians(60 * i - (30 if pointy else 0))
                 pts += [cx + r * math.cos(a), cy + r * math.sin(a)]
             fill = self.app.renderer.display_colors(h)[0] if h in doc.view_set else CELL
-            c.create_polygon(pts, fill=fill_color(fill) or fill or CELL, outline=FIELD, width=2)
+            c.create_polygon(pts, fill=fill_color(fill) or fill or CELL, outline=theme.FIELD,
+                             width=2)
             family = self.app.fonts.ui.actual("family")
             for icon, _src in doc.shown_icons(h):
                 draw_icon(c, icon, cx, cy, r, pointy, fill, family, ())
@@ -199,13 +184,13 @@ class NamingDialog(tk.Toplevel):
             if named:
                 self.sel_name.configure(text=f"{name}  (typed name)", foreground="")
             elif problem:
-                self.sel_name.configure(text="Fix the template first.", foreground=MUTED)
+                self.sel_name.configure(text="Fix the template first.", foreground=theme.MUTED)
             else:
                 self.sel_name.configure(text=doc.resolve_template(tpl, h)[0], foreground="")
             tags = ", ".join(doc.tags[t].name for t in doc.all_tags(h) if t in doc.tags)
             self.sel_tags.configure(text=f"Hex ({h[0]}, {h[1]}): " + (tags or "no tags"))
         if problem:
-            self.test_name.configure(text="Fix the template first.", foreground=MUTED)
+            self.test_name.configure(text="Fix the template first.", foreground=theme.MUTED)
         else:
             self.test_name.configure(text=doc.resolve_template(tpl, None,
                                                                tags=list(self.test_tags))[0],
@@ -253,13 +238,14 @@ class NamingDialog(tk.Toplevel):
         for h in doc.view_order:
             if len(out) > SAMPLES:
                 break
-            if not doc.all_tags(h):
+            if not doc.all_tags(h) and doc.swatch_name(h) is None:
                 continue
             name = doc.resolve_template(tpl, h)[0]
             if name not in seen:
                 seen.add(name)
                 out.append(h)
-        blank = next((h for h in doc.view_order if not doc.all_tags(h)), None)
+        blank = next((h for h in doc.view_order
+                      if not doc.all_tags(h) and doc.swatch_name(h) is None), None)
         if blank is not None and len(out) <= SAMPLES and blank not in out:
             out.append(blank)
         return out

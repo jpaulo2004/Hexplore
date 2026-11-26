@@ -1,9 +1,8 @@
 """The Layers section of the left panel: the map's Levels, top of the stack first,
-and its Scales, biggest hexes first.
+and its image layers (the Scales have their own section since 10.11, scales_panel.py).
 
-Click a Level to work on it. Adding, renaming, moving and deleting Levels and
-changing the Scales change the map (Paint only, like the tag library); showing
-another Level or Scale doesn't.
+Click a Level to work on it. Adding, renaming, moving and deleting Levels change the map
+(Paint only, like the tag library); showing another Level doesn't.
 
 Like layers in a paint program (7.16), each Level's row has an eye, which shows or
 hides it under or over the working Level, and an opacity (the % on the right):
@@ -20,21 +19,17 @@ from tkinter import messagebox, ttk
 
 from ..images import MIN_SIZE
 from ..model import EDIT_LEVELS, TagError
-from ..hexmath import MAX_ACROSS
-from ..sheets import DEFAULT_ACROSS, FIT_ONE, FIT_SHARED, FITS, SURFACE
-from .dialogs import ScaleDialog, StringDialog
+from ..sheets import SURFACE
+from .dialogs import StringDialog
 from .drag_reorder import THRESHOLD, for_treeview
+from .fit import Flow
 from .icon_images import icon_image, scale_of
-from .widgets import Chevron, Description, TreeTooltip
-from .theme import ACCENT, MUTED
+from .widgets import Description, TreeTooltip
+from . import theme
 
 IMAGE_FG = "#c9b98f"   # image layers' rows: a warm grey, apart from the Levels
 
 SCRUB_PX = 2   # pixels (before scaling) of a sideways drag per 1% of opacity
-# Names suggested for new Scales, biggest first (7.20): a larger Scale gets the next
-# name up from the top one, a smaller the next down from the smallest.
-SCALE_NAMES = ("World", "Continent", "Kingdom", "Region", "Local", "Town", "Street",
-               "Building", "Room")
 
 
 class LayersPanel:
@@ -51,10 +46,10 @@ class LayersPanel:
                                  style="Levels.Treeview", columns=("opacity",))
         self.tree.column("#0", stretch=True)
         self.tree.column("opacity", width=px(46), anchor="e", stretch=False)
-        self.tree.tag_configure("shown", foreground=ACCENT, font=app.fonts.bold)
-        self.tree.tag_configure("empty", foreground=MUTED)
+        self.tree.tag_configure("shown", foreground=theme.ACCENT, font=app.fonts.bold)
+        self.tree.tag_configure("empty", foreground=theme.MUTED)
         self.tree.tag_configure("image", foreground=IMAGE_FG)
-        self.tree.tag_configure("picked", foreground=ACCENT)
+        self.tree.tag_configure("picked", foreground=theme.ACCENT)
         # Each row's eye, % and name say what they do (9.06).
         TreeTooltip(self.tree, self._row_tip)
         self.image = None   # the image layer picked in the list, or None (8.15)
@@ -64,8 +59,8 @@ class LayersPanel:
                      for k in ("shown", "hidden", "working")}
         sb = ttk.Scrollbar(frame, orient="vertical", command=self.tree.yview)
         self.tree.configure(yscrollcommand=sb.set)
+        sb.pack(side="right", fill="y")   # first, so it keeps its room (10.12)
         self.tree.pack(side="left", fill="x", expand=True)
-        sb.pack(side="right", fill="y")
         self.tree.bind("<<TreeviewSelect>>", self._on_pick)
         self.tree.bind("<Double-1>", self._on_double)
         # The eye and the % come first, so a press on them neither picks the row nor
@@ -95,62 +90,7 @@ class LayersPanel:
         self.image_note = Description(parent, app, "layers.images", wrap=px(300))
         self.image_note.pack(anchor="w", pady=(px(4), 0))
 
-        ttk.Label(parent, text="Scales", style="Sub.TLabel").pack(anchor="w",
-                                                                  pady=(px(12), px(3)))
-        self.scale_tree = ttk.Treeview(parent, show="tree", height=3, selectmode="browse")
-        self.scale_tree.tag_configure("shown", foreground=ACCENT, font=app.fonts.bold)
-        self.scale_tree.pack(fill="x")
-        self.scale_tree.bind("<<TreeviewSelect>>", self._on_pick_scale)
-        self.scale_buttons = []
-        for row in ((("Rename...", self.rename_scale), ("Size...", self.resize_scale)),
-                    (("Add larger", lambda: self.add_scale(larger=True)),
-                     ("Add smaller", self.add_scale)),
-                    (("Remove largest", lambda: self.remove_scale("top")),
-                     ("Remove smallest", self.remove_scale))):
-            f = ttk.Frame(parent)
-            f.pack(fill="x", pady=(px(6), 0))
-            for text, cmd in row:
-                b = ttk.Button(f, text=text, style="Small.TButton", takefocus=0, command=cmd)
-                b.pack(side="left", padx=(0, px(4)))
-                self.scale_buttons.append(b)
-        self.scale_note = Description(parent, app, "layers.scales", wrap=px(300))
-        self.scale_note.pack(anchor="w", pady=(px(4), 0))
-        # A small fold under the Scales for options few will need (7.22). It starts
-        # closed; its header says when an option in it is on.
-        self.adv_bar = ttk.Frame(parent, cursor="hand2")
-        self.adv_bar.pack(anchor="w", pady=(px(8), 0))
-        self.adv_chevron = Chevron(self.adv_bar, px, 10, "right")
-        self.adv_chevron.pack(side="left", padx=(0, px(3)))
-        self.adv_head = ttk.Label(self.adv_bar, text="", style="Sub.TLabel", cursor="hand2")
-        self.adv_head.pack(side="left")
-        for w in (self.adv_bar, self.adv_chevron, self.adv_head):
-            w.bind("<Button-1>", lambda e: self.toggle_advanced())
-        self.adv_body = ttk.Frame(parent)
-        self.around_var = tk.BooleanVar(value=bool(app.settings.get("show_around")))
-        ttk.Checkbutton(self.adv_body, text="Show the big hexes around",
-                        variable=self.around_var, takefocus=0,
-                        command=self._around_changed).pack(anchor="w", pady=(px(4), 0))
-        self.adv_open = False
-        self._advanced_head()
         self._refreshing = False
-
-    # ------------------------------------------------------------ advanced fold (7.22)
-    def _advanced_head(self):
-        self.adv_chevron.set("down" if self.adv_open else "right")
-        on = "    big hexes around shown" if self.around_var.get() else ""
-        self.adv_head.configure(text=f"Advanced{on}")
-
-    def toggle_advanced(self):
-        self.adv_open = not self.adv_open
-        if self.adv_open:
-            self.adv_body.pack(anchor="w", fill="x", after=self.adv_bar)
-        else:
-            self.adv_body.pack_forget()
-        self._advanced_head()
-
-    def _around_changed(self):
-        self.app.set_show_around(self.around_var.get())
-        self._advanced_head()
 
     # ------------------------------------------------------------ eyes and opacity
     def refresh_stack(self):
@@ -351,7 +291,6 @@ class LayersPanel:
                               else ["!disabled"])
         self.refresh_images_note()
         self.show_place()
-        self.refresh_scales()
 
     # ------------------------------------------------------------ an image's place (8.16)
     PLACE_FIELDS = (("X", "x", 0.5), ("Y", "y", 0.5), ("Width", "width", 0.5),
@@ -364,32 +303,37 @@ class LayersPanel:
         box = self.place_box = ttk.Frame(parent)
         self._place_after = after
         self.place_vars, self.place_spins, self._shown_text = {}, {}, {}
-        for i, (label, key, step) in enumerate(self.PLACE_FIELDS):
-            row, col = divmod(i, 2)
+        # Each name with its box, side by side, two to a line in a wide panel and one in
+        # a narrow one (fit.Flow, 10.12; a grid of two columns until then). The names
+        # are as wide as the longest, so the boxes line up.
+        pairs = ttk.Frame(box)
+        pairs.pack(fill="x")
+        chars = max(len(label) for label, _key, _step in self.PLACE_FIELDS)
+        for label, key, step in self.PLACE_FIELDS:
+            pair = ttk.Frame(pairs)
+            pair.pack(side="left", padx=(0, px(10)))
             var = self.place_vars[key] = tk.StringVar()
-            ttk.Label(box, text=label).grid(row=row, column=2 * col, sticky="w",
-                                            padx=(0 if col == 0 else px(10), px(4)), pady=px(2))
+            ttk.Label(pair, text=label, width=chars).pack(side="left", padx=(0, px(4)))
             if key == "rotation":
-                sp = ttk.Spinbox(box, textvariable=var, from_=0, to=359, increment=step,
+                sp = ttk.Spinbox(pair, textvariable=var, from_=0, to=359, increment=step,
                                  wrap=True, width=7, command=lambda k=key: self._place_typed(k))
             else:
                 low = MIN_SIZE if key in ("width", "height") else -1e6
-                sp = ttk.Spinbox(box, textvariable=var, from_=low, to=1e6, increment=step,
+                sp = ttk.Spinbox(pair, textvariable=var, from_=low, to=1e6, increment=step,
                                  width=7, command=lambda k=key: self._place_typed(k))
-            sp.grid(row=row, column=2 * col + 1, sticky="w", pady=px(2))
+            sp.pack(side="left", pady=px(2))
             for ev in ("<Return>", "<KP_Enter>", "<FocusOut>"):
                 sp.bind(ev, lambda e, k=key: self._place_typed(k))
             self.place_spins[key] = sp
         self.lock_var = tk.BooleanVar(value=False)
-        ttk.Checkbutton(box, text="Lock", variable=self.lock_var, takefocus=0,
-                        command=self._lock_changed).grid(row=2, column=2, columnspan=2,
-                                                         sticky="w", padx=(px(10), 0))
+        ttk.Checkbutton(pairs, text="Lock", variable=self.lock_var, takefocus=0,
+                        command=self._lock_changed).pack(side="left")
+        Flow(pairs, px(2))
         Description(box, self.app, "layers.place", wrap=px(300),
                     text="Center and size in base Scale hexes, rotation in degrees.",
                     more="On the map: drag the picture to move it, a corner to resize it "
                          "(Shift keeps its shape), the round knob to turn it (Shift: 15° "
-                         "steps).").grid(row=3, column=0, columnspan=4, sticky="w",
-                                         pady=(px(3), 0))
+                         "steps).").pack(anchor="w", pady=(px(3), 0))
 
     def show_place(self, place=None):
         """Show the picked image's place in the number boxes (`place` while it is being
@@ -456,148 +400,6 @@ class LayersPanel:
             self.image_note.set("Images sit among the Levels but have no hexes.",
                                 "So an image is never the Level you work on. Click one to "
                                 "pick it.")
-
-    # ------------------------------------------------------------ scales
-    def refresh_scales(self):
-        """The Scales, biggest first, numbered from the base (iids are the numbers)."""
-        doc, tree = self.doc, self.scale_tree
-        self._refreshing = True
-        tree.delete(*tree.get_children())
-        k = doc.sheet.scale
-        many = len(doc.scales) > 1
-        for i in range(doc.top_scale, doc.bottom_scale + 1):
-            sc = doc.scale_of(i)
-            text = sc.name
-            if i != doc.top_scale:
-                text += f"    {sc.across} across"
-                if sc.fit == FIT_SHARED:
-                    text += ", shared rows"
-            if i == 0 and many:
-                text += "    (base)"
-            tree.insert("", "end", iid=str(i), text=text, tags=("shown",) if i == k else ())
-        tree.selection_set(str(k))
-        tree.configure(height=max(2, min(6, len(doc.scales))))
-        self._refreshing = False
-        back = self.app.shortcut_text("scale.up")
-        self.scale_note.set(
-            "Alt+click a hex to see it at the next smaller Scale.",
-            "The base Scale holds the grid. It and the Scales above it are shown whole: "
-            f"click one here. {back + ' or ' if back else ''}A Scale higher in this list goes "
-            "back up. Hexes show their big hex's paint and tags until you give them their "
-            "own.")
-        self.scale_buttons[-2].state(["disabled"] if doc.top_scale == 0 else ["!disabled"])
-        self.scale_buttons[-1].state(["disabled"] if doc.bottom_scale == 0 else ["!disabled"])
-
-    def _on_pick_scale(self, e):
-        if self._refreshing:
-            return
-        sel = self.scale_tree.selection()
-        if not sel:
-            return
-        k = int(sel[0])
-        if k != self.doc.sheet.scale:
-            self.app.show_scale(k)
-            if self.doc.sheet.scale != k:
-                self.refresh_scales()
-
-    def _picked_scale(self):
-        sel = self.scale_tree.selection()
-        return int(sel[0]) if sel else self.doc.sheet.scale
-
-    def rename_scale(self):
-        if not self._allowed():
-            return
-        k = self._picked_scale()
-        name = StringDialog(self.tree, self.app.px, "Rename scale", "New name:",
-                            self.doc.scale_name(k)).show()
-        if name is not None:
-            self.doc.rename_scale(k, name)
-
-    def resize_scale(self):
-        if not self._allowed():
-            return
-        doc = self.doc
-        k = self._picked_scale()
-        if k == doc.top_scale:
-            messagebox.showinfo("Scale size", f"{doc.scale_name(k)} is the biggest Scale, so "
-                                "it has no size of its own: each Scale's size says how many "
-                                "of its hexes fit across one of the Scale above. The grid "
-                                "is set in the Grid section.", parent=self.tree)
-            return
-        name, above, sc = doc.scale_name(k), doc.scale_name(k - 1), doc.scale_of(k)
-        got = ScaleDialog(self.tree, self.app.px, "Scale size and fit",
-                          f"How {name} hexes sit in {above} hexes:", None, sc.across,
-                          f"How many {name} hexes fit across one {above} hex (2 to "
-                          f"{MAX_ACROSS}).", sc.fit).show()
-        if got is None:
-            return
-        try:
-            doc.set_across(k, got[1], got[2])
-        except TagError as exc:
-            messagebox.showinfo("Scale size", str(exc), parent=self.tree)
-
-    def _suggest_name(self, larger):
-        """A name for a new Scale: the next up (or down) from the end it joins, if that
-        name is on the SCALE_NAMES ladder, else Region (or Local); never one in use."""
-        doc = self.doc
-        end = doc.scale_name(doc.top_scale if larger else doc.bottom_scale)
-        step = -1 if larger else 1
-        name = "Region" if larger else "Local"
-        if end in SCALE_NAMES:
-            i = SCALE_NAMES.index(end) + step
-            name = SCALE_NAMES[i] if 0 <= i < len(SCALE_NAMES) else name
-        taken = {sc.name for sc in doc.scales}
-        base, n = name, 2
-        while name in taken:
-            name, n = f"{base} {n}", n + 1
-        return name
-
-    def add_scale(self, larger=False):
-        """Add a Scale above the biggest (larger) or below the smallest: asks its name
-        and size."""
-        if not self._allowed():
-            return
-        doc = self.doc
-        if larger:
-            end = doc.scale_name(doc.top_scale)
-            prompt = f"A Scale above {end}, with bigger hexes:"
-            size = f"How many {end} hexes fit across one hex of the new Scale."
-        else:
-            end = doc.scale_name(doc.bottom_scale)
-            prompt = f"A Scale below {end}, with smaller hexes:"
-            size = f"How many hexes of the new Scale fit across one {end} hex."
-        settings = self.app.settings
-        fit = settings.get("scale_fit")   # the fit chosen last time (7.21)
-        got = ScaleDialog(self.tree, self.app.px, "New scale", prompt,
-                          self._suggest_name(larger), DEFAULT_ACROSS, size,
-                          fit if fit in FITS else FIT_ONE).show()
-        if got is None:
-            return
-        settings.set("scale_fit", got[2])
-        if larger:
-            doc.add_larger_scale(*got)
-        else:
-            doc.add_scale(*got)
-
-    def remove_scale(self, end="bottom"):
-        if not self._allowed():
-            return
-        doc = self.doc
-        k = doc.bottom_scale if end == "bottom" else doc.top_scale
-        if k == 0:
-            messagebox.showinfo("Remove scale", "The base Scale holds the map's grid; it "
-                                "stays.", parent=self.tree)
-            return
-        n = sum(len(cells) for (lid, s), cells in doc.layers.items() if s == k)
-        if n and not messagebox.askyesno(
-                "Remove scale", f"Remove the {doc.scale_name(k)} Scale and its {n} "
-                f"hex{'es' if n != 1 else ''} on every Level? You can undo this.",
-                parent=self.tree):
-            return
-        try:
-            doc.remove_scale(end)
-        except TagError as exc:
-            messagebox.showinfo("Remove scale", str(exc), parent=self.tree)
 
     def _on_pick(self, e):
         if self._refreshing:

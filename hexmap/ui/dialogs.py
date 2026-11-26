@@ -18,10 +18,11 @@ from ..movement import TRAVEL, tag_movement
 from ..photos import MODES, PhotoFill, fill_color
 from ..render import draw_icon, marker_icon
 from .place import center_window
-from .theme import BORDER, PALETTE, PANEL
+from .theme import PALETTE
 from .tips import tip
 from .widgets import (Description, Section, first_text_box, is_text_box, make_text,
                       swatch_image, take_typing)
+from . import theme
 
 TOP_LEVEL = "(top level)"
 
@@ -36,7 +37,7 @@ class Dialog(tk.Toplevel):
         self.px = px
         self.result = None
         self.title(title)
-        self.configure(bg=PANEL)
+        self.configure(bg=theme.PANEL)
         self.transient(parent.winfo_toplevel())
         self.resizable(False, False)
         self.body = ttk.Frame(self, padding=(px(18), px(16), px(18), px(8)))
@@ -132,7 +133,7 @@ class PillowInstallDialog(tk.Toplevel):
         self.on_success = on_success
         self.job = deps.InstallJob()
         self.title("Installing Pillow")
-        self.configure(bg=PANEL)
+        self.configure(bg=theme.PANEL)
         self.transient(parent.winfo_toplevel())
         self.resizable(False, False)
         body = ttk.Frame(self, padding=(px(18), px(16)))
@@ -224,6 +225,32 @@ class ConfirmDialog(Dialog):
     def ok(self):
         self.result = (True, self.skip_var.get())
         self.close()
+
+
+class NoticeDialog(Dialog):
+    """A warning that lets you carry on (10.03), with "Don't ask again" (8.04): OK, or
+    `alt` for something to do about it. The result is ("ok" or "alt", don't ask again);
+    closing the window is OK."""
+
+    def __init__(self, parent, px, title, text, alt):
+        super().__init__(parent, title, px)
+        ttk.Label(self.body, text=text, wraplength=px(380), justify="left").pack(anchor="w")
+        self.skip_var = tk.BooleanVar(value=False)
+        ttk.Checkbutton(self.body, text="Don't ask again", variable=self.skip_var).pack(
+            anchor="w", pady=(px(14), 0))
+        self.add_button(alt, lambda: self._answer("alt"))
+        self.add_button("OK", self.ok, default=True)
+        self.bind("<Return>", lambda e: self.ok())
+
+    def _answer(self, what):
+        self.result = (what, self.skip_var.get())
+        self.close()
+
+    def ok(self):
+        self._answer("ok")
+
+    def cancel(self):
+        self._answer("ok")
 
 
 class ChoiceDialog(Dialog):
@@ -354,12 +381,12 @@ class MarkerDialog(Dialog):
         self.code = ttk.Label(row, text="")
         self.code.pack(side="left", padx=(px(8), 0))
         s = px(56)
-        self.preview = tk.Canvas(g, width=s, height=s, bg=PANEL, highlightthickness=0)
+        self.preview = tk.Canvas(g, width=s, height=s, bg=theme.PANEL, highlightthickness=0)
         self.preview.grid(row=0, column=2, rowspan=2, padx=(px(14), 0))
         self.random_var = None
         if random is not None:
             self.random_var = tk.BooleanVar(value=bool(random))
-            ttk.Checkbutton(g, text="Random hues (each new link gets its own color)",
+            ttk.Checkbutton(g, text="Random hues (each new portal gets its own color)",
                             variable=self.random_var, command=self._draw).grid(
                 row=2, column=0, columnspan=3, sticky="w", pady=(px(6), 0))
         if note:
@@ -478,10 +505,12 @@ class TagDialog(Dialog):
     For a new tag pass tag_id=None and the suggested parent. The result is a dict
     with name, scope, parent, fields, color, photo, icon, movement and advanced. A new
     tag made from Hex details passes `tick_text`: a ticked box under Parent ("Put it
-    on this hex"), whose answer is the result's "tick".
+    on this hex"), whose answer is the result's "tick". `give_look` opens the Advanced
+    section with its switch on (the quiet-tag warning's "Give it a look...", 10.03).
     """
 
-    def __init__(self, parent, app, tag_id=None, parent_id=None, tick_text=None):
+    def __init__(self, parent, app, tag_id=None, parent_id=None, tick_text=None,
+                 give_look=False):
         px = app.px
         doc = app.doc
         self.app = app
@@ -574,7 +603,7 @@ class TagDialog(Dialog):
         # but don't count; values the tag inherits from its parents still apply.
         advf = ttk.Frame(g)
         advf.grid(row=row, column=0, columnspan=2, sticky="ew")
-        self.advanced_section = Section(advf, "Advanced", px, collapsed=True)
+        self.advanced_section = Section(advf, "Advanced", px, collapsed=not give_look)
         a = self.advanced_section.body
         a.columnconfigure(1, weight=1)
         arow = 0
@@ -583,7 +612,7 @@ class TagDialog(Dialog):
             ttk.Label(a, text=text).grid(row=arow, column=0, sticky="nw", padx=(0, px(12)),
                                          pady=px(4))
 
-        self.advanced_var = tk.BooleanVar(value=bool(tag and tag.advanced))
+        self.advanced_var = tk.BooleanVar(value=bool(tag and tag.advanced) or give_look)
         self.advanced_check = ttk.Checkbutton(a, text="Use advanced features for this tag",
                                               variable=self.advanced_var,
                                               command=self._sync_advanced)
@@ -597,7 +626,7 @@ class TagDialog(Dialog):
         cf = ttk.Frame(a)
         cf.grid(row=arow, column=1, sticky="w", pady=px(4))
         s = px(22)
-        self.color_canvas = tk.Canvas(cf, width=s, height=s, bg=PANEL, highlightthickness=0)
+        self.color_canvas = tk.Canvas(cf, width=s, height=s, bg=theme.PANEL, highlightthickness=0)
         self.color_canvas.pack(side="left")
         ttk.Button(cf, text="Choose...", style="Small.TButton", command=self._choose_color).pack(
             side="left", padx=(px(8), 0))
@@ -610,7 +639,7 @@ class TagDialog(Dialog):
         for col in PALETTE:
             img = swatch_image(px(18), col)
             self._quick_images.append(img)
-            b = tk.Label(quick, image=img, bg=PANEL, cursor="hand2", bd=0)
+            b = tk.Label(quick, image=img, bg=theme.PANEL, cursor="hand2", bd=0)
             b.pack(side="left", padx=1)
             b.bind("<Button-1>", lambda e, c=col: self.advanced_var.get() and self._set_color(c))
         arow += 1
@@ -621,7 +650,7 @@ class TagDialog(Dialog):
         alabel("Photo")
         phf = ttk.Frame(a)
         phf.grid(row=arow, column=1, sticky="w", pady=px(4))
-        self.photo_canvas = tk.Canvas(phf, width=px(34), height=px(34), bg=PANEL,
+        self.photo_canvas = tk.Canvas(phf, width=px(34), height=px(34), bg=theme.PANEL,
                                       highlightthickness=0)
         self.photo_canvas.pack(side="left")
         ttk.Button(phf, text="Choose...", style="Small.TButton", command=self._choose_photo).pack(
@@ -643,7 +672,7 @@ class TagDialog(Dialog):
         icf = ttk.Frame(a)
         icf.grid(row=arow, column=1, sticky="w", pady=px(4))
         s2 = px(34)
-        self.icon_canvas = tk.Canvas(icf, width=s2, height=s2, bg=PANEL, highlightthickness=0)
+        self.icon_canvas = tk.Canvas(icf, width=s2, height=s2, bg=theme.PANEL, highlightthickness=0)
         self.icon_canvas.pack(side="left")
         ttk.Button(icf, text="Set...", style="Small.TButton", command=self._edit_icon).pack(
             side="left", padx=(px(8), 0))
@@ -874,7 +903,7 @@ class TagDialog(Dialog):
         elif color:
             c.create_polygon(pts, fill="", outline=color, width=3)
         else:
-            c.create_polygon(pts, fill="", outline=BORDER, width=2)
+            c.create_polygon(pts, fill="", outline=theme.BORDER, width=2)
         if self.color:
             self.color_note.configure(text=self.color)
         elif inherited:
@@ -902,7 +931,7 @@ class TagDialog(Dialog):
                 a = math.radians(60 * i - 30)
                 pts += [s / 2 + s * 0.46 * math.cos(a), s / 2 + s * 0.46 * math.sin(a)]
             c.create_polygon(pts, fill=self.photo.avg if self.photo else "",
-                             outline=BORDER, width=1 if self.photo else 2)
+                             outline=theme.BORDER, width=1 if self.photo else 2)
         self.photo_mode_cb.state(["!disabled"] if self.photo and self.advanced_var.get()
                                  else ["disabled"])
         self.photo_note.configure(text="The photo is shown instead of the color." if self.photo
@@ -939,7 +968,7 @@ class TagDialog(Dialog):
             a = math.radians(60 * i - 30)
             pts += [s / 2 + s * 0.47 * math.cos(a), s / 2 + s * 0.47 * math.sin(a)]
         base = (self.photo.avg if self.photo else self.color) or CELL
-        c.create_polygon(pts, fill=base, outline=BORDER)
+        c.create_polygon(pts, fill=base, outline=theme.BORDER)
         if icon is not None:
             shown = icon.copy()
             shown.x = shown.y = 0.0

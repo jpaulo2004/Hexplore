@@ -1,34 +1,40 @@
-"""The Path tool (9.13): draw rivers, roads and trails over the map.
+"""The Route Tool (9.13, 10.08): draw rivers, roads and trails over the map. It only
+draws: routes are erased with Erase (10.09).
 
-Drag across the map: a Between path snaps corner to corner along the hexes' edges, a
-Through path center to center. Going back over the last point takes it off; letting go
-finishes the path (one undo step). A drag that starts on a path's end extends it, one
-that ends on another path's end joins them. Shift+drag takes off the parts of paths it
-crosses. Esc while dragging cancels. Right-click a path for Rename..., Change style and
-Delete. The options row has the style strip (River, Stream, Road and Trail, then your
-own, then the + that makes a new style) and the Between hexes / Through hexes switch,
-which starts at the picked style's own placement. The document does the editing
-(Document.draw_path, cut_paths...)."""
+Drag across the map: a Between route snaps corner to corner along the hexes' edges, a
+Through route center to center. Going back over the last point takes it off; letting go
+finishes the route (one undo step). A drag that starts on a route's end (within its
+click zone) extends it, in its own kind and style; one that ends on another route's end
+joins them. Esc while dragging cancels. Right-click a route for its name, Rename... and
+Change style. The route under the pointer lights up. The options row has the route
+palette dropdown and the strip of its styles (10.07, then the + that makes a new style)
+and the Between hexes / Through hexes switch, which starts at the picked style's own
+placement. The document does the editing (Document.draw_path...).
+
+The click zone (10.08): a route is under the pointer within a quarter of a hex of its
+line's edge, never less than 10 px at 100% display scale; where zones overlap the
+nearer line wins. Only the routes touching hexes near the pointer are looked at."""
 
 import math
 import tkinter as tk
 from tkinter import ttk
 
 from ..colors import ERASE
-from ..hexmath import hex_line
+from ..hexmath import hex_line, hex_range
 from ..model import EDIT_PATHS
-from ..path_draw import MISSING_STYLE, near_segment
-from ..paths import BETWEEN, THROUGH, corner_hexes, corner_neighbors, hex_corners, segments
+from ..path_draw import MISSING_STYLE, near_segment, widths
+from ..paths import (BETWEEN, MAX_WIDTH, THROUGH, WAVY, corner_hexes, corner_neighbors,
+                     hex_corners, segments)
 from ..render import stroke_path
 from .icon_images import icon_image, scale_of
 from .swatch_strip import Strip
-from .theme import ACCENT
 from .tips import tip
+from . import theme
 
 KIND_NAMES = {BETWEEN: "Between hexes", THROUGH: "Through hexes"}
-KIND_TIPS = {BETWEEN: "The next path runs along the hexes' edges, corner to corner, and "
+KIND_TIPS = {BETWEEN: "The next route runs along the hexes' edges, corner to corner, and "
                       "gives its tags to the hexes on both sides",
-             THROUGH: "The next path runs through the hexes, center to center, and gives "
+             THROUGH: "The next route runs through the hexes, center to center, and gives "
                       "its tags to the hexes it crosses"}
 MAX_ROUTE = 60   # corners walked toward the pointer in one motion event, at most
 
@@ -42,16 +48,16 @@ def style_text(doc, st):
 
 
 class PathStrip(Strip):
-    """The path styles: the four built in, then yours and the map's; the + makes a new
-    one (9.14), and right-click offers Edit style..., Rename... and Delete."""
+    """The styles of the route palette on show (10.07); the + makes a new one (9.14),
+    and right-click offers Edit style..., Rename... and Delete."""
 
     def __init__(self, parent, app, tooltips=False, on_add=None, max_width=None):
-        super().__init__(parent, app, tooltips, on_add, "Make a new path style", max_width)
+        super().__init__(parent, app, tooltips, on_add, "Make a new route style", max_width)
         for b in ("<Button-3>",) + (("<Button-2>",) if app.is_mac else ()):
             self.canvas.bind(b, lambda e: app.path_style_menu(self, e))
 
     def items(self):
-        return self.app.doc.all_path_styles()
+        return self.app.route_styles()
 
     def draw_item(self, i, st, x, tag):
         c, s = self.canvas, self.s
@@ -71,11 +77,22 @@ class PathStrip(Strip):
 
 
 class PathBar(ttk.Frame):
-    """The Path tool's options row: the style strip, a divider and the placement switch."""
+    """The Route Tool's options row (10.07), like the Swatch Tool's: the route palette
+    dropdown (Paint's ends with Edit route palettes...), the strip of its styles with the
+    + at the end, a divider and the placement switch."""
 
-    def __init__(self, parent, app, style="Toolbar.TFrame", tooltips=True):
+    def __init__(self, parent, app, style="Toolbar.TFrame", tooltips=True, edit_entry=True,
+                 width=11):
         super().__init__(parent, style=style)
         px = app.px
+        self.app = app
+        self.edit_entry = edit_entry
+        self._ids = []
+        self.palette_cb = ttk.Combobox(self, state="readonly", width=width, takefocus=0)
+        self.palette_cb.pack(side="left", padx=(0, px(6)))
+        self.palette_cb.bind("<<ComboboxSelected>>", self._pick)
+        tip(self.palette_cb, "The route palette the strip shows" + (
+            "; Edit route palettes... is at the end of the list" if edit_entry else ""))
         for kind in (THROUGH, BETWEEN):   # packed from the right
             b = ttk.Radiobutton(self, text=KIND_NAMES[kind], value=kind,
                                 variable=app.path_kind_var, takefocus=0)
@@ -84,6 +101,27 @@ class PathBar(ttk.Frame):
         ttk.Separator(self, orient="vertical").pack(side="right", fill="y", padx=(px(6), 0))
         self.strip = PathStrip(self, app, tooltips=tooltips, on_add=app.new_path_style)
         self.strip.pack(side="left")
+
+    def refresh(self):
+        """The dropdown's palettes and the one on show, and the strip."""
+        app = self.app
+        pals = app.doc.all_route_palettes()
+        self._ids = [p.id for p in pals]
+        self.palette_cb.configure(values=[p.name for p in pals] + (
+            ["Edit route palettes..."] if self.edit_entry else []))
+        if app.route_palette in self._ids:
+            self.palette_cb.current(self._ids.index(app.route_palette))
+        self.strip.redraw()
+
+    def _pick(self, e):
+        self.palette_cb.selection_clear()
+        i = self.palette_cb.current()
+        self.app.map_view.canvas.focus_set()
+        if 0 <= i < len(self._ids):
+            self.app.use_route_palette(self._ids[i])
+        else:   # Edit route palettes...: the name on show goes back
+            self.refresh()
+            self.app.open_route_palettes()
 
 
 # ------------------------------------------------------------ snapping
@@ -153,33 +191,118 @@ def end_at(doc, kind, point, skip=None):
     return None
 
 
-def path_near(view, x, y, slack=None):
-    """The newest path on the sheet whose line passes within a few pixels of (x, y)."""
-    renderer, doc = view.renderer, view.app.doc
-    for p in reversed(doc.sheet_paths()):
-        pts = renderer.path_screen(p)
+# ------------------------------------------------------------ the click zone (10.08)
+def click_zone(view):
+    """How far from a route's line (its edge) the pointer may be and still be on the
+    route: a quarter of a hex (the hex size), never less than 10 px at 100% display
+    scale."""
+    return max(view.px(10), view.size * 0.25)
+
+
+def route_reach(style, size):
+    """Half the width a route's line takes on screen (its border included), plus the
+    swing of a wavy one: where its edge is, from the middle of the line."""
+    w, border = widths(style, size)
+    half = max(w, border) / 2.0
+    return half + (max(1.0, size * 0.08) if style.line == WAVY else 0.0)
+
+
+def candidates(view, x, y, zone):
+    """The sheet's routes that could be within `zone` of (x, y): the ones touching the
+    hexes around the pointer (`Document.paths_touching`), not every route on the map."""
+    size = view.size
+    # The widest a line's edge can be from its middle, and how many hexes away (by steps)
+    # a route touching them could still pass that near: hex centers n steps apart are at
+    # least 1.5 n sizes apart, and a touched hex's center is within a size of its line.
+    reach = zone + MAX_WIDTH * size * 0.8 + 2 + size * 0.08
+    rings = int(math.ceil(reach / (1.5 * size) + 1.34))
+    return view.app.doc.paths_touching(hex_range(view.view.hex_at(x, y), rings))
+
+
+def routes_near(view, x, y, zone=None):
+    """[(distance from the line's edge, route)] for the routes on the sheet whose click
+    zone (x, y) is in, the nearest first; among equals (the pointer on both lines) the
+    newest, drawn on top, first."""
+    doc, renderer = view.app.doc, view.renderer
+    zone = click_zone(view) if zone is None else zone
+    out = []
+    for rank, p in enumerate(candidates(view, x, y, zone)):
         st = doc.path_style(p.style) or MISSING_STYLE
-        tol = (slack or view.px(6)) + st.width * view.size / 2
-        if any(near_segment(x, y, *a, *b) <= tol for a, b in zip(pts, pts[1:])):
-            return p
+        reach = route_reach(st, view.size)
+        far = zone + reach   # segments whose box is farther than this can't count
+        best = None
+        pts = renderer.path_screen(p)
+        for (ax, ay), (bx, by) in zip(pts, pts[1:]):
+            if (x < min(ax, bx) - far or x > max(ax, bx) + far
+                    or y < min(ay, by) - far or y > max(ay, by) + far):
+                continue
+            d = near_segment(x, y, ax, ay, bx, by)
+            if best is None or d < best:
+                best = d
+        if best is not None and best - reach <= zone:
+            out.append((max(0.0, best - reach), -rank, p))
+    out.sort(key=lambda t: (t[0], t[1]))
+    return [(d, p) for d, _r, p in out]
+
+
+def sections_near(view, x, y, zone=None):
+    """The steps (frozensets of two points, as `paths.segments`) of the sheet's routes
+    whose line is within the click zone of (x, y): what Erase's Alt+drag marks (10.09)."""
+    doc, renderer = view.app.doc, view.renderer
+    zone = click_zone(view) if zone is None else zone
+    out = set()
+    for p in candidates(view, x, y, zone):
+        reach = route_reach(doc.path_style(p.style) or MISSING_STYLE, view.size)
+        pts = renderer.path_screen(p)
+        for step, (ax, ay), (bx, by) in zip(segments(p.kind, p.points), pts, pts[1:]):
+            if near_segment(x, y, ax, ay, bx, by) - reach <= zone:
+                out.add(step)
+    return out
+
+
+def route_at(view, x, y):
+    """The route under the pointer (the nearer line where click zones overlap), or None."""
+    hits = routes_near(view, x, y)
+    return hits[0][1] if hits else None
+
+
+def end_near(view, x, y):
+    """(route, 0 or -1) when the pointer is on a route (its click zone) near one of its
+    ends: within the zone of that end's point. Used to start extending it (10.08)."""
+    zone = click_zone(view)
+    for d, p in routes_near(view, x, y, zone):
+        pts = view.renderer.path_screen(p)
+        reach = zone + route_reach(view.app.doc.path_style(p.style) or MISSING_STYLE,
+                                   view.size)
+        ends = [(math.hypot(x - pts[i][0], y - pts[i][1]), i) for i in (-1, 0)]
+        dist, i = min(ends)
+        if dist <= reach:
+            return p, i
     return None
 
 
 # ------------------------------------------------------------ gestures
 class PathGesture:
-    """Drawing one path: the points so far, drawn as a draft in the style's look."""
+    """Drawing one route: the points so far, drawn as a draft in the style's look. A
+    press on a route near its end extends that route, in its kind and style."""
 
     def __init__(self, view, e):
         self.view = view
         app = view.app
         self.kind = app.path_kind_var.get()
         self.style = app.path_style
-        p0 = snap(view, e.x, e.y, self.kind)
-        self.points = [p0] if p0 is not None else []
-        self.start = end_at(app.doc, self.kind, p0) if p0 is not None else None
-        if self.start is not None:
-            # Extending a path keeps its own style and draws in it.
-            self.style = app.doc.paths[self.start[0]].style
+        on_end = end_near(view, e.x, e.y)
+        if on_end is not None:
+            p, i = on_end
+            self.kind, self.style = p.kind, p.style
+            self.points, self.start = [p.points[i]], (p.id, i)
+        else:
+            p0 = snap(view, e.x, e.y, self.kind)
+            self.points = [p0] if p0 is not None else []
+            self.start = end_at(app.doc, self.kind, p0) if p0 is not None else None
+            if self.start is not None:
+                # Extending a route keeps its own style and draws in it.
+                self.style = app.doc.paths[self.start[0]].style
         self._draw()
 
     def drag(self, e):
@@ -212,7 +335,7 @@ class PathGesture:
             stroke_path(c, pts, st, self.view.size, ("world", "path-draft"))
         r = self.view.px(4)
         x, y = pts[-1]
-        c.create_oval(x - r, y - r, x + r, y + r, outline=ACCENT, width=2,
+        c.create_oval(x - r, y - r, x + r, y + r, outline=theme.ACCENT, width=2,
                       tags=("world", "path-draft"))
         c.tag_raise("path-draft")
         c.tag_raise("hud")
@@ -235,60 +358,74 @@ class PathGesture:
         return pid
 
 
-class CutGesture:
-    """Shift+drag: the steps of paths the pointer crosses are marked, and taken off
-    when you let go (one undo step)."""
+class RouteEraseGesture:
+    """Erase with Alt held (10.09): routes only. A press and release on one spot (moving
+    less than DRAG_SLOP) deletes the whole route under the pointer ("Delete route");
+    anything longer is a drag that marks, in the erase color, every section whose line
+    is within the click zone of its track, and takes them off on release ("Erase route
+    sections"), splitting a route where a middle part goes. Esc cancels. Hexes are left
+    alone."""
+
+    DRAG_SLOP = 4   # px at 100% display scale, as the Select tool's click and drag
 
     def __init__(self, view, e):
         self.view = view
+        self.start = (e.x, e.y)
         self.last = (e.x, e.y)
+        self.dragging = False
         self.steps = set()
-        self._mark(e.x, e.y)
+        self._drawn = 0   # how many marked sections are drawn
 
-    def _mark(self, x, y):
-        view, doc = self.view, self.view.app.doc
+    def drag(self, e):
+        view = self.view
+        if not self.dragging:
+            if math.hypot(e.x - self.start[0], e.y - self.start[1]) < view.px(self.DRAG_SLOP):
+                return
+            self.dragging = True
+            view.renderer.light_route(None, ERASE)
+            self.steps |= sections_near(view, *self.start)
+        # Every few pixels along the track, so a fast drag misses nothing.
         lx, ly = self.last
-        n = max(1, int(math.hypot(x - lx, y - ly) / view.px(4)))
-        samples = [(lx + (x - lx) * i / n, ly + (y - ly) * i / n) for i in range(n + 1)]
-        added = False
+        n = max(1, int(math.hypot(e.x - lx, e.y - ly) / view.px(4)))
+        for i in range(1, n + 1):
+            self.steps |= sections_near(view, lx + (e.x - lx) * i / n,
+                                        ly + (e.y - ly) * i / n)
+        self.last = (e.x, e.y)
+        if len(self.steps) != self._drawn:
+            self._draw()
+
+    def _draw(self):
+        """The marked sections, in the erase color, over the routes."""
+        view, doc = self.view, self.view.app.doc
+        c = view.canvas
+        c.delete("path-draft")
         for p in doc.sheet_paths():
             pts = view.renderer.path_screen(p)
             st = doc.path_style(p.style) or MISSING_STYLE
-            tol = view.px(6) + st.width * view.size / 2
-            for step, a, b in zip(segments(p.kind, p.points), pts, pts[1:]):
-                if step not in self.steps and any(
-                        near_segment(sx, sy, *a, *b) <= tol for sx, sy in samples):
-                    self.steps.add(step)
-                    added = True
-        self.last = (x, y)
-        if added:
-            self._draw()
-
-    def drag(self, e):
-        self._mark(e.x, e.y)
-
-    def _draw(self):
-        c, view, doc = self.view.canvas, self.view, self.view.app.doc
-        c.delete("path-draft")
-        w = max(2.0, view.px(3))
-        for p in doc.sheet_paths():
-            pts = view.renderer.path_screen(p)
+            w = max(view.px(3), 2 * route_reach(st, view.size))
             for step, a, b in zip(segments(p.kind, p.points), pts, pts[1:]):
                 if step in self.steps:
                     c.create_line(*a, *b, fill=ERASE, width=w, capstyle="round",
                                   tags=("world", "path-draft"))
         c.tag_raise("path-draft")
         c.tag_raise("hud")
+        self._drawn = len(self.steps)
 
     def end(self):
         self.view.canvas.delete("path-draft")
 
     def drop(self, e):
         self.end()
-        if self.steps:
-            changed = self.view.app.doc.cut_paths(self.steps)
-            if changed:
-                self.view.app.flash_status("Cut path", ms=2000)
+        app = self.view.app
+        if self.dragging:
+            if self.steps and app.doc.cut_paths(self.steps):
+                app.flash_status("Erase route sections", ms=2000)
+            return
+        p = route_at(self.view, *self.start)
+        if p is None:
+            app.flash_status("No route under the pointer", ms=2500)
+        elif app.doc.delete_path(p.id):
+            app.flash_status(f"Delete route: {app.doc.path_label(p)}", ms=2500)
 
 
 def can_draw(app):
@@ -300,7 +437,8 @@ def can_draw(app):
 
 
 def path_menu(view, p, e):
-    """Right-click a path: Rename..., Change style, Delete."""
+    """Right-click a route: its name, Rename... and Change style (routes are deleted with
+    Erase, 10.08)."""
     app, doc = view.app, view.app.doc
     on = "normal" if doc.allows(EDIT_PATHS) else "disabled"
     menu = tk.Menu(view.canvas, tearoff=False)
@@ -310,11 +448,14 @@ def path_menu(view, p, e):
     styles = tk.Menu(menu, tearoff=False)
     choice = tk.StringVar(value=p.style)
     menu._choice = choice   # keep the variable alive while the menu is up
-    for st in doc.all_path_styles():
-        styles.add_radiobutton(label=st.name, value=st.id, variable=choice,
-                               command=lambda sid=st.id: doc.restyle_path(p.id, sid))
+    for pal in doc.all_route_palettes():   # a submenu per route palette (10.06)
+        sub = tk.Menu(styles, tearoff=False)
+        for st in pal.styles:
+            sub.add_radiobutton(label=st.name, value=st.id, variable=choice,
+                                command=lambda sid=st.id: doc.restyle_path(p.id, sid))
+        styles.add_cascade(label=pal.name, menu=sub,
+                           state="normal" if pal.styles else "disabled")
     menu.add_cascade(label="Change style", menu=styles, state=on)
-    menu.add_command(label="Delete", command=lambda: doc.delete_path(p.id), state=on)
     menu.tk_popup(e.x_root, e.y_root)
     return menu
 

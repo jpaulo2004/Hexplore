@@ -115,23 +115,20 @@ class GuiSmokeTest(unittest.TestCase):
         self.key("y", 0x4)
         self.assertEqual(doc.cells[(4, 3)].paint, "#e57373")
 
-        # Tag brush: forest over the painted stroke. Stage 7: tag looks are opt-in (the
-        # Advanced switch) and hand paint wins, so forest's color shows only where the
-        # stroke wasn't painted.
+        # Forest on the painted stroke and around it (the Tag brush went in 10.01: tags go
+        # on hexes in Hex details, which calls the same model). Stage 7: tag looks are
+        # opt-in (the Advanced switch) and hand paint wins, so forest's color shows only
+        # where the stroke wasn't painted.
         doc.update_tag("t_forest", color="#3e8a45", advanced=True)
-        app.tag_panel.select("t_forest")
-        self.pump(2)
-        self.assertEqual(app.brush_tag, "t_forest")
-        self.key("4")   # the Tag brush is 4 since 8.07
-        self.assertEqual(app.tool_var.get(), "tags")
-        self.drag([(1, 3), (4, 3), (6, 3)])
+        doc.assign_tag([(1, 3), (2, 3), (3, 3), (4, 3), (5, 3), (6, 3)], "t_forest")
+        self.pump(4)
         forest = doc.tags["t_forest"].color
         for h in [(1, 3), (2, 3), (3, 3), (4, 3), (5, 3), (6, 3)]:
             self.assertIn("t_forest", doc.cells[h].tags)
         self.assertEqual(self.item_fill((3, 3)), "#e57373", "hand paint wins")
         self.assertEqual(self.item_fill((1, 3)), forest, "the tag's look on unpainted hexes")
-        # Shift while brushing removes the tag again.
-        self.drag([(6, 3)], state=0x1)
+        doc.unassign_tag([(6, 3)], "t_forest", with_descendants=True)
+        self.pump(4)
         self.assertNotIn("t_forest", doc.cells[(6, 3)].tags if (6, 3) in doc.cells else ())
         self.assertNotEqual(self.item_fill((6, 3)), forest)
         self.assertIn("t_forest", doc.priority)
@@ -202,7 +199,8 @@ class GuiSmokeTest(unittest.TestCase):
         self.pump(3)
         card = app.map_view.hover_card
         self.assertEqual(c.itemcget(card.title, "text"), "Ironhold")
-        body = c.itemcget(card.body, "text")
+        # 10.10: the notes in the body, tags and fields in their fold.
+        body = c.itemcget(card.body, "text") + "\n" + card.section_text("tags")
         self.assertIn("settlement > city", body)
         self.assertIn("population: 1200", body)
         self.assertIn("Old dwarf hold.", body)
@@ -231,9 +229,9 @@ class GuiSmokeTest(unittest.TestCase):
         self.assertIn("t_grassland", doc.cells[(9, 5)].tags)
         self.assertIn("t_grassland", doc.cells[(8, 5)].tags)
         self.assertEqual(str(form.tag_tree.item("t_city", "image")[0]),
-                         str(form._check_images["mixed"]))
+                         str(form.checklist.images["mixed"]))
         self.assertEqual(str(form.tag_tree.item("t_settlement", "image")[0]),
-                         str(form._check_images["implied"]))
+                         str(form.checklist.images["implied"]))
         doc.undo()
         self.assertNotIn("t_grassland", doc.cells[(9, 5)].tags if (9, 5) in doc.cells else [])
 

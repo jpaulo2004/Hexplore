@@ -22,19 +22,22 @@ from .hexmath import (EXPAND_REACH, FREEFORM, HARD_MAX_DIM, MAX_ACROSS, MAX_RADI
                       shared_centre, shared_owners, shared_patch, shared_radius, wedge_shapes)
 from .history import Edit, History, snapshot
 from .movement import DEFAULT_COST, MovementCache
-from .naming import HEX, Template
-from .paths import (BUILTIN_STYLE_IDS, BUILTIN_STYLES, DEFAULT_STYLE,
-                    SCOPE_GLOBAL as STYLE_GLOBAL, SCOPE_MAP as STYLE_MAP, THROUGH, Path,
+from .naming import DEFAULT_TEMPLATE, HEX, Template
+from .paths import (SCOPE_GLOBAL as STYLE_GLOBAL, SCOPE_MAP as STYLE_MAP, THROUGH, Path,
                     PathStyle, corner_hexes, corner_of, new_path_id, new_style_id, runs,
                     segments, touched)
+from .route_palettes import (BUILTIN_ROUTE_IDS, BUILTIN_ROUTE_PALETTES, DEFAULT_STYLE,
+                             MAP_ROUTES, MY_ROUTES, STAGE9_STYLE_IDS, RoutePalette,
+                             new_route_palette_id)
 from .rules import F_ELEVATION, F_OBSTRUCTED, RuleEngine, new_rule_id
 from .icons import SHAPES as ICON_SHAPES
 from .icons import ICON_TAGS, KEEP_POSITION, Icon
 from .icon_palettes import (BUILTIN_ICON_IDS, BUILTIN_ICON_PALETTES, DEFAULT_ICON_PALETTE,
                             MY_ICONS, IconPalette, new_icon_palette_id,
                             new_palette_icon_id, make_palette_icon)
-from .palettes import (BUILTIN_IDS, BUILTIN_PALETTES, DEFAULT_PALETTE, SCOPE_GLOBAL, Palette,
-                       Swatch, new_palette_id, parse_fill, retired_swatches)
+from .palettes import (BUILTIN_IDS, BUILTIN_PALETTES, DEFAULT_PALETTE, SCOPE_GLOBAL,
+                       SPECIAL_SWATCHES, Palette, Swatch, new_palette_id, parse_fill,
+                       retired_swatches)
 from .images import (IMAGE_PREFIX, ImageLayer, ImageView, new_image_id, split_rows,
                      stack_rows)
 from .photos import PhotoFill, fill_color, fill_to_dict, is_special, special_from_dict
@@ -51,7 +54,7 @@ FIELD_TYPE_LABELS = {"text": "Text", "number": "Number", "bool": "Yes/No", "choi
 PATH_SEP = " > "
 # The placeholder template a new user starts with (Edit > Placeholder Names...). It
 # suits the starter tags: "cold ocean" under "ocean" under "biome".
-DEFAULT_NAMING = {"template": "{biome:3} | {biome:2} | Hex", "title": True}
+DEFAULT_NAMING = {"template": DEFAULT_TEMPLATE, "title": True}   # S5-19; {swatch}: 10.05
 
 # What an undo step changes. The modes allow some kinds and not others (see modes.py).
 EDIT_PAINT = "paint"          # hand paint: paint, erase, fill, adjusting a painted photo
@@ -67,9 +70,10 @@ EDIT_LEVELS = "levels"        # adding, renaming, moving and deleting Levels and
                               # and image layers (8.15)
 EDIT_MOVE = "move"            # moving, swapping and duplicating hexes (8.13)
 EDIT_PATHS = "paths"          # drawing, changing and deleting paths (9.12)
-EDIT_PATH_STYLES = "path styles"   # making, editing and deleting path styles (9.14)
+EDIT_PATH_STYLES = "path styles"   # route palettes and their styles (9.14, 10.06)
 # What the Erase tool takes off a hex (Document.erase).
 ERASE_PAINT, ERASE_ICONS, ERASE_TAGS, ERASE_ALL = "paint", "icons", "tags", "all"
+ERASE_ROUTES = "routes"   # every whole route touching the hex (10.09)
 EDIT_KINDS = (EDIT_PAINT, EDIT_CLEAR, EDIT_TAGS, EDIT_DETAILS, EDIT_ICONS, EDIT_ICON_PALETTES,
               EDIT_PALETTES, EDIT_LIBRARY, EDIT_GRID, EDIT_LEVELS, EDIT_MOVE, EDIT_PATHS,
               EDIT_PATH_STYLES)
@@ -664,7 +668,7 @@ class MapData:
                  palettes=(), active_palette=None, rules=(), naming=None, movement=None,
                  levels=None, layers=None, scales=None, level_views=None, base=0,
                  icon_palettes=(), active_icon_palette=None, images=(), image_views=None,
-                 paths=(), path_styles=()):
+                 paths=(), path_styles=(), route_palettes=()):
         # The Level stack, top first. `cells` are the Surface's; `layers` holds the
         # other Levels' cells, keyed by (level id, scale). `level_views` holds how they
         # show in the stack: {level id: LevelView}.
@@ -683,9 +687,10 @@ class MapData:
         # Image layers (8.15), top first, and how they show: {image id: ImageView}.
         self.images = list(images)
         self.image_views = dict(image_views or {})
-        # Paths (9.12), each with its Level and Scale, and the path styles they use
-        # that aren't built in (copies, S3-2).
+        # Paths (9.12), each with its Level and Scale; copies of the route palettes they
+        # use that aren't built in (10.06, S3-2); and Stage 9's copies of their styles.
         self.paths = list(paths)
+        self.route_palettes = list(route_palettes)
         self.path_styles = list(path_styles)
         self.grid = grid or GridSpec()
         self.cells = cells or {}
@@ -701,10 +706,10 @@ class Change:
     def __init__(self, cells=(), tags=False, priority=False, library=False, grid=False,
                  reset=False, history=False, icon_palettes=False, palettes=False, rules=False,
                  names=False, sheet=False, levels=False, stack=False, images=False,
-                 paths=False, path_styles=False):
+                 paths=False, route_palettes=False):
         self.cells = set(cells)     # hexes of the Level on screen
-        self.paths = paths          # paths or path styles changed (redraw the paths)
-        self.path_styles = path_styles   # path styles changed (save yours, 9.14)
+        self.paths = paths          # paths or route styles changed (redraw the paths)
+        self.route_palettes = route_palettes   # route palettes changed (save yours, 10.06)
         self.images = images        # image layers were added, changed, moved or deleted
         self.sheet = sheet          # another Level (or Scale) came on screen
         self.stack = stack          # a Level's eye or opacity changed (not an edit)
@@ -764,15 +769,21 @@ NO_INHERIT = Inherit((), None, None, None, None)
 class Document:
     """The open map plus the global tag library it draws on."""
 
-    def __init__(self, library_tags=(), icon_palettes=(), palettes=(), path_styles=()):
+    def __init__(self, library_tags=(), icon_palettes=(), palettes=(), route_palettes=()):
         self.history = History()
         # Paths (9.12), {path id: Path}, each on its Level and Scale (Path.layer); which
         # hexes they touch, {layer: {hex: [path ids]}}, worked out when needed; and the
-        # path styles: yours (global) and this map's own. The built-ins are apart
-        # (paths.BUILTIN_STYLES).
+        # route palettes (10.06): yours (global) and this map's own, the built-ins apart
+        # (route_palettes.BUILTIN_ROUTE_PALETTES); every style by id, when needed.
         self.paths = {}
         self._path_index = {}
-        self.path_styles = [st.copy() for st in path_styles]
+        self._path_rank = None   # (index, {path id: place}) for paths_touching (10.08)
+        self.route_palettes = []
+        for p in route_palettes:
+            p = p.copy()
+            p.scope = STYLE_GLOBAL
+            self.route_palettes.append(p)
+        self._style_index = None
         # Custom icon palettes (8.09), as `palettes` below: yours, then this map's own.
         self.icon_palettes = []
         for p in icon_palettes:
@@ -842,6 +853,7 @@ class Document:
         # tags were last worked out (see _update_auto).
         self._swatch_index = None
         self._swatch_sig = ()
+        self._swatch_names = ()   # every swatch's name when the {swatch} names were made
         self._path_sig = ()   # the path styles' tags when the hexes' tags were worked out
         self._template = None
         self._tree_index = None
@@ -1682,15 +1694,15 @@ class Document:
         c = self.layers.get(a[0], {}).get(a[1])
         return next((link for link in c.links if link.end == b), None) if c else None
 
-    def add_link(self, a, b, one_way=False, marker=None, label="Link hexes"):
+    def add_link(self, a, b, one_way=False, marker=None, label="Make portal"):
         """Link hex a to hex b, on the same Level or another (7.18), at the same Scale.
         Each end is ((level id, scale), hex). Two-way, or with `one_way` from a to b.
         `marker` is (shape, color); by default a new one (new_link_marker). Returns
         False if the two hexes are linked already."""
         if a == b:
-            raise TagError("A hex can't link to itself.")
+            raise TagError("A portal can't lead from a hex to itself.")
         if a[0][1] != b[0][1]:
-            raise TagError("A link joins hexes at the same Scale.")
+            raise TagError("A portal joins hexes at the same Scale.")
         if self.level(a[0][0]) is None or self.level(b[0][0]) is None:
             raise TagError("That Level no longer exists.")
         if self.link_between(a, b) is not None or self.link_between(b, a) is not None:
@@ -1703,7 +1715,7 @@ class Document:
         self._links_changed((a, b))
         return True
 
-    def remove_link(self, a, b, label="Remove link"):
+    def remove_link(self, a, b, label="Remove portal"):
         """Remove the link between hexes a and b from both of them, whichever way it goes."""
         with self._step(label, kind=EDIT_DETAILS):
             for x, y in ((a, b), (b, a)):
@@ -1716,7 +1728,7 @@ class Document:
 
     def set_link_marker(self, a, b, shape, color):
         """Give the link between hexes a and b a new marker, on both of its ends."""
-        with self._step("Link marker", kind=EDIT_DETAILS):
+        with self._step("Portal marker", kind=EDIT_DETAILS):
             for x, y in ((a, b), (b, a)):
                 old = self.link_between(x, y)
                 if old is None:
@@ -1798,7 +1810,8 @@ class Document:
                 self._invalidate_tags()
                 change.tags = force = True
         if change.paths or change.reset:
-            sig = tuple((st.id, tuple(st.tags)) for st in self.path_styles if st.tags)
+            sig = tuple((st.id, tuple(st.tags)) for pal in self.route_palettes
+                        for st in pal.styles if st.tags)
             if sig != self._path_sig:
                 # A path style's tags changed (9.14): every hex its paths touch changes.
                 self._path_sig = sig
@@ -1806,6 +1819,13 @@ class Document:
                 change.tags = force = True
         if change.palettes or change.reset:
             self._swatch_index = None
+            names = tuple((key, sw.name) for key, sw in self.swatches_by_link().items())
+            if names != self._swatch_names:
+                # A swatch was renamed (or one came or went): {swatch} names (10.05)
+                # follow it, here and on the other sheets when they are next shown.
+                self._swatch_names = names
+                self._names = {}
+                self._others_stale()
             sig = self._swatch_signature()
             if sig != self._swatch_sig:
                 # A swatch's tags or icons changed: every hex painted with it changes.
@@ -1923,6 +1943,19 @@ class Document:
                         if self.tags[t].advanced and self.tags[t].obstructed is not None), None)
             self._obstructions[tid] = got
         return got
+
+    def tag_is_quiet(self, tid):
+        """Whether nothing on the map shows or uses the tag (10.03): with the Advanced
+        switch on, neither it nor an ancestor gives a look (a color, photo or icon), an
+        Elevation, an Obstructed View? or a movement cost or impassable. Its hexes are
+        still found by Find's tag filter, the hover window and Hex details."""
+        if tid not in self.tags:
+            return False
+        from .movement import tag_movement   # movement.py needs no model: imported here
+        cost, impassable = tag_movement(self, tid)
+        return (self.fill_source(tid) is None and self.icon_source(tid) is None
+                and self.tag_elevation(tid) is None and self.tag_obstructed(tid) is None
+                and cost is None and not impassable)
 
     def tag_terrain(self, tid):
         """The standard fields a tag gives hexes a value for (F_ELEVATION, F_OBSTRUCTED)."""
@@ -2755,6 +2788,8 @@ class Document:
             touched_before = {h for p in self.sheet_paths() for h in p.touched()}
         for name, pair in edit.state.items():
             setattr(self, name, snapshot(pair[side]))
+        if "route_palettes" in edit.state:
+            self._style_index = None
         if pathed:
             self._path_index = {}
             touched_before.update(h for p in self.sheet_paths() for h in p.touched())
@@ -2784,8 +2819,8 @@ class Document:
                           icon_palettes=self._touches_icon_palettes(edit),
                           palettes="palettes" in edit.state or "map_palettes" in edit.state,
                           sheet=sheet, levels=levels, images="images" in edit.state,
-                          paths="paths" in edit.state or "path_styles" in edit.state,
-                          path_styles="path_styles" in edit.state))
+                          paths="paths" in edit.state or "route_palettes" in edit.state,
+                          route_palettes="route_palettes" in edit.state))
 
     # ------------------------------------------------------------ hex edits
     def _writable_cell(self, h, layer=None):
@@ -2977,13 +3012,24 @@ class Document:
         Block overrides, links (from both ends) and keys from newer versions.
 
         Below the top Scale, erased paint or tags leave the hex with none of its own, so
-        it stops showing its big hex's (a blank tile always does). Returns True if the
-        hex changed."""
+        it stops showing its big hex's (a blank tile always does). ERASE_ROUTES (10.09,
+        with ERASE_ALL for Erase's "everything") also deletes, whole, every route of the
+        sheet that touches the hex (`paths_at`), in the same undo step. Returns True if
+        the hex changed."""
         parts = set(parts)
         if ERASE_ALL in parts:
             parts |= {ERASE_PAINT, ERASE_ICONS, ERASE_TAGS}
         changed = False
+        routed = set()
         with self._step(label, kind=EDIT_PAINT):
+            if ERASE_ROUTES in parts and self.paths_at(h):
+                self._check(EDIT_PATHS)
+                self._touch_state("paths")
+                for p in self.paths_at(h):
+                    routed |= set(p.touched())
+                    del self.paths[p.id]
+                self._path_index.pop(self.sheet.layer, None)
+                changed = True
             if ERASE_PAINT in parts:
                 changed = self._paint(h, None)
             c = self.cells.get(h)
@@ -3015,7 +3061,9 @@ class Document:
                     self._writable_cell(h).own = list(blank.own)
                     changed = True
             self._drop_if_empty(h)
-        if changed:
+        if routed:   # the routes' hexes lost their tags too
+            self._paths_changed(self.sheet.layer, routed | {h})
+        elif changed:
             self._cells_changed({h})
         return changed
 
@@ -4155,7 +4203,21 @@ class Document:
                 return None
             chain = self.lineage(tid)[::-1]
             return self.tags[chain[depth - 1]].name if depth <= len(chain) else None
-        return tpl.resolve(pick)
+        # {swatch}: a made-up hex (`tags`) has no paint, so no swatch.
+        return tpl.resolve(pick, (lambda: self.swatch_name(h)) if tags is None else None)
+
+    def swatch_name(self, h):
+        """{swatch} (10.05): the name of the swatch the paint hex h shows came from (its
+        own, or below the top Scale its big hex's), in any palette, retired built-ins
+        included; "Air" or "Void" for those. None for no paint, a custom color, or a
+        swatch whose palette is missing."""
+        paint, _source = self.own_paint(h)
+        if paint is None:
+            return None
+        if is_special(paint):
+            return next(sw.name for sw in SPECIAL_SWATCHES if sw.fill == paint)
+        sw = self.swatches_by_link().get(self.color_link(h))
+        return sw.name if sw is not None and sw.name else None
 
     def hex_title(self, h):
         """(text, named): the hex's name, or its placeholder with named False."""
@@ -4357,13 +4419,31 @@ class Document:
         return plan
 
     # ------------------------------------------------------------ paths (9.12)
+    def _styles(self):
+        """{style id: (route palette, style)}, worked out when needed. A style is found by
+        its id in any palette: built in, yours, then the map's, the first one winning."""
+        if self._style_index is None:
+            index = {}
+            for pal in self.all_route_palettes():
+                for st in pal.styles:
+                    index.setdefault(st.id, (pal, st))
+            self._style_index = index
+        return self._style_index
+
     def path_style(self, sid):
-        """A path style by id: built in, yours or the map's; None if unknown."""
-        return next((st for st in self.all_path_styles() if st.id == sid), None)
+        """A route style by id, in any route palette; None if unknown (it is drawn as a
+        missing style, path_draw.MISSING_STYLE)."""
+        hit = self._styles().get(sid)
+        return hit[1] if hit is not None else None
+
+    def route_palette_of(self, sid):
+        """The route palette a style is in, or None."""
+        hit = self._styles().get(sid)
+        return hit[0] if hit is not None else None
 
     def all_path_styles(self):
-        """The built-in styles, then yours and the map's, in the strip's order."""
-        return BUILTIN_STYLES + self.path_styles
+        """Every route palette's styles, the palettes in their order."""
+        return [st for pal in self.all_route_palettes() for st in pal.styles]
 
     def path_style_tags(self, sid):
         """The tags a style gives the hexes its paths touch (existing tags only)."""
@@ -4390,6 +4470,20 @@ class Document:
     def paths_at(self, h):
         """The paths touching hex h on the sheet on screen (oldest first)."""
         return [self.paths[pid] for pid in self._paths_here().get(h, ())]
+
+    def paths_touching(self, hexes):
+        """The paths on the sheet on screen touching any of these hexes, oldest first
+        (10.08: the routes near the pointer, without looking at every route)."""
+        index = self._paths_here()
+        ids = set()
+        for h in hexes:
+            ids.update(index.get(h, ()))
+        if not ids:
+            return []
+        rank = self._path_rank
+        if rank is None or rank[0] is not index:   # worked out with the index
+            rank = self._path_rank = (index, {p.id: i for i, p in enumerate(self.sheet_paths())})
+        return [self.paths[pid] for pid in sorted(ids, key=rank[1].get)]
 
     def path_tags(self, h):
         """The tags hex h has from paths that cross it or run along its edges, without
@@ -4442,8 +4536,8 @@ class Document:
             base = None
         if other is not None and (other.kind != kind or other.layer != layer or other is base):
             other = None
-        label = "Join paths" if other is not None and (base is not None or len(points) > 1) \
-            else "Extend path" if base is not None or other is not None else "Draw path"
+        label = "Join routes" if other is not None and (base is not None or len(points) > 1) \
+            else "Extend route" if base is not None or other is not None else "Draw route"
         if base is None and other is not None:
             # Drawn onto a path's end from elsewhere: that path is extended.
             base, other, start = other, None, end
@@ -4475,9 +4569,9 @@ class Document:
         self._paths_changed(layer, hexes)
         return base.id
 
-    def cut_paths(self, steps):
+    def cut_paths(self, steps, label="Erase route sections"):
         """Take these steps (frozensets of two points) off the sheet's paths, as one
-        undo step ("Shift+drag takes off the parts it crosses"). A path cut in the
+        undo step (Erase's Alt+drag, 10.09; Stage 9's "Cut route"). A path cut in the
         middle becomes two; a piece of one step or less goes. Returns the paths changed."""
         steps = set(steps)
         layer = self.sheet.layer
@@ -4485,7 +4579,7 @@ class Document:
         if not hit:
             return []
         hexes = set()
-        with self._step("Cut path", kind=EDIT_PATHS):
+        with self._step(label, kind=EDIT_PATHS):
             self._touch_state("paths")
             for p in hit:
                 hexes |= set(p.touched())
@@ -4520,14 +4614,14 @@ class Document:
         return True
 
     def rename_path(self, pid, name):
-        return self._edit_path(pid, "Rename path", name=(name or "").strip())
+        return self._edit_path(pid, "Rename route", name=(name or "").strip())
 
     def restyle_path(self, pid, style):
         if self.paths[pid].style == style:
             return False
-        with self._step("Change path style", kind=EDIT_PATHS):
+        with self._step("Change route style", kind=EDIT_PATHS):
             self._style_tags_in_map(style)
-            return self._edit_path(pid, "Change path style", style=style)
+            return self._edit_path(pid, "Change route style", style=style)
 
     def _style_tags_in_map(self, sid):
         """A style's tags become part of the map that uses it, as a swatch's do."""
@@ -4538,7 +4632,7 @@ class Document:
         p = self.paths.get(pid)
         if p is None:
             return False
-        with self._step("Delete path", kind=EDIT_PATHS):
+        with self._step("Delete route", kind=EDIT_PATHS):
             self._touch_state("paths")
             del self.paths[pid]
         self._paths_changed(p.layer, set(p.touched()))
@@ -4599,115 +4693,274 @@ class Document:
                 out[q.id] = q
         return out
 
-    # ------------------------------------------------------------ path styles (9.14)
-    def _own_style(self, sid):
-        st = next((x for x in self.path_styles if x.id == sid), None)
-        if st is None:
-            raise TagError("The built-in path styles can't be changed. Duplicate one to "
-                           "make a copy you can edit.")
-        return st
+    # ------------------------------------------------------------ route palettes (10.06)
+    def all_route_palettes(self):
+        """The built-in route palettes, then yours, then the ones that came with this map."""
+        mine = [p for p in self.route_palettes if p.scope == STYLE_GLOBAL]
+        theirs = [p for p in self.route_palettes if p.scope != STYLE_GLOBAL]
+        return list(BUILTIN_ROUTE_PALETTES) + mine + theirs
 
-    def _style_name(self, name, skip=None):
-        name = (name or "").strip() or "Path"
-        taken = {st.name.casefold() for st in self.all_path_styles() if st.id != skip}
+    def route_palette(self, pid):
+        return next((p for p in self.all_route_palettes() if p.id == pid), None)
+
+    def _own_route_palette(self, pid):
+        if pid in BUILTIN_ROUTE_IDS:
+            raise TagError("Built-in route palettes can't be changed. Copy one to edit it.")
+        pal = next((p for p in self.route_palettes if p.id == pid), None)
+        if pal is None:
+            raise TagError("That route palette no longer exists.")
+        return pal
+
+    def _own_style(self, sid):
+        """(palette, style) for a style you can change: yours, or the map's."""
+        pal = self.route_palette_of(sid)
+        if pal is None or pal.builtin:
+            raise TagError("The built-in route styles can't be changed. Duplicate one to "
+                           "make a copy you can edit.")
+        return pal, pal.style(sid)
+
+    def _routes_step(self):
+        """Start a route palette edit: note them for undo (the style index goes too)."""
+        self._touch_state("route_palettes")
+        self._style_index = None
+
+    def _routes_changed(self, sid=None):
+        """Route palettes changed: their styles' tags may have too, so the hexes' tags
+        are worked out again; the routes are drawn again, and yours saved. A style's
+        tags join the map when its routes are in it."""
+        self._style_index = None
+        if sid is not None and any(p.style == sid for p in self.paths.values()):
+            self._style_tags_in_map(sid)
+        self._emit(Change(paths=True, route_palettes=True))
+
+    def _default_route_palette(self):
+        """Where a style goes when no palette is named: the first of your route palettes,
+        or a new "My Routes" (inside the undo step)."""
+        pal = next((p for p in self.route_palettes if p.scope == STYLE_GLOBAL), None)
+        if pal is None:
+            pal = RoutePalette(new_route_palette_id(), MY_ROUTES)
+            self.route_palettes.append(pal)
+        return pal
+
+    @staticmethod
+    def _style_name(pal, name, skip=None):
+        """A style's name, made unique in its palette ("River 2"). Twins and copies in
+        other palettes may share names (Muted Overworld Routes has a River too)."""
+        name = (name or "").strip() or "Route"
+        taken = {st.name.casefold() for st in pal.styles if st.id != skip}
         base, n = name, 2
         while name.casefold() in taken:
             name, n = f"{base} {n}", n + 1
         return name
 
-    def _path_styles_changed(self, sid=None):
-        """Path styles changed: their tags may have too, so the hexes' tags are worked
-        out again; the paths are drawn again, and your styles saved. A style's tags
-        join the map when its paths are in it."""
-        if sid is not None and any(p.style == sid for p in self.paths.values()):
-            self._style_tags_in_map(sid)
-        self._emit(Change(paths=True, path_styles=True))
-
-    def create_path_style(self, name, **values):
-        """Add one of your own path styles at the end of the strip (one undo step,
-        "New path style"). `values` are PathStyle's: color, width, line, shape, border,
-        border_color, placement, tags. Returns its id."""
-        with self._step("New path style", kind=EDIT_PATH_STYLES):
-            self._touch_state("path_styles")
-            st = PathStyle(new_style_id(), self._style_name(name), **values)
-            st.tags = [t for t in st.tags if t in self.tags]
-            self.path_styles.append(st)
-        self._path_styles_changed()
-        return st.id
-
-    def update_path_style(self, sid, label="Edit path style", **values):
-        """Change one of your styles: every path drawn with it changes (one undo step)."""
-        st = self._own_style(sid)
-        merged = dict(st.to_dict(), **values)
-        if "name" in values:
-            merged["name"] = self._style_name(values["name"], skip=sid)
-        new = PathStyle.from_dict(merged, scope=st.scope)
-        new.tags = [t for t in new.tags if t in self.tags]
-        if new == st:
-            return False
-        with self._step(label, kind=EDIT_PATH_STYLES):
-            self._touch_state("path_styles")
-            self.path_styles[self.path_styles.index(st)] = new
-        self._path_styles_changed(sid)
-        return True
-
-    def rename_path_style(self, sid, name):
-        return self.update_path_style(sid, "Rename path style", name=name)
-
-    def duplicate_path_style(self, sid):
-        """An editable copy of a style (built in or yours), at the end: "River (copy)"."""
-        src = self.path_style(sid)
-        with self._step("Duplicate path style", kind=EDIT_PATH_STYLES):
-            self._touch_state("path_styles")
-            st = src.copy()
+    def _fresh_styles(self, styles):
+        """Copies of styles for a palette of yours: new ids, so routes drawn with the
+        originals keep them; tags that no longer exist dropped."""
+        out = []
+        for st in styles:
+            st = st.copy()
             st.id, st.builtin, st.scope = new_style_id(), False, STYLE_GLOBAL
-            st.name = self._style_name(f"{src.name} (copy)")
-            self.path_styles.append(st)
-        self._path_styles_changed()
-        return st.id
+            st.tags = [t for t in st.tags if t in self.tags]
+            out.append(st)
+        return out
 
-    def move_path_style(self, sid, delta):
-        """Move one of your styles along the strip (the built-ins stay first)."""
-        ids = [st.id for st in self.path_styles]
-        i = ids.index(self._own_style(sid).id)
-        if not 0 <= i + delta < len(ids):
+    def create_route_palette(self, name, styles=(), label="New route palette"):
+        """A route palette of yours (one undo step), holding copies of `styles` with new
+        ids. Returns its id."""
+        pid = new_route_palette_id()
+        with self._step(label, kind=EDIT_PATH_STYLES):
+            self._routes_step()
+            self.route_palettes.append(RoutePalette(pid, (name or "").strip() or MY_ROUTES,
+                                                    self._fresh_styles(styles)))
+        self._routes_changed()
+        return pid
+
+    def duplicate_route_palette(self, pid, name=None):
+        """An editable copy of a route palette, built in or not: "Overworld Routes
+        (copy)" unless `name` says. Its styles get new ids."""
+        src = self.route_palette(pid)
+        return self.create_route_palette(name or f"{src.name} (copy)", src.styles,
+                                         "Duplicate route palette")
+
+    def rename_route_palette(self, pid, name):
+        pal = self._own_route_palette(pid)
+        name = (name or "").strip()
+        if not name or name == pal.name:
             return False
-        with self._step("Reorder path styles", kind=EDIT_PATH_STYLES):
-            self._touch_state("path_styles")
-            sts = self.path_styles
-            sts[i], sts[i + delta] = sts[i + delta], sts[i]
-        self._path_styles_changed()
+        with self._step("Rename route palette", kind=EDIT_PATH_STYLES):
+            self._routes_step()
+            pal.name = name
+        self._routes_changed()
         return True
 
-    def path_style_usage(self, sid):
-        """How many paths, on every Level and Scale, are drawn with a style."""
-        return sum(1 for p in self.paths.values() if p.style == sid)
+    def move_route_palette(self, pid, delta):
+        """Move one of your route palettes up or down among yours (the built-ins stay
+        first; the map's stay last)."""
+        pal = self._own_route_palette(pid)
+        same = [p for p in self.route_palettes if p.scope == pal.scope]
+        i = same.index(pal)
+        if not 0 <= i + delta < len(same):
+            return False
+        with self._step("Reorder route palettes", kind=EDIT_PATH_STYLES):
+            self._routes_step()
+            other = same[i + delta]
+            a, b = self.route_palettes.index(pal), self.route_palettes.index(other)
+            self.route_palettes[a], self.route_palettes[b] = other, pal
+        self._routes_changed()
+        return True
 
-    def delete_path_style(self, sid, replacement=DEFAULT_STYLE):
-        """Delete one of your styles; the paths drawn with it are drawn with
-        `replacement` (River) from then on. One undo step."""
-        st = self._own_style(sid)
-        used = [p for p in self.paths.values() if p.style == sid]
-        with self._step("Delete path style", kind=EDIT_PATH_STYLES):
-            self._touch_state("path_styles")
+    def route_palette_usage(self, pid):
+        """How many routes, on every Level and Scale, are drawn with a palette's styles."""
+        pal = self.route_palette(pid)
+        ids = {st.id for st in pal.styles} if pal is not None else set()
+        return sum(1 for p in self.paths.values() if p.style in ids)
+
+    def delete_route_palette(self, pid, replacement=DEFAULT_STYLE):
+        """Delete one of your route palettes, or one that came with this map. Routes drawn
+        with its styles are drawn with `replacement` (River) from then on, as when a
+        style is deleted (S9-48). One undo step; returns how many routes changed."""
+        pal = self._own_route_palette(pid)
+        ids = {st.id for st in pal.styles}
+        used = [p for p in self.paths.values() if p.style in ids]
+        with self._step("Delete route palette", kind=EDIT_PATH_STYLES):
+            self._routes_step()
             if used:
                 self._touch_state("paths")
                 for p in used:
                     p.style = replacement
                 self._path_index = {}
-            self.path_styles.remove(st)
+            self.route_palettes.remove(pal)
         if used:
             self._invalidate_cells({h for p in used for h in p.touched()})
-        self._path_styles_changed()
+        self._routes_changed()
         return len(used)
 
-    def global_path_styles_for_save(self):
-        return [st.copy() for st in self.path_styles if st.scope == STYLE_GLOBAL]
+    def promote_route_palette(self, pid):
+        """Keep a route palette that came with this map among your own."""
+        pal = self._own_route_palette(pid)
+        if pal.scope == STYLE_GLOBAL:
+            return False
+        with self._step("Add route palette to mine", kind=EDIT_PATH_STYLES):
+            self._routes_step()
+            self.route_palettes.remove(pal)
+            pal.scope = STYLE_GLOBAL
+            for st in pal.styles:
+                st.scope = STYLE_GLOBAL
+            self.route_palettes.append(pal)
+        self._routes_changed()
+        return True
+
+    def create_path_style(self, name, pid=None, index=None, label="New route style",
+                          **values):
+        """Add a style to one of your route palettes (one undo step), at the end of its
+        strip unless `index` says; with no palette named, to the first of yours (a new
+        "My Routes" if you have none). `values` are PathStyle's: color, width, line,
+        shape, border, border_color, placement, tags. Returns its id."""
+        pal = self._own_route_palette(pid) if pid is not None else None
+        with self._step(label, kind=EDIT_PATH_STYLES):
+            self._routes_step()
+            pal = pal or self._default_route_palette()
+            st = PathStyle(new_style_id(), self._style_name(pal, name), **values)
+            st.tags = [t for t in st.tags if t in self.tags]
+            if index is None:
+                pal.styles.append(st)
+            else:
+                pal.styles.insert(index, st)
+        self._routes_changed()
+        return st.id
+
+    def update_path_style(self, sid, label="Edit route style", **values):
+        """Change one of your styles: every route drawn with it changes (one undo step)."""
+        pal, st = self._own_style(sid)
+        merged = dict(st.to_dict(), **values)
+        if "name" in values:
+            merged["name"] = self._style_name(pal, values["name"], skip=sid)
+        new = PathStyle.from_dict(merged, scope=st.scope)
+        new.tags = [t for t in new.tags if t in self.tags]
+        if new == st:
+            return False
+        with self._step(label, kind=EDIT_PATH_STYLES):
+            self._routes_step()
+            pal.styles[pal.styles.index(st)] = new
+        self._routes_changed(sid)
+        return True
+
+    def rename_path_style(self, sid, name):
+        return self.update_path_style(sid, "Rename route style", name=name)
+
+    def duplicate_path_style(self, sid, pid=None):
+        """An editable copy of a style, built in or not ("River (copy)"), at the end of
+        palette `pid`; with none named, of the style's own palette when it is yours,
+        else of the first of yours (a new "My Routes" if you have none)."""
+        src = self.path_style(sid)
+        home = self.route_palette_of(sid)
+        pal = self._own_route_palette(pid) if pid is not None else \
+            home if home is not None and not home.builtin else None
+        with self._step("Duplicate route style", kind=EDIT_PATH_STYLES):
+            self._routes_step()
+            pal = pal or self._default_route_palette()
+            st = self._fresh_styles([src])[0]
+            st.name = self._style_name(pal, f"{src.name} (copy)")
+            pal.styles.append(st)
+        self._routes_changed()
+        return st.id
+
+    def move_path_style(self, sid, delta):
+        """Move one of your styles along its palette's strip."""
+        pal, st = self._own_style(sid)
+        i = pal.styles.index(st)
+        if not 0 <= i + delta < len(pal.styles):
+            return False
+        with self._step("Reorder route styles", kind=EDIT_PATH_STYLES):
+            self._routes_step()
+            sts = pal.styles
+            sts[i], sts[i + delta] = sts[i + delta], sts[i]
+        self._routes_changed()
+        return True
+
+    def path_style_usage(self, sid):
+        """How many routes, on every Level and Scale, are drawn with a style."""
+        return sum(1 for p in self.paths.values() if p.style == sid)
+
+    def delete_path_style(self, sid, replacement=DEFAULT_STYLE):
+        """Delete one of your styles; the routes drawn with it are drawn with
+        `replacement` (River) from then on. One undo step."""
+        pal, st = self._own_style(sid)
+        used = [p for p in self.paths.values() if p.style == sid]
+        with self._step("Delete route style", kind=EDIT_PATH_STYLES):
+            self._routes_step()
+            if used:
+                self._touch_state("paths")
+                for p in used:
+                    p.style = replacement
+                self._path_index = {}
+            pal.styles.remove(st)
+        if used:
+            self._invalidate_cells({h for p in used for h in p.touched()})
+        self._routes_changed()
+        return len(used)
+
+    def global_route_palettes_for_save(self):
+        return [p.copy() for p in self.route_palettes if p.scope == STYLE_GLOBAL]
+
+    def map_route_palettes_for_save(self):
+        """Copies of the route palettes, not built in, whose styles this map's routes use
+        (S3-2)."""
+        used = {p.style for p in self.paths.values()}
+        return [p.copy() for p in self.route_palettes if any(st.id in used for st in p.styles)]
 
     def map_path_styles_for_save(self):
-        """Copies of the styles this map's paths use that aren't built in (S3-2)."""
+        """Stage 9's "path_styles": copies of every style the routes use but Stage 9's
+        four built-ins, so Stage 9 draws the map the same (10.06)."""
         used = {p.style for p in self.paths.values()}
-        return [st.copy() for st in self.path_styles if st.id in used]
+        out = []
+        for sid in sorted(used):
+            st = self.path_style(sid)
+            if st is not None and sid not in STAGE9_STYLE_IDS:
+                st = st.copy()
+                st.scope = STYLE_MAP
+                out.append(st)
+        return out
 
     # ------------------------------------------------------------ movement
     def default_cost(self):
@@ -4795,14 +5048,26 @@ class Document:
             p.layer = p.layer or (SURFACE, 0)
             self.paths[p.id] = p
         self._path_index = {}
-        self.path_styles = [st for st in self.path_styles if st.scope == STYLE_GLOBAL]
-        known = {st.id for st in self.path_styles} | BUILTIN_STYLE_IDS
+        # Route palettes (10.06) as palettes: yours win over the map's copies; one only
+        # the map has comes with it. A Stage 9 map's style copies ("path_styles") that no
+        # palette has (from another computer) come in one palette of the map's own.
+        self.route_palettes = [p for p in self.route_palettes if p.scope == STYLE_GLOBAL]
+        known = {p.id for p in self.route_palettes} | BUILTIN_ROUTE_IDS
+        for p in data.route_palettes:
+            if p.id not in known:
+                p = p.copy()
+                p.scope = STYLE_MAP
+                self.route_palettes.append(p)
+                known.add(p.id)
+        self._style_index = None
+        loose = {}
         for st in data.path_styles:
-            if st.id not in known:
-                st = st.copy()
-                st.scope = STYLE_MAP
-                self.path_styles.append(st)
-                known.add(st.id)
+            if st.id not in self._styles():
+                loose.setdefault(st.id, st.copy())
+        if loose:
+            self.route_palettes.append(RoutePalette(new_route_palette_id(), MAP_ROUTES,
+                                                    list(loose.values()), scope=STYLE_MAP))
+            self._style_index = None
         self.image_data = {name[len(IMAGE_PREFIX):]: b for name, b in data.assets.items()
                            if name.startswith(IMAGE_PREFIX)}
         self.scales = [sc.copy() for sc in data.scales]

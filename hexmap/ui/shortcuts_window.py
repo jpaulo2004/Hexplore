@@ -8,8 +8,8 @@ from tkinter import messagebox, ttk
 from ..shortcuts import (COMMANDS, GROUPS, LABELS, LAYOUT_NAMES, LAYOUTS, RESERVED, TOOL_OF,
                          display, event_spec, is_valid_spec)
 from .place import center_window
-from .theme import PANEL
 from .widgets import Description, Tooltip
+from . import theme
 
 # The layout switch's tooltips (9.02).
 LAYOUT_TIPS = {
@@ -27,7 +27,7 @@ class KeyCapture(tk.Toplevel):
         self.app = app
         self.result = None
         self.title(title)
-        self.configure(bg=PANEL)
+        self.configure(bg=theme.PANEL)
         self.transient(parent)
         self.resizable(False, False)
         px = app.px
@@ -68,7 +68,7 @@ def ask_conflict(parent, app, key, other, can_swap, old_key):
     answer = {"value": None}
     win = tk.Toplevel(parent)
     win.title("Key in use")
-    win.configure(bg=PANEL)
+    win.configure(bg=theme.PANEL)
     win.transient(parent)
     win.resizable(False, False)
     px = app.px
@@ -112,7 +112,7 @@ class ShortcutsWindow(tk.Toplevel):
         self.shortcuts = app.shortcuts
         px = app.px
         self.title("Shortcuts")
-        self.configure(bg=PANEL)
+        self.configure(bg=theme.PANEL)
         self.transient(app.root)
         self.minsize(px(480), px(360))
         self.protocol("WM_DELETE_WINDOW", self.close)

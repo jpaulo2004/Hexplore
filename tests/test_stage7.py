@@ -737,32 +737,31 @@ class EraseTest(unittest.TestCase):
 
 
 class ToolShortcutTest(unittest.TestCase):
-    """7.10: the Tag brush's own keys sit in a scope of their own."""
+    """7.10: a tool's own keys sit in a scope of their own. Stage 9's only ones (the Tag
+    Stamp's) went in 10.01, so the scope is tried with a stand-in tool command."""
 
     def test_tool_keys_come_first_only_for_their_tool(self):
-        from hexmap.shortcuts import GROUP_OF, Shortcuts
-        s = Shortcuts()
-        self.assertEqual(GROUP_OF["brush.up"], "Tag Stamp tool")
-        for spec, cid in (("Shift+w", "brush.up"), ("Shift+s", "brush.down"),
-                          ("Shift+a", "brush.collapse"), ("Shift+d", "brush.expand")):
-            self.assertEqual(s.lookup(spec, tool="tags"), cid)
-        self.assertEqual(s.lookup("Shift+w"), "tool.erase", "S5-4 for other tools")
-        self.assertEqual(s.lookup("Shift+q", tool="paint"), "tool.move")
-        self.assertEqual(s.lookup("Alt+w", tool="tags"), "view.pan_up")
-        self.assertEqual(s.lookup("4", tool="tags"), "tool.tags")
-        # A tool key can repeat another command's key: neither loses it.
-        self.assertIsNone(s.assign("brush.up", "q"))
-        self.assertEqual((s.owner("q"), s.owner("q", "tags")), ("tool.move", "brush.up"))
-        self.assertEqual(s.lookup("q", tool="tags"), "brush.up")
-        self.assertEqual(s.lookup("q"), "tool.move")
-        # Within the tool, keys move as usual, and Reset takes them back.
-        self.assertEqual(s.assign("brush.up", "Shift+s", replace=False), "brush.down")
-        self.assertEqual(s.keys("brush.down"), [])
-        self.assertEqual(s.reset("brush.down"), ["brush.up"])
-        self.assertEqual(s.keys("brush.down"), ["Shift+s"])
-        again = Shortcuts(s.to_settings())
-        self.assertEqual(again.keys("brush.up"), ["q"])
-        self.assertEqual(again.owner("q"), "tool.move")
+        from unittest import mock
+        from hexmap import shortcuts as sc
+        self.assertEqual(sc.TOOL_OF, {}, "every command is universal in Stage 10")
+        ids = sc.COMMAND_IDS + ("path.next",)
+        with mock.patch.object(sc, "COMMAND_IDS", ids), \
+                mock.patch.dict(sc.DEFAULTS, {"path.next": ("Shift+w",)}), \
+                mock.patch.dict(sc.SOUTHPAW_DEFAULTS, {"path.next": ("Shift+o",)}), \
+                mock.patch.dict(sc.TOOL_OF, {"path.next": "path"}):
+            s = sc.Shortcuts()
+            self.assertEqual(s.lookup("Shift+w", tool="path"), "path.next")
+            self.assertEqual(s.lookup("Shift+w"), "tool.path", "S5-4 for other tools")
+            self.assertEqual(s.lookup("Alt+w", tool="path"), "view.pan_up")
+            self.assertEqual(s.lookup("w", tool="path"), "tool.path")
+            # A tool key can repeat another command's key: neither loses it.
+            self.assertIsNone(s.assign("path.next", "q"))
+            self.assertEqual((s.owner("q"), s.owner("q", "path")), ("tool.erase", "path.next"))
+            self.assertEqual(s.lookup("q", tool="path"), "path.next")
+            self.assertEqual(s.lookup("q"), "tool.erase")
+            again = sc.Shortcuts(s.to_settings())
+            self.assertEqual(again.keys("path.next"), ["q"])
+            self.assertEqual(again.owner("q"), "tool.erase")
 
 
 class ReorderTest(unittest.TestCase):
@@ -1211,7 +1210,7 @@ class LinkMarkerTest(unittest.TestCase):
         # Changing a link's marker changes both ends, as one undo step.
         d.set_link_marker(b, a, "diamond", "#00ff00")
         self.assertEqual(d.link_between(a, b).shape, "diamond")
-        self.assertEqual(d.next_undo().label, "Link marker")
+        self.assertEqual(d.next_undo().label, "Portal marker")
         d.undo()
         self.assertEqual(d.link_between(a, b).color, "#ff00ff")
 

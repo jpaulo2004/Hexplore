@@ -118,25 +118,13 @@ class Stage9GuiTest(unittest.TestCase):
         d = self.fresh_map(self.GridSpec("Rectangle", True, 8, 6))
         self.assertIn("Hexplore", self.root.title())
         self.assertNotIn("Hex Map", self.root.title())
-        self.assertEqual(app.tool_buttons["tags"].cget("text"), "Tag Stamp")
-        self.assertTrue(app.tool_buttons["tags"].tooltip.current_text().startswith("Tag Stamp"))
-        self.assertIn("Tag Stamp", app.tag_panel.brush_title.cget("text"))
-        self.assertIn("the current tag", TOOL_HINTS["tags"])
+        # The Tag Stamp went in 10.01 (tags go on hexes in Hex details).
+        self.assertNotIn("tags", app.tool_buttons)
+        self.assertNotIn("tags", TOOL_HINTS)
         help_text = app.help_text()
-        self.assertIn("Tag Stamp tool", help_text)
+        self.assertNotIn("Tag Stamp", help_text)
         self.assertNotIn("brush tag", help_text.lower())
         self.assertNotIn("tag brush", help_text.lower())
-        # A Tag Stamp stroke's undo step says Tag Stamp.
-        app.set_brush_tag("t_forest")
-        self.pick_tool("tags")
-        self.click((2, 2))
-        self.assertIn("t_forest", d.cells[(2, 2)].tags)
-        self.assertEqual(d.history.undo_stack[-1].label, "Tag Stamp")
-        # The strip's tooltip calls it the current tag.
-        strip = app.tag_strip
-        i = strip.index_of("t_forest")
-        self.assertIsNotNone(i)
-        self.assertNotIn("brush", strip.text(strip.items()[i]))
         self.pick_tool("select")
 
 
@@ -144,14 +132,14 @@ class Stage9GuiTest(unittest.TestCase):
     def test_9_02_orthodox_and_southpaw(self):
         app = self.app
         self.fresh_map(self.GridSpec("Rectangle", True, 8, 6))
-        for keysym, tool in (("2", "paint"), ("3", "stamp"), ("4", "tags"), ("q", "move"),
-                             ("w", "erase"), ("1", "select")):
+        for keysym, tool in (("2", "paint"), ("3", "stamp"), ("4", "move"), ("q", "erase"),
+                             ("w", "path"), ("e", "link"), ("1", "select")):   # 10.01
             self.press(keysym)
             self.assertEqual(app.tool_var.get(), tool, keysym)
-        for keysym in ("5", "6", "t", "s"):   # gone, or no tool (e: 9.13, r: 9.15, v: 9.16)
+        for keysym in ("5", "6", "t", "s", "r"):   # gone, or no tool (v: 9.16; r: 10.01)
             self.press(keysym)
             self.assertEqual(app.tool_var.get(), "select", keysym)
-        self.assertEqual(app.tool_buttons["paint"].tooltip.current_text(), "Paintbrush (2)")
+        self.assertEqual(app.tool_buttons["paint"].tooltip.current_text(), "Swatch Tool (2)")
         # The layout switch at the top of Edit > Shortcuts.
         app.open_shortcuts()
         self.pump(5)
@@ -162,17 +150,17 @@ class Stage9GuiTest(unittest.TestCase):
         win._on_layout()
         self.pump(3)
         self.assertEqual(win.tree.set("tool.paint", "key"), "9")
-        self.assertEqual(win.tree.set("brush.expand", "key"), "Shift+;")
+        self.assertEqual(win.tree.set("tool.erase", "key"), "P")
         self.assertIn("Southpaw", win.message.cget("text"))
-        for keysym, tool in (("9", "paint"), ("8", "stamp"), ("7", "tags"), ("p", "move"),
-                             ("o", "erase"), ("0", "select")):
+        for keysym, tool in (("9", "paint"), ("8", "stamp"), ("7", "move"), ("p", "erase"),
+                             ("o", "path"), ("i", "link"), ("0", "select")):
             self.press(keysym)
             self.assertEqual(app.tool_var.get(), tool, keysym)
         self.press("2")
         self.assertEqual(app.tool_var.get(), "select", "Orthodox keys are off now")
-        self.assertEqual(app.tool_buttons["paint"].tooltip.current_text(), "Paintbrush (9)")
+        self.assertEqual(app.tool_buttons["paint"].tooltip.current_text(), "Swatch Tool (9)")
         self.assertIn("Southpaw layout", app.help_text())
-        self.assertIn("9: Paintbrush tool", app.help_text())
+        self.assertIn("9: Swatch Tool", app.help_text())
         self.assertEqual(app.settings.get("shortcut_layout"), "southpaw")
         # Backslash is Next mode, Shift+backslash (Tk's "bar") Previous mode. Xvfb's
         # keyboard can't type every punctuation key, so these go to the key handler as
@@ -235,12 +223,10 @@ class Stage9GuiTest(unittest.TestCase):
         self.assertLessEqual(chip_right, app.undo_btn.winfo_rootx())
         self.assertGreater(app.undo_btn.winfo_rootx() - chip_right, -1)
         self.assertLess(app.undo_btn.winfo_rootx() - chip_right, app.px(20), "just left of Undo")
-        # Icon Stamp and Tag Stamp.
+        # Icon Stamp (the Tag Stamp went in 10.01).
         self.pick_tool("stamp")
         for w in (app.icon_palette_cb, app.icon_strip, app.current_icon):
             self.assertTrue(w.winfo_ismapped())
-        self.pick_tool("tags")
-        self.assertTrue(app.tag_strip.winfo_ismapped())
         # Move: its live line.
         self.pick_tool("move")
         self.assertTrue(app.move_bar.winfo_ismapped())
@@ -254,7 +240,7 @@ class Stage9GuiTest(unittest.TestCase):
         def lit():
             return [n for n in CHIPS if str(legend.chips[n].cget("bg")) != FIELD]
         self.assertEqual(lit(), ["Paint"])
-        legend.show(0x4 | 0x8)   # Ctrl+Alt (X11 bits)
+        legend.show(0x4 | 0x8 | 0x1)   # Ctrl+Shift+Alt (X11 bits; Ctrl+Alt until 10.09)
         self.assertEqual(lit(), list(CHIPS))
         legend.show(0)
         # At 1280 pixels wide everything fits: nothing passes Undo or the window's edge.
@@ -297,25 +283,10 @@ class Stage9GuiTest(unittest.TestCase):
         self.wheel(down=False)   # wraps round to the last
         self.assertEqual(app.stamp_icon, icons[-1].id)
         self.assertEqual(app.tool_var.get(), "stamp")
-        # The Tag Stamp: through its strip only (pinned, then recent).
-        app.brush_pins[:] = ["t_forest", "t_desert"]
-        app.brush_recent[:] = ["t_swamp"]
-        app.set_brush_tag("t_forest")
-        self.pick_tool("tags")
-        self.assertEqual([t for t, _k in app.tag_strip.items()],
-                         ["t_forest", "t_desert", "t_swamp"])
-        self.wheel(down=True)
-        self.assertEqual(app.brush_tag, "t_desert")
-        self.assertIn("Current tag:", app.status_var.get())
-        self.wheel(down=True)
-        self.wheel(down=True)
-        self.assertEqual(app.brush_tag, "t_forest", "wraps round")
-        self.assertEqual(app.tag_panel.selected(), "t_forest")
-        # Without Shift the wheel still zooms.
+        # Without Shift the wheel still zooms. (The Tag Stamp's strip went in 10.01.)
         size = app.map_view.size
         self.wheel(down=False, shift=False)
         self.assertGreater(app.map_view.size, size)
-        self.assertEqual(app.brush_tag, "t_forest")
         # Annotate: the same, named in its note.
         self.mode(self.ANNOTATE)
         self.pick_tool("stamp")
@@ -415,7 +386,7 @@ class Stage9GuiTest(unittest.TestCase):
         for title, sec in app.details.sections.items():
             self.assertEqual(untipped(sec.body), [], title)
         self.assertEqual(untipped(app.annotate_bar.frame), [])
-        for strip in (app.strip, app.icon_strip, app.tag_strip):
+        for strip in (app.strip, app.icon_strip):
             self.assertIsNotNone(strip.tooltip, "the strips' items")
         # A tooltip names its key, in the layout in use.
         fit = next(w for w in walk(app.sections["View"].body)
@@ -430,7 +401,7 @@ class Stage9GuiTest(unittest.TestCase):
         tt._row = ("heading", "#2")
         self.assertEqual(tt.current_text(), "How many hexes have it on this Level and Scale")
         tt._row = "t_forest"
-        self.assertIn("current tag", tt.current_text())
+        self.assertIn("double-click to edit it", tt.current_text())   # no current tag (10.01)
         tt._row = None
         # Any other control gets one the first time the pointer rests on it.
         app.open_shortcuts()
@@ -496,7 +467,7 @@ class Stage9GuiTest(unittest.TestCase):
                      "When you look closer at a big hex, also show the six big hexes around "
                      "it, dimmed. You can paint and tag them too."):
             self.assertNotIn(gone, labels)
-        around = next(w for w in walk(app.sections["Layers"].body)
+        around = next(w for w in walk(app.sections["Scales"].body)   # its own since 10.11
                       if w.winfo_class() == "TCheckbutton"
                       and str(w.cget("text")) == "Show the big hexes around")
         self.assertIn("dimmed", around._tooltip.current_text())
@@ -682,20 +653,20 @@ class Stage9GuiTest(unittest.TestCase):
     def test_9_12_path_tags_in_hex_details(self):
         import tkinter as tk
         from types import SimpleNamespace
-        from hexmap.paths import THROUGH, PathStyle
+        from hexmap.paths import THROUGH
         app = self.app
         d = self.fresh_map(self.GridSpec("Rectangle", True, 8, 6))
-        d.path_styles.append(PathStyle("ps_test_lava", "Lava flow", "#e0502a",
-                                       tags=["t_hazardous"]))
-        pid = d.draw_path(THROUGH, [(2, 2), (3, 2)], "ps_test_lava", name="Ashrun")
+        lava = d.create_path_style("Lava flow", color="#e0502a", tags=["t_hazardous"])
+        pid = d.draw_path(THROUGH, [(2, 2), (3, 2)], lava, name="Ashrun")
         d.seal_history()
         app.go_to_hex((2, 2))
         self.wait(0.3)
         form = app.details
-        self.assertIn("path", form.tag_tree.item("t_hazardous", "text"))
-        self.assertIn("From the path \u201cAshrun (Lava flow)\u201d", form._rule_rows["t_hazardous"])
+        # Routes since 10.02 (the state stays "path" inside).
+        self.assertIn("route", form.tag_tree.item("t_hazardous", "text"))
+        self.assertIn("From the route \u201cAshrun (Lava flow)\u201d", form._rule_rows["t_hazardous"])
         self.assertIn(("hazardous", "path", "Ashrun (Lava flow)"), app.tag_rows((2, 2)))
-        self.assertIn("hazardous  [path: Ashrun (Lava flow)]", app.describe_hex((2, 2))[2])
+        self.assertIn("hazardous  [route: Ashrun (Lava flow)]", app.describe_hex((2, 2))[2])
         labels = []
         real_popup = tk.Menu.tk_popup
         tk.Menu.tk_popup = lambda m, x, y: labels.extend(
@@ -709,14 +680,14 @@ class Stage9GuiTest(unittest.TestCase):
             form._on_tag_menu(SimpleNamespace(x=x + 4, y=y + 2, x_root=0, y_root=0))
         finally:
             tk.Menu.tk_popup = real_popup
-        self.assertIn("Block on this hex (its path doesn't add it here)", labels)
+        self.assertIn("Block on this hex (its route doesn't add it here)", labels)
         form._override("t_hazardous", "block")
         self.wait(0.3)
         self.assertNotIn("t_hazardous", d.all_tags((2, 2)))
         self.assertIn("t_hazardous", d.all_tags((3, 2)))
         d.undo()
         d.delete_path(pid)
-        d.path_styles.pop()
+        d.delete_path_style(lava)
         app.selection.clear()
         app.selection_changed()
         self.wait(0.3)
@@ -741,11 +712,12 @@ class Stage9GuiTest(unittest.TestCase):
         app = self.app
         d = self.fresh_map(self.GridSpec("Rectangle", True, 9, 7))
         mv = app.map_view
-        self.assertEqual(list(app.tool_buttons)[6], "path", "tool 7, after Erase")
-        self.press("e")
+        self.assertEqual(list(app.tool_buttons)[5], "path", "tool 6, after Erase (10.01)")
+        self.press("w")
         self.assertEqual(app.tool_var.get(), "path")
         self.assertIs(app._shown_options, app.path_bar)
-        self.assertEqual([st.name for st in app.path_bar.strip.items()],
+        # Stage 9's four lead Overworld Routes (10.06).
+        self.assertEqual([st.name for st in app.path_bar.strip.items()][:4],
                          ["River", "Stream", "Road", "Trail"])
         app.set_path_style("ps_river")
         self.assertEqual(app.path_kind_var.get(), BETWEEN)
@@ -756,12 +728,12 @@ class Stage9GuiTest(unittest.TestCase):
         self.drag_through([pts[0], pts[1], pts[2], pts[3], pts[2]])
         [p] = d.sheet_paths()
         self.assertEqual((p.kind, p.style, p.points), (BETWEEN, "ps_river", ring[:3]))
-        self.assertEqual(d.next_undo().label, "Draw path")
+        self.assertEqual(d.next_undo().label, "Draw route")
         self.assertTrue(self.canvas.find_withtag("paths"), "drawn on the map")
         # A drag from its end extends it.
         self.drag_through([pts[2], pts[3], pts[4]])
         self.assertEqual(d.paths[p.id].points, ring[:5])
-        self.assertEqual(d.next_undo().label, "Extend path")
+        self.assertEqual(d.next_undo().label, "Extend route")
         # Esc while dragging cancels.
         c = self.canvas
         x, y = pts[4]
@@ -784,13 +756,13 @@ class Stage9GuiTest(unittest.TestCase):
         self.assertEqual(road.points, [(1, 5), (2, 5), (3, 5), (4, 5)])
         self.assertEqual(road.style, "ps_road")
 
-        # Shift+drag across the road's middle step takes it off: two pieces.
+        # Shift+drag across the road's middle step no longer cuts it (10.08: the Route
+        # Tool only draws; Erase deletes routes).
         (ax, ay), (bx, by) = self.xy((2, 5)), self.xy((3, 5))
         mx, my = (ax + bx) / 2, (ay + by) / 2
         self.drag_through([(mx, my - 20), (mx, my), (mx, my + 20)], state=0x1)
-        self.assertEqual(d.next_undo().label, "Cut path")
-        self.assertEqual(sorted(len(q.points) for q in d.sheet_paths() if q.kind == THROUGH),
-                         [2, 2])
+        self.assertNotIn("Cut route", [e.label for e in d.history.undo_stack])
+        self.assertEqual(d.paths[road.id].points, [(1, 5), (2, 5), (3, 5), (4, 5)])
 
         # Right-click a path: its menu.
         labels = []
@@ -806,7 +778,7 @@ class Stage9GuiTest(unittest.TestCase):
             mv._on_pan_release(ev)
         finally:
             tk.Menu.tk_popup = real_popup
-        self.assertEqual(labels[1:], ["Rename...", "Change style", "Delete"])
+        self.assertEqual(labels[1:], ["Rename...", "Change style"], "no Delete (10.08)")
 
         # Annotate draws paths too, with its own options row; Showcase doesn't.
         self.mode(self.ANNOTATE)
@@ -821,7 +793,7 @@ class Stage9GuiTest(unittest.TestCase):
         self.assertEqual(len(d.paths), n)
         self.assertTrue(self.canvas.find_withtag("paths"), "Showcase shows them")
         self.mode(self.PAINT)
-        self.assertIn("Path tool", app.help_text())
+        self.assertIn("Route Tool", app.help_text())
         self.pick_tool("select")
         self.wait(0.3)
 
@@ -835,23 +807,26 @@ class Stage9GuiTest(unittest.TestCase):
         app = self.app
         d = self.fresh_map(self.GridSpec("Rectangle", True, 8, 6))
         self.pick_tool("path")
-        before = list(d.path_styles)
+        before = len(d.all_path_styles())
         # The window: its fields drive the live preview; OK gives the values.
-        dlg = PathStyleDialog(app, "New path style", d.path_style("ps_river"))
+        dlg = PathStyleDialog(app, "New route style", d.path_style("ps_river"))
         self.pump(3)
         self.assertTrue(dlg.preview.find_all(), "a preview over a few hexes")
         dlg.name_var.set("Lava flow")
         dlg.color = "#e0502a"
         dlg.line_var.set(WAVY)
         dlg.placement_var.set(THROUGH)
-        dlg._take_tag("t_hazardous")
+        dlg.tag_picker._toggle("t_hazardous")   # the tag checklist (10.03)
         dlg._changed()
-        self.assertEqual(dlg.tag_list.get(0), "hazardous")
+        self.assertEqual(dlg.tag_picker.value(), ["t_hazardous"])
         dlg.ok()
         got = dlg.result
         self.assertEqual((got["name"], got["line"], got["placement"], got["tags"]),
                          ("Lava flow", WAVY, THROUGH, ["t_hazardous"]))
-        # The strip's +: OK adds the style at the end and picks it (one undo step).
+        # The strip's +: OK adds the style at the end and picks it (one undo step). Since
+        # 10.07 the strip shows one route palette: here one of yours.
+        mine = d.create_route_palette("Mine")
+        app.use_route_palette(mine, pick=False)
         real_show = PathStyleDialog.show
         PathStyleDialog.show = lambda self: dict(got)
         try:
@@ -860,11 +835,11 @@ class Stage9GuiTest(unittest.TestCase):
         finally:
             PathStyleDialog.show = real_show
         self.pump(3)
-        lava = d.path_styles[-1]
-        self.assertEqual(len(d.path_styles), len(before) + 1)
+        lava = d.route_palette(mine).styles[-1]
+        self.assertEqual(len(d.all_path_styles()), before + 1)
         self.assertEqual((lava.name, app.path_style, app.path_kind_var.get()),
                          ("Lava flow", lava.id, THROUGH))
-        self.assertEqual(d.next_undo().label, "New path style")
+        self.assertEqual(d.next_undo().label, "New route style")
         self.assertIn("Lava flow", [st.name for st in app.path_bar.strip.items()])
         # Right-click a style in the strip.
         labels = []
@@ -874,7 +849,10 @@ class Stage9GuiTest(unittest.TestCase):
              for i in range(m.index("end") + 1)])
         try:
             strip = app.path_bar.strip
-            for i in (0, len(strip.items()) - 1):
+            for pal in ("rp_overworld", mine):   # a built-in style, then yours (10.07)
+                app.use_route_palette(pal, pick=False)
+                self.pump(2)
+                i = len(strip.items()) - 1 if pal == mine else 0
                 a, b = strip._spans[i]
                 x = (a + b) / 2 - strip.canvas.canvasx(0)   # the strip may be scrolled
                 app.path_style_menu(strip, SimpleNamespace(x=x, y=5, x_root=0, y_root=0))
@@ -883,17 +861,20 @@ class Stage9GuiTest(unittest.TestCase):
         self.assertEqual(labels[0], [("Edit style...", "normal"), ("Rename...", "disabled"),
                                      ("Delete", "disabled")], "a built-in one")
         self.assertEqual([s for _l, s in labels[1]], ["normal"] * 3)
-        # Edit > Path Styles... lists them all with how many paths use each.
+        # Edit > Route Palettes... (10.07) lists a palette's styles with how many routes
+        # use each.
         pid = d.draw_path(THROUGH, [(2, 2), (3, 2)], lava.id)
-        app.open_path_styles()
+        app.open_route_palettes()
         self.pump(5)
-        win = app.path_styles_window
-        self.assertEqual(win.list.size(), len(d.all_path_styles()))
-        self.assertIn("(1 path)", win.list.get("end"))
+        win = app.route_palettes_window
+        self.assertEqual(win.list.size(), len(d.all_route_palettes()))
+        self.assertEqual(win.tree.set(lava.id, "routes"), "1")
         win.list.selection_clear(0, "end")
         win.list.selection_set(0)
+        win._show()
+        win.tree.selection_set("ps_river")
         win._sync()
-        self.assertTrue(win.buttons["Delete"].instate(["disabled"]), "River stays")
+        self.assertTrue(win.buttons["style Remove"].instate(["disabled"]), "River stays")
         # Deleting a used style asks first; its paths are drawn as River.
         real_confirm = app.confirm
         asked = []
@@ -903,7 +884,7 @@ class Stage9GuiTest(unittest.TestCase):
         finally:
             app.confirm = real_confirm
         self.pump(3)
-        self.assertIn("1 path uses", asked[0])
+        self.assertIn("1 route uses", asked[0])
         self.assertEqual(d.paths[pid].style, "ps_river")
         self.assertEqual(app.path_style, "ps_river", "the strip picks River again")
         d.undo()
@@ -911,10 +892,10 @@ class Stage9GuiTest(unittest.TestCase):
         self.assertEqual(d.paths[pid].style, lava.id)
         # Annotate draws but doesn't edit styles; the window closes there.
         self.mode(self.ANNOTATE)
-        self.assertIsNone(app.path_styles_window)
-        n = len(d.path_styles)
+        self.assertIsNone(app.route_palettes_window)
+        n = len(d.all_path_styles())
         app.new_path_style()
-        self.assertEqual(len(d.path_styles), n)
+        self.assertEqual(len(d.all_path_styles()), n)
         self.mode(self.PAINT)
         self.pick_tool("select")
         self.wait(0.3)
@@ -928,12 +909,12 @@ class Stage9GuiTest(unittest.TestCase):
         d = self.fresh_map(self.GridSpec("Rectangle", True, 9, 7))
         mv = app.map_view
         surface = d.sheet.layer
-        self.assertEqual(list(app.tool_buttons)[7], "link", "tool 8, after Path")
-        self.press("r")
+        self.assertEqual(list(app.tool_buttons)[6], "link", "tool 7, after Path (10.01)")
+        self.press("e")
         self.assertEqual(app.tool_var.get(), "link")
         self.assertIs(app._shown_options, app.link_bar)
         self.assertIn("between the clicks", app.tool_hint("link"))
-        self.assertIn("Link tool: click a hex, then another", app.help_text())
+        self.assertIn("Portal Tool: click a hex, then another", app.help_text())
         # The one-row toolbar at 1280 px with all eight tools (9.03): everything shows,
         # and the Paintbrush's strip still has room for two swatches (S9-10). (The app
         # opens at 94% of the screen's width, so the window is put at 1280 for this.)
@@ -955,27 +936,27 @@ class Stage9GuiTest(unittest.TestCase):
         # First click: the hex is marked and a line follows the pointer.
         self.click((2, 2))
         self.assertEqual(mv.link.start, (surface, (2, 2)))
-        self.assertIn("Linking from", app.status_var.get())
+        self.assertIn("Portal from", app.status_var.get())
         x, y = self.xy((5, 3))
         c.event_generate("<Motion>", x=x, y=y)
         self.pump(3)
         kinds = {c.type(i) for i in c.find_withtag(DRAFT)}
         self.assertEqual(kinds, {"polygon", "oval", "line"})
         self.click((2, 2))   # the same hex: nothing, it says why
-        self.assertIn("can't link to itself", app.status_var.get())
+        self.assertIn("can't lead from a hex to itself", app.status_var.get())
         self.click((5, 3))
         a, b = (surface, (2, 2)), (surface, (5, 3))
         self.assertIsNotNone(d.link_between(a, b))
-        self.assertEqual(d.next_undo().label, "Link hexes")
+        self.assertEqual(d.next_undo().label, "Make portal")
         self.assertIsNone(mv.link.start)
         self.assertEqual(c.find_withtag(DRAFT), ())
-        self.assertIn("Linked Surface (2, 2) and Surface (5, 3)", app.status_var.get())
+        self.assertIn("Portal between Surface (2, 2) and Surface (5, 3)", app.status_var.get())
         # Already linked: nothing changes, and the status bar says so.
         steps = len(d.history.undo_stack)
         self.click((5, 3))
         self.click((2, 2))
         self.assertEqual(len(d.history.undo_stack), steps)
-        self.assertIn("are linked already", app.status_var.get())
+        self.assertIn("have a portal between them already", app.status_var.get())
         # One-way, kept for next time; from the first click to the second.
         app.link_one_way_var.set(True)
         app.on_link_way()
@@ -1002,7 +983,7 @@ class Stage9GuiTest(unittest.TestCase):
         self.click((1, 2))
         app.escape()
         self.assertIsNone(mv.link.start)
-        self.assertIn("Link cancelled", app.status_var.get())
+        self.assertIn("Portal cancelled", app.status_var.get())
         self.click((1, 2))
         self.pick_tool("select")
         self.assertIsNone(mv.link.start)
@@ -1315,7 +1296,8 @@ class Stage9GuiTest(unittest.TestCase):
             # 9.02: the layout, and the one-time key update ran once.
             self.assertEqual(app2.shortcuts.layout, "southpaw")
             self.assertEqual(app2.shortcuts.keys("tool.paint"), ["9"])
-            self.assertEqual(app2.settings.get("shortcut_updates"), ["stage9-orthodox-keys"])
+            self.assertEqual(app2.settings.get("shortcut_updates"),
+                             ["stage9-orthodox-keys", "stage10-tool-keys"])
             # 9.04: Annotate's toolbar keeps its width.
             self.assertEqual(app2.annotate_bar.width, width)
             # 9.07: a folded description stays folded.

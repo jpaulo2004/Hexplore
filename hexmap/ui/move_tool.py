@@ -13,12 +13,14 @@ from ..icons import hex_corners
 from ..model import DUPLICATE, EDIT_MOVE, MOVE, SWAP, TagError
 from ..photos import fill_color, is_special
 from ..shortcuts import modifiers
-from .theme import ACCENT, FG, IS_MAC, TOOLBAR
+from .theme import IS_MAC
 from .widgets import FitText
+from . import theme
 
 MULTI = "Cmd" if IS_MAC else "Ctrl"
 # Each mode's name, the color of its ghost, and the pointer over the map while it holds.
-MODES = {MOVE: ("Move", ACCENT, "fleur"), SWAP: ("Swap", "#ffb74d", "exchange"),
+# Move's is the theme's accent (None here: read when it is drawn, 10.13).
+MODES = {MOVE: ("Move", None, "fleur"), SWAP: ("Swap", "#ffb74d", "exchange"),
          DUPLICATE: ("Duplicate", "#81c784", "plus")}
 REFUSED = ("Can't drop here", ERASE, "X_cursor")
 IDLE_TEXT = (f"Drag a hex, or the selection, to a new place. Hold Shift when you let go to "
@@ -74,7 +76,7 @@ class MoveBar(ttk.Frame):
             self.text = ttk.Label(self, text=IDLE_TEXT, wraplength=wrap, justify="left")
             self.text.pack(side="left")
         else:      # Paint's one-row toolbar (9.03): in the room the row leaves it
-            self.text = FitText(self, IDLE_TEXT, app.fonts.ui, TOOLBAR, fg=FG)
+            self.text = FitText(self, IDLE_TEXT, app.fonts.ui, theme.TOOLBAR, fg=theme.FG)
             self.text.pack(side="left", fill="x", expand=True)
         self.line = IDLE_TEXT   # the whole line, however it is shown
 
@@ -107,7 +109,7 @@ class MoveGesture:
     def _ghost(self, doc):
         """The moving hexes' looks over the map, with their outlines; moved as a whole."""
         c, v = self.mv.canvas, self.mv.view
-        color = MODES[self.mode][1]
+        color = MODES[self.mode][1] or theme.ACCENT
         for h in self.hexes:
             fill = doc.effective_fill(h)
             fill = CELL if fill is None or is_special(fill) else fill_color(fill)
@@ -119,7 +121,7 @@ class MoveGesture:
 
     def _recolor(self):
         _name, color, cursor = REFUSED if self.plan.outside else MODES[self.mode]
-        self.mv.canvas.itemconfigure("move_ghost", outline=color)
+        self.mv.canvas.itemconfigure("move_ghost", outline=color or theme.ACCENT)
         self.mv._set_cursor(cursor)
 
     def _show(self):
