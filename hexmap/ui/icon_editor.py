@@ -14,15 +14,17 @@ from tkinter import colorchooser, ttk
 from ..colors import CELL, blend
 from ..hexmath import DIRECTIONS, hex_to_pixel
 from ..icon_palettes import MY_ICONS
-from ..icons import (ICON_BASE, MAX_SCALE, MIN_SCALE, SHAPES, SHAPE_LABELS, Icon, hit_test,
-                     new_icon_id, screen_box)
+from ..icons import (ICON_BASE, MAX_SCALE, MIN_SCALE, PATTERN, SHAPES, SHAPE_LABELS, Icon,
+                     hit_test, new_icon_id, screen_box)
+from ..patterns import DARKER, LIGHTER, name_of
 from ..model import EDIT_ICON_PALETTES, EDIT_ICONS, EDIT_LIBRARY, EDIT_PAINT
 from ..photos import MODES, PhotoFill, fill_color
-from ..render import draw_icon
+from ..render import draw_icon, pattern_color
 from .dialogs import Dialog, StringDialog
 from .icon_images import icon_image, scale_of
 from .menu_icons import icon_menu_image
 from .place import center_window
+from .tips import tip
 from .widgets import Description, make_listbox
 from . import theme
 
@@ -32,7 +34,11 @@ PHOTO_ID = "__photo__"   # the base photo, shown as the bottom layer
 NEIGHBOR_FADE = 0.6      # how faint the hexes around are drawn
 CLIPPED_FADE = 0.75      # how faint the cut-off part of a clipped icon is
 COLOR_PREFIX = "color:"  # layers from the hex's color: listed, but edited in the swatch editor
+TAG_PREFIX = "tag:"      # from its tags (11.16): listed, edited in the tag's Advanced section
 PHOTO_PROPS = ("x", "y", "scale", "rotation", "flip_h", "flip_v", "mode")
+# A pattern icon's color (11.14): worked out from the hex's paint, or one of its own.
+WORKED = {DARKER: "Worked out (darker)", LIGHTER: "Worked out (lighter)"}
+OWN_COLOR = "Your own color"
 
 
 class HexSession:
@@ -58,12 +64,15 @@ class HexSession:
         cell = self.doc.cells.get(self.h)
         return list(cell.icons) if cell is not None else []
 
-    def tag_icon(self):
-        return self.doc.tag_icon_info(self.h)
+    def inherited(self):
+        """[(icon, source, tag, taken off?)] the icons the hex gets from its tags and
+        swatch, bottom first (11.15, 11.16)."""
+        return [(i, src, tag, self.doc.icon_hidden(self.h, i))
+                for i, src, tag in self.doc.inherited_icons(self.h)]
 
-    def color_icons(self):
-        """The icons from the hex's color: shown, but edited in the swatch editor."""
-        return self.doc.color_icons(self.h)
+    def set_hidden(self, iid, hidden):
+        """Take an inherited icon off this hex, or bring it back (11.16)."""
+        self.doc.hide_inherited_icon(self.h, iid, hidden)
 
     def base(self):
         return fill_color(self.doc.effective_fill(self.h)) or CELL
@@ -199,12 +208,6 @@ class ValueSession:
     def icons(self):
         return [self.icon]
 
-    def tag_icon(self):
-        return (None, None)
-
-    def color_icons(self):
-        return ()
-
     def neighbors(self):
         return []
 
@@ -310,10 +313,15 @@ class IconEditor(tk.Toplevel):
             self.add_menu = tk.Menu(add, tearoff=False, postcommand=self._fill_add_menu)
             add.configure(menu=self.add_menu)
             add.pack(side="left", padx=(0, px(4)))
+            self.layer_buttons = {}
             for text, cmd in (("Duplicate", self._duplicate), ("Delete", self._delete),
                               ("Up", lambda: self._move(1)), ("Down", lambda: self._move(-1))):
-                ttk.Button(row, text=text, style="Small.TButton", command=cmd,
-                           takefocus=0).pack(side="left", padx=(0, px(4)))
+                b = self.layer_buttons[text] = ttk.Button(row, text=text, style="Small.TButton",
+                                                          command=cmd, takefocus=0)
+                b.pack(side="left", padx=(0, px(4)))
+            # On an icon from the hex's tags or swatch, Delete takes it off this hex only,
+            # and on one taken off reads "Bring back" (11.16).
+            tip(self.layer_buttons["Delete"], self._delete_tip)
 
         g = self.props = ttk.Frame(r)
         g.pack(fill="x", pady=(px(10), 0))
@@ -327,8 +335,9 @@ class IconEditor(tk.Toplevel):
         self._shape_row = row
         label("Shape")
         self.shape_var = tk.StringVar()
-        cb = ttk.Combobox(g, textvariable=self.shape_var, values=[lbl for _, lbl in SHAPES],
-                          state="readonly", width=16)
+        cb = self.shape_cb = ttk.Combobox(g, textvariable=self.shape_var,
+                                          values=[lbl for _, lbl in SHAPES], state="readonly",
+                                          width=16)
         cb.grid(row=row, column=1, columnspan=2, sticky="w", pady=pad)
         cb.bind("<<ComboboxSelected>>", self._on_shape)
         row += 1
@@ -374,6 +383,26 @@ class IconEditor(tk.Toplevel):
         row += 1
 
         self._style_row = row
+        # A pattern icon's color instead of Fill, Outline, Outline width and the two
+        # boxes, which don't apply to it (11.14).
+        self.pattern_label = ttk.Label(g, text="Color")
+        self.pattern_label.grid(row=row, column=0, sticky="w", padx=(0, px(10)), pady=pad)
+        pf = ttk.Frame(g)
+        pf.grid(row=row, column=1, columnspan=2, sticky="w", pady=pad)
+        self.pattern_cb = ttk.Combobox(pf, values=list(WORKED.values()) + [OWN_COLOR],
+                                       state="readonly", width=20)
+        self.pattern_cb.pack(side="left")
+        self.pattern_cb.bind("<<ComboboxSelected>>", self._on_pattern_color)
+        tip(self.pattern_cb, "The pattern's color: worked out from the hex's paint, darker or "
+                             "lighter, or a color of your own")
+        self.pattern_swatch = tk.Canvas(pf, width=px(22), height=px(22), bg=theme.PANEL,
+                                        highlightthickness=0, cursor="hand2")
+        self.pattern_swatch.pack(side="left", padx=(px(6), 0))
+        self.pattern_swatch.bind("<Button-1>", lambda e: self._choose_color("fill"))
+        tip(self.pattern_swatch, "The color it has here; click to choose one of your own")
+        self.pattern_rows = [self.pattern_label, pf]
+        row += 1
+        plain_from = row
         self.swatches = {}
         for prop, text in (("fill", "Fill"), ("outline", "Outline")):
             label(text)
@@ -392,6 +421,7 @@ class IconEditor(tk.Toplevel):
                 side="left", padx=(px(4), 0))
             row += 1
         spin("Outline width", "outline_width", 0, 5, 0.5, "%.1f")
+        plain_rows = (plain_from, row - 1)
         label("Opacity")
         of = ttk.Frame(g)
         of.grid(row=row, column=1, columnspan=2, sticky="ew", pady=pad)
@@ -410,6 +440,9 @@ class IconEditor(tk.Toplevel):
                                                                            padx=(0, px(12)))
             self.vars[prop] = var
         row += 1
+        self.plain_rows = [w for w in g.grid_slaves()
+                           if plain_rows[0] <= int(w.grid_info()["row"]) <= plain_rows[1]
+                           or int(w.grid_info()["row"]) == row - 1]
 
         # Shape and style (fill to clip) don't apply to a base photo: those rows hide.
         self.icon_only_rows = [w for w in g.grid_slaves()
@@ -466,9 +499,19 @@ class IconEditor(tk.Toplevel):
     # ------------------------------------------------------------ state
     def _own_selected(self):
         """Is the selected layer one of the hex's own icons (not its photo, and not an
-        icon from its color, which is only shown here)?"""
+        icon from its color or tags, which is only shown here)?"""
         return (self.selected is not None and self.selected != PHOTO_ID
-                and not self.selected.startswith(COLOR_PREFIX))
+                and not self.selected.startswith((COLOR_PREFIX, TAG_PREFIX)))
+
+    def _inherited(self):
+        """[(icon, source, tag, taken off?)] bottom first: what a hex gets from its tags
+        and swatch (none for a palette's or a swatch's icons)."""
+        s = self.session
+        return s.inherited() if hasattr(s, "inherited") else []
+
+    @staticmethod
+    def _inherited_id(icon, src):
+        return (COLOR_PREFIX if src == "color" else TAG_PREFIX) + icon.id
 
     def icon(self):
         if self.selected == PHOTO_ID:
@@ -489,7 +532,7 @@ class IconEditor(tk.Toplevel):
         """Layer ids top first: the hex's own, then (read-only) its color's as
         "color:<id>", with the base photo (if any) at the bottom."""
         ids = [i.id for i in reversed(self.session.icons())]
-        ids += [COLOR_PREFIX + i.id for i in reversed(self.session.color_icons())]
+        ids += [self._inherited_id(i, src) for i, src, _t, _off in reversed(self._inherited())]
         if self.session.photo()[0] is not None:
             ids.append(PHOTO_ID)
         return ids
@@ -506,14 +549,21 @@ class IconEditor(tk.Toplevel):
         if s.editable_layers:
             self.layers.delete(0, "end")
             labels = {i.id: i.label() for i in icons}
-            labels.update((COLOR_PREFIX + i.id, f"{i.label()} (from color)")
-                          for i in s.color_icons())
+            doc = self.app.doc
+            labels.update(
+                (self._inherited_id(i, src),
+                 f"{i.label()} (from {'color' if src == 'color' else 'tag ' + doc.tags[t].name}"
+                 f"{', taken off' if off else ''})")
+                for i, src, t, off in self._inherited())
             for i, iid in enumerate(ids):
                 self.layers.insert("end", labels.get(iid, "Photo (base fill)"))
-                if iid == PHOTO_ID or iid.startswith(COLOR_PREFIX):
+                if iid == PHOTO_ID or iid.startswith((COLOR_PREFIX, TAG_PREFIX)):
                     self.layers.itemconfigure("end", foreground=theme.MUTED)
                 if iid == self.selected:
                     self.layers.selection_set(i)
+            got = self._selected_inherited()
+            self.layer_buttons["Delete"].configure(
+                text="Bring back" if got is not None and got[1] else "Delete")
             if self.scope_buttons and (self._own_selected() or self.selected == PHOTO_ID):
                 n = s.copies(self.selected)
                 self.scope_buttons["copies"].configure(text=f"All copies ({n} on this map)")
@@ -576,6 +626,21 @@ class IconEditor(tk.Toplevel):
         self.mode_label.grid_remove()
         self.mode_cb.grid_remove()
         self.shape_var.set(SHAPE_LABELS[icon.shape])
+        pattern = icon.shape == PATTERN
+        for w in self.pattern_rows + self.plain_rows:
+            if pattern == (w in self.pattern_rows):
+                w.grid()
+            else:
+                w.grid_remove()
+        if pattern:   # a pattern stays one: its shape can't change
+            self.shape_var.set(f"Pattern: {name_of(icon.pattern)}")
+            self.shape_cb.state(["disabled"])
+            self.pattern_cb.set(WORKED[icon.side] if not icon.fill else OWN_COLOR)
+            sw = self.pattern_swatch
+            sw.delete("all")
+            s = int(sw.cget("width"))
+            sw.create_rectangle(2, 2, s - 2, s - 2, fill=pattern_color(icon, self.session.base()),
+                                outline=theme.BORDER)
         if icon.shape == "text":
             self.text_label.grid()
             self.text_entry.grid()
@@ -650,6 +715,17 @@ class IconEditor(tk.Toplevel):
             props["text"] = "A"
         self._set(props, merge=False)
 
+    def _on_pattern_color(self, e):
+        """Worked out (darker or lighter), or a color of your own (asked for at once)."""
+        self.pattern_cb.selection_clear()
+        choice = self.pattern_cb.get()
+        side = next((k for k, v in WORKED.items() if v == choice), None)
+        if side is not None:
+            self._set({"fill": None, "side": side}, merge=False)
+            return
+        self._choose_color("fill")
+        self._load_props()   # cancelled: shows what it still is
+
     def _typed_text(self):
         if not self._loading:
             self._set({"text": self.text_var.get()[:12]}, prop_key="text")
@@ -658,8 +734,12 @@ class IconEditor(tk.Toplevel):
         icon = self.icon()
         if icon is None:
             return
-        got = colorchooser.askcolor(color=getattr(icon, prop) or "#ffffff", parent=self,
-                                    title=f"Icon {prop}")
+        start = getattr(icon, prop) or "#ffffff"
+        if icon.shape == PATTERN:   # starts from the color it has now
+            start = pattern_color(icon, self.session.base())
+        got = colorchooser.askcolor(color=start, parent=self,
+                                    title="Pattern color" if icon.shape == PATTERN
+                                    else f"Icon {prop}")
         if got and got[1]:
             self._set({prop: str(got[1]).lower()}, merge=False)
 
@@ -696,7 +776,26 @@ class IconEditor(tk.Toplevel):
             self.selected = self.session.duplicate(self.selected)
             self.refresh()
 
+    def _selected_inherited(self):
+        """(icon, taken off?) of the selected inherited layer, or None."""
+        for i, src, _t, off in self._inherited():
+            if self._inherited_id(i, src) == self.selected:
+                return i, off
+        return None
+
+    def _delete_tip(self):
+        got = self._selected_inherited()
+        if got is not None:
+            return ("Show this icon on this hex again" if got[1] else
+                    "Take this icon off this hex only: its tag, swatch and color stay")
+        return "Delete the selected icon"
+
     def _delete(self):
+        got = self._selected_inherited()
+        if got is not None and hasattr(self.session, "set_hidden"):
+            self.session.set_hidden(got[0].id, not got[1])
+            self.refresh()
+            return
         if self._own_selected() and self._may_edit(self.selected):
             self.session.remove(self.selected)
             self.selected = None
@@ -799,18 +898,28 @@ class IconEditor(tk.Toplevel):
         # Icons clipped to the hex: the part that is cut off shows faintly, so it can
         # still be placed with care.
         for icon in self.session.icons():
-            if icon.clip:
+            if icon.shape == PATTERN:   # always cut to the hex: drawn whole, faintly
+                draw_icon(c, icon, cx, cy, r, pointy, base, family, ("clipped",), CLIPPED_FADE,
+                          clip=math.hypot(icon.x, icon.y) + icon.scale * 1.05)
+            elif icon.clip:
                 whole = icon.copy()
                 whole.clip = whole.shadow = False
                 whole.outline = None
                 draw_icon(c, whole, cx, cy, r, pointy, base, family, ("clipped",), CLIPPED_FADE)
-        for icon in self.session.color_icons():   # read-only: edited in the swatch editor
-            draw_icon(c, icon, cx, cy, r, pointy, base, family, ("coloricon",))
-        tag_icon, src = self.session.tag_icon()
-        if tag_icon is not None:
-            draw_icon(c, tag_icon, cx, cy, r, pointy, base, family, ("tagicon",))
+        # Read-only underneath: the tags' pattern (11.15), the color's icons (edited in the
+        # swatch editor), the tag icon; not those taken off the hex (11.16).
+        names = []
+        for icon, src, tag, off in self._inherited():
+            if off:
+                continue
+            draw_icon(c, icon, cx, cy, r, pointy, base, family,
+                      ("coloricon",) if src == "color" else ("tagicon",))
+            if tag is not None:
+                names.append(f"'{self.app.doc.tags[tag].name}'")
+        if names:
             c.create_text(self.px(8), self.canvas_size - self.px(8), anchor="sw",
-                          text=f"Underneath: icon from tag '{self.app.doc.tags[src].name}'",
+                          text=f"Underneath: icon{'s' if len(names) > 1 else ''} from "
+                               f"tag{'s' if len(names) > 1 else ''} {' and '.join(names)}",
                           fill=theme.MUTED, font=self.app.fonts.small)
         for icon in self.session.icons():
             draw_icon(c, icon, cx, cy, r, pointy, base, family, ("icon",))

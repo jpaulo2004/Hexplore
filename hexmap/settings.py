@@ -67,7 +67,26 @@ DEFAULTS = {
     "right_collapsed": False,
     "collapsed_sections": [],   # titles of folded sidebar sections
     "hover_visible": True,
-    "hover_folds": [],          # the hover window's folded sections: coords, tags, icons (10.10)
+    "hover_folds": [],          # the hover window's folded sections (10.10): coords, routes,
+                                # portals (11.06), tags, icons
+    "hover_crossing": True,     # the hover window's Routes fold lists crossing routes (11.07),
+    "hover_bordering": True,    # bordering routes
+    "hover_endpoints": True,    # and endpoint routes
+    # View > Elevation Shading: drop shadows (11.12), on from Stage 11 and remembered;
+    # their light (a clock position, 0 the top, or "above") and width ("grows" with the
+    # drop, or the "same"), and the tree shadows Obstructed View? Yes gives (11.13):
+    # on or off, the same as the others or "unique" with their own light and width.
+    "elevation_shading": True,
+    "shadow_light": 0,
+    "shadow_width": "grows",
+    "tree_shadows": True,
+    "tree_shading": "same",
+    "tree_light": 0,
+    "tree_width": "grows",
+    "view_updates": [],         # one-time view updates already run (11.12)
+    # Erase's "Make inherited icons permanent?" (11.16): ticked, its icon keys leave the
+    # icons a hex gets from its tags and swatch; unticked, they take them off that hex.
+    "keep_inherited_icons": True,
     "hover_position": None,     # {"x": .., "y": .., "anchor": "top" | "bottom"}
     "mode": "paint",            # the mode the app opens in: "paint" or "annotate"
     "annotate_toolbar": None,   # {"x": .., "y": .., "collapsed": bool}
@@ -88,6 +107,8 @@ DEFAULTS = {
     "popouts": {},              # panels out of their panel: kind and window (ui/popout.py)
     "show_around": False,       # diving also shows the six big hexes around, dimmed (7.22)
     "images_other_scales": True,   # image layers show on every Scale (8.16)
+    "other_routes": True,       # other Levels' routes show on the working one (11.05)
+    "other_portals": True,      # other Levels' portal markers too (11.05)
     "scale_fit": "one",         # the fit a new Scale's dialog starts with: the last chosen (7.21)
     "layout_updates": [],       # one-time panel layout updates that have run (panel_layout.py)
     "left_width": None,         # the left panel's width, set by its divider (design pixels)
@@ -107,6 +128,22 @@ DEFAULTS = {
     # and Showcase hide them, as before, until you change it.
     "gaps": {"paint": True, "annotate": False, "showcase": False},
 }
+
+
+SHADING_UPDATE = "stage11-shading-on"   # its name in "view_updates"
+
+
+def run_view_updates(settings):
+    """Once (11.12): Elevation Shading on, as it is for new users (before Stage 11 it
+    was off at every start and not saved). Recorded in "view_updates", so turning it off
+    later is kept. Returns True when it ran."""
+    done = settings.get("view_updates")
+    done = [u for u in done if isinstance(u, str)] if isinstance(done, list) else []
+    if SHADING_UPDATE in done:
+        return False
+    settings.set("elevation_shading", True)
+    settings.set("view_updates", done + [SHADING_UPDATE])
+    return True
 
 
 class Settings:

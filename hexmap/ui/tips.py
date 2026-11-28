@@ -144,7 +144,8 @@ SECTION_TIPS = {
         "Remove": "Take the portal picked away", "Marker...": "The portal's mark on the map",
         "Default marker...": "The mark new portals get",
     },
-    "Fields": {"+ Field for this hex": "A field on this hex only"},
+    "Fields": {"+ Field for this hex": "A new field for this hex, which can go on other "
+                                       "hexes too"},
     "Icons ": {   # Hex details' Icons section
         "Top first": "The hex's icons, the one drawn on top first",
         "Edit icons...": "Open the hex's icons in the icon editor",

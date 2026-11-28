@@ -16,6 +16,7 @@ from ..modes import ANNOTATE, PAINT, SHOWCASE
 from .details import DetailsForm
 from .find_panel import MAX_RESULTS, fill_results
 from .floating import Floater
+from .hover import sample_canvas
 from .tips import SECTION_TIPS, apply_tips
 from .widgets import ScrollableFrame, Tooltip, make_listbox, make_text, take_typing
 from . import theme
@@ -148,6 +149,9 @@ class ShowcaseCard(ttk.Frame):
         self.title.pack(anchor="w")
         self.coords = ttk.Label(self, style="Hint.TLabel")
         self.note = ttk.Label(self, style="Hint.TLabel", wraplength=wrap, justify="left")
+        # The routes and portals, as the hover window lists them (11.06).
+        self.routes_frame = ttk.Frame(self)
+        self.portals_frame = ttk.Frame(self)
         self.tags_frame = ttk.Frame(self)   # one row per tag; rule tags get a badge
         self.body = ttk.Label(self, wraplength=wrap, justify="left")
         self.attach_row = ttk.Frame(self)
@@ -167,12 +171,14 @@ class ShowcaseCard(ttk.Frame):
         """Fill the card for hex `h`; `count` is how many hexes are selected."""
         app = self.app
         self.target = h
-        title, named, lines, coords = app.describe_hex(h, brief=False, with_tags=False)
+        title, named, lines, coords = app.describe_hex(h, brief=False, with_tags=False,
+                                                       with_links=False)
         cell = app.doc.cells.get(h)
         notes = cell.notes if cell is not None else ""
         attachment = cell.attachment if cell is not None else ""
-        for w in (self.coords, self.note, self.tags_frame, self.body, self.attach_row,
-                  self.notes_label, self.notes_frame):
+        for w in (self.coords, self.note, self.routes_frame, self.portals_frame,
+                  self.tags_frame, self.body, self.attach_row, self.notes_label,
+                  self.notes_frame):
             w.pack_forget()
         px = app.px
         # A placeholder name (nothing typed) is muted and italic.
@@ -183,6 +189,11 @@ class ShowcaseCard(ttk.Frame):
         if count > 1:
             self.note.configure(text=f"{count} hexes selected. This is the last one clicked.")
             self.note.pack(anchor="w", pady=(px(4), 0))
+        # After the coordinates, as in the hover window: its routes, then its portals.
+        if self._show_routes(app.route_lines(h)):
+            self.routes_frame.pack(anchor="w", fill="x", pady=(px(8), 0))
+        if self._show_portals(app.portal_lines(h)):
+            self.portals_frame.pack(anchor="w", fill="x", pady=(px(8), 0))
         rows = app.tag_rows(h)
         self._show_tags(rows)
         if rows:
@@ -203,6 +214,43 @@ class ShowcaseCard(ttk.Frame):
             self.notes.configure(state="disabled")
             self.notes_label.pack(anchor="w", pady=(px(10), px(3)))
             self.notes_frame.pack(fill="both", expand=True)
+
+    def _show_routes(self, lines):
+        """A line per route: its style's sample and its name. Returns whether any."""
+        for w in self.routes_frame.winfo_children():
+            w.destroy()
+        line_h = self.app.fonts.ui.metrics("linespace")
+        for look, name in lines:
+            row = ttk.Frame(self.routes_frame)
+            row.pack(anchor="w", fill="x")
+            sample_canvas(row, look, self.app.px, line_h).pack(side="left", anchor="n")
+            ttk.Label(row, text=name, wraplength=self.app.px(WIDTH - 90),
+                      justify="left").pack(side="left")
+        return bool(lines)
+
+    def _show_portals(self, lines):
+        """A line per portal, in its marker's color; a click goes through one that can
+        be gone through. Returns whether any."""
+        for w in self.portals_frame.winfo_children():
+            w.destroy()
+        for text, color, end in lines:
+            lbl = tk.Label(self.portals_frame, text=text, bg=theme.PANEL, anchor="w",
+                           fg=color if end is not None else theme.FG, font=self.app.fonts.ui,
+                           justify="left", wraplength=self.app.px(WIDTH - 60),
+                           cursor="hand2" if end is not None else "")
+            lbl.pack(anchor="w", fill="x")
+            if end is not None:
+                lbl.bind("<Button-1>", lambda e, end=end: self.app.follow_link(end))
+                Tooltip(lbl, "Go through this portal")
+        return bool(lines)
+
+    def route_text(self):
+        """The route names, one a line (for tests and screen readers)."""
+        return "\n".join(w.cget("text") for row in self.routes_frame.winfo_children()
+                         for w in row.winfo_children() if isinstance(w, ttk.Label))
+
+    def portal_text(self):
+        return "\n".join(w.cget("text") for w in self.portals_frame.winfo_children())
 
     def _show_tags(self, rows):
         for w in self.tags_frame.winfo_children():

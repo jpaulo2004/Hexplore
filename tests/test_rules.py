@@ -28,7 +28,7 @@ def coast_rule(coast):
 class ConditionTest(unittest.TestCase):
     def test_this_hex_has_and_children_count(self):
         d, coast = setup()
-        d.assign_tag([(1, 1)], "t_cold_ocean")
+        d.assign_tag([(1, 1)], "t_shallow_ocean")
         d.assign_tag([(2, 1)], "t_forest")
         d.set_rules([Rule(name="Wet", when=Group("and", [Condition("tag", "t_ocean")]),
                           add=coast)])

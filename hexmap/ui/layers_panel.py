@@ -17,14 +17,14 @@ the map, and number boxes here for its exact place and a Lock box (8.16).
 import tkinter as tk
 from tkinter import messagebox, ttk
 
-from ..images import MIN_SIZE
+from ..images import MIN_SIZE, NO_CROP
 from ..model import EDIT_LEVELS, TagError
 from ..sheets import SURFACE
 from .dialogs import StringDialog
 from .drag_reorder import THRESHOLD, for_treeview
 from .fit import Flow
 from .icon_images import icon_image, scale_of
-from .widgets import Description, TreeTooltip
+from .widgets import Description, Tooltip, TreeTooltip
 from . import theme
 
 IMAGE_FG = "#c9b98f"   # image layers' rows: a warm grey, apart from the Levels
@@ -72,6 +72,19 @@ class LayersPanel:
         self.tree.bind("<Motion>", self._on_hover, add="+")
         # Drag a Level above or below another (7.12): one undo step, Paint only.
         self.drag = for_treeview(self.tree, self._dropped, lambda lid: self._allowed(), px)
+        # The other Levels' routes and portal markers on this one (11.05): two boxes
+        # right under the list, sharing the View menu's variables.
+        self.other_boxes = []
+        for text, var, what, cid in (
+                ("Routes from other Levels", app.other_routes_var, "routes",
+                 "view.other_routes"),
+                ("Portals from other Levels", app.other_portals_var, "portal markers",
+                 "view.other_portals")):
+            box = ttk.Checkbutton(parent, text=text, variable=var,
+                                  command=app._on_other_levels)
+            box.pack(anchor="w", pady=(px(4), 0))
+            Tooltip(box, lambda what=what, cid=cid: self._other_tip(what, cid))
+            self.other_boxes.append(box)
         self.buttons = []
         for row in ((("Add above", lambda: self.add(0)), ("Add below", lambda: self.add(1)),
                      ("Rename...", self.rename)),
@@ -91,6 +104,15 @@ class LayersPanel:
         self.image_note.pack(anchor="w", pady=(px(4), 0))
 
         self._refreshing = False
+
+    def _other_tip(self, what, cid):
+        """The tooltip of a box under the list (11.05); with one Level, it says so."""
+        keys = self.app.shortcut_text(cid)
+        text = (f"Show the {what} of the other Levels on this one, as faded as those "
+                f"Levels' colors" + (f" ({keys})" if keys else ""))
+        if len(self.doc.levels) < 2:
+            text += ". The map has one Level, so there are none to show."
+        return text
 
     # ------------------------------------------------------------ eyes and opacity
     def refresh_stack(self):
@@ -327,13 +349,23 @@ class LayersPanel:
             self.place_spins[key] = sp
         self.lock_var = tk.BooleanVar(value=False)
         ttk.Checkbutton(pairs, text="Lock", variable=self.lock_var, takefocus=0,
-                        command=self._lock_changed).pack(side="left")
+                        command=self._lock_changed).pack(side="left", padx=(0, px(10)))
+        # Crop and Reset crop (11.11), beside Lock.
+        self.crop_button = ttk.Button(pairs, text="Crop", style="Small.TButton", takefocus=0,
+                                      command=self._crop_clicked)
+        self.crop_button.pack(side="left", padx=(0, px(4)))
+        Tooltip(self.crop_button, lambda: self._crop_tip("crop"))
+        self.reset_crop_button = ttk.Button(pairs, text="Reset crop", style="Small.TButton",
+                                            takefocus=0, command=self._reset_crop_clicked)
+        self.reset_crop_button.pack(side="left")
+        Tooltip(self.reset_crop_button, lambda: self._crop_tip("reset"))
         Flow(pairs, px(2))
         Description(box, self.app, "layers.place", wrap=px(300),
                     text="Center and size in base Scale hexes, rotation in degrees.",
                     more="On the map: drag the picture to move it, a corner to resize it "
                          "(Shift keeps its shape), the round knob to turn it (Shift: 15° "
-                         "steps).").pack(anchor="w", pady=(px(3), 0))
+                         "steps); double-click it to crop it.").pack(anchor="w",
+                                                                    pady=(px(3), 0))
 
     def show_place(self, place=None):
         """Show the picked image's place in the number boxes (`place` while it is being
@@ -344,6 +376,7 @@ class LayersPanel:
             return
         if not self.place_box.winfo_ismapped():
             self.place_box.pack(after=self._place_after, fill="x", pady=(self.app.px(6), 0))
+        cropping = self.app.map_view.handles.crop is not None
         values = dict(zip(("x", "y", "width", "height", "rotation"), place or im.place))
         for key, var in self.place_vars.items():
             text = f"{values[key]:.2f}".rstrip("0").rstrip(".") if key != "rotation" else \
@@ -352,8 +385,14 @@ class LayersPanel:
                 text = "0"
             self._shown_text[key] = text
             var.set(text)
-            self.place_spins[key].state(["disabled"] if im.locked else ["!disabled"])
+            # Not while cropping either: the frame on the map is being changed.
+            self.place_spins[key].state(["disabled"] if im.locked or cropping
+                                        else ["!disabled"])
         self.lock_var.set(im.locked)
+        self.crop_button.state(["disabled" if im.locked else "!disabled",
+                                "pressed" if cropping else "!pressed"])
+        self.reset_crop_button.state(["disabled" if im.locked or not (im.cropped or cropping)
+                                      else "!disabled"])
 
     def _place_typed(self, key):
         """A number box was changed (typed and Enter, left, or its arrows): one undo
@@ -377,6 +416,34 @@ class LayersPanel:
         self.doc.set_image_place(im.id, tuple(place[k] for k in ("x", "y", "width", "height",
                                                                   "rotation")),
                                  label="Place image", merge_key=("image box", im.id, key))
+        self.show_place()
+
+    def _crop_tip(self, which):
+        im = self.doc.image_layer(self.image) if self.image else None
+        if im is not None and im.locked:
+            return "A locked image can't be cropped: untick Lock first."
+        if which == "crop":
+            return ("Crop the picture on the map: drag the black bars, or the frame inside "
+                    "it. Enter, Crop again or a click outside the picture keeps the crop; "
+                    "Esc goes back. A double-click on the picture does it too.")
+        return "Show the whole picture again" if im is not None and im.cropped else \
+            "It isn't cropped"
+
+    def _crop_clicked(self):
+        """Crop: start crop mode, or (pressed) keep the crop and leave it."""
+        handles = self.app.map_view.handles
+        if handles.crop is not None:
+            handles.finish_crop(keep=True)
+        elif not handles.start_crop():
+            self.show_place()   # it couldn't start: the button shows that
+
+    def _reset_crop_clicked(self):
+        """Reset crop: the whole picture again (one undo step), crop mode or not."""
+        im = self.doc.image_layer(self.image) if self.image else None
+        if im is None or not self._allowed():
+            return
+        self.app.map_view.handles.finish_crop(keep=False)
+        self.doc.set_image_crop(im.id, NO_CROP)
         self.show_place()
 
     def _lock_changed(self):
@@ -422,6 +489,7 @@ class LayersPanel:
         """Pick an image layer in the list (None: back to the working Level)."""
         if iid == self.image:
             return
+        self.app.map_view.handles.finish_crop()   # crop mode keeps its crop (11.11)
         self.image = iid
         self.refresh()
         self.app.image_picked(iid)

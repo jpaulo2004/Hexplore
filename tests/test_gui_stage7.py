@@ -271,7 +271,7 @@ class Stage7GuiTest(unittest.TestCase):
         x = int((a + b) / 2 - strip.canvas.canvasx(0))
         strip.canvas.event_generate("<Motion>", x=x, y=strip.s // 2)
         self.pump(2)
-        self.assertIn("tags: deep ocean", app.status_var.get())
+        self.assertIn("tags: deep water", app.status_var.get())
         # Clicking it, then painting, links the hex: it has the swatch's tags.
         strip.canvas.event_generate("<Button-1>", x=x, y=strip.s // 2)
         self.pump(2)
@@ -1008,13 +1008,13 @@ class Stage7GuiTest(unittest.TestCase):
             rw.text.delete("1.0", "end")
             rw.text.insert("1.0", text)
             self.wait(0.5)   # checked a moment after typing stops
-        type_text("RULE Coast\nWHEN this hex has biome\nAND any neighbor has ocean\n"
-                  "AND NOT this hex has ocean\nTHEN add tag coast\n")
+        type_text("RULE Coast\nWHEN this hex has biome\nAND any neighbor has water\n"
+                  "AND NOT this hex has water\nTHEN add tag coast\n")
         self.assertEqual(d.rules[0].name, "Coast")
         self.assertEqual(set(d.auto), {(2, 3), (4, 3)}, "the map follows the text")
         self.assertEqual(str(rw.text_errors.cget("text")), "")
         # Errors are listed by line and marked; the map keeps the last good version.
-        type_text("RULE Coast\nWHEN this hex has cold ocean\nTHEN add tag coast\n")
+        type_text("RULE Coast\nWHEN this hex has shallow water\nTHEN add tag coast\n")
         self.assertIn("Line 2:", str(rw.text_errors.cget("text")))
         self.assertTrue(rw.text.tag_ranges("error"))
         self.assertEqual(set(d.auto), {(2, 3), (4, 3)})
@@ -1023,7 +1023,7 @@ class Stage7GuiTest(unittest.TestCase):
         self.assertTrue(rw.advanced_var.get(), "no builder while the text has errors")
         # Groups inside groups stay in text.
         type_text("RULE Deep\nWHEN this hex has biome\nAND ANY OF:\n    ALL OF:\n"
-                  "        any neighbor has ocean\nTHEN add tag coast\n")
+                  "        any neighbor has water\nTHEN add tag coast\n")
         self.assertEqual(d.rules[0].name, "Deep")
         rw.advanced_var.set(False)
         rw._toggle_advanced()
@@ -1031,7 +1031,7 @@ class Stage7GuiTest(unittest.TestCase):
         self.assertIn("groups inside groups", str(rw.text_note.cget("text")))
         # A valid, flat rule goes back to the builder, unchanged.
         type_text("RULE Flat\nWHEN this hex has biome\nAND ANY OF:\n    any neighbor has "
-                  "ocean\n    this hex has hills\nTHEN add tag coast\n")
+                  "water\n    this hex has hills\nTHEN add tag coast\n")
         before = d.rules[0].copy()
         rw.advanced_var.set(False)
         rw._toggle_advanced()
@@ -1396,7 +1396,8 @@ class Stage7GuiTest(unittest.TestCase):
         self.pump(3)
         card = app.map_view.hover_card
         self.assertEqual([end for _item, end in card._links], [(S, (4, 3))])
-        self.assertIn("Portal from Surface (2, 4)", card.canvas.itemcget(card.body, "text"))
+        # (11.06: in the Portals fold.)
+        self.assertIn("Portal from Surface (2, 4)", card.section_text("portals"))
         self.assertIn("Portal from Surface (2, 4)", app.describe_hex((1, 1), brief=False)[2])
         self.assertIn("Portal (one-way): Surface (1, 1)", app.describe_hex((2, 4))[2])
         # Its marker is hollow at (1, 1): dark inside a rim of its color.
@@ -1758,13 +1759,15 @@ class Stage7GuiTest(unittest.TestCase):
 
     # ------------------------------------------------------------ 7.23
     def test_7_23_elevation(self):
-        from hexmap.colors import CELL, elevation_shade
+        from hexmap.colors import CELL
         from hexmap.ui import rules_window
         from hexmap.ui.dialogs import TagDialog
         app = self.app
         d = self.fresh_map(self.GridSpec("Rectangle", True, 8, 6))
         # The tag editor says what a tag's elevation comes to.
-        dlg = TagDialog(self.root, app, tag_id="t_warm_ocean")   # 9.10 gave deep ocean 0
+        # A plain child of water (warm ocean until 11.01; 9.10 gave deep water its own 0).
+        lagoon = d.create_tag("lagoon", parent="t_ocean")
+        dlg = TagDialog(self.root, app, tag_id=lagoon)
         self.pump(2)
         self.assertEqual(dlg.elevation_var.get(), "")
         self.assertIn("Comes to 0, from the parent.", dlg.elevation_note.cget("text"))
@@ -1816,21 +1819,30 @@ class Stage7GuiTest(unittest.TestCase):
         finally:
             rules_window.messagebox.askyesnocancel = ask
         self.pump(5)
-        # View > Elevation Shading: lighter for higher; hexes without elevation as before.
+        # View > Elevation Shading (drop shadows since 11.12): colors stay true; the hills
+        # beside the mountain get a band from above, the hex without elevation none.
         r = app.renderer
+        light = app.settings.get("shadow_light")
+        app.settings.set("shadow_light", "above")
         app.elevation_var.set(True)
         app._on_elevation_shading()
         self.pump(5)
 
         def fill(h):
             return self.canvas.itemcget(r.cell_items[h], "fill")
-        self.assertEqual(fill((1, 1)), elevation_shade(CELL, 1))
-        self.assertEqual(fill((2, 1)), elevation_shade(CELL, 2))
-        self.assertEqual(fill((3, 1)), CELL)
+        self.assertEqual(fill((1, 1)), CELL)
+        self.assertEqual(fill((2, 1)), CELL)
+        self.assertIn((1, 1), r.shadow_items)
+        self.assertNotIn((2, 1), r.shadow_items)
+        self.assertNotIn((3, 1), r.shadow_items)
         app.elevation_var.set(False)
         app._on_elevation_shading()
         self.pump(5)
+        self.assertEqual(r.shadow_items, {})
         self.assertEqual(fill((2, 1)), CELL)
+        app.settings.set("shadow_light", light)
+        app.elevation_var.set(True)
+        app._on_elevation_shading()
 
     # ------------------------------------------------------------ 7.24
     def test_7_24_export_dialog(self):
@@ -1866,10 +1878,12 @@ class Stage7GuiTest(unittest.TestCase):
         self.assertEqual(app._export_what(), "Exports the Base Scale, whole.")
         # Ctrl+E: the dialog's choices are remembered, then the file is written.
         path = os.path.join(TMP, "export.png")
-        answers = dict(DEFAULTS, levels="shown", shading=False)
+        # 11.05 added Routes from other Levels and Portals from other Levels.
+        answers = dict(DEFAULTS, levels="shown", shading=False, other_routes=True,
+                       other_portals=True)
 
         class FakeDialog:
-            def __init__(self, parent, app, choices, clip, what, shading):
+            def __init__(self, parent, app, choices, clip, what, shading, others=None):
                 answers["asked"] = choices
 
             def show(self):

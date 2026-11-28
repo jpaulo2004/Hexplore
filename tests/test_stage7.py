@@ -10,7 +10,8 @@ from helpers import make_doc, three_scales
 
 from hexmap import storage
 from hexmap.icons import Icon
-from hexmap.library_update import BACKUP_NAME, ELEVATIONS, STAGE9_TAGS, STARTER_TAGS, run_updates
+from hexmap.library_update import (BACKUP_NAME, ELEVATIONS, PATTERNS, STAGE9_TAGS,  # noqa: E402
+                                    STARTER_TAGS, WATER, run_updates)
 from hexmap.model import (ERASE_ALL, ERASE_ICONS, ERASE_PAINT, ERASE_TAGS, STARTER_ELEVATION,
                           STARTER_TERRAIN, Document, FieldDef, GridSpec, Tag, starter_library)
 from hexmap.rules import Condition, Group, Rule
@@ -105,16 +106,18 @@ class AdvancedTagsTest(unittest.TestCase):
         self.assertEqual(d.effective_fill((1, 1)), "#aa66cc", "switching is undoable")
 
     def test_switch_covers_own_values_only(self):
-        """warm ocean (switch off, own color) shows ocean's look when ocean is on."""
+        """A plain child of water (switch off, own color) shows water's look when water is
+        on. (Warm ocean until 11.01 took it away.)"""
         d = self.d
+        lagoon = d.create_tag("lagoon", parent="t_ocean")
         d.update_tag("t_ocean", color="#3d6fb0", advanced=True)
-        d.update_tag("t_warm_ocean", color="#3fa7c9", advanced=False)
-        d.assign_tag([(2, 2)], "t_warm_ocean")
+        d.update_tag(lagoon, color="#3fa7c9", advanced=False)
+        d.assign_tag([(2, 2)], lagoon)
         self.assertEqual(d.fill_info((2, 2)), ("#3d6fb0", "t_ocean"))
-        d.update_tag("t_warm_ocean", advanced=True)
-        self.assertEqual(d.fill_info((2, 2)), ("#3fa7c9", "t_warm_ocean"))
+        d.update_tag(lagoon, advanced=True)
+        self.assertEqual(d.fill_info((2, 2)), ("#3fa7c9", lagoon))
         d.update_tag("t_ocean", movement={"walk": {"cost": 2}})
-        d.update_tag("t_warm_ocean", advanced=False)
+        d.update_tag(lagoon, advanced=False)
         self.assertEqual(d.hex_cost((2, 2)), 2, "movement passes down the same way")
 
     def test_hand_paint_beats_tag_looks(self):
@@ -211,7 +214,8 @@ class LibraryUpdateTest(unittest.TestCase):
         tags = list(self.load().values())
         self.assertTrue(next(t for t in tags if t.id == "t_ocean").advanced,
                         "an old tag with a color reads as switched on")
-        tags, ran = run_updates(tags, [ELEVATIONS, STAGE9_TAGS], self.path)   # 7.03's only
+        tags, ran = run_updates(tags, [ELEVATIONS, STAGE9_TAGS, WATER, PATTERNS],
+                                self.path)   # 7.03's only
         self.assertEqual(ran, [STARTER_TAGS])
         with open(os.path.join(self.dir, BACKUP_NAME), "rb") as f:
             self.assertEqual(f.read(), before, "the old file was copied first")
@@ -237,13 +241,15 @@ class LibraryUpdateTest(unittest.TestCase):
         self.assertEqual(got["t_forest"].name, "woods")
         self.assertTrue(got["t_forest"].advanced)
         # Once done, it doesn't run again.
-        self.assertEqual(run_updates(tags, [STARTER_TAGS, ELEVATIONS, STAGE9_TAGS], self.path),
-                         (tags, []))
+        self.assertEqual(run_updates(tags, [STARTER_TAGS, ELEVATIONS, STAGE9_TAGS, WATER,
+                                            PATTERNS], self.path), (tags, []))
 
     def test_elevations_part(self):
         stage6_library_file(self.path, rename={"t_mountain": "peaks"})
         tags = list(self.load().values())
-        tags, ran = run_updates(tags, [], self.path)
+        # Stages 7 to 9's updates (11.01's, which takes warm ocean away, and 11.15's are
+        # tested in test_stage11).
+        tags, ran = run_updates(tags, [WATER, PATTERNS], self.path)
         self.assertEqual(ran, [STARTER_TAGS, ELEVATIONS, STAGE9_TAGS])   # 9.09 added one
         got = {t.id: t for t in tags}
         self.assertEqual((got["t_ocean"].elevation, got["t_ocean"].advanced), (0, True))
@@ -251,8 +257,8 @@ class LibraryUpdateTest(unittest.TestCase):
         self.assertIsNone(got["t_warm_ocean"].elevation, "children take ocean's")
         self.assertIsNone(got["t_mountain"].elevation, "a renamed tag is the user's")
         # Only that part, on a library 7.03's part already updated.
-        tags, ran = run_updates(list(self.load().values()), [STARTER_TAGS, STAGE9_TAGS],
-                                self.path)
+        tags, ran = run_updates(list(self.load().values()),
+                                [STARTER_TAGS, STAGE9_TAGS, WATER, PATTERNS], self.path)
         self.assertEqual(ran, [ELEVATIONS])
 
     def test_deleted_branches_and_names_already_there(self):
@@ -282,7 +288,8 @@ class LibraryUpdateTest(unittest.TestCase):
         self.assertIsNone(notice)
         self.assertIn("t_meadow", {t.id for t in tags})
         self.assertEqual(Settings(host.settings.path).get("library_updates"),
-                         [STARTER_TAGS, ELEVATIONS, STAGE9_TAGS])
+                         [STARTER_TAGS, ELEVATIONS, STAGE9_TAGS, WATER,
+                          PATTERNS])   # 11.01 and 11.15 added one each
         self.assertIn("t_meadow", self.load(), "the updated library was saved")
         # A user who switches ocean back on keeps it on: the update doesn't run again.
         lib = storage.LibraryFile(self.path)
@@ -296,7 +303,7 @@ class LibraryUpdateTest(unittest.TestCase):
         host.settings.set("library_updates", [])
         tags, _ = HexMapApp._load_library(host)
         self.assertEqual(host.settings.get("library_updates"),
-                         [STARTER_TAGS, ELEVATIONS, STAGE9_TAGS])
+                         [STARTER_TAGS, ELEVATIONS, STAGE9_TAGS, WATER, PATTERNS])
         self.assertEqual(len(tags), len(starter_library()))
 
 
@@ -385,10 +392,10 @@ class ColorTagsTest(unittest.TestCase):
             Condition("neighbors", "t_ocean", quant="any")]), add="t_coast")])
         self.assertIn("t_coast", d.all_tags((3, 2)))
         # Search, placeholder names, fields, movement (switched on)
-        self.assertEqual(d.search("deep ocean"), [(2, 2)])
+        self.assertEqual(d.search("deep water"), [(2, 2)])
         self.assertEqual(d.search("", ["t_ocean"]), [(2, 2)])
         d.set_global_naming({"template": "{biome:3} | {biome:2} | Hex"})
-        self.assertEqual(d.placeholder((2, 2))[0], "Deep Ocean")
+        self.assertEqual(d.placeholder((2, 2))[0], "Deep Water")
         d.update_tag("t_ocean", fields=[FieldDef("f_depth", "depth", "number")])
         self.assertEqual([f.name for f, _ in d.hex_fields((2, 2))], ["depth"])
         d.update_tag("t_deep_ocean", movement={"walk": {"cost": 5}}, advanced=True)
@@ -671,7 +678,8 @@ class EraseTest(unittest.TestCase):
         self.assertIn("t_hazardous", d.all_tags(h))
         d.erase(h, (ERASE_ICONS,))
         self.assertEqual(d.cells[h].icons, [])
-        self.assertEqual(len(d.shown_icons(h)), 1, "the color's icon stays")
+        # The color's icon stays, over the swamp tag's pattern (11.15).
+        self.assertEqual([src for _i, src in d.shown_icons(h)], ["tag", "color"])
         d.erase(h, (ERASE_TAGS,))
         tags = d.all_tags(h)
         self.assertNotIn("t_village", tags)
@@ -869,7 +877,7 @@ class RuleTextTest(unittest.TestCase):
                                                  quant="atleast", count=3)], negate=True)]),
             Condition("tag", None)]), add=None)
         text = self.round_trip(deep)
-        self.assertIn("    NOT ALL OF:\n        at least 3 neighbors don't have ocean", text)
+        self.assertIn("    NOT ALL OF:\n        at least 3 neighbors don't have water", text)
         self.assertIn("this hex has ?", text)
         for top in (Group("or", [Condition("tag", "t_forest")]),
                     Group("and", [Group("or", [Condition("tag", "t_hills")])]),
@@ -883,16 +891,16 @@ class RuleTextTest(unittest.TestCase):
             Condition("field", field="f_ruler", op="contains", value=None),
             Condition("field", field="f_pop", op="set"),
             Condition("field", field="f_gone", op="eq", value=True)])
-        text = self.round_trip(Rule(name="Fields and spaces", when=fields, add="t_cold_ocean"))
+        text = self.round_trip(Rule(name="Fields and spaces", when=fields, add="t_shallow_ocean"))
         self.assertIn('field ruler equals "Queen \\"Mab\\""', text)
         self.assertIn("field @f_gone equals yes", text)
-        self.assertIn('THEN add tag "cold ocean"', text)
+        self.assertIn('THEN add tag "shallow water"', text)
         self.round_trip(Rule(name="Gone", when=Group("and", [Condition("tag", "t_lost")]),
                              add="t_lost2"))
 
     def test_the_briefs_example_and_capitals(self):
         rule, errors = self.parse("rule Coast\nwhen this hex has biome\nand any NEIGHBOR has "
-                                  "ocean\nAND NOT this hex has ocean\nThen Add Tag coast\n")
+                                  "water\nAND NOT this hex has water\nThen Add Tag coast\n")
         self.assertEqual(errors, [])
         self.assertEqual(rule.name, "Coast")
         c = rule.when.items
@@ -912,11 +920,11 @@ class RuleTextTest(unittest.TestCase):
         self.assertIn("more than one tag", errors[0][1])
 
     def test_errors_by_line(self):
-        rule, errors = self.parse("RULE x\nWHEN this hex has cold ocean\nAND foo bar\n"
+        rule, errors = self.parse("RULE x\nWHEN this hex has shallow water\nAND foo bar\n"
                                   "OR this hex has biome\nTHEN add tag nowhere\n")
         self.assertIsNone(rule)
         self.assertEqual([n for n, _m in errors], [2, 3, 4, 5])
-        self.assertIn('"cold ocean"', errors[0][1])
+        self.assertIn('"shallow water"', errors[0][1])
         self.assertIn("AND or with OR", errors[2][1])
         self.assertIn("nowhere", errors[3][1])
         self.assertEqual(self.parse("RULE x\nWHEN this hex has biome\n")[1][0][0], 2)
@@ -941,7 +949,8 @@ class TestHexNameTest(unittest.TestCase):
         d = make_doc()
         tpl = Template("{biome:3}|{biome:2} lands", True)
         self.assertEqual(d.resolve_template(tpl, None, tags=["t_hills"])[0], "Hills lands")
-        self.assertEqual(d.resolve_template(tpl, None, tags=["t_cold_ocean"])[0], "Cold Ocean")
+        self.assertEqual(d.resolve_template(tpl, None, tags=["t_shallow_ocean"])[0],
+                         "Shallow Water")
         self.assertEqual(d.resolve_template(tpl, None, tags=[])[0], "Hex")
 
 
@@ -1678,12 +1687,14 @@ class ElevationTest(unittest.TestCase):
                                                           "t_forest")},
                          {"t_ocean": 0, "t_deep_ocean": 0, "t_beach": 0, "t_coast": 0,
                           "t_hills": 1, "t_mountain": 2, "t_forest": 0})   # 9.10: forest 0
-        d.update_tag("t_cold_ocean", elevation=-3)   # 9.10 switched deep ocean's on
-        self.assertEqual(d.tag_elevation("t_cold_ocean"), 0, "its own counts only when on")
-        d.update_tag("t_cold_ocean", advanced=True)
-        self.assertEqual(d.tag_elevation("t_cold_ocean"), -3)
+        # Plain children of water (warm and cold ocean until 11.01).
+        lagoon, bay = d.create_tag("lagoon", "t_ocean"), d.create_tag("bay", "t_ocean")
+        d.update_tag(lagoon, elevation=-3)   # 9.10 switched deep ocean's on
+        self.assertEqual(d.tag_elevation(lagoon), 0, "its own counts only when on")
+        d.update_tag(lagoon, advanced=True)
+        self.assertEqual(d.tag_elevation(lagoon), -3)
         d.update_tag("t_ocean", advanced=False)
-        self.assertIsNone(d.tag_elevation("t_warm_ocean"), "nothing left to inherit")
+        self.assertIsNone(d.tag_elevation(bay), "nothing left to inherit")
         tid = d.create_tag("peak", "t_mountain", elevation=5, advanced=True)
         self.assertEqual(d.tag_elevation(tid), 5)
         # Saved and read back with the tag; a tag without one writes nothing.
@@ -1762,36 +1773,32 @@ class ElevationTest(unittest.TestCase):
         loops = rule_cycles([up, down], d.lineage, d.tag_terrain)
         self.assertEqual([ids for ids, _flips in loops], [[up.id, down.id]])
 
-    def test_smaller_scales_and_shading(self):
-        from hexmap.colors import elevation_shade
-        import colorsys
+    def test_smaller_scales_take_the_elevation(self):
+        # (Stage 7's lighter-when-higher shading went in 11.12: shading is drop shadows,
+        # test_stage11 Step1112ShadowsTest.)
         d = self.d
         d.assign_tag([(2, 2)], "t_mountain")
         d.add_scale("Street", 5)
         d.dive((2, 2))
         h = next(iter(d.focus_hexes()))
         self.assertEqual(d.elevation(h), 2, "a small hex takes its big hex's tags")
-        lights = []
-        for e in (-1, 0, 1, 2, 5):
-            r, g, b = (int(elevation_shade("#3d6fb0", e)[i:i + 2], 16) / 255 for i in (1, 3, 5))
-            hue, light, _sat = colorsys.rgb_to_hls(r, g, b)
-            lights.append(light)
-            self.assertAlmostEqual(hue, colorsys.rgb_to_hls(0x3d / 255, 0x6f / 255,
-                                                            0xb0 / 255)[0], places=2)
-        self.assertEqual(lights, sorted(lights), "higher is lighter")
 
     def test_export_shades_as_shown(self):
+        # 11.12: drop shadows; the hexes' own colors stay true.
         from hexmap import deps
         if not deps.pillow_available():
             self.skipTest("Pillow is not installed")
         from PIL import Image
-        from hexmap.colors import elevation_shade
+        from hexmap.colors import blend
         from hexmap.export import export_png
-        from hexmap.hexmath import grid_bounds, hex_to_pixel
+        from hexmap.hexmath import corner_offsets, grid_bounds, hex_to_pixel
+        from hexmap.shadows import DARKNESS
         d = self.d
         d.set_paint((2, 1), "#3d6fb0")
         d.assign_tag([(2, 1)], "t_mountain")
-        d.set_paint((3, 1), "#3d6fb0")   # no elevation: not shaded
+        d.set_paint((2, 2), "#3d6fb0")   # below it, with elevation 0: in its shadow
+        d.assign_tag([(2, 2)], "t_meadow")
+        d.set_paint((4, 2), "#3d6fb0")   # no elevation: no shadow
         out = tempfile.mkdtemp()
         path = os.path.join(out, "shaded.png")
         export_png(path, d, 20, False, "Axial", shading=True)
@@ -1799,13 +1806,21 @@ class ElevationTest(unittest.TestCase):
             img = f.convert("RGB")
         bx0, by0, _x1, _y1 = grid_bounds(d.grid_order, 1.0, True)
 
-        def pixel(h):
+        def pixel(h, dx=0.0, dy=0.0):
             x, y = hex_to_pixel(h[0], h[1], 20, True)
-            rgb = img.getpixel((int(x - bx0 * 20 + 24), int(y - by0 * 20 + 24)))
+            rgb = img.getpixel((int(x - bx0 * 20 + 24 + dx), int(y - by0 * 20 + 24 + dy)))
             return "#%02x%02x%02x" % rgb
-        self.assertEqual(pixel((2, 1)), elevation_shade("#3d6fb0", 2))
-        self.assertEqual(pixel((3, 1)), "#3d6fb0")
+        self.assertEqual(pixel((2, 1)), "#3d6fb0", "colors stay true")
+        self.assertEqual(pixel((2, 2)), "#3d6fb0")
+        # Just inside (2, 2)'s top left side, under the mountain: the band.
+        (ax, ay), (bx, by) = corner_offsets(20, True)[4], corner_offsets(20, True)[5]
+        mx, my = (ax + bx) / 2 * 0.76, (ay + by) / 2 * 0.76
 
+        def near(a, b):   # the export is smoothed, so allow a little
+            return all(abs(int(a[i:i + 2], 16) - int(b[i:i + 2], 16)) <= 6 for i in (1, 3, 5))
+        dark = blend("#3d6fb0", "#000000", DARKNESS)
+        self.assertTrue(near(pixel((2, 2), mx, my), dark), pixel((2, 2), mx, my))
+        self.assertTrue(near(pixel((4, 2), mx, my), "#3d6fb0"), pixel((4, 2), mx, my))
 
 
 class ExportOptionsTest(unittest.TestCase):

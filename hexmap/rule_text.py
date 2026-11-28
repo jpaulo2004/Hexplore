@@ -4,8 +4,8 @@ A rule reads like the builder:
 
     RULE Coast
     WHEN this hex has biome
-    AND any neighbor has ocean
-    AND NOT this hex has ocean
+    AND any neighbor has water
+    AND NOT this hex has water
     THEN add tag coast
 
 The WHEN lines are joined by AND (all must hold) or OR (any may), not both. A group
@@ -15,7 +15,7 @@ whole WHEN is one group starts "WHEN ANY OF:" (or the other headers) instead.
 
 `rule_to_text` and `parse_rule` turn a rule into text and back without losing
 anything, so the window can switch either way. The text names tags and fields; a
-name used by two tags is written as its path ("biome > ocean"), a missing one by its
+name used by two tags is written as its path ("biome > water"), a missing one by its
 id after @, and a choice not made yet as ?.
 """
 
@@ -46,8 +46,8 @@ A rule reads like the builder:
 
     RULE Coast
     WHEN this hex has biome
-    AND any neighbor has ocean
-    AND NOT this hex has ocean
+    AND any neighbor has water
+    AND NOT this hex has water
     THEN add tag coast
 
 RULE gives the rule's name. WHEN and the lines after it are the conditions, joined by
@@ -56,8 +56,8 @@ tag the rule adds. Keywords can be written in any capitals.
 
 Conditions
     this hex has forest            this hex doesn't have forest
-    any neighbor has ocean         any neighbor doesn't have ocean
-    all neighbors have ocean       all neighbors don't have ocean
+    any neighbor has water         any neighbor doesn't have water
+    all neighbors have water       all neighbors don't have water
     at least 3 neighbors have hills
     field population is more than 500
     field ruler equals "Queen Mab"
@@ -82,14 +82,14 @@ A header line, then its items on the lines below, indented further, one per line
         this hex has forest
         this hex has jungle
     AND NONE OF:
-        any neighbor has ocean
+        any neighbor has water
 The headers are ALL OF:, ANY OF:, NONE OF: and NOT ALL OF:. Groups can hold groups;
 the builder shows only one level of groups, so a rule with deeper ones stays in text.
 When the whole WHEN is one group, write it on the WHEN line: WHEN ANY OF:
 
 Names
-Tag and field names with spaces go in quotes: this hex has "cold ocean". A name that
-two tags share is written with its parents: this hex has "biome > ocean". A tag that is
+Tag and field names with spaces go in quotes: this hex has "deep water". A name that
+two tags share is written with its parents: this hex has "biome > water". A tag that is
 missing from this map shows as its id after @ (@t_coast), and a choice not made yet
 as ?. Lines starting with # are notes and are skipped.
 

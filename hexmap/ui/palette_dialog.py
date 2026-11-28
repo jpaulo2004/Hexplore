@@ -79,12 +79,6 @@ class SwatchSession:
     def icons(self):
         return list(self.swatch.icons)
 
-    def tag_icon(self):
-        return (None, None)
-
-    def color_icons(self):
-        return ()
-
     def base(self):
         return fill_color(self.swatch.fill) or CELL
 

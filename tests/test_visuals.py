@@ -38,25 +38,25 @@ class VisualPriorityTest(unittest.TestCase):
 
     def test_inherited_color(self):
         d = self.doc
-        child = d.create_tag("reef", "t_warm_ocean", SCOPE_MAP)
+        child = d.create_tag("reef", "t_deep_ocean", SCOPE_MAP)
         d.assign_tag([(0, 0)], child)
-        self.assertEqual(d.fill_info((0, 0)), (d.tags["t_warm_ocean"].color, "t_warm_ocean"))
-        d.update_tag("t_warm_ocean", color=None)
+        self.assertEqual(d.fill_info((0, 0)), (d.tags["t_deep_ocean"].color, "t_deep_ocean"))
+        d.update_tag("t_deep_ocean", color=None)
         self.assertEqual(d.fill_info((0, 0)), (d.tags["t_ocean"].color, "t_ocean"))
 
     def test_priority_ranks_the_supplying_tag(self):
         d = self.doc
-        reef = d.create_tag("reef", "t_warm_ocean", SCOPE_MAP)   # no color of its own
+        reef = d.create_tag("reef", "t_deep_ocean", SCOPE_MAP)   # no color of its own
         d.assign_tag([(0, 0)], "t_forest")
         d.assign_tag([(0, 0)], reef)
-        rest = [t for t in d.priority if t not in (reef, "t_forest", "t_warm_ocean")]
-        # reef ranks above forest, but its color comes from warm ocean, which ranks
+        rest = [t for t in d.priority if t not in (reef, "t_forest", "t_deep_ocean")]
+        # reef ranks above forest, but its color comes from deep water, which ranks
         # below forest. The supplying tag's rank decides, so forest is shown.
-        d.set_priority([reef, "t_forest", "t_warm_ocean"] + rest)
+        d.set_priority([reef, "t_forest", "t_deep_ocean"] + rest)
         self.assertEqual(d.fill_info((0, 0))[1], "t_forest")
-        d.move_priority("t_warm_ocean", -1)
-        self.assertEqual(d.fill_info((0, 0))[1], "t_warm_ocean")
-        self.assertEqual(d.effective_fill((0, 0)), d.tags["t_warm_ocean"].color)
+        d.move_priority("t_deep_ocean", -1)
+        self.assertEqual(d.fill_info((0, 0))[1], "t_deep_ocean")
+        self.assertEqual(d.effective_fill((0, 0)), d.tags["t_deep_ocean"].color)
 
     def test_cache_cleared_on_changes(self):
         d = self.doc

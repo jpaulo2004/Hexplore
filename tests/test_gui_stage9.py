@@ -632,7 +632,7 @@ class Stage9GuiTest(unittest.TestCase):
         self.pump(5)
         self.assertEqual(d.active_palette, "pal_underground")
         names = [sw.name for sw in app.strip.items()]
-        self.assertEqual(names[2:5], ["cavern", "upper ledge", "rubble"])   # after Air, Void
+        self.assertEqual(names[2:5], ["cavern", "rubble", "old mine"])   # after Air, Void (11.02)
         self.assertIn("solid rock", names)
         rock = next(sw for sw in d.palette("pal_underground").swatches if sw.name == "solid rock")
         d.set_paint((3, 3), rock.fill, link=("pal_underground", rock.id))

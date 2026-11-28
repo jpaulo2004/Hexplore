@@ -6,9 +6,9 @@ import tkinter as tk
 from tkinter import colorchooser, messagebox, ttk
 
 from .. import deps
-from ..model import (FIELD_TYPE_LABELS, FIELD_TYPES, LINK_BOTH, MARKER_SHAPES, PATH_SEP,
-                     SCOPE_LIBRARY, SCOPE_MAP, FieldDef, format_number, new_id, normalize_color,
-                     parse_number)
+from ..model import (FIELD_ALL, FIELD_NO, FIELD_SOME, FIELD_TYPE_LABELS, FIELD_TYPES,
+                     LINK_BOTH, MARKER_SHAPES, PATH_SEP, SCOPE_LIBRARY, SCOPE_MAP, FieldDef,
+                     format_number, new_id, normalize_color, parse_number)
 from ..colors import CELL
 from ..hexmath import MAX_ACROSS
 from ..sheets import FIT_ONE, FIT_SHARED, FITS, odd_across
@@ -17,11 +17,12 @@ from ..icons import SHAPES
 from ..movement import TRAVEL, tag_movement
 from ..photos import MODES, PhotoFill, fill_color
 from ..render import draw_icon, marker_icon
-from .place import center_window
+from .place import center_window, screen_area
 from .theme import PALETTE
+from .tag_checklist import TagPicker
 from .tips import tip
-from .widgets import (Description, Section, first_text_box, is_text_box, make_text,
-                      swatch_image, take_typing)
+from .widgets import (Description, Section, TreeTooltip, first_text_box, is_text_box,
+                      make_text, swatch_image, take_typing)
 from . import theme
 
 TOP_LEVEL = "(top level)"
@@ -116,6 +117,33 @@ class SaveChangesDialog(Dialog):
 def ask_save_changes(parent, px, name):
     """Returns "save", "discard" or None (cancel)."""
     return SaveChangesDialog(parent, px, name).show()
+
+
+class RemoveFieldDialog(Dialog):
+    """Removing a field the map gave other hexes too (11.08): from every hex it was
+    given to, or from these hexes only."""
+
+    def __init__(self, parent, px, name, count):
+        super().__init__(parent, "Remove hex field", px)
+        ttk.Label(self.body, text=f"Remove \u201c{name}\u201d from every hex it was given to?",
+                  style="Title.TLabel").pack(anchor="w")
+        self.add_button("Cancel", self.cancel)
+        only = self.add_button("Only this hex" if count == 1 else "Only these hexes",
+                               lambda: self._done("these"))
+        tip(only, "Take it off the hex picked only: it stays off it" if count == 1 else
+            "Take it off the hexes picked only: it stays off them")
+        every = self.add_button("Every hex", lambda: self._done("every"), default=True)
+        tip(every, "Take the field off every hex, with every value given to it")
+        self.initial_focus = every
+
+    def _done(self, result):
+        self.result = result
+        self.close()
+
+
+def ask_remove_field(parent, px, name, count=1):
+    """Returns "every", "these" or None (cancel)."""
+    return RemoveFieldDialog(parent, px, name, count).show()
 
 
 # ---------------------------------------------------------------------------
@@ -470,11 +498,12 @@ class FieldDialog(Dialog):
             self.opt_label.grid_remove()
             self.opt_text.grid_remove()
 
-    def ok(self):
+    def field(self):
+        """The field as filled in, or None (with the error shown)."""
         name = self.name_var.get().strip()
         if not name:
             self.error.configure(text="A field needs a name.")
-            return
+            return None
         ftype = self._type()
         options = []
         if ftype == "choice":
@@ -484,10 +513,130 @@ class FieldDialog(Dialog):
                     options.append(line)
             if not options:
                 self.error.configure(text="Add at least one option to pick from.")
-                return
+                return None
         fid = self.fdef.id if self.fdef else new_id("f")
         extra = self.fdef.extra if self.fdef else None
-        self.result = FieldDef(fid, name, ftype, options, extra)
+        return FieldDef(fid, name, ftype, options, extra)
+
+    def ok(self):
+        f = self.field()
+        if f is not None:
+            self.result = f
+            self.close()
+
+
+class HexFieldDialog(FieldDialog):
+    """The New hex field window (11.09): Name and Type, then "Apply to other hexes?"
+    with No, All and Some; with All or Some the line names how many other hexes that
+    reaches now and This Level / Each Level shows under it; Some shows the tags to tick.
+    No explanatory lines. Given a field rule (Hex details' Edit...), it is the Edit hex
+    field window for it, without No. The result is (field, reach, tags, level), level
+    None for each Level."""
+
+    def __init__(self, parent, app, origins, rule=None):
+        super().__init__(parent, app.px, app.fonts, rule.field if rule else None,
+                         title="Edit hex field" if rule else "New hex field")
+        px = self.px
+        self.app, self.doc, self.rule = app, app.doc, rule
+        self.origins = list(origins)
+        self._reach = None   # the FieldReach, made when first needed
+        g = self.body
+        self.apply_label = ttk.Label(g, text="Apply to other hexes?")
+        self.apply_label.grid(row=3, column=0, columnspan=2, sticky="w", pady=(px(10), px(2)))
+        self.reach_var = tk.StringVar(value=rule.reach if rule else FIELD_NO)
+        reach_row = ttk.Frame(g)
+        reach_row.grid(row=4, column=0, columnspan=2, sticky="w")
+        self.reach_buttons = {}
+        for value, text, hint in (
+                (FIELD_NO, "No", "This hex only" if len(self.origins) == 1
+                 else "These hexes only"),
+                (FIELD_ALL, "All", "Every painted hex, now and later: not blank hexes, Air "
+                                   "or Void"),
+                (FIELD_SOME, "Some", "Every hex with one of the tags ticked (or a tag "
+                                     "under one), now and later")):
+            if rule and value == FIELD_NO:
+                continue   # a field given to other hexes stays one (remove it instead)
+            b = ttk.Radiobutton(reach_row, text=text, value=value, variable=self.reach_var,
+                                command=self._sync_reach)
+            b.pack(side="left", padx=(0, px(12)))
+            tip(b, hint)
+            self.reach_buttons[value] = b
+        level = rule.level if rule else None
+        self.level_var = tk.StringVar(value="this" if level is not None else "each")
+        self.level_row = ttk.Frame(g)
+        here = self.doc.level(level) if level is not None else self.doc.level(
+            self.doc.sheet.level)
+        for value, text, hint in (("this", "This Level", "Only hexes on "
+                                   + (here.name if here else "this Level")),
+                                  ("each", "Each Level", "Hexes on every Level")):
+            b = ttk.Radiobutton(self.level_row, text=text, value=value,
+                                variable=self.level_var, command=self._sync_count)
+            b.pack(side="left", padx=(0, px(12)))
+            tip(b, hint)
+        self._level_id = here.id if here else self.doc.sheet.level
+        self.picker = TagPicker(g, app, rule.tags if rule else (), height=8,
+                                on_change=lambda tags: self._sync_count(), note=False)
+        self.error.grid(row=7, column=0, columnspan=2, sticky="w", pady=(px(4), 0))
+        self._sync_reach()
+
+    def _reach_now(self):
+        if self._reach is None:
+            self._reach = self.doc.field_reach(self.origins)
+        return self._reach
+
+    def _level(self):
+        return self._level_id if self.level_var.get() == "this" else None
+
+    def _sync_reach(self):
+        """Show what the reach chosen asks for, then the count."""
+        reach, px = self.reach_var.get(), self.px
+        if reach == FIELD_NO:
+            self.level_row.grid_remove()
+        else:
+            self.level_row.grid(row=5, column=0, columnspan=2, sticky="w", pady=(px(4), 0))
+        if reach == FIELD_SOME:
+            self.picker.grid(row=6, column=0, columnspan=2, sticky="nsew", pady=(px(6), 0))
+        else:
+            self.picker.grid_remove()
+        self._sync_count()
+        self._keep_on_screen()
+
+    def count(self):
+        """How many other hexes the choices reach now (0 with No)."""
+        reach = self.reach_var.get()
+        if reach == FIELD_NO:
+            return 0
+        return self._reach_now().count(reach, self.picker.value(), self._level())
+
+    def _sync_count(self):
+        if self.reach_var.get() == FIELD_NO:
+            text = "Apply to other hexes?"
+        else:
+            n = self.count()
+            text = f"Apply to {n} other {'hex' if n == 1 else 'hexes'}?"
+        self.apply_label.configure(text=text)
+
+    def _keep_on_screen(self):
+        """It grows to fit the checklist: moved up if that would take it off the screen."""
+        if not self.winfo_viewable():
+            return
+        self.update_idletasks()
+        ax, ay, aw, ah = screen_area(self._root())
+        h = self.winfo_reqheight()
+        x, y = self.winfo_rootx(), self.winfo_rooty()
+        bottom = ay + ah - self.px(40)   # room for the title bar and a taskbar
+        if y + h > bottom:
+            self.geometry(f"+{x}+{max(ay, bottom - h)}")
+
+    def ok(self):
+        f = self.field()
+        if f is None:
+            return
+        reach, tags = self.reach_var.get(), self.picker.value()
+        if reach == FIELD_SOME and not tags and self.rule is None:
+            reach = FIELD_NO   # Some with nothing ticked: this hex only
+        self.result = (f, reach, tags if reach == FIELD_SOME else [],
+                       self._level() if reach != FIELD_NO else None)
         self.close()
 
 
@@ -586,6 +735,12 @@ class TagDialog(Dialog):
             self.field_tree.column(col, width=px(w), stretch=True)
         self.field_tree.pack(fill="x")
         self.field_tree.bind("<Double-1>", lambda e: self._edit_field())
+        # Under the tag's own fields, muted, the fields this map gives hexes with the tag
+        # (its field rules, 11.08): shown here so they can be found, changed in Hex details.
+        self.field_tree.tag_configure("map", foreground=theme.MUTED)
+        TreeTooltip(self.field_tree, lambda iid: (
+            "This map gives this field to hexes with this tag. Change or remove it in Hex "
+            "details." if iid.startswith("map:") else ""))
         fb = ttk.Frame(ff)
         fb.pack(fill="x", pady=(px(4), 0))
         for text, cmd in (("Add", self._add_field), ("Edit", self._edit_field),
@@ -1007,10 +1162,16 @@ class TagDialog(Dialog):
         for i, f in enumerate(self.fields):
             opts = ", ".join(f.options) if f.type == "choice" else ""
             tree.insert("", "end", iid=str(i), values=(f.name, FIELD_TYPE_LABELS[f.type], opts))
+        for rule in self.doc.tag_field_rules(self.tag_id) if self.tag_id else ():
+            f = rule.field
+            opts = ", ".join(f.options) if f.type == "choice" else ""
+            tree.insert("", "end", iid="map:" + f.id, tags=("map",),
+                        values=(f.name, FIELD_TYPE_LABELS[f.type], opts))
 
     def _selected_field(self):
+        """The picked one of the tag's own fields; None for none or a map's field."""
         sel = self.field_tree.selection()
-        return int(sel[0]) if sel else None
+        return int(sel[0]) if sel and sel[0].isdigit() else None
 
     def _add_field(self):
         f = FieldDialog(self, self.px, self.app.fonts, title="New field").show()

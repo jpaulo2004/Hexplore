@@ -68,7 +68,7 @@ class Fonts:
         self.mono = tkfont.Font(family=mono, size=base)
         self.small = tkfont.Font(family=family, size=base - 1)
         self.small_mono = tkfont.Font(family=mono, size=base - 1)
-        # Placeholder names ("Cold Ocean" for an unnamed hex) are muted and italic.
+        # Placeholder names ("Deep Water" for an unnamed hex) are muted and italic.
         self.italic = tkfont.Font(family=family, size=base, slant="italic")
         self.bold_italic = tkfont.Font(family=family, size=base, weight="bold", slant="italic")
         self.big_italic = tkfont.Font(family=family, size=base + 3, weight="bold", slant="italic")
@@ -165,6 +165,9 @@ def setup_style(root, px):
                indicatorbackground=[("selected", ACCENT), ("alternate", BUTTON_HOVER),
                                     ("pressed", BUTTON_HOVER)],
                indicatorforeground=[("disabled", pick("#999999", DISABLED))])
+    # On the tools' options row (11.16, Erase's "Make inherited icons permanent?").
+    st.configure("Toolbar.TCheckbutton", background=TOOLBAR, font=fonts.small)
+    st.map("Toolbar.TCheckbutton", background=[("active", TOOLBAR)])
 
     entry = dict(fieldbackground=FIELD, foreground=FG, bordercolor=BORDER, lightcolor=FIELD,
                  darkcolor=FIELD, padding=(px(6), px(3)))

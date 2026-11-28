@@ -1,6 +1,7 @@
 """The Export dialog (7.24, Ctrl+E): what an image of the map holds and how big it
 is. The choices are remembered in the settings ("export"); Elevation shading starts
-as the View menu has it.
+as the View menu has it, and Routes from other Levels and Portals from other Levels
+(11.05) as the Layers section's boxes are.
 
 The image is of the Level and Scale on screen: the whole map, or the visible area,
 with the Levels as shown (the stack, 7.16) or this Level alone.
@@ -50,9 +51,10 @@ def export_hex_size(doc, choices, clip=None):
 class ExportDialog(Dialog):
     """Ask what to export. `clip` is the visible area (see App.visible_area), `what`
     says which Level and Scale the image shows. The result is the choices, with
-    "shading" added (not remembered: it follows the View menu)."""
+    "shading", "other_routes" and "other_portals" added (not remembered: they follow
+    the View menu and the Layers section)."""
 
-    def __init__(self, parent, app, choices, clip, what, shading):
+    def __init__(self, parent, app, choices, clip, what, shading, others=(True, True)):
         px = app.px
         super().__init__(parent, "Export image", px)
         self.doc, self.clip = app.doc, clip
@@ -63,6 +65,7 @@ class ExportDialog(Dialog):
                 tk.IntVar if isinstance(value, int) else tk.StringVar)
             self.vars[key] = kind(value=value)
         self.shading_var = tk.BooleanVar(value=shading)
+        self.other_vars = [tk.BooleanVar(value=v) for v in others]
         Description(g, None, "export.what", text=what, wrap=px(380)).grid(
             row=0, column=0, columnspan=2, sticky="w", pady=(0, px(8)))
         row = 1
@@ -102,6 +105,13 @@ class ExportDialog(Dialog):
                           ("icons", "Icons"), ("markers", "Portal markers")):
             ttk.Checkbutton(f, text=text, variable=self.vars[key]).pack(anchor="w")
         ttk.Checkbutton(f, text="Elevation shading", variable=self.shading_var).pack(anchor="w")
+        # 11.05: drawn with Levels "As shown"; "This Level only" leaves them out.
+        self.other_boxes = []
+        for text, var in zip(("Routes from other Levels", "Portals from other Levels"),
+                             self.other_vars):
+            box = ttk.Checkbutton(f, text=text, variable=var)
+            box.pack(anchor="w")
+            self.other_boxes.append(box)
         row += 1
         label("Image size")
         f = ttk.Frame(g)
@@ -143,6 +153,8 @@ class ExportDialog(Dialog):
         """Show the image's size in pixels, and refuse one over the limit."""
         self.quality.state(["!disabled"] if self.vars["format"].get() == "jpeg" else
                            ["disabled"])
+        for box in getattr(self, "other_boxes", ()):
+            box.state(["!disabled"] if self.vars["levels"].get() == "shown" else ["disabled"])
         got = self.choices()
         if got is None:
             self.size_line.configure(text="Type whole numbers: quality 1 to 95, hex size 4 "
@@ -167,5 +179,6 @@ class ExportDialog(Dialog):
         if got is None or self.export_button.instate(["disabled"]):
             return
         got["shading"] = self.shading_var.get()
+        got["other_routes"], got["other_portals"] = (v.get() for v in self.other_vars)
         self.result = got
         self.close()

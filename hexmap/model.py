@@ -23,18 +23,19 @@ from .hexmath import (EXPAND_REACH, FREEFORM, HARD_MAX_DIM, MAX_ACROSS, MAX_RADI
 from .history import Edit, History, snapshot
 from .movement import DEFAULT_COST, MovementCache
 from .naming import DEFAULT_TEMPLATE, HEX, Template
-from .paths import (SCOPE_GLOBAL as STYLE_GLOBAL, SCOPE_MAP as STYLE_MAP, THROUGH, Path,
-                    PathStyle, corner_hexes, corner_of, new_path_id, new_style_id, runs,
-                    segments, touched)
+from .paths import (SCOPE_GLOBAL as STYLE_GLOBAL, SCOPE_MAP as STYLE_MAP, BETWEEN, THROUGH,
+                    Path, PathStyle, corner_hexes, corner_of, hex_corners, new_path_id,
+                    new_style_id, runs, segments, touched)
+from .route_joints import style_lookup, topology
 from .route_palettes import (BUILTIN_ROUTE_IDS, BUILTIN_ROUTE_PALETTES, DEFAULT_STYLE,
                              MAP_ROUTES, MY_ROUTES, STAGE9_STYLE_IDS, RoutePalette,
                              new_route_palette_id)
 from .rules import F_ELEVATION, F_OBSTRUCTED, RuleEngine, new_rule_id
 from .icons import SHAPES as ICON_SHAPES
-from .icons import ICON_TAGS, KEEP_POSITION, Icon
+from .icons import ICON_TAGS, KEEP_POSITION, PATTERN, Icon
 from .icon_palettes import (BUILTIN_ICON_IDS, BUILTIN_ICON_PALETTES, DEFAULT_ICON_PALETTE,
-                            MY_ICONS, IconPalette, new_icon_palette_id,
-                            new_palette_icon_id, make_palette_icon)
+                            MY_ICONS, PATTERN_TAGS, IconPalette, new_icon_palette_id,
+                            new_palette_icon_id, make_palette_icon, pattern_tag_icon)
 from .palettes import (BUILTIN_IDS, BUILTIN_PALETTES, DEFAULT_PALETTE, SCOPE_GLOBAL,
                        SPECIAL_SWATCHES, Palette, Swatch, new_palette_id, parse_fill,
                        retired_swatches)
@@ -53,7 +54,7 @@ FIELD_TYPE_LABELS = {"text": "Text", "number": "Number", "bool": "Yes/No", "choi
 
 PATH_SEP = " > "
 # The placeholder template a new user starts with (Edit > Placeholder Names...). It
-# suits the starter tags: "cold ocean" under "ocean" under "biome".
+# suits the starter tags: "deep water" under "water" under "biome".
 DEFAULT_NAMING = {"template": DEFAULT_TEMPLATE, "title": True}   # S5-19; {swatch}: 10.05
 
 # What an undo step changes. The modes allow some kinds and not others (see modes.py).
@@ -74,6 +75,9 @@ EDIT_PATH_STYLES = "path styles"   # route palettes and their styles (9.14, 10.0
 # What the Erase tool takes off a hex (Document.erase).
 ERASE_PAINT, ERASE_ICONS, ERASE_TAGS, ERASE_ALL = "paint", "icons", "tags", "all"
 ERASE_ROUTES = "routes"   # every whole route touching the hex (10.09)
+# With the icons (or everything): the icons the hex gets from its tags and swatch too,
+# on this hex only (11.16, Erase's "Make inherited icons permanent?" unticked).
+ERASE_INHERITED = "inherited"
 EDIT_KINDS = (EDIT_PAINT, EDIT_CLEAR, EDIT_TAGS, EDIT_DETAILS, EDIT_ICONS, EDIT_ICON_PALETTES,
               EDIT_PALETTES, EDIT_LIBRARY, EDIT_GRID, EDIT_LEVELS, EDIT_MOVE, EDIT_PATHS,
               EDIT_PATH_STYLES)
@@ -130,6 +134,64 @@ class FieldDef:
         extra = {k: v for k, v in d.items() if k not in cls.KNOWN}
         return cls(str(d.get("id") or new_id("f")), str(d.get("name", "field")),
                    d.get("type", "text"), d.get("options") or (), extra)
+
+
+# How far a new hex field reaches (11.08): this hex only, every painted hex, or every
+# hex carrying some tags.
+FIELD_NO, FIELD_ALL, FIELD_SOME = "no", "all", "some"
+
+
+class FieldRule:
+    """A field the map gives other hexes too (11.08), now and later: with reach
+    FIELD_ALL every hex with paint of its own (a color or a photo; below the top Scale,
+    its big hex's), not blank hexes, Air or Void; with FIELD_SOME every hex carrying one
+    of `tags`, however it got it (a tag counts its children). On Level `level`, or on
+    each Level (None), at every Scale. The hex it was made for has it whatever it
+    carries (Cell.rule_fields); a hex can be left out (Cell.no_fields). It is known by
+    its field's id."""
+
+    KNOWN = ("field", "reach", "tags", "level")
+
+    def __init__(self, field, reach=FIELD_ALL, tags=(), level=None, extra=None):
+        self.field = field
+        self.reach = reach if reach in (FIELD_ALL, FIELD_SOME) else FIELD_ALL
+        self.tags = list(dict.fromkeys(str(t) for t in tags))
+        self.level = level
+        self.extra = extra or {}
+
+    @property
+    def id(self):
+        return self.field.id
+
+    def copy(self):
+        return FieldRule(self.field.copy(), self.reach, self.tags, self.level,
+                         copy.deepcopy(self.extra))
+
+    def __eq__(self, other):
+        return isinstance(other, FieldRule) and self.to_dict() == other.to_dict()
+
+    def __hash__(self):
+        return hash(self.id)
+
+    def to_dict(self):
+        d = {"field": self.field.to_dict(), "reach": self.reach}
+        if self.reach == FIELD_SOME:
+            d["tags"] = list(self.tags)
+        if self.level is not None:
+            d["level"] = self.level
+        for k, v in self.extra.items():
+            d.setdefault(k, copy.deepcopy(v))
+        return d
+
+    @classmethod
+    def from_dict(cls, d):
+        """A rule from its dict, or None without a usable field."""
+        if not isinstance(d.get("field"), dict):
+            return None
+        level = d.get("level")
+        extra = {k: copy.deepcopy(v) for k, v in d.items() if k not in cls.KNOWN}
+        return cls(FieldDef.from_dict(d["field"]), d.get("reach"), d.get("tags") or (),
+                   str(level) if level is not None else None, extra)
 
 
 def format_number(value):
@@ -332,7 +394,7 @@ UNDERGROUND_TAGS = ("cavern", "upper ledge", "rubble", "old mine", "stalagmite f
                     "fungal grove", "crystal grotto", "ice cave", "salt cavern",
                     "flooded passage", "mineral pools", "foul air", "webbed tunnels",
                     "solid rock")
-# Starter elevations (7.23): ocean's children take ocean's. These tags have their
+# Starter elevations (7.23): water's children take water's. These tags have their
 # Advanced switch on; library_update gives an existing library the same.
 STARTER_ELEVATION = {"t_ocean": 0, "t_beach": 0, "t_coast": 0, "t_hills": 1, "t_mountain": 2}
 # Every terrain swatch's starter tag: (Elevation, Obstructed View?) (9.10), with the
@@ -352,11 +414,21 @@ STARTER_TERRAIN = {
     "t_upper_ledge": (1, False), "t_rubble": (1, False), "t_solid_rock": (3, True)}
 
 
+# 11.01: warm ocean and cold ocean left the starter tags (the user: "remove warm and
+# cold oceans as tags"). Their ids and the names they had: the user's library loses them
+# once (library_update), and maps lose them when opened (Document.load).
+REMOVED_TAGS = {"t_warm_ocean": "warm ocean", "t_cold_ocean": "cold ocean"}
+# 11.01: "ocean" became "water" in the starter names (id: (old name, new name)).
+WATER_NAMES = {"t_ocean": ("ocean", "water"), "t_deep_ocean": ("deep ocean", "deep water"),
+               "t_shallow_ocean": ("shallow ocean", "shallow water")}
+
+
 def starter_library():
     """Tags that fill the global library on first run. Ids are fixed so maps made
     on different computers agree on them. They start plain: no looks, and the
     Advanced switch off except on the tags with an elevation (STARTER_ELEVATION) or
-    terrain values (STARTER_TERRAIN)."""
+    terrain values (STARTER_TERRAIN). The terrain and underground swatches' tags carry
+    their swatch's pattern as their icon (11.15, PATTERN_TAGS)."""
     tags = []
 
     def add(tid, name, parent=None, fields=()):
@@ -371,9 +443,10 @@ def starter_library():
         add(tid_of(name), name, "t_settlement")
     add("t_dungeon", "dungeon")
     add("t_biome", "biome")
-    add("t_ocean", "ocean", "t_biome")
-    for name in ("warm ocean", "cold ocean", "deep ocean", "shallow ocean"):
-        add(tid_of(name), name, "t_ocean")
+    # "ocean" is "water" from 11.01 (the ids stay); warm and cold ocean went.
+    add("t_ocean", "water", "t_biome")
+    add("t_deep_ocean", "deep water", "t_ocean")
+    add("t_shallow_ocean", "shallow water", "t_ocean")
     for name in ("grassland", "meadow", "forest", "jungle", "hills", "mountain", "snow",
                  "desert", "swamp", "tundra", "beach", "lava"):
         add(tid_of(name), name, "t_biome")
@@ -396,6 +469,8 @@ def starter_library():
     for tid, (height, blocked) in STARTER_TERRAIN.items():   # 9.10, the same
         tag = by_id[tid]
         tag.elevation, tag.obstructed, tag.advanced = height, blocked, True
+    for tid, key in PATTERN_TAGS.items():   # 11.15: the swatch's pattern, its look on
+        by_id[tid].icon, by_id[tid].advanced = pattern_tag_icon(key), True
     return tags
 
 
@@ -427,11 +502,12 @@ class Cell:
     """Everything stored for one hex. Hexes with nothing stored have no Cell."""
 
     KNOWN = ("q", "r", "paint", "tags", "name", "notes", "fields", "local_fields", "attachment",
-             "icons", "keep", "block", "links", "own", "swatch")
+             "icons", "keep", "block", "links", "own", "swatch", "rule_fields", "no_fields",
+             "hidden_icons")
 
     def __init__(self, paint=None, tags=(), name="", notes="", fields=None, local_fields=(),
                  attachment="", extra=None, icons=(), keep=(), block=(), links=(), own=(),
-                 swatch=None):
+                 swatch=None, rule_fields=(), no_fields=(), hidden_icons=()):
         self.paint = paint                       # hand paint (color or PhotoFill); beats tag looks
         # The swatch the paint came from, (palette id, swatch id), or None for a custom
         # color. The hex has that swatch's tags while the link lasts.
@@ -452,6 +528,13 @@ class Cell:
         # ("paint", "tags"), so it stops showing its big hex's. A small hex with no
         # paint or tags of its own shows the big hex's.
         self.own = sorted(set(own) & {"paint", "tags"})
+        # The map's field rules (11.08) by field id: those given to this hex whatever it
+        # carries (the hex they were made for), and those kept off it.
+        self.rule_fields = list(rule_fields)
+        self.no_fields = list(no_fields)
+        # Inherited icons (from its tags or swatch) taken off this hex only (11.16), by
+        # icon id: kept off as Block keeps a tag off.
+        self.hidden_icons = list(hidden_icons)
         self.extra = extra or {}                 # keys from newer versions, written back as-is
 
     def copy(self):
@@ -459,7 +542,7 @@ class Cell:
         return Cell(paint, self.tags, self.name, self.notes, copy.deepcopy(self.fields),
                     [f.copy() for f in self.local_fields], self.attachment, copy.deepcopy(self.extra),
                     [i.copy() for i in self.icons], self.keep, self.block, self.links,
-                    self.own, self.swatch)
+                    self.own, self.swatch, self.rule_fields, self.no_fields, self.hidden_icons)
 
     def __eq__(self, other):
         return isinstance(other, Cell) and self.to_dict((0, 0)) == other.to_dict((0, 0))
@@ -467,7 +550,8 @@ class Cell:
     def is_empty(self):
         return not (self.paint or self.tags or self.name or self.notes or self.fields
                     or self.local_fields or self.attachment or self.icons or self.keep
-                    or self.block or self.links or self.own or self.extra)
+                    or self.block or self.links or self.own or self.rule_fields
+                    or self.no_fields or self.hidden_icons or self.extra)
 
     def to_dict(self, h):
         d = {"q": h[0], "r": h[1]}
@@ -497,6 +581,12 @@ class Cell:
             d["links"] = [link.to_dict() for link in self.links]
         if self.own:
             d["own"] = list(self.own)
+        if self.rule_fields:
+            d["rule_fields"] = list(self.rule_fields)
+        if self.no_fields:
+            d["no_fields"] = list(self.no_fields)
+        if self.hidden_icons:
+            d["hidden_icons"] = list(self.hidden_icons)
         for k, v in self.extra.items():
             d.setdefault(k, copy.deepcopy(v))
         return d
@@ -520,7 +610,10 @@ class Cell:
                    [Icon.from_dict(i) for i in d.get("icons") or () if isinstance(i, dict)],
                    [str(t) for t in d.get("keep") or ()], [str(t) for t in d.get("block") or ()],
                    [Link.from_dict(e) for e in d.get("links") or () if isinstance(e, dict)],
-                   [str(x) for x in d.get("own") or ()])
+                   [str(x) for x in d.get("own") or ()], None,
+                   [str(x) for x in d.get("rule_fields") or ()],
+                   [str(x) for x in d.get("no_fields") or ()],
+                   [str(x) for x in d.get("hidden_icons") or ()])
         sw = d.get("swatch")
         if isinstance(sw, dict) and sw.get("palette") and sw.get("swatch") and paint is not None:
             cell.swatch = (str(sw["palette"]), str(sw["swatch"]))
@@ -668,7 +761,7 @@ class MapData:
                  palettes=(), active_palette=None, rules=(), naming=None, movement=None,
                  levels=None, layers=None, scales=None, level_views=None, base=0,
                  icon_palettes=(), active_icon_palette=None, images=(), image_views=None,
-                 paths=(), path_styles=(), route_palettes=()):
+                 paths=(), path_styles=(), route_palettes=(), field_rules=()):
         # The Level stack, top first. `cells` are the Surface's; `layers` holds the
         # other Levels' cells, keyed by (level id, scale). `level_views` holds how they
         # show in the stack: {level id: LevelView}.
@@ -692,6 +785,7 @@ class MapData:
         self.paths = list(paths)
         self.route_palettes = list(route_palettes)
         self.path_styles = list(path_styles)
+        self.field_rules = list(field_rules)   # fields given to other hexes too (11.08)
         self.grid = grid or GridSpec()
         self.cells = cells or {}
         self.tags = list(tags)
@@ -740,6 +834,49 @@ class EditBlocked(Exception):
 
 
 _UNSET = object()
+
+
+class FieldReach:
+    """How many hexes a field rule would reach now (11.08), for the New hex field
+    window's count: each Level's painted hexes and tagged hexes at the Scale on screen
+    are worked out once, when first needed, so each choice or tick counts fast. The
+    hexes the field is made for (`origins`, on the sheet on screen) don't count."""
+
+    def __init__(self, doc, origins=()):
+        self.doc = doc
+        self.here, self.scale, self.focus = doc.sheet.level, doc.sheet.scale, doc.sheet.focus
+        self.origins = set(origins)
+        self._levels = {}   # level id -> (painted hexes, [(hex, frozenset of tags)])
+
+    def _level(self, lid):
+        got = self._levels.get(lid)
+        if got is None:
+            doc = self.doc
+            skip = self.origins if lid == self.here else ()
+            with doc.on_sheet(sheet_key(lid, self.scale, self.focus)):
+                grid = doc.view_set
+                order = doc.view_order if doc.has_above() else doc.cells
+                painted = {h for h in order if h in grid and h not in skip and doc._painted(h)}
+                tagged = [(h, frozenset(tags)) for h, tags in doc._tagged_hexes()
+                          if h not in skip]
+            got = self._levels[lid] = (painted, tagged)
+        return got
+
+    def count(self, reach, tags=(), level=None):
+        """The hexes reached on Level `level` (None: every Level) at the Scale on screen."""
+        doc = self.doc
+        if reach == FIELD_NO:
+            return 0
+        lids = [level] if level is not None else [lv.id for lv in doc.levels]
+        if reach == FIELD_ALL:
+            return sum(len(self._level(lid)[0]) for lid in lids)
+        group = doc.rule_group(FieldRule(FieldDef("", ""), FIELD_SOME, tags))
+        if not group:
+            return 0
+        return sum(1 for lid in lids for _h, ts in self._level(lid)[1]
+                   if not ts.isdisjoint(group))
+
+
 MISSING = object()   # a cache lookup that found nothing (None is a value there)
 
 
@@ -778,6 +915,12 @@ class Document:
         self.paths = {}
         self._path_index = {}
         self._path_rank = None   # (index, {path id: place}) for paths_touching (10.08)
+        self._end_index = {}     # {layer: {corner: [path ids]}}: Between routes' ends (11.06)
+        # Route joints (11.03): {layer: (key, Topology)}, and a count that moves on
+        # whenever routes change (_forget_path_index), part of the key.
+        self._joints = {}
+        self._paths_rev = 0
+        self._joint_px = {}   # each route's points at hex size 1, while unchanged
         self.route_palettes = []
         for p in route_palettes:
             p = p.copy()
@@ -846,6 +989,8 @@ class Document:
         self._grid_order = []   # the top Scale's hexes (grid_order is the active sheet's)
         self._grid_set = set()
         self.rules = []         # this map's auto-tag rules (copies of library rules included)
+        self.field_rules = []   # fields the map gives other hexes too (FieldRule, 11.08)
+        self._rule_groups = {}  # a Some rule's tags with their children, while unchanged
         self.naming = None      # this map's own placeholder template, or None for the default
         self.global_naming = dict(DEFAULT_NAMING)   # the app's default, kept in user_data
         self.movement = {}      # map movement settings: {"default_cost": 1}
@@ -1402,6 +1547,9 @@ class Document:
                     self._touch_cell(h, layer)
                 self.layers[layer] = {}
             self.levels = [x for x in self.levels if x.id != lid]
+            if any(r.level == lid for r in self.field_rules):   # its own field rules (11.08)
+                self._touch_state("field_rules")
+                self.field_rules = [r for r in self.field_rules if r.level != lid]
             self._drop_paths(lambda layer: layer[0] == lid)
             self._shift_images(lambda slot: slot > i, -1)   # images keep their place
             if shown:
@@ -1664,6 +1812,26 @@ class Document:
         self._emit(Change(images=True))
         return True
 
+    def set_image_crop(self, iid, crop, label=None):
+        """Crop an image layer (11.10): (left, top, right, bottom), shares of the whole
+        picture cut off each side in its own frame; images.NO_CROP uncrops it ("Reset
+        crop"). The whole picture stays where it lies. One undo step; a locked image
+        can't be cropped."""
+        im = self.image_layer(iid)
+        if im is None or im.locked:
+            return False
+        new = im.copy()
+        new.set_crop(crop)
+        if new.crop == im.crop:
+            return False
+        if label is None:
+            label = "Crop image" if new.cropped else "Reset crop"
+        with self._step(label, kind=EDIT_LEVELS):
+            self._touch_state("images")
+            self.image_layer(iid).set_crop(crop)
+        self._emit(Change(images=True))
+        return True
+
     def set_image_locked(self, iid, locked):
         """Lock an image so it can't be moved by accident (8.16), or unlock it."""
         im = self.image_layer(iid)
@@ -1869,10 +2037,11 @@ class Document:
     # ------------------------------------------------------------ caches
     def _invalidate_tags(self):
         self._children = None
+        self._rule_groups = {}
         self._lineage = {}
         self._elevations = {}
         self._obstructions = {}
-        self._path_index = {}
+        self._forget_path_index()
         self._color_src = {}
         self._icon_src = {}
         self._prio_index = None
@@ -2250,17 +2419,62 @@ class Document:
         sw = self.swatches_by_link().get(cell.swatch)
         return tuple(sw.icons) if sw is not None else ()
 
-    def shown_icons(self, h):
-        """[(icon, source)] a hex shows, bottom first: its color's icons ("color"), its
-        tag icon ("tag"), then its own layers ("own")."""
-        cell = self.cells.get(h)
-        out = [(i, "color") for i in self.color_icons(h)]
-        tag_icon = self.tag_icon_info(h)[0]
+    def inherited_icons(self, h):
+        """[(icon, source, tag id or None)] the icons hex h gets from its tags and swatch,
+        bottom first (11.15): its tags' pattern ("tag"), its color's icons ("color"), its
+        tag icon ("tag"); those taken off it (11.16) included. A route style's tags give
+        their icons as any tag does."""
+        pattern, ptag = self.tag_pattern_info(h)
+        out = [(pattern, "tag", ptag)] if pattern is not None else []
+        out += [(i, "color", None) for i in self.color_icons(h)]
+        tag_icon, tag = self.tag_icon_info(h)
         if tag_icon is not None:
-            out.append((tag_icon, "tag"))
+            out.append((tag_icon, "tag", tag))
+        return out
+
+    def icon_hidden(self, h, icon):
+        """Whether inherited icon `icon` was taken off hex h (11.16)."""
+        cell = self.cells.get(h)
+        return cell is not None and icon.id in cell.hidden_icons
+
+    def shown_icons(self, h):
+        """[(icon, source)] a hex shows, bottom first: the icons it inherits (its tags'
+        pattern and its color's icons, then its tag icon; `inherited_icons`) but those
+        taken off it, then its own layers ("own")."""
+        cell = self.cells.get(h)
+        hidden = cell.hidden_icons if cell is not None else ()
+        out = [(i, src) for i, src, _t in self.inherited_icons(h) if i.id not in hidden]
         if cell is not None:
             out += [(i, "own") for i in cell.icons]
         return out
+
+    def hide_inherited_icon(self, h, iid, hidden=True):
+        """Take an inherited icon off hex h only, or bring it back (11.16: Hex details and
+        the icon editor), as one undo step. Returns True if it changed."""
+        cell = self.cells.get(h)
+        if hidden == (cell is not None and iid in cell.hidden_icons):
+            return False
+        with self._step("Take icon off this hex" if hidden else "Bring icon back",
+                        kind=EDIT_ICONS):
+            cell = self._writable_cell(h)
+            if hidden:
+                cell.hidden_icons = cell.hidden_icons + [iid]
+            else:
+                cell.hidden_icons = [i for i in cell.hidden_icons if i != iid]
+            self._drop_if_empty(h)
+        self._cells_changed({h})
+        return True
+
+    def _bring_back_icons(self, h, ids=None):
+        """Inherited icons taken off hex h come back: those in `ids`, or all (11.16)."""
+        cell = self.cells.get(h)
+        if cell is None or not cell.hidden_icons:
+            return False
+        keep = [i for i in cell.hidden_icons if ids is not None and i not in ids]
+        if keep == cell.hidden_icons:
+            return False
+        self._writable_cell(h).hidden_icons = keep
+        return True
 
     def color_tags(self, h):
         """The tags hex h has from the swatch its paint came from, without any blocked
@@ -2465,38 +2679,52 @@ class Document:
             return f"from its {self.scale_name(self.sheet.scale - 1)} hex{many}"
         return f"from {self.tags[src].name}" if src in self.tags else ""
 
-    def icon_source(self, tid):
-        """(tag id that supplies the icon, Icon) for a tag, or None."""
-        if tid not in self._icon_src:
+    def icon_source(self, tid, pattern=None):
+        """(tag id that supplies the icon, Icon) for a tag, or None: the nearest of it
+        and its ancestors with an icon (Advanced on). With `pattern` True only pattern
+        icons count, with False only the others (11.15: a hex shows one of each)."""
+        key = (tid, pattern)
+        if key not in self._icon_src:
             found = None
             for t in self.lineage(tid):
-                if self.tags[t].advanced and self.tags[t].icon is not None:
-                    found = (t, self.tags[t].icon)
+                tag = self.tags[t]
+                if (tag.advanced and tag.icon is not None
+                        and (pattern is None or (tag.icon.shape == PATTERN) == pattern)):
+                    found = (t, tag.icon)
                     break
-            self._icon_src[tid] = found
-        return self._icon_src[tid]
+            self._icon_src[key] = found
+        return self._icon_src[key]
 
-    def tag_icon_info(self, h):
-        """(Icon or None, supplying tag) for a hex. Chosen like the fill: by the
-        priority of the tag that supplies the icon, separately from the color, so a
-        city icon can sit on a forest-colored hex."""
+    def _tag_icons(self, h):
+        """((icon, tag), (pattern icon, tag)) a hex shows from its tags, (None, None)
+        for none. Each is chosen like the fill: by the priority of the tag that supplies
+        it, separately from the color, so a city icon can sit on a forest-colored hex;
+        and a pattern and another icon apart, so neither hides the other (11.15)."""
         got = self._icon_cache.get(h)
         if got is None:
-            got = (None, None)
+            best = [None, None]
             if h in self.cells or h in self.auto or self.has_above():
-                best = None
                 for tid in self.all_tags(h):
                     if tid not in self.tags:
                         continue
-                    src = self.icon_source(tid)
-                    if src is not None:
-                        rank = self.priority_rank(src[0])
-                        if best is None or rank < best[0]:
-                            best = (rank, src)
-                if best is not None:
-                    got = (best[1][1], best[1][0])
+                    for kind in (0, 1):
+                        src = self.icon_source(tid, bool(kind))
+                        if src is not None:
+                            rank = self.priority_rank(src[0])
+                            if best[kind] is None or rank < best[kind][0]:
+                                best[kind] = (rank, src)
+            got = tuple((b[1][1], b[1][0]) if b is not None else (None, None) for b in best)
             self._icon_cache[h] = got
         return got
+
+    def tag_icon_info(self, h):
+        """(Icon or None, supplying tag): the hex's icon from its tags, not a pattern."""
+        return self._tag_icons(h)[0]
+
+    def tag_pattern_info(self, h):
+        """(pattern Icon or None, supplying tag): the pattern from the hex's tags, drawn
+        under its other icons (11.15)."""
+        return self._tag_icons(h)[1]
 
     # ------------------------------------------------------------ fields
     def tag_fields(self, tid):
@@ -2526,7 +2754,138 @@ class Document:
             if f.id not in seen:
                 seen.add(f.id)
                 out.append((f, None))
+        # The map's field rules (11.08): their owner is the FieldRule.
+        for rule in self.field_rules:
+            if rule.id in seen:
+                continue
+            if rule.id in cell.rule_fields or (h is not None and rule.id not in cell.no_fields
+                                               and self.rule_reaches(rule, h)):
+                seen.add(rule.id)
+                out.append((rule.field, rule))
         return out
+
+    def rule_group(self, rule):
+        """A Some rule's tags and every tag under them, that exist (11.08)."""
+        key = tuple(rule.tags)
+        got = self._rule_groups.get(key)
+        if got is None:
+            got = set()
+            for t in rule.tags:
+                if t in self.tags:
+                    got.add(t)
+                    got |= self.descendants(t)
+            got = self._rule_groups[key] = frozenset(got)
+        return got
+
+    def _painted(self, h):
+        """Whether hex h on the sheet on screen has paint of its own (below the top Scale,
+        its big hex's): a color or a photo, not Air or Void (11.08)."""
+        paint, _src = self.own_paint(h)
+        return paint is not None and not is_special(paint)
+
+    def rule_reaches(self, rule, h):
+        """Whether a field rule reaches hex h on the sheet on screen now (11.08)."""
+        if rule.level is not None and rule.level != self.sheet.level:
+            return False
+        if rule.reach == FIELD_ALL:
+            return self._painted(h)
+        group = self.rule_group(rule)
+        return bool(group) and any(t in group for t in self.all_tags(h))
+
+    def field_rule(self, fid):
+        """The field rule with this field id, or None."""
+        return next((r for r in self.field_rules if r.id == fid), None)
+
+    def tag_field_rules(self, tid):
+        """The field rules whose tags name tid or one of its parents: the fields this
+        map gives hexes with tid (for the tag editor)."""
+        line = set(self.lineage(tid)) if tid in self.tags else {tid}
+        return [r for r in self.field_rules
+                if r.reach == FIELD_SOME and line & set(r.tags)]
+
+    def add_hex_field(self, hexes, fdef, reach=FIELD_NO, tags=(), level=None):
+        """Add a field to hexes (Hex details' + Field for this hex), as one undo step:
+        with FIELD_NO to them only (a local field, as before 11.08); with FIELD_ALL or
+        FIELD_SOME (with `tags`) as a field rule (11.08) on Level `level` or each Level
+        (None), which these hexes have whatever they carry."""
+        hexes = list(hexes)
+        if reach == FIELD_NO:
+            return self.add_local_field(hexes, fdef)
+        with self._step("Add hex field", kind=EDIT_DETAILS):
+            self._touch_state("field_rules")
+            self.field_rules = self.field_rules + [FieldRule(fdef.copy(), reach, tags, level)]
+            for h in hexes:
+                self._writable_cell(h).rule_fields.append(fdef.id)
+        self._invalidate_tags()
+        self._emit(Change(cells=set(hexes), tags=True))
+        return set(hexes)
+
+    def remove_hex_field(self, hexes, fid, everywhere=False):
+        """Take a field rule's field (11.08) off hexes, as one undo step: off every hex
+        (the rule goes, with every hex's value for it), or off these hexes only (they
+        keep it off, Cell.no_fields, until it is put back)."""
+        rule = self.field_rule(fid)
+        if rule is None:
+            return set()
+        changed = set()
+        with self._step("Remove hex field", kind=EDIT_DETAILS):
+            if everywhere:
+                self._touch_state("field_rules")
+                self.field_rules = [r for r in self.field_rules if r.id != fid]
+                for layer, h, c in list(self.all_layer_cells()):
+                    if fid in c.fields or fid in c.rule_fields or fid in c.no_fields:
+                        cell = self._writable_cell(h, layer)
+                        cell.fields.pop(fid, None)
+                        cell.rule_fields = [x for x in cell.rule_fields if x != fid]
+                        cell.no_fields = [x for x in cell.no_fields if x != fid]
+                        self._drop_if_empty(h, layer)
+                        if layer == self.sheet.layer:
+                            changed.add(h)
+                        else:
+                            self._layer_changed(layer)
+            else:
+                for h in hexes:
+                    cell = self._writable_cell(h)
+                    cell.fields.pop(fid, None)
+                    cell.rule_fields = [x for x in cell.rule_fields if x != fid]
+                    if fid not in cell.no_fields:
+                        cell.no_fields.append(fid)
+                    changed.add(h)
+        if everywhere:
+            self._invalidate_tags()
+            self._emit(Change(cells=changed, tags=True))
+        else:
+            self._cells_changed(changed)
+        return changed
+
+    def set_field_rule(self, fid, field=None, reach=None, tags=None, level=_UNSET):
+        """Change a field rule (11.08): its field (name, type, options; the id stays),
+        its reach, its tags or its Level (None: each Level), as one undo step."""
+        rule = self.field_rule(fid)
+        if rule is None:
+            return False
+        new = rule.copy()
+        if field is not None:
+            new.field = FieldDef(fid, field.name, field.type, field.options, rule.field.extra)
+        if reach is not None:
+            new.reach = reach
+        if tags is not None:
+            new.tags = list(dict.fromkeys(tags))
+        if level is not _UNSET:
+            new.level = level
+        if new == rule:
+            return False
+        with self._step("Edit hex field", kind=EDIT_DETAILS):
+            self._touch_state("field_rules")
+            self.field_rules = [new if r.id == fid else r for r in self.field_rules]
+        self._invalidate_tags()
+        self._emit(Change(tags=True))
+        return True
+
+    def field_reach(self, origins=()):
+        """A FieldReach for the New hex field window (11.08): how many hexes, other than
+        `origins` on the sheet on screen, a field rule would reach now."""
+        return FieldReach(self, origins)
 
     # ------------------------------------------------------------ search
     def cell_matches_text(self, cell, needle, h=None):
@@ -2562,7 +2921,7 @@ class Document:
     def search(self, text="", tag_ids=()):
         """Hexes in the grid matching the text (case-insensitive) and any of the tags.
 
-        Tag matches include descendants: a hex tagged "warm ocean" matches "ocean".
+        Tag matches include descendants: a hex tagged "deep water" matches "water".
         Returns [] when there is nothing to search for.
         """
         needle = text.strip().casefold()
@@ -2791,7 +3150,7 @@ class Document:
         if "route_palettes" in edit.state:
             self._style_index = None
         if pathed:
-            self._path_index = {}
+            self._forget_path_index()
             touched_before.update(h for p in self.sheet_paths() for h in p.touched())
             here |= touched_before & self.grid_set
         levels = "levels" in edit.state or "scales" in edit.state
@@ -2890,6 +3249,8 @@ class Document:
             changed = self._paint(h, color, link)
             if changed and link and color is not None:
                 self._link_tags_in_map(link)
+            if link and color is not None:   # repainting with a swatch (11.16)
+                changed = self._bring_back_icons(h) or changed
         if changed:
             self._cells_changed({h})
         return changed
@@ -2911,6 +3272,8 @@ class Document:
             while stack:
                 h = stack.pop()
                 if self._paint(h, color, link):
+                    changed.add(h)
+                if link and color is not None and self._bring_back_icons(h):   # 11.16
                     changed.add(h)
                 for n in hex_neighbors(h):
                     # Painted hexes are already in `seen`, so their cached fills
@@ -2946,8 +3309,13 @@ class Document:
         if tid not in self.tags:
             raise TagError("unknown tag")
         changed = set()
+        # Putting a tag on brings back the icons it (or a parent) gives that were taken
+        # off the hex (11.16), whether or not it had the tag already.
+        back = {self.tags[t].icon.id for t in self.lineage(tid) if self.tags[t].icon}
         with self._step(label, kind=EDIT_TAGS):
             for h in hexes:
+                if self._bring_back_icons(h, back):
+                    changed.add(h)
                 if tid in self.hand_tags(h):
                     continue
                 self._tags_cell(h).tags.append(tid)
@@ -3028,7 +3396,7 @@ class Document:
                 for p in self.paths_at(h):
                     routed |= set(p.touched())
                     del self.paths[p.id]
-                self._path_index.pop(self.sheet.layer, None)
+                self._forget_path_index(self.sheet.layer)
                 changed = True
             if ERASE_PAINT in parts:
                 changed = self._paint(h, None)
@@ -3054,11 +3422,20 @@ class Document:
                     cell = self._writable_cell(h)
                     cell.name = cell.notes = cell.attachment = ""
                     cell.fields, cell.local_fields, cell.extra = {}, [], {}
-                    cell.keep, cell.block = [], []
+                    cell.keep, cell.block, cell.hidden_icons = [], [], []
                     cell.own = list(blank.own)
                     changed = True
                 elif c is None and self.has_above():
                     self._writable_cell(h).own = list(blank.own)
+                    changed = True
+            if ERASE_INHERITED in parts:
+                # After the rest: what it still inherits goes, on this hex only.
+                c = self.cells.get(h)
+                hidden = c.hidden_icons if c is not None else []
+                more = [i.id for i, _src, _t in self.inherited_icons(h) if i.id not in hidden]
+                if more:
+                    cell = self._writable_cell(h)
+                    cell.hidden_icons = hidden + more
                     changed = True
             self._drop_if_empty(h)
         if routed:   # the routes' hexes lost their tags too
@@ -3992,7 +4369,7 @@ class Document:
                 if "paths" in edit.state:
                     edit.state["paths"] = [None if v is None else self._remap_paths(v, at)
                                            for v in edit.state["paths"]]
-            self._path_index = {}
+            self._forget_path_index()
             self.sheets = {key: sh for key, sh in self.sheets.items() if sh.scale == 0}
             if spec.shape == FREEFORM:
                 spec.cells = frozenset(remap(h) for h in spec.cells)
@@ -4450,6 +4827,33 @@ class Document:
         st = self.path_style(sid)
         return tuple(t for t in st.tags if t in self.tags) if st is not None else ()
 
+    def _forget_path_index(self, layer=None):
+        """Routes changed (of one layer, or any): their index of touched hexes is made
+        again when next needed, and their joints (11.03) too."""
+        if layer is None:
+            self._path_index = {}
+            self._end_index = {}
+        else:
+            self._path_index.pop(layer, None)
+            self._end_index.pop(layer, None)
+        self._paths_rev += 1
+
+    def route_topology(self, pointy, layer=None):
+        """The joints of a layer's routes (route_joints.topology; the sheet on screen's
+        by default), kept until its routes or their styles change."""
+        layer = layer or self.sheet.layer
+        paths = self.sheet_paths(layer)
+        styles = {p.style for p in paths}
+        looks = tuple(sorted((sid,) + ((st.width, st.shape, st.line, st.color, st.border,
+                                        st.border_color) if st is not None else ())
+                             for sid in styles for st in (self.path_style(sid),)))
+        key = (pointy, self._paths_rev, looks)
+        got = self._joints.get(layer)
+        if got is None or got[0] != key:
+            got = self._joints[layer] = (key, topology(paths, style_lookup(self), pointy,
+                                                       self._joint_px.setdefault(layer, {})))
+        return got[1]
+
     def sheet_paths(self, layer=None):
         """The paths of a layer (the sheet on screen's by default), oldest first: the
         order they draw in."""
@@ -4470,6 +4874,38 @@ class Document:
     def paths_at(self, h):
         """The paths touching hex h on the sheet on screen (oldest first)."""
         return [self.paths[pid] for pid in self._paths_here().get(h, ())]
+
+    def hex_routes(self, h):
+        """The routes of the sheet on screen on hex h, as the hover window lists them
+        (11.06): (crossing, bordering, endpoints), each oldest first and each route in
+        one list only. Crossing: routes through hexes that cross it, its first and last
+        hex included. Bordering: routes between hexes that run along any of its sides
+        (the hexes that get a route's tags, S9-39). Endpoints: routes between hexes that
+        end at one of its corners without running along any of its sides; a route that
+        passes a corner runs along a side of each hex there, so only an end can do this.
+        They give the hex no tags."""
+        here = self.paths_at(h)
+        crossing = [p for p in here if p.kind == THROUGH]
+        bordering = [p for p in here if p.kind == BETWEEN]
+        layer = self.sheet.layer
+        ends = self._end_index.get(layer)
+        if ends is None:
+            ends = self._end_index[layer] = {}
+            for p in self.sheet_paths(layer):
+                if p.kind == BETWEEN:
+                    for c in set(p.ends()):
+                        ends.setdefault(c, []).append(p.id)
+        seen = {p.id for p in here}
+        corner = []
+        for c in hex_corners(h):
+            for pid in ends.get(c, ()):
+                if pid not in seen:
+                    seen.add(pid)
+                    corner.append(self.paths[pid])
+        if len(corner) > 1:
+            order = {p.id: i for i, p in enumerate(self.sheet_paths(layer))}
+            corner.sort(key=lambda p: order[p.id])
+        return crossing, bordering, corner
 
     def paths_touching(self, hexes):
         """The paths on the sheet on screen touching any of these hexes, oldest first
@@ -4513,7 +4949,7 @@ class Document:
 
     def _paths_changed(self, layer, hexes):
         """Paths of a layer changed: the hexes they touched or touch now have new tags."""
-        self._path_index.pop(layer, None)
+        self._forget_path_index(layer)
         if layer == self.sheet.layer:
             here = {h for h in hexes if h in self.grid_set}
             self._invalidate_cells(here)
@@ -4645,7 +5081,7 @@ class Document:
             self._touch_state("paths")
             for pid in drop:
                 del self.paths[pid]
-            self._path_index = {}
+            self._forget_path_index()
 
     def _move_paths(self, layer, plan):
         """Paths with the hexes Move takes (8.13, 9.12): a path all of whose touched
@@ -4670,7 +5106,7 @@ class Document:
                 p.points = pts
             hexes |= hit | set(touched(p.kind, pts))
         if hexes:
-            self._path_index.pop(layer, None)
+            self._forget_path_index(layer)
         return hexes
 
     def _remap_paths(self, paths, at):
@@ -4828,7 +5264,7 @@ class Document:
                 self._touch_state("paths")
                 for p in used:
                     p.style = replacement
-                self._path_index = {}
+                self._forget_path_index()
             self.route_palettes.remove(pal)
         if used:
             self._invalidate_cells({h for p in used for h in p.touched()})
@@ -4933,7 +5369,7 @@ class Document:
                 self._touch_state("paths")
                 for p in used:
                     p.style = replacement
-                self._path_index = {}
+                self._forget_path_index()
             pal.styles.remove(st)
         if used:
             self._invalidate_cells({h for p in used for h in p.touched()})
@@ -5047,7 +5483,7 @@ class Document:
             p = p.copy()
             p.layer = p.layer or (SURFACE, 0)
             self.paths[p.id] = p
-        self._path_index = {}
+        self._forget_path_index()
         # Route palettes (10.06) as palettes: yours win over the map's copies; one only
         # the map has comes with it. A Stage 9 map's style copies ("path_styles") that no
         # palette has (from another computer) come in one palette of the map's own.
@@ -5081,16 +5517,20 @@ class Document:
         self.sheet.stale = False
         self.grid = data.grid
         self.rules = [r.copy() for r in data.rules]
+        self.field_rules = [r.copy() for r in data.field_rules]
         self.naming = clean_naming(data.naming)
         self.movement = clean_map_movement(data.movement)
         self.extra = dict(data.extra)
         self.assets = dict(data.assets)
         self._invalidate_tags()
+        # Warm and cold ocean come off the map (11.01); the map counts as changed, so
+        # saving keeps that, and undo doesn't reach back past opening it.
+        dropped = self.drop_removed_tags()
         self._rebuild_grid()
         self._normalize_membership(data.priority)
         self.history.clear()
         self._saved_id = 0
-        self._untracked_dirty = False
+        self._untracked_dirty = dropped
         self._emit(Change(reset=True, tags=True, priority=True, history=True, palettes=True,
                           icon_palettes=True))
 
@@ -5116,6 +5556,113 @@ class Document:
         order.extend(t for t in self.walk() if t in wanted and t not in seen)
         self.priority = order
         self._prio_index = None
+
+    def drop_removed_tags(self, yours=False):
+        """Take the tags that left the starter set in 11.01 (REMOVED_TAGS: warm and cold
+        ocean), and every tag under them, off what this document holds, unless this
+        computer's library still has them: the map's copies of the tags, every hex on
+        every Level and Scale (their tags, kept and blocked rule tags, the values of the
+        fields those tags gave, and the tags their icons carry), the tags of the map's
+        own swatch, icon and route palettes, and with `yours` also of your own palettes.
+        Rules keep naming them, so they show as missing tags. Not an undo step: it is
+        run when a map is opened (Document.load) and on your palettes at start. Returns
+        whether anything changed."""
+        gone = {t for t in REMOVED_TAGS
+                if not (t in self.tags and self.tags[t].scope == SCOPE_LIBRARY
+                        and self.tags[t].in_library)}
+        under = {}
+        for tid, tag in self.tags.items():
+            under.setdefault(tag.parent, []).append(tid)
+        stack = [t for t in gone if t in self.tags]
+        while stack:
+            for child in under.get(stack.pop(), ()):
+                if child not in gone:
+                    gone.add(child)
+                    stack.append(child)
+        if not gone:
+            return False
+        changed = False
+        fields = {f.id for t in gone if t in self.tags for f in self.tags[t].fields}
+        for t in gone:
+            if self.tags.pop(t, None) is not None:
+                changed = True
+        self.in_map -= gone
+
+        def strip(ids):
+            kept = [t for t in ids if t not in gone]
+            return kept, len(kept) != len(ids)
+
+        def strip_icons(icons):
+            out, any_cut = [], False
+            for icon in icons:
+                kept, cut = strip(icon.carried_tags)
+                if cut:
+                    icon = icon.copy()
+                    if kept:
+                        icon.extra[ICON_TAGS] = kept
+                    else:
+                        icon.extra.pop(ICON_TAGS, None)
+                    any_cut = True
+                out.append(icon)
+            return out, any_cut
+
+        for key, cells in self.layers.items():
+            for h, c in list(cells.items()):
+                tags, a = strip(c.tags)
+                keep, b = strip(c.keep)
+                block, d = strip(c.block)
+                icons, e = strip_icons(c.icons)
+                f = bool(fields & set(c.fields))
+                if not (a or b or d or e or f):
+                    continue
+                c = c.copy()   # the cells may be shared with the MapData read
+                c.tags, c.keep, c.block, c.icons = tags, keep, block, icons
+                for fid in fields:
+                    c.fields.pop(fid, None)
+                if c.is_empty():
+                    del cells[h]
+                else:
+                    cells[h] = c
+                changed = True
+        scopes = {"map", SCOPE_GLOBAL} if yours else {"map"}
+        for pal in self.palettes:
+            if pal.builtin or pal.scope not in scopes:
+                continue
+            for i, sw in enumerate(pal.swatches):
+                tags, a = strip(sw.tags)
+                icons, b = strip_icons(sw.icons)
+                if a or b:
+                    sw = sw.copy()
+                    sw.tags, sw.icons = tags, icons
+                    pal.swatches[i] = sw
+                    changed = True
+        for pal in self.icon_palettes:
+            if pal.builtin or pal.scope not in scopes:
+                continue
+            icons, cut = strip_icons(pal.icons)
+            if cut:
+                pal.icons = icons
+                self._icon_index = None
+                changed = True
+        for pal in self.route_palettes:
+            if pal.builtin or pal.scope not in {STYLE_MAP} | ({STYLE_GLOBAL} if yours else set()):
+                continue
+            for i, st in enumerate(pal.styles):
+                tags, cut = strip(st.tags)
+                if cut:
+                    st = st.copy()
+                    st.tags = tags
+                    pal.styles[i] = st
+                    self._style_index = None
+                    changed = True
+        # A rule testing one of them names it (the rules window lists it as missing).
+        for r in self.rules:
+            for t in r.tags():
+                if t in REMOVED_TAGS and t not in r.tag_names:
+                    r.tag_names[t] = REMOVED_TAGS[t]
+        if changed:
+            self._invalidate_tags()
+        return changed
 
     def map_tags_for_save(self):
         """Copies of every tag the map file should carry: map-only tags and the

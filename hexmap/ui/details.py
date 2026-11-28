@@ -12,12 +12,13 @@ import tkinter as tk
 from tkinter import filedialog, ttk
 
 from ..hexmath import axial_to_offset, hex_neighbors, hex_range
-from ..model import (EDIT_LIBRARY, LINK_BOTH, LINK_IN, MARKER_DEFAULT, STANDARD_FIELDS, Cell,
-                     TagError, format_field_value, format_number, parse_number)
+from ..model import (EDIT_LIBRARY, FIELD_ALL, LINK_BOTH, LINK_IN, MARKER_DEFAULT,
+                     STANDARD_FIELDS, Cell, FieldRule, TagError, format_field_value,
+                     format_number, parse_number)
 from ..modes import blocked_message
 from ..photos import SPECIAL_NAMES, PhotoFill, is_special
 from ..render import LINK_MARK, label_text
-from .dialogs import FieldDialog, MarkerDialog
+from .dialogs import HexFieldDialog, MarkerDialog, ask_remove_field
 from .drag_reorder import DragReorder, merged_order
 from .fit import fit_panel
 from .link_dialog import LinkDialog
@@ -356,6 +357,7 @@ class DetailsForm(ttk.Frame):
                                 "double-click to edit them")
         self.icon_list.pack(fill="x")
         self.icon_list.bind("<Double-1>", lambda e: self._edit_icons())
+        self.icon_list.bind("<<ListboxSelect>>", lambda e: self._sync_icon_buttons())
         row = ttk.Frame(b)
         row.pack(fill="x", pady=(px(4), 0))
         self.icon_buttons = []
@@ -364,9 +366,14 @@ class DetailsForm(ttk.Frame):
             btn = ttk.Button(row, text=text, style="Small.TButton", command=cmd, takefocus=0)
             btn.pack(side="left", padx=(0, px(4)))
             self.icon_buttons.append(btn)
+        # Delete takes an inherited icon off this hex only, and on one taken off reads
+        # "Bring back" (11.16).
+        self.delete_icon_button = self.icon_buttons[-1]
+        Tooltip(self.delete_icon_button, self._delete_icon_tip)
         self.icons_note = Description(b, app, "details.icons", wrap=px(280))
         self.icons_note.pack(anchor="w")
         self._icon_ids = []
+        self._icon_rows = []   # per list row: (icon id, inherited?, taken off?)
 
         b = self.sections["Tags"].body
         tf = ttk.Frame(b)
@@ -998,20 +1005,38 @@ class DetailsForm(ttk.Frame):
         for f, owner in fields:
             if owner != last_owner:
                 last_owner = owner
-                title = self.doc.path(owner) if owner else \
+                # A tag's fields under its path; the map's field rules (11.08) under
+                # the hexes they reach; a hex's own under "This hex only".
+                title = field_rule_text(self.doc, owner) if isinstance(owner, FieldRule) \
+                    else self.doc.path(owner) if owner else \
                     ("This hex only" if n_targets == 1 else "These hexes only")
-                ttk.Label(g, text=title, style="Hint.TLabel").grid(
-                    row=row, column=0, columnspan=3, sticky="w", pady=(px(4), 0))
+                if isinstance(owner, FieldRule):   # with Edit... beside it (11.09)
+                    head = ttk.Frame(g)
+                    head.grid(row=row, column=0, columnspan=3, sticky="ew", pady=(px(4), 0))
+                    edit = ttk.Button(head, text="Edit...", style="Small.TButton", takefocus=0,
+                                      command=lambda fid=f.id: self._edit_rule_field(fid))
+                    edit.pack(side="right", padx=(px(4), 0))
+                    tip(edit, "Change this field and the hexes it goes on")
+                    label = ttk.Label(head, text=title, style="Hint.TLabel", justify="left")
+                    label.pack(side="left", anchor="w")
+                    label.wraps_in_row = True   # beside its button, it wraps (10.12)
+                else:
+                    ttk.Label(g, text=title, style="Hint.TLabel").grid(
+                        row=row, column=0, columnspan=3, sticky="w", pady=(px(4), 0))
                 row += 1
             ttk.Label(g, text=f.name).grid(row=row, column=0, sticky="w", padx=(0, px(8)),
                                            pady=px(2))
             widget = FieldWidget(g, self, f)
             widget.grid(row=row, column=1)
             self._field_widgets[f.id] = widget
-            if owner is None:
-                ttk.Button(g, text="x", width=2, style="Small.TButton", takefocus=0,
-                           command=lambda fid=f.id: self._remove_local_field(fid)).grid(
-                    row=row, column=2, padx=(px(4), 0))
+            if owner is None or isinstance(owner, FieldRule):
+                rule = owner is not None
+                x = ttk.Button(g, text="x", width=2, style="Small.TButton", takefocus=0,
+                               command=(lambda fid=f.id: self._remove_rule_field(fid)) if rule
+                               else (lambda fid=f.id: self._remove_local_field(fid)))
+                x.grid(row=row, column=2, padx=(px(4), 0))
+                tip(x, "Remove this field: from the hexes picked, or from every hex it was "
+                    "given to" if rule else "Remove this field")
             row += 1
         fit_panel([g], px(4))
 
@@ -1019,19 +1044,40 @@ class DetailsForm(ttk.Frame):
         targets = self.targets()
         if not targets:
             return
-        fdef = FieldDialog(self, self.app.px, self.app.fonts, title="New hex field").show()
-        if fdef is not None:
-            self.doc.add_local_field(targets, fdef)
+        got = HexFieldDialog(self, self.app, targets).show()
+        if got is not None:
+            fdef, reach, tags, level = got
+            self.doc.add_hex_field(targets, fdef, reach, tags, level)
 
     def _remove_local_field(self, fid):
         self.doc.remove_local_field(self.targets(), fid)
 
+    def _edit_rule_field(self, fid):
+        """Change a field the map gives other hexes (11.09): the Edit hex field window."""
+        rule = self.doc.field_rule(fid)
+        if rule is None:
+            return
+        got = HexFieldDialog(self, self.app, self.targets(), rule).show()
+        if got is not None:
+            fdef, reach, tags, level = got
+            self.doc.set_field_rule(fid, fdef, reach, tags, level)
+
+    def _remove_rule_field(self, fid):
+        """A field the map gave other hexes too (11.08): off every hex, or these only."""
+        targets = self.targets()
+        rule = self.doc.field_rule(fid)
+        if not targets or rule is None:
+            return
+        got = ask_remove_field(self, self.app.px, rule.field.name, len(targets))
+        if got is not None:
+            self.doc.remove_hex_field(targets, fid, everywhere=got == "every")
+
     # ------------------------------------------------------------ icons
     def _refresh_icons(self, targets, cells):
         lb = self.icon_list
-        keep = self._selected_icon()
+        keep = self._selected_row()
         lb.delete(0, "end")
-        self._icon_ids = []
+        self._icon_ids, self._icon_rows = [], []
         single = len(targets) == 1
         for b in self.icon_buttons:
             b.state(["!disabled"] if single else ["disabled"])
@@ -1041,20 +1087,48 @@ class DetailsForm(ttk.Frame):
         for icon in reversed(cells[0].icons):
             lb.insert("end", icon.label())
             self._icon_ids.append(icon.id)
-            if icon.id == keep:
-                lb.selection_set("end")
-        tag_icon, src = self.doc.tag_icon_info(targets[0])
-        if tag_icon is not None:
-            lb.insert("end", f"{tag_icon.label()} (from tag {self.doc.tags[src].name})")
+            self._icon_rows.append((icon.id, False, False))
+        # Then, muted, what its tags and swatch give it, top first (11.15), those taken
+        # off it saying so (11.16).
+        h = targets[0]
+        inherited = self.doc.inherited_icons(h)
+        for icon, src, tag in reversed(inherited):
+            off = self.doc.icon_hidden(h, icon)
+            where = f"tag {self.doc.tags[tag].name}" if src == "tag" else "color"
+            lb.insert("end", f"{icon.label()} (from {where}{', taken off' if off else ''})")
             lb.itemconfigure("end", foreground=theme.MUTED)
-        color_icons = self.doc.color_icons(targets[0])
-        for icon in reversed(color_icons):
-            lb.insert("end", f"{icon.label()} (from color)")
-            lb.itemconfigure("end", foreground=theme.MUTED)
-        self.icons_note.configure(text="" if cells[0].icons or tag_icon or color_icons else
+            self._icon_rows.append((icon.id, True, off))
+        for i, row in enumerate(self._icon_rows):
+            if keep is not None and row[:2] == keep[:2]:
+                lb.selection_set(i)
+        self._sync_icon_buttons()
+        self.icons_note.configure(text="" if cells[0].icons or inherited else
                                   "No icons. Use the Icon Tool "
                                   f"({self.app.shortcut_text('tool.stamp') or 'no key'}), "
                                   "drag one from its strip, or Edit icons.")
+
+    def _selected_row(self):
+        """(icon id, inherited?, taken off?) of the chosen row, or None."""
+        sel = self.icon_list.curselection()
+        if sel and sel[0] < len(self._icon_rows):
+            return self._icon_rows[sel[0]]
+        return None
+
+    def _sync_icon_buttons(self):
+        row = self._selected_row()
+        inherited = row is not None and row[1]
+        self.delete_icon_button.configure(
+            text="Bring back" if inherited and row[2] else "Delete")
+        if len(self.targets()) == 1:
+            for b in self.icon_buttons[1:3]:   # Up and Down: the hex's own icons only
+                b.state(["disabled"] if inherited else ["!disabled"])
+
+    def _delete_icon_tip(self):
+        row = self._selected_row()
+        if row is not None and row[1]:
+            return ("Show this icon on this hex again" if row[2] else
+                    "Take this icon off this hex only: its tag, swatch and color stay")
+        return "Delete the chosen icon from this hex"
 
     # ------------------------------------------------------------ links
     def _refresh_links(self, targets, cells):
@@ -1159,8 +1233,13 @@ class DetailsForm(ttk.Frame):
             self.doc.move_icon(targets[0], iid, delta)
 
     def _delete_icon(self):
-        targets, iid = self.targets(), self._selected_icon()
-        if len(targets) == 1 and iid:
+        targets, row = self.targets(), self._selected_row()
+        if len(targets) != 1 or row is None:
+            return
+        iid, inherited, off = row
+        if inherited:   # off this hex only, or back (11.16)
+            self.doc.hide_inherited_icon(targets[0], iid, not off)
+        else:
             self.doc.remove_icons([(targets[0], iid)])
 
     # ------------------------------------------------------------ simple values
@@ -1192,6 +1271,23 @@ class DetailsForm(ttk.Frame):
         targets = self.targets()
         if targets:
             self.app.open_details_window(targets)
+
+
+def join_or(names):
+    """ "a", "a or b", "a, b or c"."""
+    return names[0] if len(names) == 1 else ", ".join(names[:-1]) + " or " + names[-1]
+
+
+def field_rule_text(doc, rule):
+    """The hexes a field rule (11.08) reaches, as Hex details heads its field: "Every
+    painted hex" or "Hexes with forest or hills", then " on Surface" for one Level."""
+    if rule.reach == FIELD_ALL:
+        text = "Every painted hex"
+    else:
+        names = [doc.tags[t].name for t in rule.tags if t in doc.tags]
+        text = "Hexes with " + (join_or(names) if names else "missing tags")
+    lv = doc.level(rule.level) if rule.level is not None else None
+    return text + (f" on {lv.name}" if lv is not None else "")
 
 
 class FieldWidget:

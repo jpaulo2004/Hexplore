@@ -15,7 +15,7 @@ from hexmap.model import Document, starter_library  # noqa: E402
 # (the tag editor's Advanced switch) and the starter tags plain, so tests about looks
 # put these back with `classic_looks`.
 CLASSIC_LOOKS = {
-    "t_ocean": "#3d6fb0", "t_warm_ocean": "#3fa7c9", "t_cold_ocean": "#2d4f86",
+    "t_ocean": "#3d6fb0", "t_deep_ocean": "#3fa7c9", "t_shallow_ocean": "#2d4f86",
     "t_grassland": "#9cc35b", "t_forest": "#3e8a45", "t_desert": "#e0c27a",
     "t_tundra": "#c7d5db", "t_mountain": "#8c7b6b", "t_swamp": "#6b7a45",
 }

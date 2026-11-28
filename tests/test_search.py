@@ -10,7 +10,7 @@ class SearchTest(unittest.TestCase):
         d = self.doc = make_doc()
         d.set_name([(0, 0)], "Ironhold")
         d.set_notes([(1, 0)], "Rumors of a DRAGON in the hills.")
-        d.assign_tag([(2, 0)], "t_warm_ocean")
+        d.assign_tag([(2, 0)], "t_deep_ocean")
         d.assign_tag([(3, 0)], "t_city")
         d.add_local_field([(3, 0)], FieldDef("f_ruler", "ruler", "text"))
         d.set_field([(3, 0)], "f_ruler", "Queen Mab")
@@ -21,22 +21,22 @@ class SearchTest(unittest.TestCase):
         d = self.doc
         self.assertEqual(d.search("ironHOLD"), [(0, 0)])
         self.assertEqual(d.search("dragon"), [(1, 0)])
-        self.assertEqual(d.search("warm"), [(2, 0)])
+        self.assertEqual(d.search("deep"), [(2, 0)])
         self.assertEqual(d.search("queen mab"), [(3, 0)])
         self.assertEqual(d.search("1200"), [(3, 0)])
 
     def test_tag_search_includes_descendants(self):
         d = self.doc
-        self.assertEqual(d.search("ocean"), [(2, 0)])
+        self.assertEqual(d.search("water"), [(2, 0)])
         self.assertEqual(sorted(d.search("biome")), [(2, 0), (4, 0)])
         self.assertEqual(d.search("settlement"), [(3, 0)])
-        self.assertEqual(d.search("biome > ocean"), [(2, 0)])
+        self.assertEqual(d.search("biome > water"), [(2, 0)])
 
     def test_tag_filter(self):
         d = self.doc
         self.assertEqual(sorted(d.search("", ["t_biome"])), [(2, 0), (4, 0)])
         self.assertEqual(sorted(d.search("", ["t_ocean", "t_city"])), [(2, 0), (3, 0)])
-        self.assertEqual(d.search("warm", ["t_forest"]), [], "text and filter both apply")
+        self.assertEqual(d.search("deep", ["t_forest"]), [], "text and filter both apply")
 
     def test_empty_search_and_hidden_fields(self):
         d = self.doc

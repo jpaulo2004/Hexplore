@@ -29,10 +29,10 @@ class CostTest(unittest.TestCase):
     def test_inheritance(self):
         d = setup()
         d.update_tag("t_ocean", movement={"walk": {"cost": 4, "impassable": True}}, advanced=True)
-        self.assertEqual(tag_movement(d, "t_cold_ocean"), (4, True))
-        d.update_tag("t_cold_ocean", movement={"walk": {"impassable": False}}, advanced=True)
-        self.assertEqual(tag_movement(d, "t_cold_ocean"), (4, False))
-        d.assign_tag([(2, 0)], "t_cold_ocean")
+        self.assertEqual(tag_movement(d, "t_shallow_ocean"), (4, True))
+        d.update_tag("t_shallow_ocean", movement={"walk": {"impassable": False}}, advanced=True)
+        self.assertEqual(tag_movement(d, "t_shallow_ocean"), (4, False))
+        d.assign_tag([(2, 0)], "t_shallow_ocean")
         self.assertEqual(d.hex_cost((2, 0)), 4)
 
     def test_impassable_and_default(self):

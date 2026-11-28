@@ -167,7 +167,7 @@ def update_saved_template(settings):
 
 def title_case(text):
     """Capitalize the first letter of every word and leave the rest as typed, so
-    "cold ocean" reads "Cold Ocean" and "USA" stays "USA"."""
+    "deep water" reads "Deep Water" and "USA" stays "USA"."""
     return " ".join(w[:1].upper() + w[1:] for w in text.split(" "))
 
 

@@ -22,9 +22,9 @@ class FieldTest(unittest.TestCase):
     def test_deep_inheritance_order_and_no_duplicates(self):
         d = self.doc
         d.update_tag("t_ocean", fields=[FieldDef("f_depth", "depth", "number")])
-        d.update_tag("t_warm_ocean", fields=[FieldDef("f_temp", "temperature", "choice",
+        d.update_tag("t_deep_ocean", fields=[FieldDef("f_temp", "temperature", "choice",
                                                       ["warm", "hot"])])
-        d.assign_tag([(0, 0)], "t_warm_ocean")
+        d.assign_tag([(0, 0)], "t_deep_ocean")
         d.assign_tag([(0, 0)], "t_ocean")
         self.assertEqual(self.names((0, 0)), ["depth", "temperature"])
 

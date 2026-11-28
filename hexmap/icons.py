@@ -20,7 +20,10 @@ SHAPES = (
     ("x", "X"), ("ring", "Ring"), ("crescent", "Crescent"), ("arrow", "Arrow"),
     ("double_arrow", "Double arrow"), ("line", "Line"), ("text", "Text"),
 )
-SHAPE_LABELS = dict(SHAPES)
+# Pattern icons (11.14) are a shape of their own, not in the list above (the icon
+# editor's Shape box): they come from the pattern icon palettes.
+PATTERN = "pattern"
+SHAPE_LABELS = dict(SHAPES, **{PATTERN: "Pattern"})
 
 ICON_BASE = 0.45          # icon radius at scale 1, as a fraction of the hex radius
 MIN_SCALE, MAX_SCALE = 0.05, 6.0
@@ -43,15 +46,32 @@ def new_icon_id():
 
 
 class Icon:
+    """An icon. A pattern icon (11.14) has `pattern` (its key in patterns.PATTERNS) and
+    `side` (its color worked out darker or lighter than the hex's paint, used while
+    `fill` is None; a fill of its own wins). Its scale makes the pattern's hex that many
+    hex radii (1: the map hex), and it is always cut to the hex.
+
+    In a file a pattern icon is written as an empty text icon with the keys "pattern"
+    and "side": builds before 11.14 keep it (the two as unknown keys) and draw nothing
+    for it; reading it back, "pattern" makes it a pattern icon again."""
+
     KNOWN = ("id", "shape", "text", "x", "y", "scale", "rotation", "flip_h", "flip_v", "fill",
-             "outline", "outline_width", "opacity", "shadow", "clip", "link", "name")
+             "outline", "outline_width", "opacity", "shadow", "clip", "link", "name",
+             "pattern", "side")
 
     def __init__(self, id=None, shape="circle", text="", x=0.0, y=0.0, scale=1.0, rotation=0.0,
                  flip_h=False, flip_v=False, fill=DEFAULT_FILL, outline=DEFAULT_OUTLINE,
                  outline_width=1.0, opacity=1.0, shadow=False, clip=False, link=None, name="",
-                 extra=None):
+                 pattern=None, side=None, extra=None):
         self.id = id or new_icon_id()
         self.shape = shape if shape in SHAPE_LABELS else "circle"
+        if self.shape == PATTERN:
+            from .patterns import SIDES, pattern as find_pattern
+            self.pattern = str(pattern or "")
+            known = find_pattern(self.pattern)
+            self.side = side if side in SIDES else (known.side if known else SIDES[0])
+        else:
+            self.pattern = self.side = None
         self.text = text
         self.x = float(x)
         self.y = float(y)
@@ -100,6 +120,9 @@ class Icon:
     def label(self):
         if self.shape == "text" and self.text:
             return f"\"{self.text}\""
+        if self.shape == PATTERN and not self.name:
+            from .patterns import name_of
+            return name_of(self.pattern)
         return self.name or SHAPE_LABELS[self.shape]
 
     def placed_copy(self, x=None, y=None):
@@ -115,6 +138,10 @@ class Icon:
 
     def to_dict(self):
         d = {k: getattr(self, k) for k in self.KNOWN}
+        if self.shape == PATTERN:   # an empty text icon to older builds (see the class)
+            d["shape"], d["text"] = "text", ""
+        else:
+            del d["pattern"], d["side"]
         for k, v in self.extra.items():
             d.setdefault(k, v)
         return d
@@ -122,6 +149,11 @@ class Icon:
     @classmethod
     def from_dict(cls, d):
         kw = {k: d[k] for k in cls.KNOWN if k in d}
+        if isinstance(kw.get("pattern"), str) and kw["pattern"]:
+            kw["shape"] = PATTERN
+        else:
+            kw.pop("pattern", None)
+            kw.pop("side", None)
         extra = {k: copy.deepcopy(v) for k, v in d.items() if k not in cls.KNOWN}
         try:
             return cls(**kw, extra=extra)
@@ -234,7 +266,11 @@ def text_half_width(icon):
 
 
 def unit_box(icon):
-    """The icon's bounding box in the unit space, as four corners."""
+    """The icon's bounding box in the unit space, as four corners. A pattern's is the
+    square around its hex (radius 1 / ICON_BASE in this space), whatever its turn."""
+    if icon.shape == PATTERN:
+        w = 1.0 / ICON_BASE
+        return [(-w, -w), (w, -w), (w, w), (-w, w)]
     if icon.shape == "text":
         w = text_half_width(icon)
         return [(-w, -0.75), (w, -0.75), (w, 0.75), (-w, 0.75)]

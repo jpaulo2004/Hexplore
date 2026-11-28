@@ -8,6 +8,8 @@ import tkinter as tk
 from tkinter import messagebox
 
 from ..colors import CELL
+from ..icons import PATTERN
+from ..patterns import hex_points, swatch_color
 from ..model import EDIT_ICON_PALETTES
 from ..render import draw_icon
 from .dialogs import StringDialog
@@ -15,6 +17,7 @@ from .icon_images import NORMAL, STATE2, icon_image
 from .swatch_strip import Strip
 
 THUMB_R = 24 * 0.48   # the radius of icon-thumb's hex at 100%
+PATTERN_FIT = 0.86    # a pattern icon's swatch-colored hex, inside the thumb's frame
 
 
 def icon_text(doc, icon):
@@ -35,6 +38,16 @@ def draw_icon_thumb(canvas, icon, cx, cy, r, family, tags=(), selected=False):
     scale = r / THUMB_R
     canvas.create_image(cx, cy, tags=tags, image=icon_image(
         "icon-thumb", scale, STATE2 if selected else NORMAL, canvas, canvas.cget("bg")))
+    if icon.shape == PATTERN:   # on its swatch's color, filling the hex (11.14)
+        rr = r * PATTERN_FIT
+        color = swatch_color(icon.pattern)
+        canvas.create_polygon([v for x, y in hex_points(rr, True) for v in (cx + x, cy + y)],
+                              fill=color, outline="", tags=tags)
+        shown = icon.copy()
+        shown.x = shown.y = 0.0
+        shown.scale = 1.0
+        draw_icon(canvas, shown, cx, cy, rr, True, color, family, tags)
+        return
     shown = icon.copy()
     shown.x = shown.y = 0.0
     shown.scale = min(shown.scale, 1.2)

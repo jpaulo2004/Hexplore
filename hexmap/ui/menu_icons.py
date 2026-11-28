@@ -9,19 +9,24 @@ sample row and the outline as a band along each edge, and written as a PNG with
 partly see-through edges (`smooth.png`, no Pillow; menus highlight the row under the
 pointer, so the picture isn't laid over one background). Text icons need a font, so
 they are drawn with Pillow when it is installed; without it they get an empty square
-and the names stay lined up. Pictures are made once per look and size and kept, so a
-menu opens as fast as before after its first time."""
+and the names stay lined up. A pattern icon (11.14) shows on its swatch's color: the
+hex filled, the marks over it as bands (at least PATTERN_LINE pixels wide). Pictures are
+made once per look and size and kept, so a menu opens as fast as before after its first
+time."""
 
 import base64
 import functools
 import tkinter as tk
 
-from ..icons import icon_contours, outline_pixels
+from ..icons import PATTERN, icon_contours, outline_pixels
+from ..patterns import LINE_SHARE, clipped, hex_points, swatch_color
+from ..render import pattern_color
 from .smooth import _rgb, png
 
 SUB = 4          # samples per pixel, each way
 SIZE = 16        # design pixels (the menu text's height)
 FIT = 0.86       # the part of the square the icon fills
+PATTERN_LINE = 0.8   # a pattern's marks, at least this wide (pixels)
 
 
 def _fitted(contours, size):
@@ -82,6 +87,28 @@ def _band_samples(contours, size, width):
     return out
 
 
+def _line_samples(runs, size, width):
+    """The samples within width / 2 of open polylines `runs`."""
+    return _band_samples([[a, b] for run in runs for a, b in zip(run, run[1:])], size,
+                         width)
+
+
+def _pattern_counts(icon, size):
+    """(hex coverage, marks coverage) of a pattern icon filling the square."""
+    r = size * FIT / 2.0
+    c = size / 2.0
+    hexagon = [(c + x, c + y) for x, y in hex_points(r, True)]
+    runs, dots = [], []
+    for shape, filled in clipped(icon, True, 0.985):
+        if filled:
+            dots.append([(c + x * r, c + y * r) for x, y in shape])
+        else:
+            runs += [[(c + x * r, c + y * r) for x, y in run] for run in shape]
+    width = max(PATTERN_LINE, LINE_SHARE * r)
+    marks = _line_samples(runs, size, width) | (_fill_samples(dots, size) if dots else set())
+    return _counts(_fill_samples([hexagon], size), size), _counts(marks, size)
+
+
 def _counts(samples, size):
     """How many of each pixel's samples are in `samples`, row by row."""
     counts = [0] * (size * size)
@@ -140,7 +167,12 @@ def icon_menu_image(icon, px, master):
     shown.x = shown.y = 0.0
     shown.clip = False
     fill_counts = line_counts = None
-    if shown.shape == "text":
+    if shown.shape == PATTERN:   # the hex in its swatch's color, the marks over it
+        shown.scale, shown.rotation = 1.0, 0.0
+        fill_counts, line_counts = _pattern_counts(shown, size)
+        shown.outline = pattern_color(shown, swatch_color(shown.pattern))
+        shown.fill = swatch_color(shown.pattern)
+    elif shown.shape == "text":
         fill_counts = _text_counts(shown, size)
     else:
         contours = icon_contours(shown, 0.0, 0.0, 100.0, True)

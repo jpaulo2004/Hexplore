@@ -21,14 +21,16 @@ from ..icons import Icon
 from ..model import (EDIT_CLEAR, EDIT_ICON_PALETTES, EDIT_ICONS, EDIT_LEVELS, EDIT_LIBRARY,
                      EDIT_PALETTES, EDIT_PATH_STYLES, LINK_IN, LINK_OUT,
                      MARKER_DEFAULT, Document, EditBlocked, GridSpec, Selection, format_field_value,
-                     format_number, starter_library)
+                     starter_library)
 from ..modes import (ANNOTATE, LABELS, ORDER, PAINT, SHOWCASE, allows, blocked_message,
                      command_allowed, next_mode, startup_mode)
 from ..route_palettes import DEFAULT_STYLE
 from ..rule_text import SYNTAX_HELP
 from ..palettes import SPECIAL_SWATCHES
-from ..render import COORD_MODES, LevelFills
+from ..path_draw import MISSING_STYLE
+from ..render import COORD_MODES, LINK_MARK, LevelFills
 from ..sheets import sheet_key
+from .. import pattern_draw
 from ..shortcuts import (COMMANDS, GROUPS, LAYOUT_NAMES, RESERVED, Shortcuts, display,
                          event_spec, run_shortcut_updates, split as split_spec)
 from ..library_update import pending as pending_library_updates
@@ -38,7 +40,8 @@ from ..panel_layout import (DEFAULT_SECTION_ORDER, DEFAULT_STASHED_SECTIONS, SEC
 from ..themes import BUILTIN_THEMES, DEFAULT_THEME, run_theme_update
 from ..settings import (Settings, icon_library_path, icon_palettes_path, themes_path,
                         library_path, palette_library_path, path_styles_path, photos_dir,
-                        route_palettes_path, rule_library_path)
+                        route_palettes_path, rule_library_path, run_view_updates)
+from ..shadows import ShadowSettings
 from . import theme
 from .annotate_toolbar import SELECT_HINT, AnnotateToolbar
 from .breadcrumb import Breadcrumb
@@ -61,6 +64,7 @@ from .link_tool import LinkBar
 from .fit import fit_panel
 from .layers_panel import LayersPanel
 from .scales_panel import ScalesPanel
+from .shading_panel import ShadingWindow, picker_keys as light_keys
 from .theme_editor import ThemesWindow
 from .level_control import LevelControl
 from .mode_widgets import ModeSwitch, Toast
@@ -81,7 +85,7 @@ from .rules_window import RulesWindow
 from .shortcuts_window import ShortcutsWindow
 from .drag_reorder import DragReorder, merged_order
 from .floating import STASH_TIP
-from .hover import SECTIONS as HOVER_SECTIONS, HoverPanel
+from .hover import ROUTE_KINDS, SECTIONS as HOVER_SECTIONS, HoverPanel
 from .dpi import MonitorScale
 from .place import center_window, parse_geometry, screen_area
 from .popout import PopOut
@@ -155,6 +159,7 @@ class HexMapApp:
         # The Stage 8 left-panel order and stashes, once (8.01); read by the panels below.
         run_layout_updates(self.settings)
         run_theme_update(self.settings)   # Color No. 216-190-216 for Classic's look, once
+        run_view_updates(self.settings)   # Elevation Shading on, once (11.12)
         self.platform = "mac" if IS_MAC else ("win" if sys.platform.startswith("win") else "x11")
         # The one-time key updates (9.02, 10.01).
         run_shortcut_updates(self.settings)
@@ -185,6 +190,12 @@ class HexMapApp:
         if write_icons:   # your presets just became "My icons" (8.09)
             self.save_icon_palettes()
         if write_routes:   # your Stage 9 route styles just became "My Routes" (10.06)
+            self.save_route_palettes()
+        # Warm and cold ocean left the starter tags (11.01): your swatches, palette icons
+        # and route styles lose them too. Nothing to do once they are gone.
+        if self.doc.drop_removed_tags(yours=True):
+            self.save_palette_library()
+            self.save_icon_palettes()
             self.save_route_palettes()
         self.doc.permits = self._permits
         self.doc.hide_around = not self.settings.get("show_around")
@@ -219,6 +230,7 @@ class HexMapApp:
         self.palette_manager = None
         self.route_palettes_window = None   # Edit > Route Palettes... (10.07)
         self.themes_window = None   # View > Theme > Edit Themes... (10.15)
+        self.shading_window = None   # View > Elevation Shading... (11.13)
         self.icon_palette_manager = None
         self._jobs = {}
         self._flash = None
@@ -295,7 +307,8 @@ class HexMapApp:
         a change of monitor draws it again (_draw_again), keeping the view, the layout,
         the mode, the tool, the selection and the search. Remembered in the settings.
         Windows of their own keep the colors they were opened with until they are opened
-        again. Returns whether it switched."""
+        again, but for the Elevation Shading window (11.13), drawn again in them. Returns
+        whether it switched."""
         t = self.theme_by_id(theme_id)
         if t is None:
             return False
@@ -307,6 +320,7 @@ class HexMapApp:
         theme.use(t)
         self.theme_var.set(t.id)
         self._draw_again(self.ui_scale)
+        self.sync_shading_window()   # drawn in the theme's colors (11.13)
         return True
 
     def _fill_theme_menu(self):
@@ -509,14 +523,21 @@ class HexMapApp:
         # Hex borders (the internal name is Stage 1's "gaps"): each mode has its own (9.16).
         self.gaps_var = tk.BooleanVar(value=self.gaps_for(PAINT))
         self.images_other_var = tk.BooleanVar(value=self.doc.images_other_scales)
-        self.elevation_var = tk.BooleanVar(value=False)   # View > Elevation Shading (7.23)
+        # View > Elevation Shading: drop shadows (11.12), remembered.
+        self.elevation_var = tk.BooleanVar(value=bool(self.settings.get("elevation_shading")))
+        # Erase's "Make inherited icons permanent?" (11.16), in both its legends.
+        self.keep_inherited_var = tk.BooleanVar(
+            value=bool(self.settings.get("keep_inherited_icons")))
+        # The other Levels' routes and portal markers (11.04, 11.05): the Layers section's
+        # boxes and the View menu's items.
+        self.other_routes_var = tk.BooleanVar(value=bool(self.settings.get("other_routes")))
+        self.other_portals_var = tk.BooleanVar(value=bool(self.settings.get("other_portals")))
         self.coord_mode_var = tk.StringVar(value="Axial")
         self.neigh_var = tk.BooleanVar(value=False)
         self.line_var = tk.BooleanVar(value=False)
         self.range_var = tk.BooleanVar(value=False)
         self.range_radius_var = tk.IntVar(value=2)
         self.range_mode_var = tk.StringVar(value=RANGE_MODES[0])
-        self.default_cost_var = tk.StringVar(value="1")
         self.stamp_center_var = tk.BooleanVar(value=True)
         # The Path tool (9.13): the style the next path is drawn in (kept in the
         # settings) and where it runs, which picking a style sets to the style's own.
@@ -539,6 +560,9 @@ class HexMapApp:
         folds = self.settings.get("hover_folds")
         self.hover_folds = [k for k, _name in HOVER_SECTIONS
                             if isinstance(folds, list) and k in folds]
+        # Which kinds of route its Routes fold lists (11.07): {kind: variable}.
+        self.hover_route_vars = {k: tk.BooleanVar(value=bool(self.settings.get(f"hover_{k}")))
+                                 for k, _label in ROUTE_KINDS}
         self.left_var = tk.BooleanVar(value=not self.settings.get("left_collapsed"))
         self.right_var = tk.BooleanVar(value=not self.settings.get("right_collapsed"))
         self.status_var = tk.StringVar()
@@ -622,6 +646,10 @@ class HexMapApp:
         self.map_view.canvas.pack(side="top", fill="both", expand=True)
         self.crumbs = Breadcrumb(self.map_area, self)
         self.renderer = self.map_view.renderer
+        self.renderer.other_routes = self.other_routes_var.get()
+        self.renderer.other_portals = self.other_portals_var.get()
+        self.renderer.elevation_shading = bool(self.elevation_var.get())   # 11.12
+        self.renderer.shadow_settings = self.shadow_settings()
         self.renderer.bg = theme.MAP_BG   # the theme's map background (10.13)
         self.renderer.show_gaps = self.gaps_var.get()   # Paint's own (9.16)
         self.renderer.photos = self.photos
@@ -709,10 +737,16 @@ class HexMapApp:
                                variable=self.coord_mode_var, command=self._on_coord_mode)
         add(vm, "checkbutton", "view.gaps", label="Hex Borders", variable=self.gaps_var,
             command=self._on_gaps)
+        # The tick stays as the on/off (11.13), in step with the window's first box.
         vm.add_checkbutton(label="Elevation Shading", variable=self.elevation_var,
                            command=self._on_elevation_shading)
+        vm.add_command(label="Elevation Shading...", command=self.open_shading_window)
         vm.add_checkbutton(label="Show Images on Other Scales", variable=self.images_other_var,
                            command=self._on_images_other_scales)
+        add(vm, "checkbutton", "view.other_routes", label="Routes from Other Levels",
+            variable=self.other_routes_var, command=self._on_other_levels)
+        add(vm, "checkbutton", "view.other_portals", label="Portals from Other Levels",
+            variable=self.other_portals_var, command=self._on_other_levels)
         vm.add_separator()
         vm.add_checkbutton(label="Left Panel", variable=self.left_var,
                            command=lambda: self._show_panel(self.left, self.left_var.get()))
@@ -720,6 +754,12 @@ class HexMapApp:
                            command=lambda: self._show_panel(self.right, self.right_var.get()))
         add(vm, "checkbutton", "view.hover", label="Hover Window", variable=self.hover_visible_var,
             command=self._on_hover_visible)
+        # View > Routes in the Hover Window (11.07): which routes its Routes fold lists.
+        self.hover_routes_menu = hm = tk.Menu(vm, tearoff=False)
+        for kind, label in ROUTE_KINDS:
+            add(hm, "checkbutton", f"view.hover_{kind}", label=label,
+                variable=self.hover_route_vars[kind], command=self._on_hover_routes)
+        vm.add_cascade(label="Routes in the Hover Window", menu=hm)
         add(vm, "checkbutton", "level.ghost", label="Show Other Levels",
             variable=self.others_var, command=self.toggle_others)
         vm.add_command(label="Reset Panel Layout", command=self.reset_panel_layout)
@@ -1133,14 +1173,8 @@ class HexMapApp:
         mode_cb.grid(row=3, column=1, columnspan=2, sticky="w", pady=pad)
         mode_cb.bind("<<ComboboxSelected>>", self._on_range_mode)
         tip(mode_cb, "Range counts steps, or the movement points spent entering hexes")
-        ttk.Label(o, text="Default move cost", style="Muted.TLabel").grid(
-            row=4, column=1, sticky="w", pady=pad)
-        spin_cost = ttk.Spinbox(o, from_=0, to=99, increment=0.5, width=4,
-                                textvariable=self.default_cost_var, command=self._on_default_cost)
-        spin_cost.grid(row=4, column=2, sticky="e", pady=pad)
-        tip(spin_cost, "What entering a hex costs when its tags set no cost")
-        for ev in ("<Return>", "<KP_Enter>", "<FocusOut>"):
-            spin_cost.bind(ev, self._on_default_cost)
+        # The Default move cost box is parked for the Multiplayer update (11.02): By
+        # movement uses the map's saved default cost (1 unless an older version set it).
 
         self.tag_panel = TagPanel(self._section(side, "Tags"), self)
         self.priority_panel = PriorityPanel(self._section(side, "Tag priority"), self)
@@ -1365,6 +1399,17 @@ class HexMapApp:
         return self.run_command(cid)
 
     def _on_key(self, e):
+        # Enter and Esc belong to crop mode while it is on (11.11): keep the crop, or
+        # put back the one it began with.
+        crop = self.map_view.handles
+        if crop.crop is not None and e.keysym in ("Return", "KP_Enter", "Escape"):
+            try:
+                ours = e.widget.winfo_toplevel() is self.root
+            except (AttributeError, tk.TclError):
+                ours = False
+            if ours:
+                crop.finish_crop(keep=e.keysym != "Escape")
+                return "break"
         spec = event_spec(e.keysym, e.state, self.platform, e.char)
         cid = self.shortcuts.lookup(spec, tool=self.map_view.tool())
         if cid is None:
@@ -1415,6 +1460,13 @@ class HexMapApp:
             "view.pan_down": lambda: mv.pan_by(0, -step),
             "view.hover": self.toggle_hover_window,
             "view.auto_expand": self.toggle_auto_expand,
+            "view.other_routes": lambda: self._toggle_var(self.other_routes_var,
+                                                          self._on_other_levels),
+            "view.other_portals": lambda: self._toggle_var(self.other_portals_var,
+                                                           self._on_other_levels),
+            **{f"view.hover_{kind}": (lambda v=self.hover_route_vars[kind]:
+                                      self._toggle_var(v, self._on_hover_routes))
+               for kind, _label in ROUTE_KINDS},
             "level.down": lambda: self.step_level(1),
             "level.up": lambda: self.step_level(-1),
             "level.ghost": self.toggle_others,
@@ -1598,6 +1650,7 @@ class HexMapApp:
                     lambda lid=lid: doc.level_fills(lid))
             stack.append((fills, opacity))
         r.stack = stack
+        r.stack_levels = [lid for lid, _opacity in doc.stack()]
         self.others_var.set(bool(doc.others_shown()))
         if redraw:
             self.renderer.refresh_all_fills()
@@ -1610,6 +1663,7 @@ class HexMapApp:
         fits the view to the big hex dived into (or the whole map)."""
         mv, doc = self.map_view, self.doc
         mv.view.pointy = doc.pointy   # with shared rows, Scales turn 30 degrees (7.21)
+        self.sync_shading_window()   # its pickers follow the orientation (11.13)
         place = (doc.sheet.scale, doc.sheet.focus)
         new_place = place != self._place
         self._place = place
@@ -1937,6 +1991,7 @@ class HexMapApp:
             mv.link.cancel()   # the Link tool's first hex was on the old map
             self._sync_grid_controls()
             mv.view.pointy = self.doc.pointy
+            self.sync_shading_window()
             mv.hovered = None
             self.renderer.hovered = None
             if self.details_window is not None:
@@ -1969,7 +2024,7 @@ class HexMapApp:
                     self.renderer.add_hexes(ch.cells)
                 self.later("status", 100, self.update_status)
             if ch.tags or ch.priority:
-                self.renderer.refresh_all_fills()
+                self.renderer.refresh_all_fills(heights=True)
                 self.later("tags", 30, self.refresh_tag_panels)
                 self.later("details", 30, self.refresh_details)
                 self.later("find", 200, self._rerun_find)
@@ -2105,6 +2160,15 @@ class HexMapApp:
         for view in views:
             view.set_content(**content)
 
+    def _on_hover_routes(self):
+        """View > Routes in the Hover Window (11.07): the kinds its Routes fold lists,
+        and the Showcase card's, remembered in the settings."""
+        for kind, var in self.hover_route_vars.items():
+            self.settings.set(f"hover_{kind}", bool(var.get()))
+        self.update_hover_card()
+        if self.mode == SHOWCASE:
+            self.column.refresh()
+
     def toggle_hover_fold(self, key):
         """Fold or unfold one of the hover window's folds (10.10): the same in the
         floating and the docked window, kept in the settings."""
@@ -2233,6 +2297,9 @@ class HexMapApp:
         if tag_icon[0] is not None:
             icon_names.append(f"{tag_icon[0].label()} (from {doc.tags[tag_icon[1]].name})")
         icon_names += [f"{i.label()} (from color)" for i in reversed(doc.color_icons(h))]
+        pattern = doc.tag_pattern_info(h)   # under them all (11.15)
+        if pattern[0] is not None:
+            icon_names.append(f"{pattern[0].label()} (from {doc.tags[pattern[1]].name})")
         if icon_names:
             if brief and len(icon_names) > 4:
                 shown = ", ".join(icon_names[:4]) + f", +{len(icon_names) - 4} more"
@@ -2245,23 +2312,48 @@ class HexMapApp:
         return out
 
     def hover_content(self, h):
-        """What the hover window shows for hex h (10.10), as `set_content`'s keywords: the
-        name; its notes and attachment; its portals (clickable when they can be gone
-        through, an incoming one as plain text, under the notes); then the folds:
-        Coordinates (with the shared-hex note), Tags & Fields (the tag lines, Elevation
+        """What the hover window shows for hex h (10.10, 11.06), as `set_content`'s
+        keywords: the name; its notes and attachment; then the folds: Coordinates (with
+        the shared-hex note), Routes, Portals, Tags & Fields (the tag lines, Elevation
         and Obstructed View?, the other fields, then the paint line for a photo, Air or
         Void) and Icons (their names, without "Icons:")."""
         doc = self.doc
         p = self.hex_parts(h)
         title, named = doc.hex_title(h)
-        links = doc.links(h)
-        body = p["notes"] + [self.link_line(link) for link in links if not link.can_go]
         icons = p["icons"][0][len("Icons: "):] if p["icons"] else ""
-        return dict(title=title, muted_title=not named, body="\n".join(body),
-                    links=[(self.link_line(link), link.end) for link in links if link.can_go],
+        return dict(title=title, muted_title=not named, body="\n".join(p["notes"]),
+                    routes=self.route_lines(h, brief=True), portals=self.portal_lines(h),
                     sections={"coords": "\n".join([p["coords"]] + p["shared"]),
                               "tags": "\n".join(p["tags"] + p["fields"] + p["paint"]),
                               "icons": icons})
+
+    def route_lines(self, h, brief=False):
+        """The routes on hex h, on the working Level, as the hover window's Routes fold and
+        the Showcase card list them (11.06): crossing, then bordering, then endpoints, the
+        kinds switched on in View > Routes in the Hover Window (11.07), each
+        [(look, name)]: the style's look (color, width, line, border, border color) for
+        its sample, and the route's name, or its style's when it has none. The brief
+        form, the hover window's, cuts more than 6 short with a "+N more routes" line
+        (look None)."""
+        out = []
+        for (kind, _label), routes in zip(ROUTE_KINDS, self.doc.hex_routes(h)):
+            if not self.hover_route_vars[kind].get():   # switched off (11.07)
+                continue
+            for path in routes:
+                st = self.doc.path_style(path.style) or MISSING_STYLE
+                look = (st.color, st.width, st.line, st.border, st.border_color)
+                out.append((look, path.name or st.name))
+        if brief and len(out) > 6:
+            out[5:] = [(None, f"+{len(out) - 5} more routes")]
+        return out
+
+    def portal_lines(self, h):
+        """The portals of hex h as the hover window's Portals fold and the Showcase card
+        list them (11.06): [(text, color, far end)], each in its marker's color (a portal
+        from before 7.18, with no marker, in the old ring's yellow); the far end is None
+        for one that only comes in (S7-71), which is plain text, not clickable."""
+        return [(self.link_line(link), link.color or LINK_MARK,
+                 link.end if link.can_go else None) for link in self.doc.links(h)]
 
     def tag_rows(self, h):
         """[(path, state, rule name)] for a hex's tags: state is "" for a tag assigned by
@@ -2698,6 +2790,10 @@ class HexMapApp:
         for legend in (self.erase_legend, self.annotate_bar.erase_legend):
             legend.show(state)
 
+    def _on_keep_inherited(self):
+        """Erase's "Make inherited icons permanent?" changed (11.16): remembered."""
+        self.settings.set("keep_inherited_icons", bool(self.keep_inherited_var.get()))
+
     # ------------------------------------------------------------ icons
     def set_stamp_icon(self, iid):
         """Choose the palette icon the Icon Stamp stamps, and pick the Icon Stamp."""
@@ -2951,11 +3047,60 @@ class HexMapApp:
         self.renderer.redraw_images()
         self.map_view.handles.draw()
 
+    def _toggle_var(self, var, then):
+        var.set(not var.get())
+        then()
+
+    def _on_other_levels(self):
+        """Routes from other Levels and Portals from other Levels (11.05): the Layers
+        section's boxes and the View menu's items share the variables. A way of looking
+        at the map, so they work in every mode; Showcase draws as set, and the Export
+        dialog starts as set. Remembered in the settings."""
+        r = self.renderer
+        r.other_routes = self.other_routes_var.get()
+        r.other_portals = self.other_portals_var.get()
+        self.settings.set("other_routes", r.other_routes)
+        self.settings.set("other_portals", r.other_portals)
+        r.draw_others()
+
     def _on_elevation_shading(self):
-        """Elevation shading (7.23) is a way of looking at the map, so it works in every
-        mode, and export saves it as shown."""
-        self.renderer.elevation_shading = self.elevation_var.get()
-        self.map_view.redraw()
+        """Elevation Shading (drop shadows, 11.12) is a way of looking at the map, so it
+        works in every mode, and export saves it as shown. Remembered."""
+        self.settings.set("elevation_shading", bool(self.elevation_var.get()))
+        self.apply_shadow_settings()
+        self.sync_shading_window()
+
+    def open_shading_window(self):
+        """View > Elevation Shading... (11.13): the drop shadows' settings."""
+        win = self.shading_window
+        if win is not None and win.winfo_exists():
+            win.lift()
+            return
+        self.shading_window = ShadingWindow(self)
+
+    def sync_shading_window(self):
+        """The Elevation Shading window, if open, shows the settings, the map's
+        orientation and the theme as they are now."""
+        win = self.shading_window
+        if win is not None and win.winfo_exists():
+            win.refresh()
+
+    def shadow_settings(self):
+        """The shadows' settings (shadows.ShadowSettings) from the settings file."""
+        s = self.settings
+        unique = s.get("tree_shading") == "unique"
+        return ShadowSettings(s.get("shadow_light"), s.get("shadow_width"),
+                              s.get("tree_shadows"), s.get("tree_light") if unique else None,
+                              s.get("tree_width") if unique else None)
+
+    def apply_shadow_settings(self):
+        """Draw the shadows as the settings now say (on or off, light, widths)."""
+        r = self.renderer
+        on, settings = bool(self.elevation_var.get()), self.shadow_settings()
+        if (on, settings) == (r.elevation_shading, r.shadow_settings):
+            return
+        r.elevation_shading, r.shadow_settings = on, settings
+        r.redraw_shadows()
 
     def _on_coord_mode(self, event=None):
         if event is not None:
@@ -2983,26 +3128,8 @@ class HexMapApp:
         self._sync_overlays()
         self.map_view.canvas.focus_set()
 
-    def _on_default_cost(self, event=None):
-        """The map's cost for hexes no tag gives one (Paint only, undoable)."""
-        try:
-            value = float(self.default_cost_var.get().strip().replace(",", "."))
-        except ValueError:
-            value = -1
-        if value < 0 or value != value:
-            self.default_cost_var.set(format_number(self.doc.default_cost()))
-            return
-        if value == self.doc.default_cost():
-            return
-        if not self._permits(EDIT_LIBRARY):
-            self.default_cost_var.set(format_number(self.doc.default_cost()))
-            self.explain_blocked(EDIT_LIBRARY)
-            return
-        self.doc.set_default_cost(int(value) if value.is_integer() else value)
-
     def _movement_changed(self):
-        """Costs may have changed: redraw a movement range and show the map's default."""
-        self.default_cost_var.set(format_number(self.doc.default_cost()))
+        """Costs may have changed: redraw a movement range."""
         if self.renderer.overlays.get("movement") and self.renderer.overlays.get("range"):
             self.renderer.draw_selection()
 
@@ -3097,6 +3224,7 @@ class HexMapApp:
             self.icon_editor.close()
         mv = self.map_view
         mv.view.pointy = self.doc.pointy
+        self.sync_shading_window()
         mv.hovered = None
         self.renderer.hovered = None
         if fit:
@@ -3317,10 +3445,12 @@ class HexMapApp:
             base += " - " + ", ".join(where)
         choices = export_choices(self.settings.get("export"))
         got = ExportDialog(self.root, self, choices, self.visible_area(), self._export_what(),
-                           self.renderer.elevation_shading).show()
+                           self.renderer.elevation_shading,
+                           (self.other_routes_var.get(), self.other_portals_var.get())).show()
         if got is None:
             return
         shading = got.pop("shading")
+        others = (got.pop("other_routes"), got.pop("other_portals"))
         self.settings.set("export", got)
         jpeg = got["format"] == "jpeg"
         path = filedialog.asksaveasfilename(
@@ -3328,7 +3458,9 @@ class HexMapApp:
             initialfile=base, filetypes=[("JPEG image", "*.jpg *.jpeg")] if jpeg else
             [("PNG image", "*.png")])
         if path:
-            self.require_pillow(lambda: self._export_png(path, dict(got, shading=shading)))
+            self.require_pillow(lambda: self._export_png(
+                path, dict(got, shading=shading, other_routes=others[0],
+                           other_portals=others[1])))
 
     def _export_what(self):
         """The Export dialog's first line: which Level and Scale the image shows."""
@@ -3433,23 +3565,28 @@ class HexMapApp:
         from ..export import export_png
         if choices is None:
             choices = dict(export_choices(self.settings.get("export")),
-                           shading=self.renderer.elevation_shading)
+                           shading=self.renderer.elevation_shading,
+                           other_routes=self.other_routes_var.get(),
+                           other_portals=self.other_portals_var.get())
         r = self.renderer
         clip = self.visible_area() if choices["area"] == "visible" else None
         shown = choices["levels"] == "shown"
         images = []   # "As shown" draws the image layers as the screen does (8.16)
         for layer, opacity, below in (self.doc.image_stack() if shown else ()):
-            mips = self.image_tiles.mips_of(layer.asset)
+            mips = self.image_tiles.mips_of(layer.asset, layer.crop)
             if mips is not None:
                 images.append((layer, opacity, mips, lambda h, b=below: r.image_cover(h, b),
                                below <= r.work_index()))
         try:
             export_png(path, self.doc, export_hex_size(self.doc, choices, clip),
                        choices["labels"], self.coord_mode_var.get(), choices["gaps"],
-                       self.photos.source, choices["shading"], choices["format"],
+                       self.photos.source, choices["shading"] and r.shadow_settings,
+                       choices["format"],
                        choices["quality"], choices["icons"], choices["markers"],
                        r.shown_color if shown else None, r.covered if shown else None, clip,
-                       images)
+                       images, r.other_layers() if shown else (),
+                       (choices.get("other_routes", self.other_routes_var.get()),
+                        choices.get("other_portals", self.other_portals_var.get())))
         except Exception as exc:  # report anything Pillow raises
             messagebox.showerror("Export failed", f"Could not export the image:\n{exc}",
                                  parent=self.root)
@@ -3469,9 +3606,11 @@ class HexMapApp:
             self.install_pillow(then)
 
     def after_pillow_installed(self):
-        """Photo fills and image layers can be drawn now: redraw with them."""
+        """Photo fills, image layers and pattern pictures can be drawn now: redraw with
+        them."""
         self.photos.reset()
         self.image_tiles.reset()
+        pattern_draw.reset()   # 11.14: pictures, not canvas lines
         self.map_view.redraw()
         self.refresh_palette_ui()
         self.layers_panel.refresh()
@@ -3515,6 +3654,7 @@ class HexMapApp:
     def help_text(self):
         """Help > Controls, built from the current shortcuts."""
         mac = self.is_mac
+        picker_keys = " and ".join(display(k, mac) for k in light_keys(self.shortcuts.layout))
         lines = [
             "Mouse",
             "  Left click: use the current tool",
@@ -3549,6 +3689,13 @@ class HexMapApp:
             "  An image picked in Layers: drag it to move it, a corner to resize it (Shift",
             "    keeps its shape), the round knob to turn it (Shift: 15 degree steps); Esc",
             "    goes back to the Level",
+            "  Crop mode (Crop in Layers, or double-click the picture): drag a black bar",
+            "    to move that side or corner, inside the frame to slide it; Enter, Crop",
+            "    or a click outside the picture keeps the crop, Esc goes back",
+            "  View > Elevation Shading...: click a side, a corner or the middle of a",
+            "    light picker, or drag its sun there; with the picker focused, "
+            f"{picker_keys} step",
+            "    the light counterclockwise and clockwise",
             "  Erase: click erases paint (with the tags and icons its color brings);",
             f"    {ACC} changes nothing",
             "    Shift+click: the hex's own icons (with the tags they bring)",

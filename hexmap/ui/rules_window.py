@@ -740,6 +740,14 @@ class RulesWindow(tk.Toplevel):
         if eng.unstable:
             warn.append(f"{len(eng.unstable)} hexes never settled (rules kept changing them); "
                         "they were left as the last pass had them.")
+        # A rule whose tags were deleted (warm and cold ocean went in 11.01) says which.
+        for r in doc.rules:
+            gone = [t for t in r.tags() if t and t not in doc.tags]
+            if gone:
+                names = ", ".join(f"“{r.tag_names.get(t) or t}”" for t in gone)
+                warn.append(f"Rule “{r.name}” uses "
+                            + (f"a tag that no longer exists: {names}." if len(gone) == 1
+                               else f"tags that no longer exist: {names}."))
         self.warning.configure(text="\n".join(warn))
 
     # ------------------------------------------------------------ Advanced mode (7.14)

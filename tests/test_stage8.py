@@ -246,7 +246,8 @@ class IconPalettesTest(unittest.TestCase):
         shutil.rmtree(self.tmp, ignore_errors=True)
 
     def test_built_in_icon_palettes(self):
-        self.assertEqual([(p.id, p.name) for p in BUILTIN_ICON_PALETTES], [
+        # 11.14 added Terrain Patterns and Underground Patterns after these.
+        self.assertEqual([(p.id, p.name) for p in BUILTIN_ICON_PALETTES][:5], [
             ("ipal_shapes", "Shapes"), ("ipal_arrows", "Arrows"), ("ipal_mono", "Monochrome"),
             ("ipal_letters", "Letters & Numbers"), ("ipal_symbols", "Symbols")])
         self.assertEqual(DEFAULT_ICON_PALETTE, "ipal_shapes")

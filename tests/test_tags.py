@@ -11,10 +11,10 @@ class TagTreeTest(unittest.TestCase):
 
     def test_paths_and_ancestors(self):
         d = self.doc
-        self.assertEqual(d.path("t_warm_ocean"), "biome > ocean > warm ocean")
-        self.assertEqual(d.ancestors("t_warm_ocean"), ("t_ocean", "t_biome"))
+        self.assertEqual(d.path("t_deep_ocean"), "biome > water > deep water")   # 11.01
+        self.assertEqual(d.ancestors("t_deep_ocean"), ("t_ocean", "t_biome"))
         self.assertEqual(d.path("t_capital"), "settlement > capital")
-        self.assertIn("t_warm_ocean", d.descendants("t_biome"))
+        self.assertIn("t_deep_ocean", d.descendants("t_biome"))
         self.assertEqual(d.children(None), ["t_settlement", "t_dungeon", "t_biome",
                                             "t_underground", "t_hazardous", "t_faction",
                                             "t_coast"])   # 9.11 added underground
@@ -24,13 +24,13 @@ class TagTreeTest(unittest.TestCase):
         self.assertEqual([d.tags[t].name for t in d.children("t_settlement")],
                          ["village", "town", "city", "capital"])
         biomes = [d.tags[t].name for t in d.children("t_biome")]
-        self.assertEqual(biomes, ["ocean", "grassland", "meadow", "forest", "jungle", "hills",
+        self.assertEqual(biomes, ["water", "grassland", "meadow", "forest", "jungle", "hills",
                                   "mountain", "snow", "desert", "swamp", "tundra", "beach",
                                   "lava", "coral reef", "mudflats", "savanna", "farmland",
                                   "taiga", "glacier", "badlands", "blighted land",
                                   "high peaks", "chasm"])   # 9.09 added the last ten
         self.assertEqual([d.tags[t].name for t in d.children("t_ocean")],
-                         ["warm ocean", "cold ocean", "deep ocean", "shallow ocean"])
+                         ["deep water", "shallow water"])   # 11.01: warm and cold went
         self.assertEqual([d.tags[t].name for t in d.children("t_faction")],
                          ["Church of Moradin", "Cult of Kurtulmak", "Primordial Conclave"])
         from hexmap.model import STARTER_ELEVATION, STARTER_TERRAIN
@@ -44,15 +44,19 @@ class TagTreeTest(unittest.TestCase):
                              d.path(t))
             self.assertEqual(tag.elevation, STARTER_ELEVATION.get(t, terrain[0]), d.path(t))
             self.assertEqual(tag.obstructed, terrain[1], d.path(t))
-            self.assertFalse(tag.color or tag.photo or tag.icon or tag.movement, d.path(t))
+            self.assertFalse(tag.color or tag.photo or tag.movement, d.path(t))
+            # 11.15: the terrain and underground swatches' tags carry their patterns.
+            from hexmap.icon_palettes import PATTERN_TAGS
+            self.assertEqual(tag.icon.pattern if tag.icon else None, PATTERN_TAGS.get(t),
+                             d.path(t))
         self.assertEqual([f.name for f in d.tags["t_settlement"].fields], ["population"])
 
     def test_inheritance_child_counts_as_parents(self):
         d = self.doc
-        d.assign_tag([(1, 1)], "t_warm_ocean")
+        d.assign_tag([(1, 1)], "t_deep_ocean")
         cell = d.cells[(1, 1)]
-        self.assertEqual(cell.tags, ["t_warm_ocean"], "only the assigned tag is stored")
-        self.assertEqual(d.effective_tags(cell), {"t_warm_ocean", "t_ocean", "t_biome"})
+        self.assertEqual(cell.tags, ["t_deep_ocean"], "only the assigned tag is stored")
+        self.assertEqual(d.effective_tags(cell), {"t_deep_ocean", "t_ocean", "t_biome"})
         self.assertEqual(d.search("", ["t_biome"]), [(1, 1)])
         self.assertEqual(d.tag_usage("t_ocean"), 1)
 
@@ -136,17 +140,17 @@ class TagTreeTest(unittest.TestCase):
 
     def test_delete_warns_with_count_and_undoes(self):
         d = self.doc
-        d.assign_tag([(0, 0), (1, 0)], "t_warm_ocean")
+        d.assign_tag([(0, 0), (1, 0)], "t_deep_ocean")
         d.assign_tag([(2, 0)], "t_ocean")
         self.assertEqual(d.tag_usage("t_ocean"), 3)
         rec = Recorder(d)
         d.delete_tag("t_ocean")
-        self.assertNotIn("t_warm_ocean", d.tags)
+        self.assertNotIn("t_deep_ocean", d.tags)
         self.assertNotIn((0, 0), d.cells)
         self.assertNotIn("t_ocean", d.priority)
         self.assertTrue(any(ch.library for ch in rec.changes), "library file must be saved")
         d.undo()
-        self.assertEqual(d.cells[(0, 0)].tags, ["t_warm_ocean"])
+        self.assertEqual(d.cells[(0, 0)].tags, ["t_deep_ocean"])
         self.assertIn("t_ocean", d.priority)
         d.redo()
         self.assertNotIn("t_ocean", d.tags)

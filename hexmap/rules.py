@@ -194,11 +194,11 @@ def example_rules():
         Condition("tag", "t_biome"),
         Condition("tag", "t_ocean", negate=True),
         Condition("neighbors", "t_ocean", quant="any"),
-    ]), "t_coast", tag_names={"t_biome": "biome", "t_ocean": "ocean", "t_coast": "coast"})
+    ]), "t_coast", tag_names={"t_biome": "biome", "t_ocean": "water", "t_coast": "coast"})
     open_sea = Rule("r_open_sea", "Open sea", False, Group("and", [
         Condition("tag", "t_ocean"),
         Condition("neighbors", "t_ocean", quant="all"),
-    ]), "t_open_sea", tag_names={"t_ocean": "ocean", "t_open_sea": "open sea"})
+    ]), "t_open_sea", tag_names={"t_ocean": "water", "t_open_sea": "open sea"})
     return [coast, open_sea]
 
 
@@ -375,7 +375,9 @@ class RuleEngine:
         doc = self.doc
         rules = tuple(repr(r.to_dict()) for r in self._rules())
         tree = tuple(sorted((t, tag.parent) for t, tag in doc.tags.items())) if rules else ()
-        return rules, tree
+        # The map's field rules (11.08) decide which fields hexes have, which rules read.
+        fields = tuple(repr(r.to_dict()) for r in doc.field_rules) if rules else ()
+        return rules, tree, fields
 
     def _compile(self):
         self._compiled = []

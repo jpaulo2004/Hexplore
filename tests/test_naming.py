@@ -65,13 +65,13 @@ class ResolveTest(unittest.TestCase):
         d = doc_with()
         d.assign_tag([(1, 1)], tag(d, "cold"))
         d.assign_tag([(2, 1)], "t_swamp")
-        self.assertEqual(d.placeholder((1, 1)), ("Cold Ocean", True))
+        self.assertEqual(d.placeholder((1, 1)), ("Cold Water", True))
         self.assertEqual(d.placeholder((2, 1)), ("Swamp", True))
         self.assertEqual(d.placeholder((3, 3)), ("Hex", False))
 
     def test_implied_parents_count(self):
         d = doc_with("{biome:1}")
-        d.assign_tag([(1, 1)], "t_cold_ocean")   # biome is implied by cold ocean
+        d.assign_tag([(1, 1)], "t_shallow_ocean")   # biome is implied by shallow water
         self.assertEqual(d.placeholder((1, 1))[0], "Biome")
 
     def test_category_ignores_case_and_unknown_category_falls_through(self):
@@ -104,15 +104,15 @@ class ResolveTest(unittest.TestCase):
     def test_a_tag_and_its_ancestor_are_one_branch(self):
         d = doc_with("{biome:3}")
         d.assign_tag([(1, 1)], "t_ocean")
-        d.assign_tag([(1, 1)], "t_cold_ocean")
-        self.assertEqual(d.placeholder((1, 1))[0], "Cold Ocean")
+        d.assign_tag([(1, 1)], "t_shallow_ocean")
+        self.assertEqual(d.placeholder((1, 1))[0], "Shallow Water")
 
     def test_capitalization(self):
         d = doc_with("{biome:3}", title=False)
-        d.assign_tag([(1, 1)], "t_cold_ocean")
-        self.assertEqual(d.placeholder((1, 1))[0], "cold ocean")
+        d.assign_tag([(1, 1)], "t_shallow_ocean")
+        self.assertEqual(d.placeholder((1, 1))[0], "shallow water")
         d.set_global_naming({"template": "{biome:3} of the deep", "title": True})
-        self.assertEqual(d.placeholder((1, 1))[0], "Cold Ocean of the deep")
+        self.assertEqual(d.placeholder((1, 1))[0], "Shallow Water of the deep")
 
     def test_cache_follows_tag_changes(self):
         d = doc_with()
@@ -129,30 +129,30 @@ class WhereTheyShowTest(unittest.TestCase):
     def test_typed_name_wins_and_placeholder_is_never_stored(self):
         d = doc_with()
         d.assign_tag([(1, 1)], tag(d, "cold"))
-        self.assertEqual(d.hex_title((1, 1)), ("Cold Ocean", False))
+        self.assertEqual(d.hex_title((1, 1)), ("Cold Water", False))
         d.set_name([(1, 1)], "The Grey Deep")
         self.assertEqual(d.hex_title((1, 1)), ("The Grey Deep", True))
         d.set_name([(1, 1)], "")
         self.assertEqual(d.cells[(1, 1)].name, "")
-        self.assertNotIn("Cold Ocean", storage.map_json_bytes(d).decode())
+        self.assertNotIn("Cold Water", storage.map_json_bytes(d).decode())
 
     def test_search_finds_placeholders(self):
         d = doc_with()
         d.assign_tag([(1, 1), (2, 2)], tag(d, "cold"))
         d.set_name([(2, 2)], "Named")
-        self.assertEqual(d.search("cold ocean"), [(1, 1)])
+        self.assertEqual(d.search("cold water"), [(1, 1)])
         # The plain "Hex" fallback is not searched.
         d.assign_tag([(3, 3)], "t_dungeon")
         self.assertNotIn((3, 3), d.search("hex"))
 
     def test_map_override_and_reopen(self):
         d = doc_with("{biome:2}")
-        d.assign_tag([(1, 1)], "t_cold_ocean")
+        d.assign_tag([(1, 1)], "t_shallow_ocean")
         d.set_naming({"template": "{biome:3}", "title": False})
-        self.assertEqual(d.placeholder((1, 1))[0], "cold ocean")
+        self.assertEqual(d.placeholder((1, 1))[0], "shallow water")
         d.undo()
         self.assertIsNone(d.naming)
-        self.assertEqual(d.placeholder((1, 1))[0], "Ocean")
+        self.assertEqual(d.placeholder((1, 1))[0], "Water")
         d.redo()
         path = os.path.join(tempfile.mkdtemp(), "n.hexmap")
         storage.write_map(path, d)
@@ -160,7 +160,7 @@ class WhereTheyShowTest(unittest.TestCase):
         d2 = Document(starter_library())
         d2.load(data)
         self.assertEqual(d2.naming["template"], "{biome:3}")
-        self.assertEqual(d2.placeholder((1, 1))[0], "cold ocean")
+        self.assertEqual(d2.placeholder((1, 1))[0], "shallow water")
 
     def test_override_is_paint_only(self):
         from hexmap.model import EDIT_LIBRARY, EditBlocked

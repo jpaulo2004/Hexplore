@@ -11,6 +11,12 @@ An image is tied to the land: its centre, size and rotation are in base Scale he
 (UNIT: the step from one base hex centre to the next), so it shows on every Scale at
 the same place. Its pixels are stored once, by content, in the map file under
 assets/images/ (as photos are under assets/photos/, S3-5).
+
+A crop (11.10) cuts shares of the picture's width and height off its four sides, in
+its own frame. The layer's place (x, y, width, height) is the part left, as the user
+sees it: moving, resizing and turning act on that part, and the crop's shares stay.
+The map file keeps the whole picture's place with the crop beside it, so a build from
+before 11.10 draws the whole picture where it lies.
 """
 
 import copy
@@ -28,6 +34,36 @@ UNIT = SQRT3           # one hex (between neighbouring base hex centres) in base
 MIN_SIZE = 0.05        # the smallest width or height, in hexes
 MAX_SIZE = 100000.0
 OPACITY = 100          # how strongly a new image draws (percent)
+NO_CROP = (0.0, 0.0, 0.0, 0.0)
+MIN_LEFT = 0.01        # a crop leaves at least this share of the picture each way
+
+
+def clean_crop(crop):
+    """A crop as (left, top, right, bottom) shares, each 0 or more, leaving at least
+    MIN_LEFT of the picture across and down; NO_CROP for anything unreadable."""
+    try:
+        left, top, right, bottom = (max(0.0, min(1.0, _number(v, 0.0))) for v in crop)
+    except (TypeError, ValueError):
+        return NO_CROP
+    room = 1.0 - MIN_LEFT
+    if left + right > room:
+        k = room / (left + right)
+        left, right = left * k, right * k
+    if top + bottom > room:
+        k = room / (top + bottom)
+        top, bottom = top * k, bottom * k
+    return (left, top, right, bottom)
+
+
+def crop_box(size, crop):
+    """The pixels of a picture of `size` (w, h) that a crop leaves: (x0, y0, x1, y1),
+    at least one pixel each way."""
+    w, h = size
+    left, top, right, bottom = crop
+    x0, y0 = int(round(left * w)), int(round(top * h))
+    x1, y1 = int(round(w - right * w)), int(round(h - bottom * h))
+    x0, y0 = min(x0, w - 1), min(y0, h - 1)
+    return x0, y0, max(x0 + 1, x1), max(y0 + 1, y1)
 
 
 def new_image_id():
@@ -51,10 +87,11 @@ class ImageLayer:
     versions ride along."""
 
     KNOWN = ("id", "name", "asset", "pixels", "x", "y", "width", "height", "rotation",
-             "locked", "scale", "slot", "shown", "opacity")
+             "locked", "scale", "slot", "shown", "opacity", "crop")
 
     def __init__(self, id, name, asset, pixels=(1, 1), x=0.0, y=0.0, width=10.0,
-                 height=10.0, rotation=0.0, locked=False, scale=0, slot=0, extra=None):
+                 height=10.0, rotation=0.0, locked=False, scale=0, slot=0, extra=None,
+                 crop=NO_CROP):
         self.id = id
         self.name = name
         self.asset = str(asset)
@@ -68,6 +105,7 @@ class ImageLayer:
         self.locked = bool(locked)
         self.scale = int(scale)
         self.slot = max(0, int(slot))
+        self.crop = clean_crop(crop)   # 11.10; x, y, width, height are the part it leaves
         self.extra = extra or {}
 
     def copy(self):
@@ -91,21 +129,57 @@ class ImageLayer:
         self.rotation = _number(rotation, self.rotation) % 360.0
 
     def corners(self):
-        """Its four corners, in hexes: top left, top right, bottom right, bottom left
-        (before the rotation turns them)."""
+        """Its four corners (of the part a crop leaves), in hexes: top left, top right,
+        bottom right, bottom left (before the rotation turns them)."""
+        return _corners(self.place)
+
+    @property
+    def cropped(self):
+        return self.crop != NO_CROP
+
+    def full_place(self):
+        """(x, y, width, height, rotation) of the whole picture, crop or no crop."""
+        left, top, right, bottom = self.crop
+        fw = self.width / (1.0 - left - right)
+        fh = self.height / (1.0 - top - bottom)
+        # The part left's centre, from the whole picture's, in the picture's own frame.
+        du, dv = (left - right) / 2.0 * fw, (top - bottom) / 2.0 * fh
         a = math.radians(self.rotation)
         ca, sa = math.cos(a), math.sin(a)
-        hw, hh = self.width / 2.0, self.height / 2.0
-        return [(self.x + dx * ca - dy * sa, self.y + dx * sa + dy * ca)
-                for dx, dy in ((-hw, -hh), (hw, -hh), (hw, hh), (-hw, hh))]
+        return (self.x - (du * ca - dv * sa), self.y - (du * sa + dv * ca), fw, fh,
+                self.rotation)
+
+    def full_corners(self):
+        """The whole picture's four corners, as corners() gives them."""
+        return _corners(self.full_place())
+
+    def set_crop(self, crop):
+        """Crop it, the whole picture staying where it lies (only the part shown
+        changes), or uncrop it with NO_CROP."""
+        fx, fy, fw, fh, _rot = self.full_place()
+        self.crop = clean_crop(crop)
+        self._place_from_full(fx, fy, fw, fh)
+
+    def _place_from_full(self, fx, fy, fw, fh):
+        left, top, right, bottom = self.crop
+        du, dv = (left - right) / 2.0 * fw, (top - bottom) / 2.0 * fh
+        a = math.radians(self.rotation)
+        ca, sa = math.cos(a), math.sin(a)
+        self.x, self.y = fx + du * ca - dv * sa, fy + du * sa + dv * ca
+        self.width = min(MAX_SIZE, max(MIN_SIZE, fw * (1.0 - left - right)))
+        self.height = min(MAX_SIZE, max(MIN_SIZE, fh * (1.0 - top - bottom)))
 
     def to_dict(self):
+        # The whole picture's place, the crop beside it (see the module notes).
+        x, y, width, height, _rot = self.full_place()
         d = {"id": self.id, "name": self.name, "asset": self.asset,
-             "pixels": list(self.pixels), "x": round(self.x, 4), "y": round(self.y, 4),
-             "width": round(self.width, 4), "height": round(self.height, 4),
+             "pixels": list(self.pixels), "x": round(x, 4), "y": round(y, 4),
+             "width": round(width, 4), "height": round(height, 4),
              "rotation": round(self.rotation, 3), "scale": self.scale, "slot": self.slot}
         if self.locked:
             d["locked"] = True
+        if self.cropped:
+            d["crop"] = [round(v, 6) for v in self.crop]
         for k, v in self.extra.items():
             d.setdefault(k, copy.deepcopy(v))
         return d
@@ -121,10 +195,23 @@ class ImageLayer:
             scale, slot = int(d.get("scale") or 0), int(d.get("slot") or 0)
         except (TypeError, ValueError):
             pixels, scale, slot = (1, 1), 0, 0
-        return cls(str(d.get("id") or new_image_id()), str(d.get("name") or "Image"),
-                   str(d.get("asset") or ""), pixels, d.get("x"), d.get("y"),
-                   d.get("width"), d.get("height"), d.get("rotation"),
-                   d.get("locked") is True, scale, slot, extra)
+        layer = cls(str(d.get("id") or new_image_id()), str(d.get("name") or "Image"),
+                    str(d.get("asset") or ""), pixels, d.get("x"), d.get("y"),
+                    d.get("width"), d.get("height"), d.get("rotation"),
+                    d.get("locked") is True, scale, slot, extra)
+        if d.get("crop") is not None:   # the file has the whole picture's place
+            layer.set_crop(d["crop"])
+        return layer
+
+
+def _corners(place):
+    """The four corners of a place (x, y, width, height, rotation), in hexes."""
+    x, y, width, height, rotation = place
+    a = math.radians(rotation)
+    ca, sa = math.cos(a), math.sin(a)
+    hw, hh = width / 2.0, height / 2.0
+    return [(x + dx * ca - dy * sa, y + dx * sa + dy * ca)
+            for dx, dy in ((-hw, -hh), (hw, -hh), (hw, hh), (-hw, hh))]
 
 
 class ImageView:

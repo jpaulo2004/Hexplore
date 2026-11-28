@@ -8,15 +8,22 @@ import math
 from PIL import Image, ImageDraw, ImageFont
 
 from .hexmath import SQRT3, corner_offsets, hex_to_pixel
-from .icons import SHADOW_OFFSET, icon_contours, keyhole, outline_pixels, text_pixel_size
+from .icons import (PATTERN, SHADOW_OFFSET, icon_contours, keyhole, outline_pixels,
+                    text_pixel_size)
 from .image_render import paste_images
 from .images import UNIT
-from .path_draw import MISSING_STYLE, dash, dashes, shaped, widths, world_points
+from .path_draw import dashes
+from .route_joints import Stroke, geometry as route_geometry, style_lookup
+from . import shadows
+from .shadows import ShadowSettings
+from .sheets import sheet_key
+from .pattern_render import paste as pattern_paste
+from .patterns import PATTERNS
 from .photo_render import hex_box, photo_layer, render_tile
 from .photos import PhotoFill, fill_color, is_special
 from .render import (ICON_MIN_SIZE, LINK_MARK, MARKER_SPOTS, label_px, label_text,
-                     marker_icon)
-from .colors import CANVAS_BG, CELL, elevation_shade, label_color_for
+                     marker_icon, pattern_color)
+from .colors import CANVAS_BG, CELL, blend, label_color_for
 from .export_area import MAX_PIXELS, MIN_HEX, export_area
 
 
@@ -80,8 +87,15 @@ def _paste_text(img, icon, x, y, px, color, alpha, outline=None, width=0):
     img.alpha_composite(tile, dest=(int(x - tile.width / 2), int(y - tile.height / 2)))
 
 
-def _paste_icon(img, icon, cx, cy, size, pointy):
+def _paste_icon(img, icon, cx, cy, size, pointy, base=CELL, clip=0.985):
+    """Draw an icon on the hex at (cx, cy). `base` is the hex's exported color (a pattern
+    icon's color is worked out from it), `clip` where a pattern icon is cut (hex radii)."""
     alpha = int(round(255 * icon.opacity))
+    if icon.shape == PATTERN:
+        if icon.pattern in PATTERNS and PATTERNS[icon.pattern].marks:
+            pattern_paste(img, icon, cx, cy, size, pointy, clip,
+                          pattern_color(icon, base), alpha)
+        return
     width = outline_pixels(icon, size)
     shadow_alpha = int(round(255 * 0.55 * icon.opacity))
     if icon.shape == "text":
@@ -145,7 +159,7 @@ def _this_level(_h, own):
 
 def export_png(path, doc, hex_size, show_labels, coord_mode, show_gaps=True, photo_source=None,
                shading=False, fmt="png", quality=90, icons=True, markers=False, mix=None,
-               covered=None, clip=None, images=()):
+               covered=None, clip=None, images=(), others=(), other_parts=(True, True)):
     """Draw the hexes shown as on screen: colors and photos, icons and labels.
 
     `photo_source(name)` returns a photo as a Pillow image (or None). `mix(h, own)` is
@@ -155,12 +169,18 @@ def export_png(path, doc, hex_size, show_labels, coord_mode, show_gaps=True, pho
     (something is mixed into it). Bare hexes (Air and Void, 7.17) are left as
     see-through pixels in a PNG, the whole hex, gap included; a PNG without them is
     saved without transparency, as before; a JPEG (`fmt` "jpeg", at `quality`) has the
-    background color there. With `shading`, hexes with an elevation are shaded as on
-    screen (7.23). `icons` and `markers` (link markers, 7.18) can be left out. `clip`
-    limits the image to a rectangle of the map (in hex-size-1 units). `images` are the
-    image layers drawn (8.16, "As shown"): (layer, opacity, Mips, cover, under), as
-    image_render.paste_images takes them, over the hexes and under the icons. The
-    sheet's paths (9.13) come over those and under the icons, as on screen."""
+    background color there. With `shading` (True, or the shadows.ShadowSettings on
+    screen), the drop shadows are drawn as on screen (11.12), over the hexes' colors and
+    photos and under the image layers. `icons` and `markers` (link markers, 7.18) can
+    be left out. `clip` limits the image to a rectangle of the map (in hex-size-1
+    units). `images` are the image layers drawn (8.16, "As shown"): (layer, opacity,
+    Mips, cover, under), as image_render.paste_images takes them, over the hexes and
+    under the icons. The
+    sheet's paths (9.13) come over those and under the icons, as on screen. `others`
+    (11.05, with Levels "As shown") are the other Levels whose routes and portal markers
+    show, as (level id, strength), bottom first; `other_parts` says whether their
+    routes and their markers are drawn. They come over the image layers and under the
+    sheet's own routes, as on screen."""
     ss = 2  # draw at 2x and downsample for smooth edges
     pointy = doc.pointy
     mix = mix or _this_level
@@ -204,27 +224,30 @@ def export_png(path, doc, hex_size, show_labels, coord_mode, show_gaps=True, pho
             draw.polygon([(cx + dx, cy + dy) for dx, dy in full], fill=(0, 0, 0, 0))
             holes = True
             continue
-        rise = doc.elevation(h) if shading else None
-
-        def shade(color, rise=rise):
-            return color if rise is None else elevation_shade(color, rise)
-        colors[h] = shade(color)
+        colors[h] = color
         draw.polygon([(cx + dx, cy + dy) for dx, dy in corners], fill=colors[h])
         pieces = doc.wedge_shapes(h)
         for piece, paint in pieces or ():   # a shared hex drawn split (7.21)
             mixed = mix(h, own_of(paint))
-            color = CANVAS_BG if mixed is None else shade(mixed)
+            color = CANVAS_BG if mixed is None else mixed
             draw.polygon([(cx + x * size * inset, cy + y * size * inset) for x, y in piece],
                          fill=color)
-        if pieces or rise is not None or (covered is not None and covered(h)):
+        if pieces or (covered is not None and covered(h)):
             plain.add(h)
     if photo_source is not None:
         _paste_photos(img, doc, cells, centers, size, pointy, corners, (offx, offy),
                       photo_source, plain | {h for h in cells if h not in colors})
+    if shading:
+        _draw_shadows(ImageDraw.Draw(img), doc, cells, centers, colors, size, pointy, mix,
+                      own_of, shading if isinstance(shading, ShadowSettings)
+                      else ShadowSettings())
     if images:   # drawn into img in place, so `draw` still draws on it
         paste_images(img, images, centers, size, pointy, (offx, offy),
                      UNIT * size / doc.hex_size_of(doc.sheet.scale), doc.sheet.scale > 0,
                      gap)
+    if others and any(other_parts):
+        _draw_others(img, doc, others, other_parts, colors, centers, size, pointy,
+                     (offx, offy), size / ss >= ICON_MIN_SIZE)
     if doc.sheet_paths():
         _draw_paths(ImageDraw.Draw(img), doc, size, pointy, (offx, offy))
 
@@ -233,7 +256,8 @@ def export_png(path, doc, hex_size, show_labels, coord_mode, show_gaps=True, pho
         for h in cells:
             if icons:
                 for icon, _source in doc.shown_icons(h):
-                    _paste_icon(img, icon, *centers[h], size, pointy)
+                    _paste_icon(img, icon, *centers[h], size, pointy, colors.get(h, CELL),
+                                inset)
             if markers:
                 for icon in _marker_icons(doc, h):
                     _paste_icon(img, icon, *centers[h], size, pointy)
@@ -258,23 +282,113 @@ def export_png(path, doc, hex_size, show_labels, coord_mode, show_gaps=True, pho
     (img if holes else img.convert("RGB")).save(path, "PNG")
 
 
-def _draw_paths(draw, doc, size, pointy, offset):
-    """The sheet's paths, each in its style (path_draw), with round ends and joins."""
-    ox, oy = offset
-    for p in doc.sheet_paths():
-        style = doc.path_style(p.style) or MISSING_STYLE
-        pts = shaped([(x + ox, y + oy) for x, y in world_points(p, size, pointy)], style, size)
-        w, border = widths(style, size)
-        pattern = dash(style, w)
-        runs = dashes(pts, *pattern) if pattern else [pts]
-        for width, color in ((border, style.border_color), (w, style.color)):
-            if not width:
+def _draw_shadows(draw, doc, cells, centers, colors, size, pointy, mix, own_of, settings):
+    """The drop shadows (11.12) as Renderer._shadow_polys draws them: each hex's bands
+    in its color mixed toward black (a split shared hex's pieces each in theirs, a photo
+    hex's in its average color)."""
+    heights = {}
+
+    def height_of(h):
+        if h not in heights:
+            e = doc.elevation(h) if h in cells else None
+            heights[h] = None if e is None else shadows.height(e, doc.obstructed(h),
+                                                                settings.trees)
+        return heights[h]
+
+    for h in cells:
+        color = colors.get(h)
+        if color is None or color == CANVAS_BG:
+            continue
+        banded = shadows.bands(h, height_of, pointy, settings)
+        if not banded:
+            continue
+        cx, cy = centers[h]
+        shapes = shadows.band_shapes(cx, cy, size, pointy, banded)
+        pieces = doc.wedge_shapes(h)
+        if not pieces:
+            dark = shadows.darkened(color)
+            for pts in shapes:
+                draw.polygon(list(zip(pts[0::2], pts[1::2])), fill=dark)
+            continue
+        for piece, paint in pieces:
+            mixed = mix(h, own_of(paint))
+            if mixed is None:
                 continue
-            for run in runs:
-                draw.line(run, fill=color, width=max(1, int(round(width))), joint="curve")
-                r = width / 2.0
-                for x, y in (run[0], run[-1]):
-                    draw.ellipse((x - r, y - r, x + r, y + r), fill=color)
+            window = [(cx + x * size, cy + y * size) for x, y in piece]
+            dark = shadows.darkened(mixed)
+            for pts in shapes:
+                got = shadows.clip(pts, window)
+                if got:
+                    draw.polygon(list(zip(got[0::2], got[1::2])), fill=dark)
+
+
+def _draw_paths(draw, doc, size, pointy, offset):
+    """The sheet's paths, each in its style (path_draw), joined where they meet (11.03,
+    route_joints): round ends only where a route ends free, round joins, round dashes."""
+    topo = doc.route_topology(pointy)
+    paths = {p.id: p for p in doc.sheet_paths()}
+    for unit in route_geometry(topo, paths, style_lookup(doc), size, pointy):
+        _draw_strokes(draw, unit.strokes, offset)
+
+
+def _draw_strokes(draw, strokes, offset):
+    """route_joints strokes, moved by `offset` (render.draw_strokes's way)."""
+    ox, oy = offset
+    for st in strokes:
+        pts = [(x + ox, y + oy) for x, y in st.pts]
+        if len(pts) < 2:
+            continue
+        if st.band:   # a piece of a blend
+            draw.polygon(pts, fill=st.color)
+            continue
+        width = max(1, int(round(st.width)))
+        r = st.width / 2.0
+        if st.dash:
+            runs, caps = dashes(pts, *st.dash), (True, True)
+        else:
+            runs, caps = [pts], (st.round0, st.round1)
+        for run in runs:
+            draw.line(run, fill=st.color, width=width, joint="curve")
+            for on, (x, y) in zip(caps, (run[0], run[-1])):
+                if on:
+                    draw.ellipse((x - r, y - r, x + r, y + r), fill=st.color)
+
+
+def _draw_others(img, doc, others, parts, colors, centers, size, pointy, offset, big):
+    """The other Levels' routes and portal markers (11.05), faded as on screen
+    (Renderer.draw_others): each route's colors mixed with the average color drawn
+    under it, each marker at its Level's strength (markers only on hexes `big` enough
+    for icons)."""
+    routes, portals = parts
+    draw = ImageDraw.Draw(img)
+    for lid, strength in others:
+        layer = (lid, doc.sheet.scale)
+        if routes:
+            topo = doc.route_topology(pointy, layer)
+            paths = {p.id: p for p in doc.sheet_paths(layer)}
+            for unit, ud in zip(topo.units, route_geometry(topo, paths, style_lookup(doc),
+                                                            size, pointy)):
+                under = [colors[h] for pid, _r in unit.members for h in paths[pid].touched()
+                         if h in colors]
+                if not under:
+                    continue
+                rgb = [sum(int(c[1 + 2 * i:3 + 2 * i], 16) for c in under) / len(under)
+                       for i in range(3)]
+                base = "#" + "".join(f"{round(v):02x}" for v in rgb)
+                _draw_strokes(draw, [Stroke(st.pts, st.width,
+                                            blend(st.color, base, 1.0 - strength), st.dash,
+                                            st.round0, st.round1, st.band)
+                                     for st in ud.strokes], offset)
+        if portals and big:
+            with doc.on_sheet(sheet_key(lid, doc.sheet.scale, doc.sheet.focus)):
+                marks = {h: _marker_icons(doc, h) for h, cell in doc.cells.items()
+                         if cell.links and h in centers}
+            for h, icons in marks.items():
+                for icon in icons:
+                    icon = icon.copy()
+                    icon.opacity *= strength
+                    _paste_icon(img, icon, *centers[h], size, pointy)
+            draw = ImageDraw.Draw(img)
 
 
 def _marker_icons(doc, h):

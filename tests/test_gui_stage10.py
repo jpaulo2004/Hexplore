@@ -909,7 +909,9 @@ class Stage10GuiTest(unittest.TestCase):
         d.add_local_field([h], FieldDef("f_depth", "Depth", "number"))
         d.set_field([h], "f_depth", 40)
         d.place_icon([h], d.palette_icon("p_star"))
-        self.assertEqual([k for k, _n in SECTIONS], ["coords", "tags", "icons"])
+        # 11.06 put Routes and Portals between Coordinates and Tags & Fields.
+        self.assertEqual([k for k, _n in SECTIONS],
+                         ["coords", "routes", "portals", "tags", "icons"])
         for key in list(app.hover_folds):   # start unfolded
             app.toggle_hover_fold(key)
         x, y = self.xy(h)
@@ -924,9 +926,10 @@ class Stage10GuiTest(unittest.TestCase):
                                     "underground > cavern  [color: cavern (Underground)]"])
         self.assertEqual(tags[2:], ["Elevation: 0", "Obstructed View?: No", "Depth: 40"],
                          "Elevation, Obstructed View?, then the other fields")
-        self.assertEqual(card.section_text("icons"), "Star")
+        # 11.15: the cavern tag's pattern, under the Star.
+        self.assertEqual(card.section_text("icons"), "Star, cavern (from cavern)")
         self.assertTrue(card.section_text("coords").startswith("axial 4,3"))
-        ys = [c.coords(card.sections[k][1])[1] for k, _n in SECTIONS]
+        ys = [c.coords(card.sections[k][1])[1] for k in ("coords", "tags", "icons")]
         self.assertEqual(ys, sorted(ys), "Coordinates, Tags & Fields, Icons")
         self.assertLess(c.bbox(card.body)[3], ys[0], "the notes come before the folds")
         # A click on a fold row folds it: just its title; it never reaches the map.
@@ -1532,7 +1535,7 @@ class Stage10GuiTest(unittest.TestCase):
     def test_10_16_started_as_the_launcher_starts_it(self):
         """The launcher starts main.py with what it is given (10.16): a Stage 9 map dropped
         on it opens, with its route in Stage 9's style, in the default theme a new user
-        gets; saved again, the map says Stage 10."""
+        gets; saved again, the map says its stage."""
         import json as jsonlib
         import subprocess
         import textwrap
@@ -1580,13 +1583,14 @@ class Stage10GuiTest(unittest.TestCase):
         self.assertIn("title: Stage 9 map.hexmap - Hexplore", out.stdout, out.stderr)
         self.assertIn("theme: color-no-216-190-216", out.stdout, out.stderr)
         self.assertIn("routes: [('ps_road', 'Road')]", out.stdout, out.stderr)
-        # Saved from this window, a map names Stage 10 (the file stays version 2).
+        # Saved from this window, a map names its stage (the file stays version 2;
+        # Stage 11 checks which, 11.17).
         self.fresh_map(self.GridSpec("Rectangle", True, 4, 3))
         saved = os.path.join(TMP, "Stage 10 map.hexmap")
         storage.write_map(saved, self.app.doc)
         with zipfile.ZipFile(saved) as zf:
             raw = jsonlib.loads(zf.read(storage.MAP_ENTRY).decode("utf-8"))
-        self.assertEqual((raw["app"], raw["version"]), ("Hexplore (stage 10)", 2))
+        self.assertEqual((raw["app"], raw["version"]), (storage.APP_NAME, 2))
 
     # ------------------------------------------------------------ the end
     def test_10_99_settings_survive_a_restart(self):

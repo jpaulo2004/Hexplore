@@ -91,12 +91,6 @@ class PaletteIconSession:
     def icons(self):
         return [self.icon]
 
-    def tag_icon(self):
-        return (None, None)
-
-    def color_icons(self):
-        return ()
-
     def neighbors(self):
         return []
 

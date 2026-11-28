@@ -365,7 +365,8 @@ class Step909OverworldTest(unittest.TestCase):
             path = os.path.join(tmp, "tag_library.json")
             with open(path, "w") as f:
                 f.write("{}")
-            done = ["stage7-starter-tags", "stage7-elevations"]
+            done = ["stage7-starter-tags", "stage7-elevations", "stage11-water",
+                    "stage11-patterns"]
             self.assertEqual(pending(done), [STAGE9_TAGS])
             tags, ran = run_updates(old + [mine], done, path)
             self.assertEqual(ran, [STAGE9_TAGS])
@@ -552,13 +553,15 @@ class Step910TerrainValuesTest(unittest.TestCase):
             t.obstructed = None
             t.elevation = stage7.get(t.id)
             t.advanced = t.id in stage7
+            t.icon = None   # nor 11.15's patterns
         by_id = {t.id: t for t in tags}
         by_id["t_swamp"].name = "bog"
         by_id["t_jungle"].obstructed, by_id["t_jungle"].advanced = False, True
         by_id["t_desert"].color, by_id["t_desert"].advanced = "#e0c27a", False
         with tempfile.TemporaryDirectory() as tmp:
             path = os.path.join(tmp, "tag_library.json")
-            tags, ran = run_updates(tags, ["stage7-starter-tags", "stage7-elevations"], path)
+            tags, ran = run_updates(tags, ["stage7-starter-tags", "stage7-elevations",
+                                           "stage11-water", "stage11-patterns"], path)
         self.assertEqual(ran, [STAGE9_TAGS])
         got = {t.id: t for t in tags}
         for tid, want in (("t_forest", (0, True, True)), ("t_meadow", (0, False, True)),
@@ -590,6 +593,9 @@ class Step911UndergroundTest(unittest.TestCase):
              ("chasm", "#2b2424", "#4c4135", -1, False),
              ("solid rock", "#57524c", "#706656", 3, True)]
 
+    # Upper ledge left both palettes in 11.02; its tag stays.
+    IN_PALETTES = [row for row in TABLE if row[0] != "upper ledge"]
+
     def palettes(self):
         from hexmap.palettes import BUILTIN_PALETTES
         by_id = {p.id: p for p in BUILTIN_PALETTES}
@@ -602,9 +608,9 @@ class Step911UndergroundTest(unittest.TestCase):
                          ["Underground", "Muted Underground"])
         self.assertTrue(under.builtin and muted.builtin, "read-only, like the other built-ins")
         self.assertEqual([(s.name, s.fill) for s in under.swatches],
-                         [(n, c) for n, c, _m, _e, _o in self.TABLE])
+                         [(n, c) for n, c, _m, _e, _o in self.IN_PALETTES])
         self.assertEqual([(s.name, s.fill) for s in muted.swatches],
-                         [(n, m) for n, _c, m, _e, _o in self.TABLE])
+                         [(n, m) for n, _c, m, _e, _o in self.IN_PALETTES])
         self.assertEqual([s.tags for s in muted.swatches], [s.tags for s in under.swatches])
         tags = {s.name: s.tags for s in under.swatches}
         for name in ("mineral pools", "foul air", "webbed tunnels"):
@@ -612,8 +618,8 @@ class Step911UndergroundTest(unittest.TestCase):
         self.assertEqual(sum("t_hazardous" in t for t in tags.values()), 3)
         # Chasm: the same swatch as the overworld's, with its one tag.
         chasm = next(s for s in terrain.swatches if s.name == "chasm")
-        self.assertEqual((tags["chasm"], under.swatches[13].fill), (chasm.tags, chasm.fill))
-        self.assertEqual(len({s.id for s in under.swatches}), 15)
+        self.assertEqual((tags["chasm"], under.swatches[12].fill), (chasm.tags, chasm.fill))
+        self.assertEqual(len({s.id for s in under.swatches}), 14)
 
     def test_starter_tags_and_values(self):
         d = make_doc()
@@ -621,7 +627,7 @@ class Step911UndergroundTest(unittest.TestCase):
         self.assertEqual([d.tags[t].name for t in d.children("t_underground")],
                          [n for n, *_ in self.TABLE if n != "chasm"])
         self.assertEqual(d.tags["t_chasm"].parent, "t_biome", "one chasm tag, under biome")
-        for sw, (name, _c, _m, elev, blocked) in zip(under.swatches, self.TABLE):
+        for sw, (name, _c, _m, elev, blocked) in zip(under.swatches, self.IN_PALETTES):
             tid = sw.tags[0]
             self.assertEqual((d.tag_elevation(tid), d.tag_obstructed(tid)), (elev, blocked), name)
         from hexmap.model import GridSpec

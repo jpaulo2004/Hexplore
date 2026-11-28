@@ -162,20 +162,25 @@ TERRAIN = (("deep water", ("t_deep_ocean",), "0"), ("shallow water", ("t_shallow
            ("blighted land", ("t_blighted_land", "t_hazardous"), "blighted_land"),
            ("hills", ("t_hills",), "7"), ("mountain", ("t_mountain",), "8"),
            ("high peaks", ("t_high_peaks",), "high_peaks"), ("chasm", ("t_chasm",), "chasm"))
-# The swatches 9.09 took out (grassland, snow, lava), by palette. They no longer show in
-# the strip, but hexes painted with them keep their color, their link and so their tags.
+# The swatches 9.09 took out (grassland, snow, lava), and upper ledge (11.02), by palette.
+# They no longer show in the strip, but hexes painted with them keep their color, their
+# link and so their tags.
 RETIRED = {"terrain": (("#9cc35b", "grassland", ("t_grassland",), "3"),
                        ("#e8eef0", "snow", ("t_snow",), "9"),
                        ("#c2452d", "lava", ("t_lava", "t_hazardous"), "13")),
            "parchment": (("#b8b88a", "grassland", ("t_grassland",), "3"),
                          ("#efe8d8", "snow", ("t_snow",), "9"),
-                         ("#a5614a", "lava", ("t_lava", "t_hazardous"), "13"))}
+                         ("#a5614a", "lava", ("t_lava", "t_hazardous"), "13")),
+           "underground": (("#7a6a58", "upper ledge", ("t_upper_ledge",), "upper_ledge"),),
+           "muted_underground": (("#897964", "upper ledge", ("t_upper_ledge",),
+                                  "upper_ledge"),)}
 
 
 # The Underground swatches (9.11), shared by Underground and Muted Underground in the
 # same way: name, tags and id, each named by its swatch. Three also carry hazardous.
-# Chasm is the overworld's chasm: the same name, colors and one starter tag.
-_CAVES = ("cavern", "upper ledge", "rubble", "old mine", "stalagmite forest", "fungal grove",
+# Chasm is the overworld's chasm: the same name, colors and one starter tag. Upper ledge
+# left both palettes in 11.02 (RETIRED); the rest keep their order (S9-34).
+_CAVES = ("cavern", "rubble", "old mine", "stalagmite forest", "fungal grove",
           "crystal grotto", "ice cave", "salt cavern", "flooded passage", "mineral pools",
           "foul air", "webbed tunnels", "chasm", "solid rock")
 _HAZARDOUS = ("mineral pools", "foul air", "webbed tunnels")
@@ -213,11 +218,11 @@ BUILTIN_PALETTES = [
     # For cave and dungeon Levels (9.11); Muted Underground mirrors it as Muted Terrain
     # mirrors Terrain & Biomes.
     _terrain("underground", "Underground", [
-        "#4a4038", "#7a6a58", "#8f8270", "#8a6d4e", "#7a6450", "#8a5fa0", "#9b8fd6", "#9cc0cc",
+        "#4a4038", "#8f8270", "#8a6d4e", "#7a6450", "#8a5fa0", "#9b8fd6", "#9cc0cc",
         "#d8d2c4", "#3f6f7a", "#3d8a78", "#8f9a5a", "#8c8a94", "#2b2424", "#57524c"],
              UNDERGROUND),
     _terrain("muted_underground", "Muted Underground", [
-        "#645847", "#897964", "#9c8d76", "#927c61", "#87755e", "#8b767f", "#a59ba7", "#b8beb3",
+        "#645847", "#9c8d76", "#927c61", "#87755e", "#8b767f", "#a59ba7", "#b8beb3",
         "#dacdb6", "#717c73", "#7a8f7b", "#a59d75", "#9d9489", "#4c4135", "#706656"],
              UNDERGROUND),
     # The original 12 colors (8.08; it was "Default" and first).

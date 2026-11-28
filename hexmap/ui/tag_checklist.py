@@ -112,18 +112,21 @@ class TagPicker(ttk.Frame):
     """Ticks only (10.03): the tags a thing gives, ticked in the checklist. `tags` are
     the ones ticked to start; `on_change(tags)` runs after each tick with the ticked tags
     in tree order (windows that apply edits as they are made use it; the others read
-    `value()` on OK). `wrap` is the note's width."""
+    `value()` on OK). `wrap` is the note's width; `note=False` leaves the note out (the
+    New hex field window has no explanatory lines, 11.09)."""
 
-    def __init__(self, parent, app, tags=(), on_change=None, height=8, wrap=None):
+    def __init__(self, parent, app, tags=(), on_change=None, height=8, wrap=None, note=True):
         super().__init__(parent)
         self.app = app
         self.on_change = on_change
         self.enabled = True
         self.checklist = TagChecklist(self, app, height, on_toggle=self._toggle)
         self.checklist.pack(fill="both", expand=True)
-        self.note = Description(self, app, "tags.where", text=WHERE_NOTE,
-                                wrap=wrap or app.px(300))
-        self.note.pack(anchor="w", fill="x", pady=(app.px(4), 0))
+        self.note = None
+        if note:
+            self.note = Description(self, app, "tags.where", text=WHERE_NOTE,
+                                    wrap=wrap or app.px(300))
+            self.note.pack(anchor="w", fill="x", pady=(app.px(4), 0))
         self._ticked = set()
         self.set_tags(tags)
 

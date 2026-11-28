@@ -20,8 +20,8 @@ from .paths import Path, PathStyle
 from .route_palettes import RoutePalette, stage9_palette
 from .themes import BUILTIN_IDS, Theme
 from .photos import MAP_PREFIX
-from .model import (SCOPE_LIBRARY, SCOPE_MAP, Cell, GridSpec, MapData, Tag, normalize_color,
-                    starter_library)
+from .model import (SCOPE_LIBRARY, SCOPE_MAP, Cell, FieldRule, GridSpec, MapData, Tag,
+                    normalize_color, starter_library)
 from .rules import Rule, example_rules
 from .sheets import SURFACE, Level, LevelView, Scale, default_levels, stage6_scales
 
@@ -32,8 +32,8 @@ ASSETS_PREFIX = "assets/"
 KNOWN_MAP_KEYS = ("format", "version", "app", "grid", "tags", "priority", "cells", "palettes",
                   "active_palette", "rules", "placeholder", "movement", "levels", "scales",
                   "base_scale", "icon_palettes", "active_icon_palette", "image_layers", "paths",
-                  "path_styles", "route_palettes")
-APP_NAME = "Hexplore (stage 10)"
+                  "path_styles", "route_palettes", "field_rules")
+APP_NAME = "Hexplore (stage 11)"
 RULE_LIBRARY_FORMAT = "hexmap-rule-library"
 PALETTE_FORMAT = "hexmap-palette"
 PALETTE_LIBRARY_FORMAT = "hexmap-palette-library"
@@ -131,6 +131,10 @@ def map_to_dict(doc):
     styles = doc.map_path_styles_for_save()
     if styles:
         d["path_styles"] = [st.to_dict(include_scope=True) for st in styles]
+    # Stage 11: fields given to other hexes too (11.08). Older versions keep them, and
+    # the hexes' "rule_fields" and "no_fields", as they found them.
+    if doc.field_rules:
+        d["field_rules"] = [r.to_dict() for r in doc.field_rules]
     for k, v in doc.extra.items():
         d.setdefault(k, v)
     return d
@@ -165,6 +169,8 @@ def dict_to_mapdata(d, assets=None):
                        if isinstance(x, dict)]
         route_palettes = [RoutePalette.from_dict(x, scope="map")
                           for x in d.get("route_palettes") or () if isinstance(x, dict)]
+        field_rules = [r for r in (FieldRule.from_dict(x) for x in d.get("field_rules") or ()
+                                   if isinstance(x, dict)) if r is not None]
     except (KeyError, TypeError, ValueError, AttributeError) as exc:
         raise MapFileError(f"The map data is damaged ({exc}).") from exc
     extra = {k: v for k, v in d.items() if k not in KNOWN_MAP_KEYS}
@@ -174,7 +180,7 @@ def dict_to_mapdata(d, assets=None):
                    active if isinstance(active, str) else None, rules, d.get("placeholder"),
                    d.get("movement"), levels, layers, scales, views, base, icon_palettes,
                    active_icons if isinstance(active_icons, str) else None, images,
-                   image_views, paths, path_styles, route_palettes)
+                   image_views, paths, path_styles, route_palettes, field_rules)
 
 
 def images_from_list(raw):

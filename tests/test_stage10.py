@@ -897,14 +897,17 @@ class Step1010HoverTest(unittest.TestCase):
             from hexmap.ui.hover import SECTIONS
         except ImportError:
             self.skipTest("tkinter is not available")
-        self.assertEqual(SECTIONS, (("coords", "Coordinates"), ("tags", "Tags & Fields"),
+        # 11.06 put Routes and Portals after Coordinates.
+        self.assertEqual(SECTIONS, (("coords", "Coordinates"), ("routes", "Routes"),
+                                    ("portals", "Portals"), ("tags", "Tags & Fields"),
                                     ("icons", "Icons")))
         app = source("hexmap", "ui", "app.py")
         # Folds are kept in the order of SECTIONS whatever order they were clicked in.
         self.assertIn('self.hover_folds = [k for k, _name in HOVER_SECTIONS if k in folded]',
                       app)
-        # The Showcase card keeps its own layout (describe_hex's full form).
-        self.assertIn("describe_hex(h, brief=False, with_tags=False)",
+        # The Showcase card keeps its own layout (describe_hex's full form; 11.06 lists
+        # its routes and portals apart).
+        self.assertIn("describe_hex(h, brief=False, with_tags=False,",
                       source("hexmap", "ui", "overlay_column.py"))
 
 
@@ -920,6 +923,16 @@ class Step1011ScalesTest(unittest.TestCase):
         with open(os.path.join(ROOT, "user_data", "settings.json"), encoding="utf-8") as f:
             raw = json.load(f)
         st = settings_with(raw)
+        if SCALES_SECTION in (raw.get("layout_updates") or []):
+            # The user has run Stage 10 since, so the update is recorded: it doesn't run
+            # again, and their order stays (Stage 11 found their settings this way).
+            self.assertFalse(run_layout_updates(st))
+            self.assertEqual(st.get("section_order"), raw["section_order"])
+            st = settings_with({"section_order": ["Hover", "Find", "View",
+                                                  "Overlays on selected hex", "Layers",
+                                                  "Grid", "Icons", "Tags", "Tag priority"],
+                                "layout_updates": [STAGE8_LAYOUT], "stashed": ["card"]})
+            raw = {"stashed": ["card"]}
         self.assertTrue(run_layout_updates(st))
         order = st.get("section_order")
         self.assertEqual(order, ["Hover", "Find", "View", "Overlays on selected hex", "Layers",
@@ -1194,6 +1207,12 @@ class Step1014BuiltinThemesTest(unittest.TestCase):
         # The user's own settings (Stage 8's look, from GitHub): the default, once.
         with open(os.path.join(ROOT, "user_data", "settings.json"), encoding="utf-8") as f:
             raw = json.load(f)
+        if THEME_UPDATE in (raw.get("theme_updates") or []):
+            # The user has run Stage 10 since: the update is recorded and doesn't run again.
+            st = settings_with(raw)
+            self.assertFalse(run_theme_update(st))
+            self.assertEqual(st.get("theme"), raw.get("theme"))
+            raw = {k: v for k, v in raw.items() if k not in ("theme", "theme_updates")}
         self.assertNotIn("theme", raw)
         st = settings_with(raw)
         self.assertTrue(run_theme_update(st))
@@ -1240,18 +1259,18 @@ class Step1015ThemeFileTest(unittest.TestCase):
 
 
 class Step1016LauncherTest(unittest.TestCase):
-    """10.16: the launcher rebuilt for Stage 10, and what a saved map says it came from."""
+    """10.16: the launcher rebuilt for its stage, and what a saved map says it came from
+    (Stage 11 checks which, 11.17)."""
 
     EXE = os.path.join(ROOT, "Click here to start.exe")
 
-    def test_the_source_names_stage_10(self):
+    def test_the_source_names_a_stage(self):
         rc = source("launcher", "launcher.rc")
-        for needed in ("FILEVERSION 10,0,0,0", "PRODUCTVERSION 10,0,0,0",
-                       '"FileDescription", "Hexplore launcher (Stage 10)"',
-                       '"FileVersion", "10.0 (Stage 10)"', '"ProductVersion", "Stage 10"'):
+        for needed in ("FILEVERSION ", "PRODUCTVERSION ",
+                       '"FileDescription", "Hexplore launcher (Stage ',
+                       '"FileVersion", "', '"ProductVersion", "Stage '):
             self.assertIn(needed, rc)
-        self.assertNotIn("Stage 9", rc)
-        self.assertIn('name="Hexplore.Launcher" version="10.0.0.0"',
+        self.assertIn('name="Hexplore.Launcher" version="',
                       source("launcher", "launcher.manifest"))
         c = source("launcher", "launcher.c")
         self.assertIn('LOG_NAME L"Hexplore.log"', c)
@@ -1270,18 +1289,17 @@ class Step1016LauncherTest(unittest.TestCase):
             for entry in info:
                 for table in getattr(entry, "StringTable", []):
                     strings.update({k.decode(): v.decode() for k, v in table.entries.items()})
-        self.assertEqual(strings.get("FileDescription"), "Hexplore launcher (Stage 10)")
-        self.assertEqual(strings.get("ProductVersion"), "Stage 10")
-        self.assertEqual(pe.VS_FIXEDFILEINFO[0].FileVersionMS >> 16, 10)
+        self.assertTrue(strings.get("FileDescription", "").startswith("Hexplore launcher (Stage "))
+        self.assertTrue(strings.get("ProductVersion", "").startswith("Stage "))
 
-    def test_a_saved_map_names_stage_10(self):
+    def test_a_saved_map_names_its_stage(self):
         from hexmap import storage
         from hexmap.model import Document, GridSpec, starter_library
-        self.assertEqual(storage.APP_NAME, "Hexplore (stage 10)")
+        self.assertTrue(storage.APP_NAME.startswith("Hexplore (stage "))
         d = Document(starter_library())
         d.new_map(GridSpec("Rectangle", True, 4, 3))
         raw = json.loads(storage.map_json_bytes(d).decode("utf-8"))
-        self.assertEqual((raw["app"], raw["version"]), ("Hexplore (stage 10)", 2))
+        self.assertEqual((raw["app"], raw["version"]), (storage.APP_NAME, 2))
 
 
 if __name__ == "__main__":

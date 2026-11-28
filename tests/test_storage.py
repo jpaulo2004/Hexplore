@@ -25,7 +25,7 @@ class StorageTest(unittest.TestCase):
         d = make_doc()
         d.set_grid(GridSpec("Hexagon", False, 16, 11, 5))
         d.set_paint((0, 0), "#e57373")
-        d.assign_tag([(0, 0), (1, 0)], "t_warm_ocean")
+        d.assign_tag([(0, 0), (1, 0)], "t_deep_ocean")
         d.assign_tag([(2, -1)], "t_city")
         d.set_name([(2, -1)], "Ironhold (Château du Nord)")
         d.set_notes([(2, -1)], "Line one\nLine two")
@@ -68,7 +68,7 @@ class StorageTest(unittest.TestCase):
         storage.write_map(p, d)
         with zipfile.ZipFile(p) as zf:
             tags = {t["id"]: t for t in json.loads(zf.read("map.json"))["tags"]}
-        for tid in ("t_warm_ocean", "t_ocean", "t_biome", "t_city", "t_settlement"):
+        for tid in ("t_deep_ocean", "t_ocean", "t_biome", "t_city", "t_settlement"):
             self.assertIn(tid, tags)
             self.assertEqual(tags[tid]["scope"], "library")
         self.assertEqual(tags["t_settlement"]["fields"][0]["name"], "population")
@@ -77,7 +77,7 @@ class StorageTest(unittest.TestCase):
         data, _ = storage.read_map(p)
         other = Document([])
         other.load(data)
-        self.assertEqual(other.path("t_warm_ocean"), "biome > ocean > warm ocean")
+        self.assertEqual(other.path("t_deep_ocean"), "biome > water > deep water")
         self.assertEqual(other.effective_fill((0, 0)), d.effective_fill((0, 0)))
         self.assertEqual([f.name for f, _ in other.cell_fields(other.cells[(2, -1)])],
                          ["population"])

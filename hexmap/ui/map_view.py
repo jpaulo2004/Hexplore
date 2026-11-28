@@ -7,8 +7,8 @@ from ..hexmath import grid_bounds, hex_line
 from ..render import Renderer, View
 from .hover import HoverCard
 from ..colors import ERASE, HOVER
-from ..model import (EDIT_ICONS, EDIT_PAINT, ERASE_ALL, ERASE_ICONS, ERASE_PAINT,
-                     ERASE_ROUTES)
+from ..model import (EDIT_ICONS, EDIT_PAINT, ERASE_ALL, ERASE_ICONS, ERASE_INHERITED,
+                     ERASE_PAINT, ERASE_ROUTES)
 from ..shortcuts import modifiers
 from .theme import IS_MAC
 from .move_tool import MoveGesture, can_start
@@ -135,9 +135,15 @@ class MapView:
         return self.view.hex_at(e.x, e.y)
 
     def erase_mode(self, state):
-        """The Erase tool's (parts, undo label, hover color) for the keys held."""
+        """The Erase tool's (parts, undo label, hover color) for the keys held. With
+        Erase's "Make inherited icons permanent?" unticked (11.16), the icon keys take the
+        icons the hex inherits too (ERASE_INHERITED)."""
         ctrl, alt, shift = modifiers(state, self.app.platform)
-        return ERASE_MODES[(ctrl, alt, shift)]
+        parts, label, color = ERASE_MODES[(ctrl, alt, shift)]
+        if ((ERASE_ICONS in parts or ERASE_ALL in parts)
+                and not self.app.keep_inherited_var.get()):
+            parts = parts + (ERASE_INHERITED,)
+        return parts, label, color
 
     def hover_color(self, state=0):
         tool = self.tool()
@@ -571,6 +577,7 @@ class MapView:
         kept as one undo step; a box selection or a drag of the hover window stops."""
         p, self._press = self._press, None
         self._pan_last = None
+        self.handles.finish_crop()   # crop mode keeps its crop (11.11)
         if p is not None:
             if p["kind"] == "stroke":
                 self.app.doc.commit()
@@ -588,8 +595,13 @@ class MapView:
 
     def _on_double(self, e):
         # Tk sends the second press of a quick double-click here instead of to
-        # <ButtonPress-1>. Only a plain Select double-click opens the details
+        # <ButtonPress-1>. On the picked image layer's picture it starts crop mode
+        # (11.11), with any tool. Only a plain Select double-click opens the details
         # window; anything else is handled as an ordinary press.
+        if (not self.hover_card.contains(e.x, e.y) and self.handles.double(e)):
+            if self.handles.drag is not None:   # a press in crop mode
+                self._press = {"kind": "image"}
+            return
         if (self.tool() != "select" or e.state & (SHIFT | MULTI_MASK)
                 or self.hover_card.hit_header(e.x, e.y)
                 or self.hover_card.fold_at(e.x, e.y) is not None):

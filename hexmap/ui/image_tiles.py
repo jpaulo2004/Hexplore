@@ -8,7 +8,8 @@ the Levels drawn above it leave it, hex by hex (Renderer.image_cover). The tiles
 over the hexes' colors and photos and under their icons, labels and outlines (the
 "images" layer, render.OVERLAY_LAYERS), bottom image first.
 
-Without Pillow an image shows as a dashed outline with its name and a note.
+Without Pillow an image shows as a dashed outline (of the part its crop leaves, 11.10)
+with its name and a note.
 """
 
 import math
@@ -16,13 +17,15 @@ import time
 from collections import OrderedDict
 
 from .. import deps
-from ..images import UNIT
+from ..images import NO_CROP, UNIT, crop_box
 
 TILE = 256       # a tile's side, in map pixels
 MARGIN = 128     # tiles this far past the canvas are drawn ahead of a pan
 KEEP = 3 * TILE  # tiles further away than this are let go
 CACHE = 160      # moved and scaled tiles kept
+CROPS = 6        # cropped pictures kept (11.10)
 SLICE = 0.008    # seconds of drawing tiles ahead of a pan between two pan steps
+CUT_AWAY = 0.35  # in crop mode, how strongly the part a crop cuts away shows (11.11)
 OUTLINE = "#9aa4b5"
 
 
@@ -32,7 +35,7 @@ class ImageTiles:
         self.r = renderer
         self.read = read
         self._available = None
-        self._mips = {}                # asset -> Mips, or None if it can't be read
+        self._mips = OrderedDict()     # (asset, crop) -> Mips, or None if it can't be read
         self._cache = OrderedDict()    # tile key -> (tile, coverage), or None (empty)
         self.drawn = {}                # (image id, i, j) -> (canvas item or None, photo)
         self.masks = {}                # (image id, i, j) -> the tile's mask (_mask)
@@ -41,6 +44,13 @@ class ImageTiles:
         self._queue = []               # tiles to draw soon, off the canvas: (image id, ij)
         self._job = None
         self._preview = None           # the photo of a handle drag's preview (8.16)
+        # Crop mode (11.11): the image being cropped (its tiles aren't drawn; the whole
+        # picture is, as one image), and that picture worked out for the view on screen.
+        self.cropping = None
+        self._crop_base = None         # (key, rect asked for, (x0, y0, bright, dim) or None)
+        self._crop_photo = None
+        self._crop_last = None         # the crop last put together
+        self._crop_args = None         # (layer, crop) last shown, for a pan
 
     @property
     def available(self):
@@ -58,8 +68,8 @@ class ImageTiles:
     # ------------------------------------------------------------ what to draw
     def entries(self):
         """The images to draw on the Scale on screen, bottom first (see
-        Document.image_stack)."""
-        return self.r.doc.image_stack()
+        Document.image_stack); not the one in crop mode, drawn whole by crop_preview."""
+        return [e for e in self.r.doc.image_stack() if e[0].id != self.cropping]
 
     def px_per_hex(self):
         """Map pixels per hex of the base Scale (images are placed in those), on the
@@ -67,24 +77,35 @@ class ImageTiles:
         doc, view = self.r.doc, self.r.view
         return UNIT * view.size / doc.hex_size_of(doc.sheet.scale)
 
-    def mips_of(self, asset):
+    def mips_of(self, asset, crop=NO_CROP):
         """A stored picture ready to draw (image_render.Mips), or None if it can't be
-        read. Kept until reset."""
-        if asset not in self._mips:
-            data = self.read(asset)
-            mips = None
-            if data is not None:
-                from ..image_render import Mips, open_image
-                try:
-                    mips = Mips(open_image(data))
-                except (OSError, ValueError):
-                    mips = None
-            self._mips[asset] = mips
-            if mips is None:
-                self.missing.add(asset)
-            else:
-                self.missing.discard(asset)
-        return self._mips[asset]
+        read. With a crop (11.10), only the part it leaves: a cropped image is drawn and
+        kept as a smaller one would be. Whole pictures are kept until reset; the last
+        CROPS cropped ones as well."""
+        key = (asset, tuple(crop))
+        if key in self._mips:
+            self._mips.move_to_end(key)
+            return self._mips[key]
+        data = self.read(asset)
+        mips = None
+        if data is not None:
+            from ..image_render import Mips, open_image
+            try:
+                picture = open_image(data)
+                if crop != NO_CROP:
+                    picture = picture.crop(crop_box(picture.size, crop))
+                mips = Mips(picture)
+            except (OSError, ValueError):
+                mips = None
+        self._mips[key] = mips
+        if mips is None:
+            self.missing.add(asset)
+        else:
+            self.missing.discard(asset)
+        cropped = [k for k in self._mips if k[1] != NO_CROP]
+        for k in cropped[:max(0, len(cropped) - CROPS)]:
+            del self._mips[k]
+        return mips
 
     def _wanted(self, layer):
         """The tiles of an image near the canvas: [(i, j)]."""
@@ -125,8 +146,14 @@ class ImageTiles:
     # ------------------------------------------------------------ drawing
     def redraw(self):
         """Draw every image again (after a zoom, another Scale, or an image changed)."""
+        self._redraw()
+        if self.cropping is not None and self._crop_args is not None and self.available:
+            self.crop_preview(*self._crop_args)
+
+    def _redraw(self):
         r, c = self.r, self.r.canvas
         c.delete("images")
+        self._crop_photo = None   # its canvas item went too
         self.drawn = {}
         self.masks = {}
         self._queue = []
@@ -165,12 +192,12 @@ class ImageTiles:
         or None where the picture isn't."""
         r = self.r
         f = self.px_per_hex()
-        key = (layer.id, layer.asset, layer.place, round(r.view.size, 4),
+        key = (layer.id, layer.asset, layer.place, layer.crop, round(r.view.size, 4),
                r.doc.sheet.scale, ij)
         if key in self._cache:
             self._cache.move_to_end(key)
             return self._cache[key]
-        mips = self.mips_of(layer.asset)
+        mips = self.mips_of(layer.asset, layer.crop)
         got = None
         if mips is not None:
             from ..image_render import transformed
@@ -252,6 +279,8 @@ class ImageTiles:
     # ------------------------------------------------------------ panning
     def extend(self):
         """After a pan: draw the tiles that came near the canvas, let far ones go."""
+        if self.cropping is not None and self._crop_args is not None and self.available:
+            self.crop_preview(*self._crop_args)   # worked out again past its margin
         if not self.order or not self.available:
             return
         r = self.r
@@ -316,7 +345,7 @@ class ImageTiles:
         c.itemconfigure(f"img:{layer.id}", state="hidden")
         c.delete("img-preview")
         self._preview = None
-        mips = self.mips_of(layer.asset) if self.available else None
+        mips = self.mips_of(layer.asset, layer.crop) if self.available else None
         if mips is None:
             return
         from PIL import Image, ImageTk
@@ -341,6 +370,79 @@ class ImageTiles:
     def end_preview(self):
         self.r.canvas.delete("img-preview")
         self._preview = None
+
+    # ------------------------------------------------------------ crop mode (11.11)
+    def start_crop(self, iid):
+        """Crop mode: the image's tiles go; crop_preview draws it whole instead."""
+        self.cropping = iid
+        self._crop_base = None
+        self.redraw()
+
+    def end_crop(self):
+        self.cropping = None
+        self._crop_base = self._crop_photo = self._crop_last = self._crop_args = None
+        self.r.canvas.delete("img-crop")
+        self.redraw()
+
+    def crop_preview(self, layer, crop):
+        """In crop mode: the whole picture over the canvas (the part on screen and a
+        margin), at the image's opacity, with the part `crop` cuts away dimmed
+        (CUT_AWAY). The picture is worked out once for the view (again after a zoom, or
+        a pan past the margin), and put together again only when the crop changes. It
+        shows above the other images while cropping."""
+        r, c = self.r, self.r.canvas
+        self._crop_args = (layer, crop)
+        mips = self.mips_of(layer.asset) if self.available else None
+        if mips is None:
+            return
+        from PIL import Image, ImageDraw, ImageTk
+        from ..image_render import bbox, compose, corners_px, transformed
+        from ..images import NO_CROP
+        whole = layer.copy()
+        whole.set_crop(NO_CROP)
+        f = self.px_per_hex()
+        key = (whole.place, round(f, 6), r.doc.image_view(layer.id).opacity)
+        base = self._crop_base
+        vx0, vy0, vx1, vy1 = r._screen_rect(0)
+        if base is None or base[0] != key or not (
+                base[1][0] <= vx0 and base[1][1] <= vy0 and vx1 <= base[1][2]
+                and vy1 <= base[1][3]):
+            want = r._screen_rect(MARGIN)
+            x0, y0, x1, y1 = bbox(corners_px(whole, f))
+            x0, y0 = int(max(x0, want[0])), int(max(y0, want[1]))
+            x1, y1 = int(min(x1, want[2])) + 1, int(min(y1, want[3])) + 1
+            c.delete("img-crop")
+            self._crop_photo = None
+            if x1 - x0 < 2 or y1 - y0 < 2:
+                self._crop_base = (key, want, None)
+                return
+            tile, cover = transformed(mips.pick(whole.width * f), whole, f, x0, y0,
+                                      x1 - x0, y1 - y0)
+            opacity = r.doc.image_view(layer.id).opacity / 100.0
+            full = Image.new("L", tile.size, 255)
+            base = self._crop_base = (key, want, (x0, y0, compose(tile, cover, full, opacity),
+                                                  compose(tile, cover, full,
+                                                          opacity * CUT_AWAY)))
+        elif self._crop_photo is not None and self._crop_last == crop:
+            return   # nothing changed (a pan inside the margin)
+        if base[2] is None:
+            return
+        x0, y0, bright, dim = base[2]
+        shown = whole.copy()
+        shown.set_crop(crop)
+        inside = Image.new("L", bright.size, 0)
+        ImageDraw.Draw(inside).polygon([(x - x0, y - y0) for x, y in corners_px(shown, f)],
+                                       fill=255)
+        pil = Image.composite(bright, dim, inside)
+        self._crop_last = crop
+        if self._crop_photo is None:
+            self._crop_photo = ImageTk.PhotoImage(pil)
+            ox, oy = r.view.origin
+            c.create_image(x0 + ox, y0 + oy, anchor="nw", image=self._crop_photo,
+                           tags=("world", "images", "img-crop"))
+        else:
+            self._crop_photo.paste(pil)
+        r._place("images", "img-crop")
 
     # ------------------------------------------------------------ changes
     def update_hexes(self, hexes):

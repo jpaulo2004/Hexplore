@@ -202,7 +202,7 @@ class Stage5GuiTest(unittest.TestCase):
     def test_2_placeholders(self):
         app = self.app
         d = self.fresh_map()
-        d.assign_tag([(2, 2)], "t_cold_ocean")
+        d.assign_tag([(2, 2)], "t_shallow_ocean")
         d.assign_tag([(4, 2)], "t_swamp")
         self.pump(5)
         # The hover window: muted italic, the placeholder text.
@@ -211,7 +211,7 @@ class Stage5GuiTest(unittest.TestCase):
         self.canvas.event_generate("<Motion>", x=x, y=y)
         self.pump(5)
         card, c = mv.hover_card, self.canvas
-        self.assertEqual(c.itemcget(card.title, "text"), "Cold Ocean")
+        self.assertEqual(c.itemcget(card.title, "text"), "Shallow Water")
         self.assertEqual(c.itemcget(card.title, "font"), str(app.fonts.bold_italic))
         x, y = self.xy((6, 6))
         self.canvas.event_generate("<Motion>", x=x, y=y)
@@ -233,11 +233,11 @@ class Stage5GuiTest(unittest.TestCase):
         box.var.set("Mire")
         self.pump(3)
         self.assertEqual(d.cells[(4, 2)].name, "Mire")
-        # Find: "cold ocean" finds the unnamed hex, listed muted.
-        app.find.search_var.set("cold ocean")
+        # Find: "shallow water" finds the unnamed hex, listed muted.
+        app.find.search_var.set("shallow water")
         self.wait(0.4)
         self.assertEqual(app.find.results, [(2, 2)])
-        self.assertTrue(app.find.result_list.get(0).startswith("Cold Ocean"))
+        self.assertTrue(app.find.result_list.get(0).startswith("Shallow Water"))
         from hexmap.ui.theme import MUTED
         self.assertEqual(str(app.find.result_list.itemcget(0, "foreground")), MUTED)
         app.find.search_var.set("")
@@ -319,21 +319,21 @@ class Stage5GuiTest(unittest.TestCase):
         r0 = rows()[0].winfo_children()
         choose(r0[1], "has")
         choose(r0[2], "biome")
-        # AND this hex doesn't have ocean
+        # AND this hex doesn't have water
         add_buttons = rw.cond_frame.winfo_children()[0].winfo_children()[-1].winfo_children()
         add_buttons[0].invoke()
         self.pump(5)
         r1 = rows()[1].winfo_children()
         choose(r1[1], "doesn't have")
-        choose(r1[2], "biome > ocean")
-        # AND any neighbor has ocean
+        choose(r1[2], "biome > water")
+        # AND any neighbor has water
         add_buttons = rw.cond_frame.winfo_children()[0].winfo_children()[-1].winfo_children()
         add_buttons[0].invoke()
         self.pump(5)
         choose(rows()[2].winfo_children()[0], "Neighbors")
         r2 = rows()[2].winfo_children()
         self.assertEqual(r2[1].get(), "any")
-        choose(r2[4], "biome > ocean")
+        choose(r2[4], "biome > water")
         self.assertEqual(d.auto, {}, "no tag to add yet")
         # THEN add coast: the map updates live.
         choose(rw.then_cb, "coast")
@@ -343,7 +343,7 @@ class Stage5GuiTest(unittest.TestCase):
         self.assertEqual(app.renderer.canvas.itemcget(app.renderer.cell_items[(5, 3)], "fill"),
                          app.renderer.display_colors((5, 3))[0])
         self.assertIn("Adds “coast” to 2 hexes", rw.status.cget("text"))
-        # Live: painting ocean next to (6, 3) makes it coast too.
+        # Live: painting water next to (6, 3) makes it coast too.
         d.assign_tag([(7, 3)], "t_ocean")
         self.pump(5)
         self.assertIn((6, 3), d.auto)
@@ -403,9 +403,9 @@ class Stage5GuiTest(unittest.TestCase):
         self.assertLess(len(by_move), len(steps))
         self.assertEqual(sel_items - len(self.canvas.find_withtag("sel")),
                          len(steps) - len(by_move))
-        # Costs follow the map: a cheaper default reaches further.
-        app.default_cost_var.set("0.5")
-        app._on_default_cost()
+        # Costs follow the map: a cheaper default reaches further. (The Overlays
+        # section's Default move cost box is parked from 11.02; the map's value counts.)
+        d.set_default_cost(0.5)
         self.pump(10)
         self.assertGreater(len(reachable(d, (3, 3), 2)), len(by_move))
         app.range_var.set(False)

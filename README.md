@@ -2,10 +2,10 @@
 
 A desktop map maker built on hexagonal grids, for worldbuilding and fantasy maps,
 tabletop RPG hex crawls, and board or war game design. Paint hexes, tag them
-(`biome > ocean > warm ocean`, `settlement > city`), give them names, notes,
+(`biome > water > deep water`, `settlement > city`), give them names, notes,
 custom fields, routes and portals, then search and highlight what you need.
 
-This build contains **ten stages**: foundation and tags, icons and the icon
+This build contains **eleven stages**: foundation and tags, icons and the icon
 editor, palettes and photo fills, the Paint / Annotate / Showcase modes, Stage 5
 (customizable shortcuts, placeholder names, a map that grows as you paint, auto-tag
 rules, movement costs), Stage 6 (**Levels** and **Scales**), Stage 7 (colors that
@@ -23,8 +23,15 @@ Routes, Portals**; the tag-stamping tool is gone), tags put on hexes in **Hex de
 every swatch names its hexes, **route palettes** with new built-in styles, **Erase**
 removing routes, a hover window with **folds**, a **Scales** section, side panels that
 never hide anything, and **themes**: twelve built-ins, a purple default and a **theme
-editor**. Stage 10's notes are in `HANDOFF_STAGE10.md` (earlier stages' in
-`HANDOFF_STAGE9.md` to `HANDOFF_STAGE5.md`), and every choice made along the way is
+editor**) and Stage 11: **water** in place of ocean in the starter tags, routes that
+**join** cleanly where they meet, the **routes and portals of other Levels** shown faded
+on the one you work on, **Routes** and **Portals** in the hover window, **fields on
+other hexes** (every painted hex, or those with chosen tags, now and later),
+**cropping** image layers, **drop shadows** with an **Elevation Shading** window and a
+light picker, and **pattern icons**: every terrain and underground tag brings its
+swatch's pattern (peaks, trees, waves...), with Erase's **Make inherited icons
+permanent?**. Stage 11's notes are in `HANDOFF_STAGE11.md` (earlier stages' in
+`HANDOFF_STAGE10.md` to `HANDOFF_STAGE5.md`), and every choice made along the way is
 listed in `DECISIONS_TO_REVIEW.md`.
 
 ## Setup on Windows
@@ -87,6 +94,8 @@ New options start off, so the app opens simple:
 - The look is the theme **Color No. 216-190-216**, a soft lavender dark theme;
   **View > Theme** has eleven more, Claude Classic (the look of Stages 1 to 9) among
   them (see Themes).
+- These start on: **Elevation Shading** (drop shadows), **Routes from other Levels**
+  and **Portals from other Levels**, and Erase's **Make inherited icons permanent?**.
 
 ## Modes
 
@@ -171,11 +180,14 @@ in notes) and in separate windows such as the hex details pop-up.
   **Muted Terrain** has the same swatches, names and tags in softer colors.
   Grassland, snow and lava left the palettes: hexes painted with them keep their color
   and tags.
-- **Underground** is for caves and dungeons: cavern, upper ledge, rubble, old mine,
+- **Underground** is for caves and dungeons: cavern, rubble, old mine,
   stalagmite forest, fungal grove, crystal grotto, ice cave, salt cavern, flooded
   passage, mineral pools, foul air, webbed tunnels, chasm and solid rock, each with
   its own tag under "underground" (mineral pools, foul air and webbed tunnels are
-  also hazardous). **Muted Underground** mirrors it.
+  also hazardous). **Muted Underground** mirrors it. Upper ledge left both: hexes
+  painted with it keep their color and its tag.
+- Every terrain and underground swatch's tag brings the swatch's **pattern icon**
+  (see Pattern icons), so a painted hex shows its peaks, trees or waves.
 - **Edit > Palettes...** (or "Edit palettes..." in the dropdown) makes your own:
   add swatches (a color or a photo), duplicate and edit any palette, and import or
   export `.hexpalette` files. **Edit...** on a swatch opens the swatch editor (below).
@@ -194,7 +206,7 @@ in notes) and in separate windows such as the hex details pop-up.
 - Color tags show like any tag, after the hex's own tags. Right-click one in Hex
   details to **Block** it on that hex. Changing a swatch's color repaints the hexes
   linked to it; the same color picked by hand isn't linked.
-- Color icons draw under the tag icon and the hex's own icons. Only hexes with their
+- Color icons draw over the tags' pattern and under the tag icon and the hex's own icons. Only hexes with their
   own linked paint show them (a small hex showing its big hex's paint doesn't repeat
   the icon).
 
@@ -209,7 +221,7 @@ in notes) and in separate windows such as the hex details pop-up.
 **Tags**
 - A tag tree of any depth. Each tag can have custom fields (text, number, yes/no,
   pick from a list). A hex can have any number of tags.
-- Child tags count as their parents: a "warm ocean" hex is also "ocean" and "biome"
+- Child tags count as their parents: a "deep water" hex is also "water" and "biome"
   for search, filters and fields.
 - **The Advanced section.** In the tag editor, a tag's **Color, Photo, Icon,
   Movement** and **Elevation** sit in a folded Advanced section with one switch,
@@ -224,15 +236,22 @@ in notes) and in separate windows such as the hex details pop-up.
   grey ones are library tags this map doesn't use yet, and orange ones are library
   tags that came with a map from another computer.
 - Starter tags: settlement (village, town, city, capital, with a population field),
-  dungeon, biome (ocean with warm, cold, deep and shallow ocean, and a tag for every
+  dungeon, biome (water with deep and shallow water, and a tag for every
   terrain swatch: meadow, forest, jungle, hills, mountain, desert, swamp, tundra,
   beach, coral reef, mudflats, savanna, farmland, taiga, glacier, badlands, blighted
   land, high peaks, chasm...), underground (one tag per Underground swatch), coast,
   hazardous and faction (Church of Moradin, Cult of Kurtulmak, Primordial Conclave).
-  The terrain tags have their Elevation and Obstructed View? switched on (below); the
+  The terrain tags have their Elevation and Obstructed View? switched on (below), and
+  the terrain and underground tags have their swatch's pattern as their icon; the
   rest start plain. An existing library gets the new starter tags and values once (a
   tag you deleted or renamed is left alone; a backup is kept as
   `user_data/tag_library.before-stage9.json`).
+- **Water.** Stage 11 renamed ocean, deep ocean and shallow ocean to **water**, **deep
+  water** and **shallow water**, and removed warm ocean and cold ocean. Your library was
+  updated once (a tag you had renamed is left alone; the backup is
+  `user_data/tag_library.before-stage11.json`). A map loses warm and cold ocean when it
+  is opened, and then counts as changed (`*`), so saving keeps the update. A rule that
+  tests one of them says the tag no longer exists.
 - **Tagging hexes by hand happens in Hex details.** Select a hex (or several:
   `Ctrl`+click, `Ctrl`+drag or `Shift`+drag) and tick tags in Hex details' **tag
   checklist**; with several hexes selected a tick goes on all of them at once. This
@@ -264,8 +283,21 @@ in notes) and in separate windows such as the hex details pop-up.
 - A hex's elevation is its own, else the highest among its tags (by hand, from its
   big hex, from its color, kept and from rules); a hex with none has no elevation. Its
   view is obstructed when it says so itself, else when any of its tags says Yes.
-- **View > Elevation Shading** turns hexes with an elevation lighter or darker by
-  height, keeping their hue. It works in every mode and on every Scale, and exports.
+- **Elevation Shading** (on to start; the View menu's tick turns it on and off) draws
+  **drop shadows** where the ground drops: a hex gets a dark band along each side where
+  the hex beside it stands higher and lies toward the light. Hexes whose Obstructed
+  View? is Yes (forests and the like) stand half a level higher, so they cast **tree
+  shadows**. Every shadow is equally dark, a hex's bands join at its corners, and they
+  run over the hex borders. Swatch colors stay true. It works in every mode and on
+  every Scale, in Showcase and in exports.
+- **View > Elevation Shading...** opens its window: **Show elevation shading**, the
+  light's name, the **light picker** (a hexagon in the map's orientation: click one of
+  its six sides, six corners or the middle, **All sides (from above)**, or drag the sun
+  round it; with the picker focused, `A` and `D`, Southpaw `K` and `;`, step it round),
+  **Shadow width** (**Grows with the drop** or **Same everywhere**), then **Obstructed
+  View shading?** with **Same as elevation** or **Unique** (a light and width of their
+  own for tree shadows). A preview of meadow, forest, hills, mountain and high peaks
+  follows your choices; everything is remembered.
 - Auto-tag rules can test them: `elevation is at least 1`,
   `field "Obstructed View?" equals yes`. Find finds them: "elevation 2",
   "obstructed view? yes".
@@ -273,8 +305,9 @@ in notes) and in separate windows such as the hex details pop-up.
 **Icons and icon palettes**
 - Icons come in **icon palettes**, as colors come in palettes. Built in: **Shapes**
   (the default), **Arrows** (one every 30 degrees, named by the clock, and double
-  arrows), **Monochrome** (shapes in white and in black), **Letters & Numbers** and
-  **Symbols**. Your old presets are in an icon palette of yours, **My icons**.
+  arrows), **Monochrome** (shapes in white and in black), **Letters & Numbers**,
+  **Symbols**, **Terrain Patterns** and **Underground Patterns** (see Pattern icons).
+  Your old presets are in an icon palette of yours, **My icons**.
 - With the **Icon Tool**, the options row shows the icon palette and its icons: click
   an icon to stamp with it, or drag it onto the map. The **+** makes a new icon in the
   icon editor (on a built-in palette, in an editable copy).
@@ -304,6 +337,28 @@ in notes) and in separate windows such as the hex details pop-up.
   same spot every time (it has a small blue dot in the strip).
 - Tags can have an icon too (Advanced), which shows on every hex with the tag.
 
+**Pattern icons**
+- A **pattern icon** holds a swatch's marks (the four peaks of mountain, the trees of
+  forest, the waves of water...) and fills its hex, cut to the hex. Like any icon it
+  can be moved, sized, turned, mirrored, layered, saved to icon palettes, linked to
+  tags and erased.
+- Its color is worked out from the color under it: a little darker than the hex's
+  paint, or a little lighter for dark swatches (the waters, swamp...). In the icon
+  editor its **Color** offers **Worked out (darker)**, **Worked out (lighter)** and
+  **Your own color**.
+- **Terrain Patterns** (21, in Terrain & Biomes' order) and **Underground Patterns**
+  (13) are built-in icon palettes, each icon named after its swatch.
+- **Patterns come with the tags.** Every terrain and underground swatch's tag has its
+  pattern as its icon (solid rock has none), so painting a swatch shows its pattern;
+  the tag put on by hand, by a rule or by a route style brings it too. Muted Terrain
+  and Muted Underground give the same tags, colored from their own paint. Your
+  library's starter tags got their patterns once (a tag you gave another icon keeps it).
+- A hex shows, bottom to top: its tags' pattern, its swatch's icons, its
+  highest-priority other tag icon (a village's house stays over the trees), then its
+  own icons.
+- Icons, patterns included, show on hexes 11 pixels or more in size; without Pillow
+  patterns are drawn as lines, on hexes 24 pixels or more.
+
 **Hex details**
 - Each hex has a name, notes, field values (from its tags, plus fields for that
   hex only), portals and one attachment (a file or a web link).
@@ -315,14 +370,31 @@ in notes) and in separate windows such as the hex details pop-up.
   divider between them; "Notes" folds too.
 - Select several hexes to edit them all at once; values that differ show as
   "(mixed)".
+- **Fields on other hexes.** **+ Field for this hex** opens **New hex field**: Name and
+  Type, then "Apply to other hexes?" with **No** (this hex only), **All** (every painted
+  hex, now and later: not blank hexes, Air or Void) or **Some** (every hex with one of
+  the tags you tick, or a tag under one, now and later), and **This Level** or **Each
+  Level**; the line counts the hexes as you choose ("Apply to 703 other hexes?"). Each
+  hex keeps its own value. Hex details lists such a field under a heading of its own
+  ("Every painted hex", "Hexes with forest or hills") with **Edit...** to change it; its
+  x asks whether to take it off **Every hex** or **Only this hex**. The tag editor lists,
+  muted, the fields a map gives to hexes with that tag.
+- **Inherited icons.** The Icons list shows, muted, the icons a hex gets from its tags
+  and swatch ("mountain (from tag mountain)"). **Delete** takes one off this hex only
+  (its tag and swatch stay), and **Bring back** shows it again; the icon editor does the
+  same.
 - Beside the tag checklist: **New..., Child..., Rename..., Edit..., Move...** and
   **Delete...** act on the chosen tag (also on right-click). A new tag can go on the
   hex at once.
 - The **hover window** over the map shows the hex under the cursor: its name, its
-  notes (and attachment), its portals, then three folds: **Coordinates**, **Tags &
-  Fields** (the tags, Elevation and Obstructed View?, the other fields and the paint)
-  and **Icons**. Click a fold's row to fold or unfold it; folded, it shows just its
-  title. Folds are remembered, and are the same in the floating and the docked hover
+  notes (and attachment), then the folds **Coordinates**, **Routes**, **Portals**,
+  **Tags & Fields** (the tags, Elevation and Obstructed View?, the other fields and the
+  paint) and **Icons**. **Routes** lists the routes of the Level you work on that cross
+  the hex, run along its sides or end at one of its corners, each as a short sample of
+  its style and its name; **View > Routes in the Hover Window** chooses which
+  (**Crossing**, **Bordering**, **Endpoints**). **Portals** lists its portals: click one
+  to go through it. Routes and Portals show only when the hex has some. Click a fold's
+  row to fold or unfold it; folded, it shows just its title. Folds are remembered, and are the same in the floating and the docked hover
   window. Drag it by its header. Its **dock** button (an arrow into a bar) puts it at
   the top of the left panel as a section; the undock button there floats it again.
 
@@ -357,6 +429,14 @@ of the keys. Erase is the only tool that removes routes.
 
 Tags you added by hand go only with "everything"; tags that come with something go
 with it (a color's with its paint, an icon's with the icon, a route's with the route).
+
+**Make inherited icons permanent?** at the end of Erase's options row (ticked to
+start, remembered) decides what the icon keys (`Shift`, `Ctrl+Alt`, `Ctrl+Shift+Alt`)
+do with the icons a hex gets from its tags, its swatch and its routes' tags, such as
+a mountain's peaks: ticked, they stay; unticked, they go too, **on that hex only** (the
+tags, the swatch, its color and the routes stay), and the Icons chip's tooltip says
+so. An icon taken off stays off, saved with the map, until the hex is painted with a
+swatch again or the tag that brings it is put on again; Undo brings it back too.
 An `Alt`+drag marks the sections it will take in the erase color; `Esc` cancels it.
 Each click, drag or stroke is one undo step. On macOS `Ctrl` is `Cmd` and `Alt` is
 `Option`. With Erase, `Alt`+click erases a route instead of diving into a hex. On
@@ -372,13 +452,15 @@ save. Its first line says what the image shows (the Level and Scale on screen).
 - **Area:** the whole map, or the visible area of the window.
 - **Levels:** **As shown** mixes in the other Levels and the image layers exactly as
   on screen; **This Level only** draws the working Level alone.
-- **Show:** hex borders, coordinate labels, icons, portal markers and
-  elevation shading.
+- **Show:** hex borders, coordinate labels, icons, portal markers (this Level's),
+  elevation shading, **routes from other Levels** and **portals from other Levels**
+  (with Levels "As shown").
 - **Image size:** by hex size (4 to 400 pixels) or by image width (64 to 20,000
   pixels). The last line gives the size in pixels; an image is limited to 10 million
   pixels, and Export greys out above that.
 
-Your choices are there next time (elevation shading follows the View menu). Exporting
+Your choices are there next time (elevation shading follows the View menu, and the two
+"from other Levels" boxes start as the Layers section's). Exporting
 needs Pillow. The old "visible area to EPS" export is gone: the visible area choice
 does that job, with photos and the Level stack.
 
@@ -440,6 +522,15 @@ image...** in the Layers section (needs Pillow; the app offers to install it).
   boxes in the Layers section give its exact centre, size (in hexes of the base
   Scale) and rotation, and **Lock** stops it moving by accident. `Esc` goes back to
   the Level.
+- **Cropping.** **Crop** (beside Lock while the image is picked), or a double-click on
+  its picture, starts **crop mode**: the whole picture shows, the part cut away dimmed,
+  with black bars on the corners and sides of the crop frame. Drag a bar to move that
+  side or corner, or drag inside the frame to slide it over the picture. `Enter`,
+  **Crop** again or a click outside the picture keeps the crop; `Esc` goes back. Only
+  the part left is drawn (and kept in memory), the handles go round it, and exports
+  show it. **Reset crop** brings the whole picture back, and cropping again shows the
+  parts cut away so they can be dragged back in. A locked image can't be cropped. Each
+  crop is one undo step; the whole picture stays in the map file.
 - It is tied to the land, so it shows on every Scale at the right place and size
   (below the base, only under the hexes on screen). **View > Show Images on Other
   Scales** (also in the View section) turns that off: each image then shows only on
@@ -467,6 +558,12 @@ then drag:
   Erasing).
 - Each route is one undo step. Routes work in Paint and Annotate, on every Level and
   Scale, move with their hexes (the Move tool), turn with the grid, and export.
+- **Where routes meet** they are drawn as one: a river becoming a stream is one line
+  through the joint, its width and color blending over about half a hex edge; a stream
+  ending on the middle of a river bends into it like a real confluence and runs under
+  it; at a fork the two that go on most nearly straight are one line and the others
+  join it. Round ends show only where a route ends on its own. This is drawing only:
+  the routes stay separate (names, styles, erasing, the hover window).
 
 **Route palettes.** Styles come in route palettes, as colors come in palettes. Built
 in, read-only:
@@ -514,7 +611,7 @@ this map only:
 
 - `{category:N}` is the hex's tag at depth N under the top-level tag `category`
   (matched without regard to capitals; the category itself is depth 1). For a hex
-  tagged biome > ocean > cold, `{biome:2}` is "ocean" and `{biome:3}` is "cold".
+  tagged biome > water > deep water, `{biome:2}` is "water" and `{biome:3}` is "deep water".
 - `{swatch}` is the name of the swatch the hex is painted with, from any palette
   (Air and Void included). A hex with a custom color, or no paint, gives nothing, so
   the next alternative is used.
@@ -533,7 +630,7 @@ overworld hex is named by its biome tags, and any other painted hex (a cavern, s
 its swatch. Your own template got `{swatch}` once, before its last plain-text
 alternative. The name box in the hex details shows the placeholder as grey hint text
 and stays empty; a name you type always wins, and placeholders are never saved as
-names. Search finds them: "cold ocean" finds unnamed hexes called Cold Ocean, and
+names. Search finds them: "deep water" finds unnamed hexes called Deep Water, and
 "cavern" finds unnamed hexes named by the Cavern swatch.
 
 ## Auto-expand
@@ -556,8 +653,8 @@ get slower.
 ```
 Rule: Coast
   WHEN  this hex has  [biome]
-  AND   this hex doesn't have  [ocean]
-  AND   any neighbor has  [ocean]
+  AND   this hex doesn't have  [water]
+  AND   any neighbor has  [water]
   THEN  add tag  [coast]
 ```
 
@@ -588,8 +685,8 @@ Rule Syntax has the full syntax):
 ```
 RULE Coast
 WHEN this hex has biome
-AND any neighbor has ocean
-AND NOT this hex has ocean
+AND any neighbor has water
+AND NOT this hex has water
 THEN add tag coast
 ```
 
@@ -597,14 +694,14 @@ THEN add tag coast
   `AND` or by `OR` (not both); `THEN add tag` names the tag. Keywords take any
   capitals.
 - Conditions read like the builder's menus: `this hex has forest`, `any neighbor
-  doesn't have ocean`, `at least 3 neighbors have hills`, `field population is more
+  doesn't have water`, `at least 3 neighbors have hills`, `field population is more
   than 500`, `field ruler equals "Queen Mab"`, `elevation is at least 1`,
   `elevation is set`. `NOT` in front of a tag test turns "has" into "doesn't have".
 - Groups: a header line (`ALL OF:`, `ANY OF:`, `NONE OF:`, `NOT ALL OF:`) with its
   items indented below it, one per line. Groups can hold groups (the builder shows one
   level, so a deeper rule stays in text).
-- Names with spaces go in quotes (`"cold ocean"`); a name two tags share is written
-  with its parents (`"biome > ocean"`). Text values go in quotes, yes / no fields take
+- Names with spaces go in quotes (`"deep water"`); a name two tags share is written
+  with its parents (`"biome > water"`). Text values go in quotes, yes / no fields take
   `yes` or `no`. A missing tag shows as `@id`, a choice not made yet as `?`, and `#`
   starts a note.
 - The text is checked as you type; errors are listed by line and the map keeps the
@@ -615,8 +712,9 @@ THEN add tag coast
 In the tag editor's Advanced section, a tag can have a movement **Cost** (swamp 3,
 road 0.5) and be **Impassable**. A child tag uses its parent's values unless it sets
 its own; only tags with the Advanced switch on count. A hex costs the highest cost
-among its tags (rule tags included), or the map's **Default move cost** (Overlays
-section, 1 unless changed) when none sets one; any impassable tag makes it
+among its tags (rule tags included), or the map's default move cost (1 unless
+changed; its box in the Overlays section is hidden until a later update, and each map
+keeps its value) when none sets one; any impassable tag makes it
 impassable. The **Range** overlay can count **Steps** or go **By movement**: then its
 number is movement points, and it shows every hex reachable for that many points from
 the selected hex.
@@ -638,8 +736,13 @@ from Level to Level, and the grid grows for all of them.
   you work on another; its **%** at the right says how strongly it shows (drag the %
   sideways, or click it to type a number). The working Level has its own % too, so
   you can lower it to see the Levels under it. Shown Levels **stack** in Layers
-  order: each mixes its colors over the ones below at its %. Other Levels show only
-  their colors (no icons or labels). Eyes and % are saved with the map but don't count
+  order: each mixes its colors over the ones below at its %. Other Levels show their
+  colors and, faded as much as their colors (a Level seen only through Air at Air's
+  fade), their **routes** and **portal markers**, over the working Level's hexes and
+  under its own routes; no icons or labels. The boxes under the Level list, **Routes
+  from other Levels** and **Portals from other Levels** (also in the View menu; ticked
+  to start, remembered), turn them off. They can't be picked or erased from another
+  Level. Eyes and % are saved with the map but don't count
   as an unsaved change.
 - **Show other Levels** (`G`, the View menu, or the box in Annotate's and Showcase's
   bar) hides the other Levels shown and brings them back on the next press; with none
@@ -654,7 +757,7 @@ from Level to Level, and the grid grows for all of them.
   at the receiving end of a one-way portal). **Marker...** changes it; **Default
   marker...** sets what new portals get (a new hue each time, to start with). Portals
   from Stage 6 keep their yellow ring until you choose a marker.
-- The hover window lists the portals; move the pointer onto one and click to go
+- The hover window's Portals fold lists the portals; move the pointer onto one and click to go
   through it (or use **Go** in Hex details). The receiving end of a one-way portal
   reads "Portal from ..." and can't be followed back.
 - Undo comes back to the Level a step was made on.
@@ -792,6 +895,9 @@ the search; windows of their own take the new look the next time they open.
 | Fold or unfold a part of the hover window | Click its row |
 | Move / swap / duplicate hexes (Move tool) | Drag; hold nothing / `Shift` / `Ctrl` when letting go |
 | Move, resize, turn the picked image layer | Drag inside it / a corner / the round knob (`Shift`: keep proportions, 15 degree steps) |
+| Crop the picked image layer | **Crop** or double-click its picture; drag the black bars or inside the frame; `Enter` keeps the crop, `Esc` goes back |
+| Pick where the light comes from (View > Elevation Shading...) | Click a side, a corner or the middle of the picker, or drag the sun; with the picker focused, `A` / `D` (Southpaw `K` / `;`) |
+| Take an inherited icon off a hex (Erase, the box unticked) | Hold `Shift`, `Ctrl+Alt` or `Ctrl+Shift+Alt` |
 | Move the hover window or a floating panel | Drag its header |
 | Move a left-panel section | Drag its header |
 | Snap rotation to 15 degrees (icon editor) | Hold `Shift` while dragging the knob |
@@ -819,7 +925,8 @@ The keys, in the **Orthodox** layout and its **Southpaw** mirror:
 | Clear the selection (or put down a picked image, or let a portal's first hex go) | `Esc` | `Esc` |
 
 `R` (Southpaw `U`) is free. Zoom in and out, New map, Open map, the Hover window,
-Auto-expand, the next smaller Scale and the Edit menu's windows have no key to start
+Auto-expand, the next smaller Scale, the Edit menu's windows, Routes and Portals from
+Other Levels and the three Routes in the Hover Window switches have no key to start
 with; **Edit > Shortcuts...**
 can give them one. It changes any key, and Help > Controls always lists the current
 keys. On macOS use `Cmd` instead of `Ctrl` and `Option`
@@ -851,13 +958,16 @@ undo and file shortcuts do nothing. Every key above works whatever tool is picke
   Also the Export dialog's choices, the default portal marker, the key layout
   (Orthodox or Southpaw), each mode's hex borders, the route palette, route style and
   portal direction last used, which descriptions are folded, the hover window's folds
-  and the theme.
+  and the theme. From Stage 11 also Elevation Shading and its window's choices, the
+  two "from other Levels" boxes, which routes the hover window lists and Erase's "Make
+  inherited icons permanent?".
 
 A map file keeps the Surface's top-Scale hexes where earlier versions look for them,
-and everything else in keys they don't know, so an older build still opens a Stage 10
-map (it shows what it understands and keeps the rest when it saves, image layers and
-routes included; Stage 9 draws its routes with the copies of their styles the map
-carries).
+and everything else in keys they don't know, so an older build still opens a Stage 11
+map (it shows what it understands and keeps the rest when it saves, image layers,
+routes, crops, fields on other hexes, pattern icons and icons taken off hexes
+included; Stage 10 draws a cropped image whole and draws nothing for a pattern icon;
+Stage 9 draws its routes with the copies of their styles the map carries).
 
 Both stay inside this folder, so you can move or copy the whole folder.
 
@@ -871,6 +981,7 @@ requirements.txt      Pillow (optional)
 hexmap/
   hexmath.py          hex math, including the shared-rows fit (no tkinter)
   paths.py            routes: corners, joining, cutting, route styles (no tkinter)
+  route_joints.py     where routes meet: chains, blends, confluences, forks (no tkinter)
   route_palettes.py   route palettes, built in and yours (no tkinter)
   path_draw.py        a route's line: curves, waves, dashes (no tkinter)
   themes.py           themes: the roles, the built-ins, working colors out (no tkinter)
@@ -882,7 +993,12 @@ hexmap/
   library_update.py   the one-time update of an existing tag library (no tkinter)
   settings.py         paths and the settings file
   deps.py             Pillow detection and background install
-  colors.py           map colors and elevation shading (no tkinter)
+  colors.py           map colors and mixing them (no tkinter)
+  shadows.py          drop shadows: heights, which sides, the bands (no tkinter)
+  patterns.py         pattern icons: reading pattern_data/, colors, placing (no tkinter)
+  pattern_data/       the patterns' marks (overworld.json, underground.json)
+  pattern_render.py   drawing patterns as pictures (Pillow)
+  pattern_draw.py     patterns on the canvas, kept per look (Pillow or canvas lines)
   icons.py            icon shapes, transforms and clipping (no tkinter)
   palettes.py         built-in and custom palettes (no tkinter)
   icon_palettes.py    built-in icon palettes (no tkinter)
@@ -937,11 +1053,12 @@ hexmap/
     path_styles.py      New route style and Edit > Route Palettes...
     link_tool.py        the Portal Tool and its options
     image_tiles.py      image layers on the map (tiles, caching)
-    image_handles.py    the picked image's frame and handles
+    image_handles.py    the picked image's frame, handles and crop mode
+    shading_panel.py    View > Elevation Shading... and its light picker
     place.py            centring windows
 assets/               palettes to import, and ui-icons/: the icon set (SVG sources,
                       PNGs at six scales, the app icon; see its README.md)
-dev-tools/            screenshots, timing scripts (perf6.py to perf10.py) and
+dev-tools/            screenshots, timing scripts (perf6.py to perf11.py) and
                       build_ui_icons.py (the PNGs from the SVGs)
 user_data/            global tag library and settings
 tests/                unit tests and GUI tests (one file per stage)

@@ -45,7 +45,13 @@ COMMANDS = (
     ("view.pan_up", "Pan up", "View", ("Alt+w",)),
     ("view.pan_down", "Pan down", "View", ("Alt+s",)),
     ("view.hover", "Hover window", "View", ()),
+    # View > Routes in the Hover Window (11.07), no keys.
+    ("view.hover_crossing", "Crossing routes in the hover window", "View", ()),
+    ("view.hover_bordering", "Bordering routes in the hover window", "View", ()),
+    ("view.hover_endpoints", "Endpoint routes in the hover window", "View", ()),
     ("view.auto_expand", "Auto-expand canvas", "View", ()),
+    ("view.other_routes", "Routes from other Levels", "View", ()),     # 11.05, no key
+    ("view.other_portals", "Portals from other Levels", "View", ()),
     ("level.down", "Level down", "Levels and Scales", ("z",)),
     ("level.up", "Level up", "Levels and Scales", ("x",)),
     # The id is Stage 6's ("ghost"), so keys you chose for it still work.

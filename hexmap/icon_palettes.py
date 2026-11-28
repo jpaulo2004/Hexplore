@@ -13,7 +13,9 @@ finds the icons stamped from the same one, as it found a preset's copies before.
 import copy
 import uuid
 
-from .icons import DEFAULT_FILL, DEFAULT_OUTLINE, KEEP_POSITION, Icon
+from .icons import DEFAULT_FILL, DEFAULT_OUTLINE, KEEP_POSITION, PATTERN, Icon
+from .palettes import TERRAIN, UNDERGROUND
+from .patterns import PATTERNS, key_of
 
 SCOPE_GLOBAL = "global"   # in your icon palettes
 SCOPE_MAP = "map"         # came with the open map only
@@ -157,8 +159,32 @@ _SYMBOLS = [_icon(f"sym_{key}", name, shape="text", text=ch) for key, ch, name i
     ("equals", "=", "Equals sign"), ("tilde", "~", "Tilde"))]
 
 
+# The pattern icons (11.14): one per swatch with a pattern, named after it, in its
+# palette's order (Terrain & Biomes; Underground without upper ledge, which left it in
+# 11.02, and solid rock, which has none). Their color is worked out from the hex's paint.
+# Ids "p_pattern_<swatch>" and "p_underground_pattern_<swatch>" (chasm is in both).
+def _patterns(table, prefix):
+    out = []
+    for name, _tags, _i in table:
+        key = key_of(name)
+        p = PATTERNS.get(key)
+        if p is not None and p.marks:
+            out.append(_icon(f"{prefix}_{key.replace('-', '_')}", name, shape=PATTERN,
+                             pattern=key, side=p.side, fill=None, outline=None))
+    return out
+
+
 def _builtin(key, name, icons):
     return IconPalette(f"ipal_{key}", name, icons, builtin=True)
+
+
+# 11.15: the starter tag each pattern goes on (its swatch's first tag) -> pattern key.
+# Muted Terrain and Muted Underground give the same tags; solid rock has no pattern and
+# upper ledge's tag none (it left the palettes in 11.02).
+PATTERN_TAGS = {}
+for _name, _tags, _i in TERRAIN + UNDERGROUND:
+    if key_of(_name) in PATTERNS and PATTERNS[key_of(_name)].marks:
+        PATTERN_TAGS.setdefault(_tags[0], key_of(_name))
 
 
 BUILTIN_ICON_PALETTES = [
@@ -167,6 +193,9 @@ BUILTIN_ICON_PALETTES = [
     _builtin("mono", "Monochrome", _MONO),
     _builtin("letters", "Letters & Numbers", _LETTERS),
     _builtin("symbols", "Symbols", _SYMBOLS),
+    _builtin("terrain_patterns", "Terrain Patterns", _patterns(TERRAIN, "pattern")),
+    _builtin("underground_patterns", "Underground Patterns",
+             _patterns(UNDERGROUND, "underground_pattern")),
 ]
 BUILTIN_ICON_IDS = {p.id for p in BUILTIN_ICON_PALETTES}
 # New maps, and maps with no icon palette chosen (or one that is gone), show this one.
@@ -174,6 +203,16 @@ DEFAULT_ICON_PALETTE = "ipal_shapes"
 DEFAULT_STAMP_ICON = "p_star"   # what the Icon Stamp starts with
 # The palette "Save to icon palette" makes when the one on show is built in.
 MY_ICONS = "My icons"
+
+
+def pattern_tag_icon(key):
+    """A tag's pattern icon (11.15): a copy of the pattern icon palettes' icon, with a
+    fixed id (so every starter library and the library update give the same one)."""
+    src = next(i for p in BUILTIN_ICON_PALETTES if p.id.endswith("_patterns")
+               for i in p.icons if i.pattern == key)
+    icon = src.placed_copy()
+    icon.id = f"ti_{src.id}"
+    return icon
 
 
 def default_tag_icon():

@@ -20,19 +20,27 @@ import math
 from .hexmath import (SQRT3, axial_to_offset, corner_offsets, hex_line, hex_neighbors,
                       hex_range, hex_to_pixel, pixel_to_hex)
 from .colors import (CANVAS_BG, CELL, FIND, LINE, NEIGH, RANGE, SELECT, blend,
-                     elevation_shade, label_color_for)
+                     label_color_for)
 from .movement import reachable
-from .icons import (ICON_BASE, SHADOW_OFFSET, Icon, icon_contours, keyhole, outline_pixels,
-                    text_pixel_size)
+from .icons import (ICON_BASE, PATTERN, SHADOW_OFFSET, Icon, icon_contours, keyhole,
+                    outline_pixels, text_pixel_size)
 from .model import LINK_IN
+from .sheets import sheet_key
 from .path_draw import MISSING_STYLE, dash, shaped, widths, world_points
+from .route_joints import Stroke, geometry as route_geometry, style_lookup
 from .photos import AIR, VOID, PhotoFill, fill_color, is_special
+from . import shadows
+from .pattern_draw import draw_pattern
+from .patterns import mark_color
 
 COORD_MODES = ("Axial", "Cube", "Offset")
 # Between the cells and the labels; image layers (8.15) come first, over the hexes'
 # colors and under their icons.
 # "route-lit" (10.08): the outline round the route under the pointer, under the routes.
-OVERLAY_LAYERS = ("images", "route-lit", "paths", "icons", "find", "sel", "hover")
+# "others" (11.04): the routes and portal markers of the other Levels, faded, over the
+# mixed colors and under the working Level's own.
+OVERLAY_LAYERS = ("shadows", "images", "others", "route-lit", "paths", "icons", "find", "sel",
+                  "hover")
 DIM_AMOUNT = 0.72
 AIR_FADE = 0.72   # how far a Level seen through air fades toward an empty hex (S6-11's ghost)
 HOLE = CANVAS_BG  # Void, or air with nothing under it: the bare background
@@ -60,13 +68,25 @@ def _mix(color, base, opacity, fade, bg=CANVAS_BG):
     return blend(c, bg, fade) if fade else c
 
 
+def pattern_color(icon, base):
+    """A pattern icon's color on a hex showing `base`: its own fill, or worked out from
+    the color it sits on (11.14), darker or lighter as its side says."""
+    return icon.fill or mark_color(base or CELL, icon.side)
+
+
 def draw_icon(canvas, icon, cx, cy, size, pointy, base, family, tags, fade=0.0, alpha=1.0,
-              bg=CANVAS_BG):
+              bg=CANVAS_BG, clip=None):
     """Draw one icon on a canvas. `base` is the color under it, used for opacity
-    and the shadow; `alpha` fades the whole icon on top of its own opacity. Returns
-    the new item ids."""
+    and the shadow; `alpha` fades the whole icon on top of its own opacity. A pattern
+    icon is cut to the hex at `clip` hex radii (inside the hex borders; 0.985 when not
+    given, as icons that clip to the hex). Returns the new item ids."""
     items = []
     opacity = icon.opacity * alpha
+    if icon.shape == PATTERN:
+        color = _mix(pattern_color(icon, base), base, opacity, fade, bg)
+        under = _mix(base or CELL, base, 1.0, fade, bg)
+        return draw_pattern(canvas, icon, cx, cy, size, pointy, color, under, tags,
+                            0.985 if clip is None else clip)
     fill = _mix(icon.fill, base, opacity, fade, bg)
     outline = _mix(icon.outline, base, opacity, fade, bg)
     width = outline_pixels(icon, size)
@@ -159,6 +179,32 @@ def stroke_path(canvas, pts, style, size, tags=()):
     return items
 
 
+def draw_strokes(canvas, strokes, ox, oy, tags=()):
+    """Draw route_joints strokes, moved by (ox, oy). A solid stroke with a flat end (a
+    joint) is drawn with flat caps and a round dot at each free end, since a canvas line
+    has one cap style for both ends; dashed strokes keep round dashes."""
+    for st in strokes:
+        flat = [v for x, y in st.pts for v in (x + ox, y + oy)]
+        if len(flat) < 4:
+            continue
+        if st.band:   # a piece of a blend: a polygon, outlined so its pieces meet
+            canvas.create_polygon(flat, fill=st.color, outline=st.color, tags=tags)
+            continue
+        if st.dash:
+            canvas.create_line(flat, fill=st.color, width=st.width, capstyle="round",
+                               joinstyle="round", dash=st.dash, tags=tags)
+            continue
+        both = st.round0 and st.round1
+        canvas.create_line(flat, fill=st.color, width=st.width,
+                           capstyle="round" if both else "butt", joinstyle="round", tags=tags)
+        if not both:
+            r = st.width / 2.0
+            for on, (x, y) in ((st.round0, st.pts[0]), (st.round1, st.pts[-1])):
+                if on:
+                    canvas.create_oval(x + ox - r, y + oy - r, x + ox + r, y + oy + r,
+                                       fill=st.color, outline="", tags=tags)
+
+
 class View:
     """Screen transform: hex size in pixels and the screen position of hex (0, 0)."""
 
@@ -188,6 +234,19 @@ class LevelFills:
         if self._fills is None:
             self._fills = self._load()
         return self._fills.get(h)
+
+
+class _Heights(dict):
+    """Hexes' heights for the shadows, each worked out (by `make(hex)`) when first
+    looked up with [], then kept."""
+
+    def __init__(self, make):
+        super().__init__()
+        self.make = make
+
+    def __missing__(self, h):
+        got = self[h] = self.make(h)
+        return got
 
 
 class Renderer:
@@ -220,13 +279,33 @@ class Renderer:
         # is 0 to 1, or None for a Level that isn't drawn (air still looks down through
         # it, 7.17). Set by the app (App.update_stack).
         self.stack = [(None, 1.0)]
+        self.stack_levels = [None]   # each stack entry's Level id (App.update_stack)
         self.work_opacity = 1.0
+        # The other Levels' routes and portal markers (11.04), switched by the Layers
+        # section's boxes (11.05). Their strokes per layer at the zoom, as route_draws.
+        self.other_routes = True
+        self.other_portals = True
+        self._other_geo = {}
+        # Kept until a redraw or a change of the stack: the strengths, each route's mixed
+        # colors' base ({(level, unit members): color}), and what is drawn.
+        self._strengths = None
+        self._strengths_key = None
+        self._air_reach = {}
+        self._under_cache = {}
+        self._others_drawn = set()
         # Below the top Scale, the small hexes of the big hexes around the one dived
         # into: drawn dimmer, so the middle one stands out.
         self.around = set()
-        # View > Elevation shading (7.23): hexes with an elevation are drawn lighter the
-        # higher they are (colors.elevation_shade); the others as usual.
+        # View > Elevation Shading (11.12): drop shadows where the ground drops
+        # (shadows.py), with these settings (11.13). Each drawn hex's band polygons, and
+        # the heights they come from ({hex: (elevation, height) or None}), kept while
+        # the sheet, the hexes and the settings stay.
         self.elevation_shading = False
+        self.shadow_settings = shadows.ShadowSettings()
+        self.shadow_items = {}
+        self._heights = _Heights(self._height_of)
+        self._heights_key = None   # what _heights is for (_check_heights)
+        self._bands, self._bands_key = {}, None   # each hex's shadows.bands, for those
 
         self.show_icons = True
         # Image layers (8.15): an ImageTiles when the UI has one (it draws them with
@@ -254,7 +333,10 @@ class Renderer:
         # Each path's points in map pixels and their box, {path id: (key, points, box)},
         # kept while the zoom and the path stay the same (9.13).
         self._path_px = {}
-        self._lit_shapes = {}   # route id: (its look and points, its shaped map points)
+        # The routes' strokes at the zoom (route_joints, 11.03): (topology, size,
+        # pointy, [UnitDraw]), made again when the routes or the zoom change.
+        self._route_geo = None
+        self._unit_cache = {}   # route_joints.geometry's: the units it can give back
 
     # ------------------------------------------------------------ helpers
     def gap_width(self):
@@ -355,17 +437,8 @@ class Renderer:
 
     def display_colors(self, h):
         """(fill, label color) for a hex as shown: its color mixed through the stack
-        of Levels drawn, shaded by elevation, then "Dim others" and the dimmer hexes
-        around a big hex."""
-        return self._dimmed(h, self._shaded(h, self._base(h)))
-
-    def _shaded(self, h, color):
-        """A hex's mixed color shaded by the working Level's elevation there, when the
-        shading is on (7.23). Bare background (Void) stays bare."""
-        if not self.elevation_shading or color == self.bg:
-            return color
-        e = self.doc.elevation(h)
-        return color if e is None else elevation_shade(color, e)
+        of Levels drawn, then "Dim others" and the dimmer hexes around a big hex."""
+        return self._dimmed(h, self._base(h))
 
     def _dimmed(self, h, color):
         """(fill, label color) for a mixed color of hex h after the dimming."""
@@ -461,6 +534,7 @@ class Renderer:
         self.icon_items = {}
         self.photo_items = {}
         self.wedge_items = {}
+        self.shadow_items = {}
         self._shown = {}
         w, h = max(1, c.winfo_width()), max(1, c.winfo_height())
         size, pointy = self.view.size, self.view.pointy
@@ -485,6 +559,12 @@ class Renderer:
             self._filled.add("icons")
         if self.image_tiles is not None:
             self.image_tiles.redraw()
+        # The strengths stay while the stack and the sheet do (painting updates them);
+        # the colors under the routes are looked at again.
+        if self._strengths_key != (id(self.stack), self.doc.sheet.key):
+            self._strengths = None
+        self._under_cache = {}
+        self.draw_others()
         self.draw_paths()
         if self.after_redraw is not None:
             self.after_redraw()
@@ -524,6 +604,9 @@ class Renderer:
         if tag:
             self._slot(tag)
             c.dtag(tag, tag)
+        if self.elevation_shading:   # the drop shadows over them (11.12)
+            self._draw_shadows([hx for hx, _x, _y in visible],
+                               {hx: (cx, cy) for hx, cx, cy in visible})
         if self._icons_visible():
             for hx, cx, cy in visible:
                 self._draw_hex_icons(hx, cx, cy, self._base(hx), tag)
@@ -562,6 +645,8 @@ class Renderer:
         new = [hx for hx in near if hx not in self.cell_items]
         if new:
             self.add_hexes(new)
+        if new:   # the other Levels' routes and markers that came near the view
+            self.draw_others(set(new))
         if self.doc.paths:   # the paths that came near the view
             self.draw_paths()
         if len(self.cell_items) > 3 * len(near) + 500:
@@ -605,6 +690,7 @@ class Renderer:
                         drop.append(item)
                 drop.extend(self.icon_items.pop(hx, ()))
                 drop.extend(self.wedge_items.pop(hx, ()))
+                drop.extend(self.shadow_items.pop(hx, ()))
         for i in range(0, len(drop), 2000):
             self.canvas.delete(*drop[i:i + 2000])
 
@@ -617,10 +703,8 @@ class Renderer:
     def _photo_fill(self, h):
         """The PhotoFill to draw for a hex, or None (no photo, dimmed, or no Pillow)."""
         if (self.photos is None or not self.photos.available or self._faded(h)
-                or self.view.size < PHOTO_MIN_SIZE or self.covered(h) or self.doc.wedges(h)
-                or self.elevation_shading and self.doc.elevation(h) is not None):
-            # A split shared hex (7.21) shows its pieces' plain colors, and a shaded
-            # one (7.23) its average color shaded.
+                or self.view.size < PHOTO_MIN_SIZE or self.covered(h) or self.doc.wedges(h)):
+            # A split shared hex (7.21) shows its pieces' plain colors.
             return None
         fill = self.doc.effective_fill(h)
         return fill if isinstance(fill, PhotoFill) else None
@@ -695,7 +779,7 @@ class Renderer:
         items = []
         for shape, paint in pieces:
             own = paint if paint is None or is_special(paint) else fill_color(paint)
-            fill = self._dimmed(h, self._shaded(h, self.stack_color(h, own, self.bg)))[0]
+            fill = self._dimmed(h, self.stack_color(h, own, self.bg))[0]
             pts = [v for x, y in shape for v in (cx + x * size, cy + y * size)]
             outline = {"outline": ""} if self.show_gaps else {"outline": fill, "width": 1}
             items.append(c.create_polygon(pts, fill=fill, tags=tags, **outline))
@@ -724,9 +808,125 @@ class Renderer:
             self._slot("wedge-new")
             c.dtag("wedge-new", "wedge-new")
 
+    # ------------------------------------------------------------ shadows (11.12)
+    def _check_heights(self):
+        """The hexes' heights ({hex: (elevation, height) or None}, shadows.height), each
+        worked out when first asked for, and all forgotten when the sheet, its hexes or
+        the tree setting changed, or the tags did (_heights_key None)."""
+        key = (self.doc.sheet.key, self.shadow_settings.trees, id(self.doc.view_set))
+        if key != self._heights_key:
+            self._heights_key = key
+            self._heights = _Heights(self._height_of)
+            self._bands = {}
+        if self._bands_key != self.shadow_settings:
+            self._bands_key, self._bands = self.shadow_settings, {}
+        return self._heights
+
+    def _height_of(self, h):
+        doc = self.doc
+        if h not in doc.view_set:
+            return None
+        e = doc.elevation(h)
+        return None if e is None else shadows.height(e, doc.obstructed(h),
+                                                     self.shadow_settings.trees)
+
+    def _new_heights(self, hexes):
+        """Hexes changed: their heights again (if the others are kept)."""
+        if self._heights_key is None:
+            return
+        for h in hexes:
+            self._heights.pop(h, None)   # worked out again when asked for
+            self._bands.pop(h, None)   # its bands, and those of the hexes around it
+            for n in hex_neighbors(h):
+                self._bands.pop(n, None)
+
+    def _shadow_polys(self, h, center=None):
+        """[(points, fill)] for a hex's bands: each band shape in the hex's color mixed
+        toward black (a split shared hex's pieces each in theirs; a photo hex's in its
+        average color, as Tk can't darken a picture). None for Void or bare background.
+        `center` is the hex's canvas point, if known."""
+        banded = self._bands.get(h)
+        if banded is None:
+            banded = self._bands[h] = shadows.bands(h, self._heights.__getitem__,
+                                                    self.view.pointy, self.shadow_settings)
+        if not banded:
+            return []
+        fill = self._shown.get(h, (None,))[0]
+        if fill is None or fill == self.bg:
+            return []
+        cx, cy = center or self.view.center(h)
+        size = self.view.size
+        shapes = shadows.band_shapes(cx, cy, size, self.view.pointy, banded)
+        pieces = self.doc.wedge_shapes(h)
+        if not pieces:
+            dark = shadows.darkened(fill)
+            return [(pts, dark) for pts in shapes]
+        out = []
+        for shape, paint in pieces:   # each piece's part of the bands, in its color
+            own = paint if paint is None or is_special(paint) else fill_color(paint)
+            color = self._dimmed(h, self.stack_color(h, own, self.bg))[0]
+            if color == self.bg:
+                continue
+            clip = [(cx + x * size, cy + y * size) for x, y in shape]
+            dark = shadows.darkened(color)
+            for pts in shapes:
+                got = shadows.clip(pts, clip)
+                if got:
+                    out.append((got, dark))
+        return out
+
+    def _draw_shadows(self, hexes, centers=None):
+        """Draw the bands of hexes (already drawn), as one layer; `centers` {hex: canvas
+        point} where known."""
+        c = self.canvas
+        made = False
+        self._check_heights()
+        centers = centers or {}
+        for h in hexes:
+            items = [c.create_polygon(pts, fill=fill, outline="",
+                                      tags=("world", "shadow", "shadow-new"))
+                     for pts, fill in self._shadow_polys(h, centers.get(h))]
+            if items:
+                self.shadow_items[h] = items
+                made = True
+        if made:
+            self._place("shadows", "shadow-new")
+            c.dtag("shadow-new", "shadow-new")
+
+    def update_shadows(self, hexes, heights=True):
+        """Hexes changed: draw the bands of them and the hexes around them again."""
+        c = self.canvas
+        self._check_heights()
+        if heights:
+            self._new_heights(hexes)
+        around = set()
+        for h in hexes:
+            around.add(h)
+            around.update(hex_neighbors(h))
+        drawn = [h for h in around if h in self.cell_items]
+        for h in drawn:
+            for item in self.shadow_items.pop(h, ()):
+                c.delete(item)
+        self._draw_shadows(drawn)
+
+    def redraw_shadows(self):
+        """Every drawn hex's bands again (the settings, or many hexes, changed)."""
+        self.canvas.delete("shadow")
+        self.shadow_items = {}
+        self._filled.discard("shadows")
+        if self.elevation_shading:
+            self._draw_shadows(list(self.cell_items))
+
     # ------------------------------------------------------------ icons
     def _icons_visible(self):
         return self.show_icons and self.view.size >= ICON_MIN_SIZE
+
+    def _pattern_clip(self):
+        """Where pattern icons are cut, in hex radii (11.14): inside the hex borders
+        when they show (the gap's half on the hex's side), else at the hex's edge."""
+        if not self.show_gaps:
+            return 1.0
+        return max(0.5, 1.0 - self.gap_width() / 2.0 / (self.view.size * SQRT3 / 2.0))
 
     def _faded(self, h):
         return bool(self.dim_others and self.find_hexes and h not in self.find_hexes)
@@ -746,9 +946,10 @@ class Renderer:
         items = []
         # The working Level's icons fade with it when its opacity is lowered.
         alpha = self.work_opacity
+        clip = self._pattern_clip()
         for icon, _source in shown:
             items += draw_icon(self.canvas, icon, cx, cy, size, pointy, base, family, tags, fade,
-                               alpha, self.bg)
+                               alpha, self.bg, clip)
         for i, link in enumerate(cell.links if linked else ()):
             # Each link's marker, along the top of the hex (7.18).
             spot = MARKER_SPOTS[min(i, len(MARKER_SPOTS) - 1)]
@@ -809,9 +1010,10 @@ class Renderer:
                 self._place("icons")
 
     # ------------------------------------------------------------ partial updates
-    def update_cells(self, hexes, images=True):
+    def update_cells(self, hexes, images=True, heights=True):
         """Recolor hexes whose data changed, without a redraw (and the image layers
-        under them, unless `images` is False)."""
+        under them, unless `images` is False). `heights`: whether their elevations may
+        have changed (the shadows' heights are worked out again)."""
         c = self.canvas
         bulk = len(hexes) > BULK_ICONS
         for h in hexes:
@@ -841,23 +1043,48 @@ class Renderer:
             self.redraw_wedges()
             self.redraw_photos()
             self.redraw_icons()
+        if self.elevation_shading:   # 11.12: the hexes and the six around each
+            if bulk:
+                if heights:
+                    self._new_heights(hexes)
+                self.redraw_shadows()
+            else:
+                self.update_shadows(hexes, heights)
         if self.image_tiles is not None and images:
             if bulk:
                 self.image_tiles.restack()
             else:
                 self.image_tiles.update_hexes(hexes)
+        if images and self._strengths is not None and self.work_index():
+            # Air painted on the working Level, or painted over, may let a Level below
+            # show through it or stop it, and its routes and markers with it (11.04).
+            for h in hexes:
+                for reach in self._air_reach.values():
+                    reach.discard(h)
+                lid = self._air_sees(h)
+                if lid is not None:
+                    self._air_reach.setdefault(lid, set()).add(h)
+            now = self._strengths_now()
+            if now != self._strengths:
+                self._strengths = now
+                self.draw_others()
 
     def redraw_images(self):
         """Image layers were added, changed, moved or deleted (8.15)."""
         if self.image_tiles is not None:
             self.image_tiles.redraw()
 
-    def refresh_all_fills(self):
+    def refresh_all_fills(self, heights=False):
         """Recolor every hex drawn, and draw the image layers again over them: the stack
-        (a Level's or an image's eye or opacity) or the tags changed."""
-        self.update_cells(list(self.cell_items), images=False)
+        (a Level's or an image's eye or opacity) or the tags changed (`heights`: the
+        tags, so the elevations may have changed anywhere)."""
+        if heights:
+            self._heights_key = None   # worked out again for every hex
+        self.update_cells(list(self.cell_items), images=False, heights=False)
         if self.image_tiles is not None:
             self.image_tiles.restack()
+        self._strengths, self._under_cache = None, {}
+        self.draw_others()   # their strength and the colors under them follow the stack
 
     def move(self, dx, dy):
         self.view.origin[0] += dx
@@ -887,30 +1114,211 @@ class Renderer:
     def paths_changed(self):
         """Paths or path styles changed: forget their points and draw them again."""
         self._path_px = {pid: v for pid, v in self._path_px.items() if pid in self.doc.paths}
-        self._lit_shapes = {pid: v for pid, v in self._lit_shapes.items()
-                            if pid in self.doc.paths}
+        self.draw_others()
         self.draw_paths()
+
+    def route_draws(self):
+        """The sheet's routes as route_joints draws them at this zoom: [UnitDraw], in
+        drawing order. Their joints are found when the routes change (the document keeps
+        them), their strokes when the routes or the zoom change."""
+        size, pointy = self.view.size, self.view.pointy
+        topo = self.doc.route_topology(pointy)
+        got = self._route_geo
+        if got is None or got[0] is not topo or got[1:3] != (size, pointy):
+            paths = {p.id: p for p in self.doc.sheet_paths()}
+            got = self._route_geo = (topo, size, pointy,
+                                     route_geometry(topo, paths, style_lookup(self.doc),
+                                                    size, pointy, self._unit_cache))
+        return got[3]
 
     def draw_paths(self):
         """Draw the sheet's paths that come near the view (all of them when every hex is
-        drawn), over the fills and image layers, under the icons and labels."""
+        drawn), over the fills and image layers, under the icons and labels; where they
+        meet, joined (11.03)."""
         c = self.canvas
         c.delete("paths")
         self._filled.discard("paths")
         x0, y0, x1, y1 = self._drawn_rect
         ox, oy = self.view.origin
-        size = self.view.size
         drawn = False
-        for p in self.doc.sheet_paths():
-            pts, (bx0, by0, bx1, by1) = self.path_world(p)
+        for unit in self.route_draws() if self.doc.paths else ():
+            if unit.box is None:
+                continue
+            bx0, by0, bx1, by1 = unit.box
             if not self.all_drawn and (bx1 < x0 or bx0 > x1 or by1 < y0 or by0 > y1):
                 continue
-            style = self.doc.path_style(p.style) or MISSING_STYLE
-            stroke_path(c, [(x + ox, y + oy) for x, y in pts], style, size, ("world", "paths"))
+            draw_strokes(c, unit.strokes, ox, oy, ("world", "paths"))
             drawn = True
         if drawn:
             self._place("paths")
         self.draw_route_lit()
+
+    # ------------------------------------------------------------ other Levels (11.04)
+    def other_strengths(self):
+        """{level id: 0 to 1}: how strongly each other Level's routes and portal
+        markers show, as strongly as its colors (11.04): its opacity when its eye is
+        open; Air's fade (1 - AIR_FADE, S7-65) when the working Level's air looks down
+        onto it somewhere at this place; the stronger of the two. A Level hidden or at
+        0% and not seen through air is left out. Keeps, per Level, the hexes where air
+        sees it (`_air_reach`), so painting can update them hex by hex."""
+        self._air_reach = {}
+        if self.work_index():
+            for h in self.doc.view_order:
+                lid = self._air_sees(h)
+                if lid is not None:
+                    self._air_reach.setdefault(lid, set()).add(h)
+        return self._strengths_now()
+
+    def _air_sees(self, h):
+        """The Level the working Level's air at h looks down onto, or None: air looks
+        down only where no Level drawn under it has a fill (stack_color's "bare"), and
+        sees the first Level below that isn't air there (_look_down), blank or Void as
+        that Level shows them."""
+        w = self.work_index()
+        if not w or self._own(h) != AIR:
+            return None
+        below = self.stack[:w]
+        if any(op is not None and fl.get(h) not in (None, AIR) for fl, op in below):
+            return None
+        for j in range(w - 1, -1, -1):
+            if below[j][0].get(h) != AIR:
+                return self.stack_levels[j]
+        return None
+
+    def _strengths_now(self):
+        out = {}
+        for (fills, opacity), lid in zip(self.stack, self.stack_levels):
+            if fills is not None and opacity:
+                out[lid] = max(out.get(lid, 0.0), opacity)
+        for lid, hexes in self._air_reach.items():
+            if hexes:
+                out[lid] = max(out.get(lid, 0.0), 1.0 - AIR_FADE)
+        return {lid: v for lid, v in out.items() if lid is not None and v > 0}
+
+    def other_layers(self):
+        """[(level id, strength)] of the other Levels whose routes or markers show,
+        bottom first."""
+        if self._strengths is None:
+            self._strengths = self.other_strengths()
+            self._strengths_key = (id(self.stack), self.doc.sheet.key)
+        strengths = self._strengths
+        return [(lid, strengths[lid]) for lid in self.stack_levels if lid in strengths]
+
+    def other_route_draws(self, lid):
+        """Another Level's routes at the Scale on screen as route_draws gives the
+        working Level's: [UnitDraw], kept per Level for the zoom."""
+        size, pointy = self.view.size, self.view.pointy
+        layer = (lid, self.doc.sheet.scale)
+        topo = self.doc.route_topology(pointy, layer)
+        got = self._other_geo.get(layer)
+        if got is None or got[0] is not topo or got[1:3] != (size, pointy):
+            paths = {p.id: p for p in self.doc.sheet_paths(layer)}
+            got = self._other_geo[layer] = (topo, size, pointy,
+                                            route_geometry(topo, paths,
+                                                           style_lookup(self.doc), size,
+                                                           pointy))
+        return got[3]
+
+    def _under(self, hexes):
+        """The average color shown under a route (11.04: what its faded colors are
+        mixed with), from a few of the hexes it touches."""
+        hexes = [h for h in hexes if h in self.doc.view_set]
+        if not hexes:
+            return CELL
+        step = max(1, len(hexes) // 8)
+        rgb = [0, 0, 0]
+        picked = hexes[::step]
+        for h in picked:
+            c = self._base(h)
+            for i in range(3):
+                rgb[i] += int(c[1 + 2 * i:3 + 2 * i], 16)
+        return "#" + "".join(f"{round(v / len(picked)):02x}" for v in rgb)
+
+    def draw_others(self, new=None):
+        """Draw the other Levels' routes and portal markers (11.04), each Level as
+        strongly as its colors show, over the mixed colors and under the working
+        Level's own routes, markers and icons; over its painted hexes too. Tk has no
+        transparency, so each route's colors are mixed with the colors under it, one
+        mix per route, so its border and line don't darken twice. Display only: they
+        can't be picked or erased. With `new` (hexes that just came near the view),
+        only what came near the view is added."""
+        c = self.canvas
+        if new is None:
+            c.delete("others")
+            self._filled.discard("others")
+            self._others_drawn = set()
+        layers = self.other_layers() if (self.other_routes or self.other_portals) else []
+        if not layers:
+            return
+        x0, y0, x1, y1 = self._drawn_rect
+        ox, oy = self.view.origin
+        tags = ("world", "others", "others-new")
+        drawn = False
+        doc = self.doc
+        for lid, strength in layers:
+            if self.other_routes:
+                layer = (lid, doc.sheet.scale)
+                paths = {p.id: p for p in doc.sheet_paths(layer)}
+                topo = doc.route_topology(self.view.pointy, layer)
+                for unit, ud in zip(topo.units, self.other_route_draws(lid)):
+                    key = (lid, tuple(unit.members))
+                    if ud.box is None or key in self._others_drawn:
+                        continue
+                    bx0, by0, bx1, by1 = ud.box
+                    if not self.all_drawn and (bx1 < x0 or bx0 > x1 or by1 < y0 or by0 > y1):
+                        continue
+                    base = self._under_cache.get(key)
+                    if base is None:
+                        base = self._under_cache[key] = self._under(
+                            [h for pid, _r in unit.members for h in paths[pid].touched()])
+                    fade = 1.0 - strength
+                    draw_strokes(c, [Stroke(st.pts, st.width, blend(st.color, base, fade),
+                                            st.dash, st.round0, st.round1, st.band)
+                                     for st in ud.strokes], ox, oy, tags)
+                    self._others_drawn.add(key)
+                    drawn = True
+            if self.other_portals:
+                drawn = self._draw_other_markers(lid, strength, tags, new) or drawn
+        if drawn:
+            self._place("others", "others-new")
+        c.dtag("others-new", "others-new")
+
+    def _draw_other_markers(self, lid, strength, tags, new=None):
+        """Another Level's portal markers on the hexes drawn (or just on `new` ones),
+        faded like its colors. Returns whether any were drawn."""
+        doc = self.doc
+        here = doc.sheet
+        with doc.on_sheet(sheet_key(lid, here.scale, here.focus)):
+            linked = [(h, list(cell.links)) for h, cell in doc.cells.items() if cell.links]
+        size, pointy = self.view.size, self.view.pointy
+        family = self.fonts.ui.actual("family")
+        any_drawn = False
+        for h, links in linked:
+            if h not in self.cell_items or (new is not None and h not in new):
+                continue
+            cx, cy = self.view.center(h)
+            base = self._base(h)
+            fade = DIM_AMOUNT if self._faded(h) else 0.0
+            for i, link in enumerate(links):
+                spot = MARKER_SPOTS[min(i, len(MARKER_SPOTS) - 1)]
+                if link.shape is None:   # a link from before 7.18: Stage 6's yellow ring
+                    x, y = cx + spot[0] * size, cy + spot[1] * size
+                    r = max(3.0, MARKER_SCALE * ICON_BASE * size)
+                    self.canvas.create_oval(
+                        x - r, y - r, x + r, y + r,
+                        fill=_mix(MARKER_INSIDE, base, strength, fade, self.bg),
+                        outline=_mix(LINK_MARK, base, strength, fade, self.bg),
+                        width=max(1.5, r * 0.45), tags=tags)
+                else:
+                    key = (link.shape, link.color, link.way, spot)
+                    icon = self._markers.get(key)
+                    if icon is None:
+                        icon = self._markers[key] = marker_icon(link.shape, link.color,
+                                                                link.way, *spot)
+                    draw_icon(self.canvas, icon, cx, cy, size, pointy, base, family, tags,
+                              fade, strength, self.bg)
+                any_drawn = True
+        return any_drawn
 
     def light_route(self, pid, color):
         """Light up a route (10.08: the one under the pointer), or none. The outline is
@@ -931,16 +1339,17 @@ class Renderer:
             return None
         style = self.doc.path_style(p.style) or MISSING_STYLE
         size = self.view.size
-        # Its curves and waves don't depend on where the map is, so they are worked out
-        # once per zoom on the map's own points and moved to the view: the pointer going
-        # from route to route only moves the outline.
-        key = (size, self.view.pointy, tuple(p.points), style.shape, style.line)
-        got = self._lit_shapes.get(p.id)
-        if got is None or got[0] != key:
-            got = self._lit_shapes[p.id] = (key, shaped(self.path_world(p)[0], style, size))
+        # The route's line as drawn (its joints too, 11.03), worked out once per zoom on
+        # the map's own points and moved to the view: the pointer going from route to
+        # route only moves the outline.
+        draws = self.route_draws()
+        unit = self.doc.route_topology(self.view.pointy).unit_of.get(p.id)
+        pts = draws[unit].shapes.get(p.id) if unit is not None else None
+        if not pts:
+            pts = shaped(self.path_world(p)[0], style, size)
         ox, oy = self.view.origin
         w, border = widths(style, size)
-        return ([v for x, y in got[1] for v in (x + ox, y + oy)],
+        return ([v for x, y in pts for v in (x + ox, y + oy)],
                 max(w, border) + 2 * self.line_width())
 
     def _shape_route_lit(self, item):

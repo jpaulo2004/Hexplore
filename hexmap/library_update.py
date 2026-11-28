@@ -22,18 +22,31 @@ swatches' tags, as the Stage 7 one added tags, and (9.10) gives
 every terrain swatch's starter tag its Elevation and Obstructed View?, leaving renamed
 tags alone and keeping a value a tag has already. Before a stage's first update changes
 the file, it is copied to tag_library.before-stage<N>.json.
+
+Stage 11's first update (11.01) renames ocean, deep ocean and shallow ocean to water,
+deep water and shallow water where they still have their starter names (a rename that
+would give two tags the same name under one parent is skipped, and said so in Python's
+output: the launcher's log), and deletes warm ocean and cold ocean with every tag under
+them, whatever they are called. Its second (11.15) gives each terrain and underground
+swatch's starter tag, found by id whatever it is called, its swatch's pattern as its
+icon and switches its Advanced section on, unless the tag has an icon of its own.
 """
 
+import functools
 import os
 import shutil
+import sys
 
-from .model import (STAGE9_BIOMES, STARTER_ELEVATION, STARTER_TERRAIN, UNDERGROUND_TAGS,
-                    starter_library)
+from .icon_palettes import PATTERN_TAGS, pattern_tag_icon
+from .model import (REMOVED_TAGS, STAGE9_BIOMES, STARTER_ELEVATION, STARTER_TERRAIN,
+                    UNDERGROUND_TAGS, WATER_NAMES, starter_library)
 
 BACKUP_NAME = "tag_library.before-stage7.json"
 STARTER_TAGS = "stage7-starter-tags"
 ELEVATIONS = "stage7-elevations"
 STAGE9_TAGS = "stage9-terrain-tags"
+WATER = "stage11-water"
+PATTERNS = "stage11-patterns"
 
 # The starter tags of Stages 1 to 6 (id -> name). A tag with one of these ids and
 # another name was renamed by the user; one that is missing was deleted.
@@ -46,6 +59,19 @@ OLD_STARTER = {
 }
 
 
+@functools.lru_cache(maxsize=1)
+def _current_names():
+    return {s.id: s.name for s in starter_library()}
+
+
+def _starter_names(tid):
+    """Every name a starter tag has had (Stages 1 to 11): a tag with one of them was not
+    renamed by the user."""
+    out = {_current_names().get(tid), OLD_STARTER.get(tid), WATER_NAMES.get(tid, (None,))[0]}
+    out.discard(None)
+    return out
+
+
 def _starter_tags(tags):
     """Update the library to the Stage 7 starter set (see the module docstring).
     Changes `tags` in place and returns it."""
@@ -53,7 +79,7 @@ def _starter_tags(tags):
     for s in starter_library():
         t = by_id.get(s.id)
         if t is not None:
-            if t.name != OLD_STARTER.get(s.id, s.name):
+            if t.name not in _starter_names(s.id):
                 continue   # renamed by the user: theirs now
             t.advanced = False
             if t.id == "t_settlement":
@@ -74,10 +100,8 @@ def _elevations(tags):
     """Give the starter tags with an elevation (model.STARTER_ELEVATION) that value and
     their switch on, unless the user renamed the tag or gave it an elevation already.
     Their children (ocean's) take the value from them."""
-    names = {t.id: t.name for t in starter_library()}
-    names.update(OLD_STARTER)
     for t in tags:
-        if t.id in STARTER_ELEVATION and t.name == names[t.id] and t.elevation is None:
+        if t.id in STARTER_ELEVATION and t.name in _starter_names(t.id) and t.elevation is None:
             t.elevation, t.advanced = STARTER_ELEVATION[t.id], True
     return tags
 
@@ -104,10 +128,8 @@ def _terrain_values(tags):
     (model.STARTER_TERRAIN), unless the user renamed the tag; a value the tag has
     already stays. The Advanced switch goes on where it was off on a plain tag; a tag
     the user switched off with values of its own stays off."""
-    names = {t.id: t.name for t in starter_library()}
-    names.update(OLD_STARTER)
     for t in tags:
-        if t.id not in STARTER_TERRAIN or t.name != names[t.id]:
+        if t.id not in STARTER_TERRAIN or t.name not in _starter_names(t.id):
             continue
         height, blocked = STARTER_TERRAIN[t.id]
         plain = not t.has_advanced_values()
@@ -129,12 +151,48 @@ def _stage9_tags(tags):
     return _terrain_values(tags)
 
 
+def _water(tags):
+    """11.01: "ocean" becomes "water" (and deep and shallow water), and warm and cold
+    ocean go, as the module docstring says. Changes `tags` in place and returns it."""
+    by_id = {t.id: t for t in tags}
+    for tid, (old, new) in WATER_NAMES.items():
+        t = by_id.get(tid)
+        if t is None or t.name != old:
+            continue   # deleted, or renamed by the user
+        if any(x is not t and x.parent == t.parent and x.name.lower() == new.lower()
+               for x in tags):
+            print(f"Hexplore: your tag “{old}” keeps its name: a tag named “{new}” is "
+                  "already beside it.", file=sys.stderr)
+            continue
+        t.name = new
+    gone = set(t for t in REMOVED_TAGS if t in by_id)
+    stack = list(gone)
+    while stack:
+        parent = stack.pop()
+        for t in tags:
+            if t.parent == parent and t.id not in gone:
+                gone.add(t.id)
+                stack.append(t.id)
+    tags[:] = [t for t in tags if t.id not in gone]
+    return tags
+
+
+def _patterns(tags):
+    """11.15: the swatches' patterns on their starter tags (see the module's text)."""
+    for t in tags:
+        if t.id in PATTERN_TAGS and t.icon is None:
+            t.icon, t.advanced = pattern_tag_icon(PATTERN_TAGS[t.id]), True
+    return tags
+
+
 # (name, function) in the order they run.
 UPDATES = [(STARTER_TAGS, _starter_tags), (ELEVATIONS, _elevations),
-           (STAGE9_TAGS, _stage9_tags)]
+           (STAGE9_TAGS, _stage9_tags), (WATER, _water), (PATTERNS, _patterns)]
 # The copy of the library made before a stage's first update changes it.
 BACKUPS = {STARTER_TAGS: BACKUP_NAME, ELEVATIONS: BACKUP_NAME,
-           STAGE9_TAGS: "tag_library.before-stage9.json"}
+           STAGE9_TAGS: "tag_library.before-stage9.json",
+           WATER: "tag_library.before-stage11.json",
+           PATTERNS: "tag_library.before-stage11.json"}
 
 
 def pending(done):
