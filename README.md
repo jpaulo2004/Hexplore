@@ -32,7 +32,7 @@ light picker, and **pattern icons**: every terrain and underground tag brings it
 swatch's pattern (peaks, trees, waves...), with Erase's **Make inherited icons
 permanent?**. Stage 11's notes are in `HANDOFF_STAGE11.md` (earlier stages' in
 `HANDOFF_STAGE10.md` to `HANDOFF_STAGE5.md`), and every choice made along the way is
-listed in `DECISIONS_TO_REVIEW.md`.
+listed in `docs/planning/decisions-S1-S11.md`.
 
 ## Setup on Windows
 
