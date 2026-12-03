@@ -14,9 +14,12 @@ elevation shadow, as wide as the whole difference makes it.
 Shadows are binary: every band is the color under it mixed DARKNESS toward black, and a
 hex's bands are drawn as one shape (runs of sides that meet in mitered corners), so
 nothing darkens twice. Bands start at the hex's full outline. A band keeps its full
-width to its end (12.06): where it reaches a side that gets no band, its end lies along
-that side, so where two lower hexes meet under one higher hex their bands meet in one
-unbroken V.
+width to its end (12.06). Where it stops at a corner (13.00, the user's picture), the
+hex across this hex's next side there decides how it ends: if that hex is higher than
+this one, or has a band of its own along the higher hex's side (the low corner of a
+zigzag, where two lower hexes' bands meet in one unbroken V), the end lies along the
+next side; otherwise it follows the corner's miter, in line with the higher hex's side
+carried on through the corner, so nothing sticks out past that side.
 
 The light is a clock position on the screen: 0 is the top, 1 is 30 degrees clockwise
 from it, and so on to 11; ABOVE is the middle ("All sides (from above)").
@@ -166,26 +169,77 @@ def height(elevation, obstructed, trees):
     return (elevation, elevation + (TREE_RISE if trees and obstructed else 0.0))
 
 
+class Banded(list):
+    """`bands`' answer: [(side, width share)], with `along`, the corners (j, between
+    sides j - 1 and j) where a band stops and its end lies along the next side; at any
+    other corner where a band stops, its end follows the miter (13.00)."""
+
+    __slots__ = ("along",)
+
+    def __init__(self, items=(), along=()):
+        super().__init__(items)
+        self.along = frozenset(along)
+
+
+def _side_band(h, k, mine, height_of, pointy, settings):
+    """The width share of hex h's band along side k, or None: the hex beside it there
+    stands higher and that side faces the light (the tree light for a drop there only
+    because of the half level). `mine` is h's (elevation, height)."""
+    (dq, dr), outward = sides(pointy)[k]
+    other = height_of((h[0] + dq, h[1] + dr))
+    if other is None:
+        return None
+    drop = other[1] - mine[1]
+    if drop <= 0:
+        return None
+    tree = other[0] - mine[0] <= 0   # higher only by the half level
+    light, mode = ((settings.tree_light, settings.tree_width) if tree
+                   else (settings.light, settings.width))
+    return width_share(drop, mode) if faces(outward, light) else None
+
+
+def _side_toward(pointy, d):
+    """The side whose neighbor lies in axial direction d."""
+    return next(k for k, (dq, _o) in enumerate(sides(pointy)) if dq == d)
+
+
 def bands(h, height_of, pointy, settings):
-    """The sides of hex h that get a band: [(side, width share)]. `height_of(hex)`
-    gives (elevation, height) or None (see `height`)."""
+    """The sides of hex h that get a band: a Banded [(side, width share)], with the
+    corners where an end lies along the next side. `height_of(hex)` gives
+    (elevation, height) or None (see `height`)."""
     mine = height_of(h)
     if mine is None:
-        return []
+        return Banded()
     out = []
-    for k, ((dq, dr), outward) in enumerate(sides(pointy)):
-        other = height_of((h[0] + dq, h[1] + dr))
-        if other is None:
-            continue
-        drop = other[1] - mine[1]
-        if drop <= 0:
-            continue
-        tree = other[0] - mine[0] <= 0   # higher only by the half level
-        light, mode = ((settings.tree_light, settings.tree_width) if tree
-                       else (settings.light, settings.width))
-        if faces(outward, light):
-            out.append((k, width_share(drop, mode)))
-    return out
+    for k in range(6):
+        w = _side_band(h, k, mine, height_of, pointy, settings)
+        if w is not None:
+            out.append((k, w))
+    if not out or len(out) == 6:
+        return Banded(out)
+    banded = {k for k, _w in out}
+    six = sides(pointy)
+    along = set()
+    for k in banded:
+        # Each end of side k's band that stops: at corner k + 1 the next side is k + 1,
+        # at corner k it is k - 1. N is the hex across that next side, H the higher hex
+        # across side k.
+        for nxt, corner in (((k + 1) % 6, (k + 1) % 6), ((k - 1) % 6, k)):
+            if nxt in banded:
+                continue
+            nd, hd = six[nxt][0], six[k][0]
+            n = (h[0] + nd[0], h[1] + nd[1])
+            theirs = height_of(n)
+            if theirs is None:
+                continue
+            if theirs[1] > mine[1]:
+                along.add(corner)
+                continue
+            # N's side toward H: does N have a band of its own there?
+            m = _side_toward(pointy, (hd[0] - nd[0], hd[1] - nd[1]))
+            if _side_band(n, m, theirs, height_of, pointy, settings) is not None:
+                along.add(corner)
+    return Banded(out, along)
 
 
 def _cross(p, d, q, e):
@@ -201,11 +255,14 @@ def band_shapes(cx, cy, size, pointy, banded):
     """The polygons (flat x, y lists) that draw a hex's bands, `banded` as `bands`
     gives them: one per run of sides side by side (a hex banded all round in two), each
     from the hex's outline in to lines `share` x size inside it, mitered where two
-    bands meet. A band's free end keeps its full width and lies along the hex's next
-    side (12.06; Stage 11 narrowed it into the corner on the miter)."""
+    bands meet. A band keeps its full width to its end (12.06). Where it stops, its end
+    lies along the hex's next side at the corners in `banded.along`, and follows the
+    corner's miter at the others (13.00); a plain list of (side, share) has every end
+    along the next side, as 12.06 drew them."""
     if not banded:
         return []
     widths = dict(banded)
+    along = getattr(banded, "along", None)
     offsets = _corners.get((size, pointy))
     if offsets is None:
         if len(_corners) > 64:
@@ -222,10 +279,14 @@ def band_shapes(cx, cy, size, pointy, banded):
 
     def inner_corner(j):
         """Where the bands meet at corner j (between sides j - 1 and j): on the miter
-        when both sides have a band; at a free end, where the band's inner line meets
-        the other side itself (width 0), so the end lies along that side."""
+        when both sides have a band. At an end that lies along the next side, where the
+        band's inner line meets that side itself (width 0); at one that follows the
+        miter, where it meets the miter (the other side's inner line at the same
+        width)."""
         a, b = (j - 1) % 6, j % 6
         sa, sb = widths.get(a, 0.0), widths.get(b, 0.0)
+        if along is not None and j not in along and (sa == 0.0) != (sb == 0.0):
+            sa = sb = sa or sb
         return _cross(*inner_line(a, sa * size), *inner_line(b, sb * size))
 
     if len(widths) == 6:
