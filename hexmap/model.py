@@ -1009,6 +1009,9 @@ class Document:
         # The UI sets this to a function(kind) -> bool so that a mode can refuse edits
         # (Showcase refuses all of them). None allows everything.
         self.permits = None
+        # Who is editing (12.01): every Edit records it. The engine sets it to the
+        # person whose request is running; the old screen leaves it as the DM.
+        self.actor = "dm"
         for t in library_tags:
             t.scope, t.in_library = SCOPE_LIBRARY, True
             self.tags[t.id] = t
@@ -2960,7 +2963,7 @@ class Document:
         self._check(kind)
         if self._tx is not None:
             self.commit()
-        self._tx = Edit(label, merge_key, kind)
+        self._tx = Edit(label, merge_key, kind, who=self.actor)
         self._tx.view = self.sheet.key
 
     def commit(self):
@@ -2990,7 +2993,7 @@ class Document:
     # Closing the window keeps it (one undo step) or puts everything back.
     def start_rule_session(self):
         self.commit()
-        self._rule_session = Edit("Edit auto-tag rules", None, EDIT_LIBRARY)
+        self._rule_session = Edit("Edit auto-tag rules", None, EDIT_LIBRARY, who=self.actor)
         self._rule_session.view = self.sheet.key
 
     @contextmanager

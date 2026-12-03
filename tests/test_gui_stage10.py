@@ -1421,7 +1421,7 @@ class Stage10GuiTest(unittest.TestCase):
         self.assertTrue(all("(built-in)" in r for r in rows))
         # A built-in one: no Rename or Delete; Edit... offers a copy first.
         win.list.selection_clear(0, "end")
-        win.list.selection_set(2)   # Pink as Hell
+        win.list.selection_set(2)   # Pink as Hell (Dark), its name from Stage 12 (12.13)
         win._sync()
         self.assertIn("disabled", win.buttons["Rename..."].state())
         self.assertIn("disabled", win.buttons["Delete"].state())
@@ -1464,8 +1464,8 @@ class Stage10GuiTest(unittest.TestCase):
         finally:
             theme_editor.ThemeEditor = real_editor
         self.assertEqual(asked[0][0], "theme_copy")
-        self.assertIn("“Pink as Hell (copy)”", asked[0][1])
-        self.assertEqual(seen["name"], "Pink as Hell (copy)")
+        self.assertIn("“Pink as Hell (Dark) (copy)”", asked[0][1])
+        self.assertEqual(seen["name"], "Pink as Hell (Dark) (copy)")
         self.assertEqual(seen["preview accent"], "#ff8800", "the preview follows")
         self.assertEqual(seen["advanced"], "pack")
         self.assertTrue(seen["map_tag given"] and seen["map_tag back"])

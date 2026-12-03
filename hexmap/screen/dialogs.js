@@ -1,0 +1,116 @@
+// Message boxes and questions drawn by the screen, in the theme (12.02 on): a button
+// is {label, value, main, cancel, run}; Enter is the main button, Esc the cancel one.
+// `check`, a box's text ("Don't ask again"), adds a tick box under the text; the
+// answer is then [value, ticked].
+
+import { uiIcon, setIcon } from "./uiicons.js";
+
+export function messageBox(title, text, buttons, { check = null, plain = false } = {}) {
+  const shade = document.createElement("div");
+  shade.className = "hx-shade";
+  const box = document.createElement("div");
+  box.className = "hx-dialog";
+  box.setAttribute("role", "dialog");
+  box.setAttribute("aria-modal", "true");
+  const h = document.createElement("div");
+  h.className = "hx-dialog-title";
+  h.textContent = title;
+  box.appendChild(h);
+  if (text) {
+    const p = document.createElement("div");
+    p.className = "hx-dialog-text" + (plain ? " hx-plain" : "");
+    p.textContent = text;
+    box.appendChild(p);
+  }
+  let ticked = false;
+  if (check) {
+    const c = document.createElement("button");
+    c.type = "button";
+    c.className = "hx-check hx-dialog-check";
+    c.setAttribute("role", "checkbox");
+    c.setAttribute("aria-checked", "false");
+    const icon = uiIcon("ttk-check");
+    const label = document.createElement("span");
+    label.textContent = check;
+    c.append(icon, label);
+    c.addEventListener("click", () => {
+      ticked = !ticked;
+      c.setAttribute("aria-checked", ticked ? "true" : "false");
+      setIcon(icon, ticked ? "ttk-check-on" : "ttk-check");
+    });
+    box.appendChild(c);
+  }
+  const row = document.createElement("div");
+  row.className = "hx-dialog-buttons";
+  let main = null;
+  return new Promise((resolve) => {
+    const finish = (b) => {
+      shade.remove();
+      const value = b ? b.value : null;
+      resolve(check ? [value, ticked] : value);
+      if (b && b.run) b.run();
+    };
+    for (const b of buttons) {
+      const el = document.createElement("button");
+      el.type = "button";
+      el.className = "hx-button" + (b.main ? " hx-main" : "");
+      el.textContent = b.label;
+      el.addEventListener("click", () => finish(b));
+      row.appendChild(el);
+      if (b.main) main = el;
+    }
+    box.appendChild(row);
+    shade.appendChild(box);
+    document.body.appendChild(shade);
+    box.addEventListener("keydown", (e) => {
+      if (e.key === "Escape") {
+        const cancel = buttons.find((b) => b.cancel);
+        if (cancel) finish(cancel);
+      } else if (e.key === "Enter" || e.key === " ") {
+        // The keys' own work is kept from the browser (guard.js): a focused button or
+        // tick box is pressed here; otherwise Enter is the main button.
+        const a = document.activeElement;
+        if (a && a.closest && a.closest(".hx-dialog-buttons, .hx-dialog-check")) a.click();
+        else if (e.key === "Enter" && main) finish(buttons.find((b) => b.main));
+      }
+    });
+    (main || row.firstChild).focus();
+  });
+}
+
+// The one helper for every text box that appears (widgets.take_typing, 9.08): the
+// keyboard goes to it with its text selected, so what you type replaces it at once,
+// without clicking it. Done once it shows.
+export function takeTyping(box) {
+  requestAnimationFrame(() => {
+    if (!box.isConnected) return;
+    box.focus({ preventScroll: true });
+    if (typeof box.select === "function") box.select();
+  });
+}
+
+// The old screen's questions and warnings, word for word.
+
+// "Save changes to <name>?" (ui/dialogs.SaveChangesDialog): "save", "discard" or null.
+export function askSaveChanges(name) {
+  return messageBox(`Save changes to ${name}?`, "Your changes will be lost if you don't save them.", [
+    { label: "Save", value: "save", main: true },
+    { label: "Don't Save", value: "discard" },
+    { label: "Cancel", value: null, cancel: true },
+  ]);
+}
+
+// A question before something big, with "Don't ask again" (ui/dialogs.ConfirmDialog):
+// null for Cancel, else {skip: ticked}.
+export async function confirmBox(title, text, yes) {
+  const [value, ticked] = await messageBox(title, text, [
+    { label: yes, value: true, main: true },
+    { label: "Cancel", value: null, cancel: true },
+  ], { check: "Don't ask again", plain: true });
+  return value ? { skip: ticked } : null;
+}
+
+// A message with OK (messagebox.showerror / showwarning).
+export function tellBox(title, text) {
+  return messageBox(title, text, [{ label: "OK", value: true, main: true, cancel: true }]);
+}

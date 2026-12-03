@@ -1,0 +1,241 @@
+// What dev-tools/perf12.py times (12.03), measured by the screen itself: each row runs
+// its work several times and gives back the milliseconds from the start of the work to
+// the frame that shows it, per view (fitted, and zoomed in to 42 px as perf11.py).
+// Rows come with the steps that make them possible.
+
+const frame = () => new Promise((r) => requestAnimationFrame(() => r()));
+const ZOOMED = 42;
+
+export class Perf {
+  constructor(screen) {
+    this.screen = screen;   // window.hexplore
+    this.rows = {
+      open: () => this.open(),
+      pan: () => this.views((v) => this.pan(v)),
+      zoom: () => this.views((v) => this.zoom(v)),
+      hover: () => this.views(() => this.hover()),
+      paint: () => this.views(() => this.paint(false)),
+      stroke: () => this.views(() => this.paint(true)),
+      palette: () => this.palette(),
+      strip: () => this.strip(),
+    };
+  }
+
+  has(row) {
+    return row in this.rows;
+  }
+
+  async run(row) {
+    return this.rows[row]();
+  }
+
+  async setup(opts = {}) {
+    if (opts.labels) this.screen.map.setLabels(true);
+    await this.screen.settle();
+  }
+
+  // The time until the screen has drawn what the work changed.
+  async timed(work) {
+    const t = performance.now();
+    await work();
+    await this.screen.settle();
+    return performance.now() - t;
+  }
+
+  async views(fn) {
+    const map = this.screen.map;
+    const out = {};
+    for (const view of ["fitted", "zoomed"]) {
+      map.fit();
+      await this.screen.settle();
+      if (view === "zoomed") {
+        // Zoomed in to 42 px about the middle of the map, as perf11.py.
+        map.size = ZOOMED;
+        map.autoFit = false;
+        map.ox = map.cssW / 2 - this.centre(map)[0];
+        map.oy = map.cssH / 2 - this.centre(map)[1];
+        map.invalidateAll();
+        await this.screen.settle();
+      }
+      out[view] = await fn(view);
+    }
+    return out;
+  }
+
+  centre(map) {
+    const hs = map.hexes;
+    const h = hs[Math.floor(hs.length / 2)];
+    const s = map.size, p = map.pointy;
+    return p ? [s * Math.sqrt(3) * (h[0] + h[1] / 2), s * 1.5 * h[1]]
+      : [s * 1.5 * h[0], s * Math.sqrt(3) * (h[1] + h[0] / 2)];
+  }
+
+  // A pan step: 14 pixels, as perf11.py's, 120 of them one way then back (far enough
+  // for new strips of the map to be drawn). The time is the screen's own work for the
+  // step (as perf11.py times Tk's), the frame drawn now.
+  async pan() {
+    const map = this.screen.map;
+    const out = [];
+    for (let i = 0; i < 240; i++) {
+      const dx = i < 120 ? -14 : 14;
+      const t = performance.now();
+      map.panBy(dx, 0);
+      map.frameNow();
+      out.push(performance.now() - t);
+      await frame();
+    }
+    return out;
+  }
+
+  // A zoom step: the wheel one notch in or out about the middle: the map drawn sharp at
+  // the new zoom (the glide before it is left out: it only shows what is drawn).
+  async zoom() {
+    const map = this.screen.map;
+    const out = [];
+    for (let i = 0; i < 8; i++) {
+      const f = i % 2 ? 1 / 1.12 : 1.12;
+      const t = performance.now();
+      map.zoomTo(map.size * f, map.cssW / 2, map.cssH / 2);
+      map.endGlide();
+      map.frameNow();
+      out.push(performance.now() - t);
+      await frame();
+    }
+    return out;
+  }
+
+  // The pointer moved to another hex (12.14): the time until the outline, the hover
+  // window and the status bar show it (the engine's answer included). Nothing else is
+  // drawn: `drawn` counts the map's own drawing meanwhile (it should stay 0).
+  async hover() {
+    const h = this.screen, map = h.map;
+    const r = map.el.getBoundingClientRect();
+    const on = map.hexes.filter(([q, rr]) => {
+      const [x, y] = map.centerOf(q, rr);
+      return x > 20 && y > 20 && x < map.cssW - 20 && y < map.cssH - 20;
+    });
+    const out = [];
+    const before = map.stats.regions + map.stats.tiles;
+    for (let i = 0; i < 30; i++) {
+      const [q, rr] = on[Math.floor((i * 7919) % on.length)];
+      const [x, y] = map.centerOf(q, rr);
+      const t = performance.now();
+      map.el.dispatchEvent(new PointerEvent("pointermove", { clientX: r.left + x, clientY: r.top + y, bubbles: true }));
+      // The engine's answer in, then the marks drawn now (what the next frame does),
+      // as the other rows time the screen's own work rather than the display's frames.
+      for (let k = 0; k < 2000; k++) {
+        const c = h.hover.content;
+        if (c && c.h && c.h[0] === q && c.h[1] === rr) break;
+        await new Promise((res) => setTimeout(res, 0));
+      }
+      map.drawMarks();
+      out.push(performance.now() - t);
+      await frame();
+    }
+    out.drawn = map.stats.regions + map.stats.tiles - before;
+    return out;
+  }
+
+  // Painting (12.16): one hex painted with a click (`stroke` false), or the next hex of
+  // a stroke (a drag along a row of hexes): from the request to the hex drawn in its
+  // new paint (the engine's answer, its look and the map's part around it drawn now, as
+  // the pan row times its frame).
+  async paint(stroke) {
+    const h = this.screen, map = h.map, link = h.link;
+    const inView = ([q, r]) => {
+      const [x, y] = map.centerOf(q, r);
+      return x > 20 && y > 20 && x < map.cssW - 20 && y < map.cssH - 20;
+    };
+    const on = map.hexes.filter(inView);
+    const mid = on[Math.floor(on.length / 2)];
+    const row = on.filter(([, r]) => r === mid[1]).sort((a, b) => a[0] - b[0]).slice(0, 21);
+    const out = [];
+    const color = stroke ? "#3a5f8a" : null;
+    if (stroke) {
+      await link.request("swatch", { color });
+      await link.request("stroke.begin", { h: row[0] });
+    }
+    for (let i = 1; i < row.length; i++) {
+      const hx = stroke ? row[i] : on[Math.floor((i * 7919) % on.length)];
+      const c = color || `#${(0x203040 + i * 0x0b0907).toString(16).slice(-6)}`;
+      if (!stroke) await link.request("swatch", { color: c });
+      const key = `${hx[0]},${hx[1]}`;
+      const t = performance.now();
+      if (stroke) link.request("stroke.hex", { h: hx });
+      else {
+        link.request("stroke.begin", { h: hx });
+        link.request("stroke.end");
+      }
+      for (let k = 0; k < 2000 && map.look(key).s !== c; k++) {
+        await new Promise((r) => setTimeout(r, 0));
+      }
+      map.frameNow();
+      out.push(performance.now() - t);
+      await frame();
+    }
+    if (stroke) await link.request("stroke.end");
+    // Back as it was: the stroke is one step; the clicks are one each.
+    for (let i = stroke ? 1 : row.length - 1; i > 0; i--) await link.request("undo");
+    await h.settle();
+    return out;
+  }
+
+  // The Swatch Tool's palette switched (12.16): from the pick to the strip drawn with
+  // the new palette's chips (the engine's answer included). The first time a palette
+  // shows, its chips are drawn; later, the kept drawings are used.
+  async palette() {
+    const h = this.screen, sw = h.swatches;
+    h.frame.setTool("paint");
+    const out = [];
+    for (let i = 0; i < 8; i++) {
+      const id = i % 2 ? "pal_terrain" : "pal_underground";
+      const t = performance.now();
+      await h.link.request("palette", { id });
+      for (let k = 0; k < 500 && (!sw.strip || sw.strip.active !== id); k++) {
+        await new Promise((r) => setTimeout(r, 0));
+      }
+      out.push(performance.now() - t);
+      await frame();
+    }
+    return out;
+  }
+
+  // The Swatch Tool's strip drawn again (12.16; perf11's ui strip row): its chips kept,
+  // and `first`, the first draw (every chip drawn).
+  async strip() {
+    const h = this.screen, sw = h.swatches;
+    h.frame.setTool("paint");
+    await h.link.request("palette", { id: "pal_terrain" });
+    await h.settle();
+    const kept = [], first = [];
+    for (let i = 0; i < 20; i++) {
+      const t = performance.now();
+      sw.render();
+      kept.push(performance.now() - t);
+      await frame();
+    }
+    for (let i = 0; i < 5; i++) {
+      sw.chips.clear();
+      const t = performance.now();
+      sw.render();
+      first.push(performance.now() - t);
+      await frame();
+    }
+    return { kept, first };
+  }
+
+  async open() {
+    const h = this.screen;
+    const path = h.mapInfo && h.mapInfo.path;
+    if (!path) return null;
+    const out = [];
+    for (let i = 0; i < 3; i++) {
+      const before = h.snapshotsTaken();
+      out.push(await this.timed(async () => {
+        await h.link.request("open", { path });
+        while (h.snapshotsTaken() === before) await frame();
+      }));
+    }
+    return out;
+  }
+}

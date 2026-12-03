@@ -15,6 +15,10 @@
  * it shows Python's message. If no Python will do, it says how to get one.
  *
  * Built on Linux with Zig (see build.md); Unicode throughout (wWinMain).
+ *
+ * The same source builds "Click here to start (new screen).exe" when NEW_SCREEN is
+ * defined at build time: it starts main.py --new-screen (before whatever it was given)
+ * and logs to %TEMP%\Hexplore (new screen).log. Nothing else differs.
  */
 #define WIN32_LEAN_AND_MEAN
 #ifndef UNICODE          /* -municode defines it already */
@@ -28,7 +32,17 @@
 #include <wchar.h>
 
 #define TITLE L"Hexplore"
+#ifdef NEW_SCREEN
+#define LOG_NAME L"Hexplore (new screen).log"
+#define EXE_NAME L"Click here to start (new screen).exe"
+#define SCREEN_ARG L"--new-screen "
+#define RUN_ARG L" --new-screen"
+#else
 #define LOG_NAME L"Hexplore.log"
+#define EXE_NAME L"Click here to start.exe"
+#define SCREEN_ARG L""
+#define RUN_ARG L""
+#endif
 #define WATCH_MS 30000          /* how long the app is watched for an early error */
 #define CHECK_MS 20000          /* how long a Python may take to answer the check */
 #define MAX_CANDIDATES 48
@@ -284,7 +298,7 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE prev, PWSTR args, int show)
     _snwprintf(main_py, MAX_PATH * 2, L"%ls\\main.py", dir);
     main_py[MAX_PATH * 2 - 1] = 0;
     if (!file_exists(main_py)) {
-        message(L"main.py isn't next to this program.\n\nKeep \"Click here to start.exe\" "
+        message(L"main.py isn't next to this program.\n\nKeep \"" EXE_NAME L"\" "
                 L"in the Hexplore folder, next to main.py, and start it from there.",
                 MB_ICONERROR);
         return 1;
@@ -299,8 +313,8 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE prev, PWSTR args, int show)
         GetTempPathW(MAX_PATH, log);
         wcscat(log, LOG_NAME);
         out = open_log(log);
-        _snwprintf(cmd, BIG * 2, L"\"%ls\" %ls \"%ls\" %ls", candidates[i].exe,
-                   candidates[i].pre, main_py, passed_arguments());
+        _snwprintf(cmd, BIG * 2, L"\"%ls\" %ls \"%ls\" %ls%ls", candidates[i].exe,
+                   candidates[i].pre, main_py, SCREEN_ARG, passed_arguments());
         cmd[BIG * 2 - 1] = 0;
         p = start(candidates[i].exe, cmd, dir, out == INVALID_HANDLE_VALUE ? NULL : out);
         if (out != INVALID_HANDLE_VALUE)
@@ -325,6 +339,6 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE prev, PWSTR args, int show)
     message(L"Hexplore needs Python 3.9 or newer, with tkinter, and none was found on this "
             L"computer.\n\nInstall Python from python.org (tick \"Add python.exe to PATH\"), "
             L"then double-click this program again.\n\nOr open a terminal in this folder and "
-            L"run:  py main.py", MB_ICONWARNING);
+            L"run:  py main.py" RUN_ARG, MB_ICONWARNING);
     return 1;
 }

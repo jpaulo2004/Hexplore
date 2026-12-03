@@ -1,0 +1,336 @@
+// The Swatch Tool (12.16), as the old screen's (ui/swatch_strip.py, app.py's colors
+// row, map_view's strokes): its options row has the palette picker, the strip (Air and
+// Void, then the palette's swatches; it scrolls sideways when they don't all fit) and
+// the swatch in use. A click or drag paints, one undo step a stroke; Shift+click fills
+// the connected area of the same color; Shift+wheel picks the next or previous swatch;
+// right-drag pans. The rules, the placeholder names and auto-expand are the engine's.
+//
+// Every chip shows the icons a hex painted with it gets (its tags' pattern, the
+// swatch's own icons, its tag icon; patterns in patterns.mark_color's color), drawn with
+// the map's own icon code: 24 px chips, the hexagon 0.42 of the slot, 0.32 inside the
+// ring of the swatch in use. Air and Void keep their symbols; a photo swatch shows its
+// icons over its photo. Each chip is drawn once per swatch, size and theme.
+
+import { uiIcon, setIcon } from "./uiicons.js";
+import { SQRT3, hexLine } from "./hexmath.js";
+import { Pictures } from "./pictures.js";
+import { follow } from "./floating.js";
+
+export const SLOT = 24;            // a chip's side, px (the old strip's px(24))
+const BIG = 26;                    // the swatch in use, at the row's end (px(26))
+const RADIUS = 0.42, IN_RING = 0.32;
+const GAP = 2;
+
+function hexPath(g, cx, cy, r) {
+  g.beginPath();
+  for (let i = 0; i < 6; i++) {
+    const a = (60 * i - 30) * Math.PI / 180;
+    const x = cx + r * Math.cos(a), y = cy + r * Math.sin(a);
+    if (i) g.lineTo(x, y);
+    else g.moveTo(x, y);
+  }
+  g.closePath();
+}
+
+// The pointy hexagon of radius 1, for the patterns' clip (icons.js asks the map).
+function unitHex(clip) {
+  const p = new Path2D();
+  for (let i = 0; i < 6; i++) {
+    const a = (60 * i - 30) * Math.PI / 180;
+    if (i) p.lineTo(clip * Math.cos(a), clip * Math.sin(a));
+    else p.moveTo(clip * Math.cos(a), clip * Math.sin(a));
+  }
+  p.closePath();
+  return p;
+}
+
+export class SwatchTool {
+  // ctx: {frame, link, map, iconLayer, ask(op, args), themeId(), note(text)}
+  constructor(ctx) {
+    this.ctx = ctx;
+    this.frame = ctx.frame;
+    this.map = ctx.map;
+    this.strip = null;      // the engine's: {palettes, active, items}
+    this.paint = null;      // the engine's: {fill, link, color}
+    this.chips = new Map(); // key -> canvas, drawn once
+    this.drawn = 0;         // chips drawn, for the perf rows and the tests
+    this.pictures = new Pictures(() => this.photosCame());
+    this.buildRow();
+  }
+
+  // ------------------------------------------------------------ the options row
+  buildRow() {
+    const tips = this.frame.tips;
+    const row = this.row = document.createElement("div");
+    row.className = "hx-swatch-row";
+    // The palette picker: a dropdown of the palettes.
+    const pick = this.picker = document.createElement("button");
+    pick.type = "button";
+    pick.className = "hx-combo";
+    this.pickerName = document.createElement("span");
+    this.pickerName.className = "hx-combo-text";
+    pick.append(this.pickerName, uiIcon("ttk-combo-arrow"));
+    pick.addEventListener("click", () => this.openPicker());
+    tips.add(pick, "The palette the strip shows");
+    // The strip, with its arrows when it scrolls.
+    const strip = this.stripEl = document.createElement("div");
+    strip.className = "hx-strip";
+    this.leftArrow = this.arrow("chevron-left", -1);
+    this.rightArrow = this.arrow("chevron-right", 1);
+    this.track = document.createElement("div");
+    this.track.className = "hx-strip-track";
+    this.inner = document.createElement("div");
+    this.inner.className = "hx-strip-inner";
+    this.track.appendChild(this.inner);
+    strip.append(this.leftArrow, this.track, this.rightArrow);
+    this.track.addEventListener("wheel", (e) => {
+      e.preventDefault();
+      this.scrollBy((e.deltaY || e.deltaX) > 0 ? 1 : -1);
+    }, { passive: false });
+    this.track.addEventListener("scroll", () => this.arrows());
+    new ResizeObserver(() => this.arrows()).observe(this.track);
+    // The swatch in use.
+    this.current = document.createElement("span");
+    this.current.className = "hx-current-swatch";
+    tips.add(this.current, "The color the Swatch Tool paints with");
+    row.append(pick, strip, this.current);
+    this.frame.addToolRow("paint", row);
+  }
+
+  arrow(icon, dir) {
+    const b = document.createElement("button");
+    b.type = "button";
+    b.className = "hx-strip-arrow hx-hidden";
+    b.appendChild(uiIcon(icon));
+    b.addEventListener("click", () => this.scrollBy(3 * dir));
+    this.frame.tips.add(b, dir < 0 ? "Scroll the strip left" : "Scroll the strip right");
+    return b;
+  }
+
+  scrollBy(steps) {
+    this.track.scrollLeft += steps * (SLOT + GAP);
+    this.arrows();
+  }
+
+  // The arrows show only while the strip doesn't fit.
+  arrows() {
+    const t = this.track;
+    const need = t.scrollWidth > t.clientWidth + 2;
+    this.leftArrow.classList.toggle("hx-hidden", !need);
+    this.rightArrow.classList.toggle("hx-hidden", !need);
+  }
+
+  openPicker() {
+    if (!this.strip) return;
+    const menu = this.frame.menubar;
+    const r = this.picker.getBoundingClientRect();
+    menu.close();
+    menu.popup(this.strip.palettes.map(([id, name]) => ({
+      label: name, radio: () => this.strip.active === id,
+      run: () => this.ctx.ask("palette", { id }),
+    })), r.left, r.bottom, null);
+  }
+
+  // ------------------------------------------------------------ the engine's
+  load(strip, paint) {
+    if (strip) this.strip = strip;
+    if (paint !== undefined) this.paint = paint;
+    this.render();
+  }
+
+  items() {
+    return this.strip ? this.strip.items : [];
+  }
+
+  // The item the Swatch Tool paints with (the swatch it links to; Air or Void; a
+  // custom color marks swatches of its color).
+  isActive(it) {
+    const p = this.paint;
+    if (!p) return false;
+    if (it.kind === "air" || it.kind === "void") return p.fill === it.kind;
+    if (p.link) return p.link[0] === this.strip.active && p.link[1] === it.id;
+    return it.kind === "color" && it.fill === p.fill;
+  }
+
+  render() {
+    const s = this.strip;
+    if (!s) return;
+    const pal = s.palettes.find(([id]) => id === s.active);
+    this.pickerName.textContent = pal ? pal[1] : "";
+    const els = [];
+    s.items.forEach((it, i) => {
+      const el = document.createElement("div");
+      el.className = "hx-chip";
+      el.dataset.index = String(i);
+      el.dataset.kind = it.kind;
+      if (it.id) el.dataset.swatch = it.id;
+      const active = this.isActive(it);
+      if (active) el.classList.add("hx-chosen");
+      if (it.kind === "air" || it.kind === "void") {
+        const icon = uiIcon(it.kind, { second: true });
+        if (active) icon.classList.add("hx-chosen");
+        el.appendChild(icon);
+      } else {
+        if (active) el.appendChild(uiIcon("swatch-ring"));
+        el.appendChild(this.chip(it, SLOT, active));
+      }
+      el.addEventListener("click", () => this.pick(it));
+      el.addEventListener("pointerenter", () => this.frame.setHover(it.text));
+      el.addEventListener("pointerleave", () => this.frame.setHover(null));
+      this.frame.tips.add(el, it.text);
+      els.push(el);
+    });
+    this.inner.replaceChildren(...els);
+    this.drawCurrent();
+    this.arrows();
+  }
+
+  // The chip of item `it`: a canvas, drawn once per swatch, size and theme.
+  chip(it, size, active) {
+    const dpr = window.devicePixelRatio || 1;
+    const key = JSON.stringify([it.kind, it.fill, it.icons, size, active, dpr, this.ctx.themeId()]);
+    let c = this.chips.get(key);
+    if (c && !(it.kind === "photo" && !c.photoDrawn && this.pictures.get(it.fill.p))) {
+      return c.cloneable ? this.copy(c) : c;
+    }
+    c = document.createElement("canvas");
+    c.width = Math.round(size * dpr);
+    c.height = Math.round(size * dpr);
+    c.style.width = `${size}px`;
+    c.style.height = `${size}px`;
+    const g = c.getContext("2d");
+    g.scale(dpr, dpr);
+    const r = size * (active ? IN_RING : RADIUS);
+    const cx = size / 2, cy = size / 2;
+    hexPath(g, cx, cy, r);
+    if (it.kind === "photo") {
+      g.fillStyle = it.fill.a;
+      g.fill();
+      const img = this.pictures.get(it.fill.p);
+      if (img) {
+        g.save();
+        g.clip();
+        const k = Math.max((SQRT3 * r) / img.naturalWidth, (2 * r) / img.naturalHeight);
+        g.translate(cx, cy);
+        g.drawImage(img, -img.naturalWidth * k / 2, -img.naturalHeight * k / 2,
+          img.naturalWidth * k, img.naturalHeight * k);
+        g.restore();
+        c.photoDrawn = true;
+      }
+    } else {
+      g.fillStyle = it.fill;
+      g.fill();
+    }
+    this.drawIcons(g, it.icons || [], cx, cy, r, dpr);
+    this.drawn += 1;
+    c.cloneable = true;
+    this.chips.set(key, c);
+    return this.copy(c);
+  }
+
+  // A chip canvas can be in one place only: each use gets a copy of the drawing.
+  copy(src) {
+    const c = document.createElement("canvas");
+    c.width = src.width;
+    c.height = src.height;
+    c.style.width = src.style.width;
+    c.style.height = src.style.height;
+    c.getContext("2d").drawImage(src, 0, 0);
+    return c;
+  }
+
+  // The swatch's icons, with the map's icon code, on a pointy hex of radius r.
+  drawIcons(g, icons, cx, cy, r, dpr) {
+    const layer = this.ctx.iconLayer;
+    const map = layer.map;
+    const saved = { wt: map.wt, hexShape: map.hexShape };
+    map.wt = { dpr, rect: [0, 0, 0, 0] };
+    map.hexShape = (clip) => unitHex(clip);
+    try {
+      for (const [id, color] of icons) {
+        const d = layer.table.get(id);
+        if (d) layer.drawIcon(g, d, id, cx, cy, r, color, 1, 1);
+      }
+    } finally {
+      map.wt = saved.wt;
+      map.hexShape = saved.hexShape;
+      g.setTransform(dpr, 0, 0, dpr, 0, 0);
+    }
+  }
+
+  photosCame() {
+    this.render();
+  }
+
+  drawCurrent() {
+    const p = this.paint;
+    if (!p) {
+      this.current.replaceChildren();
+      return;
+    }
+    const it = this.currentItem();
+    if (it && (it.kind === "air" || it.kind === "void")) {   // its symbol
+      this.current.replaceChildren(uiIcon(it.kind));
+      return;
+    }
+    this.current.replaceChildren(this.chip(it || { kind: "color", fill: p.color, icons: [] }, BIG, false));
+  }
+
+  currentItem() {
+    return this.items().find((it) => this.isActive(it)) || null;
+  }
+
+  // ------------------------------------------------------------ picking
+  pick(it) {
+    if (it.kind === "air" || it.kind === "void") this.ctx.ask("swatch", { special: it.kind });
+    else this.ctx.ask("swatch", { palette: this.strip.active, swatch: it.id });
+    if (this.frame.tool !== "paint") this.frame.setTool("paint");
+  }
+
+  // Shift+wheel: the next (+1) or previous (-1) swatch, wrapping round (app.step_swatch).
+  step(delta) {
+    const items = this.items();
+    if (!items.length) return;
+    let i = items.findIndex((it) => this.isActive(it));
+    if (i < 0) {
+      const p = this.paint;
+      i = p ? items.findIndex((it) => it.kind === "color" && it.fill === p.fill) : -1;
+      if (i < 0) i = delta > 0 ? -1 : 0;
+    }
+    const n = (i + delta + items.length) % items.length;
+    this.pick(items[n]);
+    const el = this.inner.children[n];
+    if (el) el.scrollIntoView({ block: "nearest", inline: "nearest" });
+  }
+
+  // The hover outline's color while painting.
+  outlineColor() {
+    return this.paint ? this.paint.color : null;
+  }
+
+  // ------------------------------------------------------------ painting
+  down(e, x, y) {
+    const map = this.map;
+    const h = map.hexAt(x, y);
+    if (e.shiftKey) {   // Shift+click fills (8.07); the rest of the drag does nothing
+      if (map.has(h[0], h[1])) this.ctx.ask("fill", { h });
+      return;
+    }
+    const link = this.ctx.link;
+    link.request("stroke.begin", { h }).then((r) => this.said(r)).catch(() => {});
+    let last = h;
+    const r = map.el.getBoundingClientRect();
+    follow(e, (ev) => {
+      const at = map.hexAt(ev.clientX - r.left, ev.clientY - r.top);
+      if (at[0] === last[0] && at[1] === last[1]) return;
+      last = at;
+      link.request("stroke.hex", { h: at }).then((res) => this.said(res)).catch(() => {});
+    }, () => {
+      link.request("stroke.end").catch(() => {});
+    });
+  }
+
+  said(r) {
+    if (r && r.value && r.value.note) this.ctx.note(r.value.note);
+  }
+}

@@ -1265,11 +1265,17 @@ class Step1112ShadowsTest(unittest.TestCase):
                                2 / math.sin(math.radians(60)), places=6)
         self.assertAlmostEqual(math.atan2(inner[1], inner[0]),
                                math.atan2(corner[1], corner[0]), places=6)
-        # A free end follows the miter too, narrowing into the corner.
+        # A free end keeps its full width and lies along the next side (12.06; Stage 11
+        # narrowed it into the corner on the miter).
         one = band_shapes(0, 0, 10, True, [(0, 0.2)])
         p = list(zip(one[0][0::2], one[0][1::2]))
-        self.assertAlmostEqual(math.atan2(p[-1][1], p[-1][0]), math.atan2(p[0][1], p[0][0]),
-                               places=6)
+        c = corner_offsets(10, True)
+        for outer, inner, side_end in ((p[0], p[-1], c[5]), (p[1], p[2], c[2])):
+            # inner lies on the line from the outer corner along the unbanded side
+            dx, dy = side_end[0] - outer[0], side_end[1] - outer[1]
+            ix, iy = inner[0] - outer[0], inner[1] - outer[1]
+            self.assertAlmostEqual(dx * iy - dy * ix, 0.0, places=6)
+            self.assertAlmostEqual(math.hypot(ix, iy), 2 / math.sin(math.radians(60)), places=6)
         # Apart: a shape each; all round: two shapes meeting at their ends.
         self.assertEqual(len(band_shapes(0, 0, 10, True, [(0, .1), (2, .1), (4, .1)])), 3)
         ring = band_shapes(0, 0, 10, False, [(k, 0.1 + 0.02 * k) for k in range(6)])
@@ -1855,18 +1861,18 @@ class Step1116InheritedIconsTest(unittest.TestCase):
 
 
 class Step1117LauncherTest(unittest.TestCase):
-    """11.17: the launcher rebuilt for Stage 11, and what a saved map says it came from."""
+    """11.17: the launcher rebuilt for its stage, and what a saved map says it came from
+    (Stage 12 checks which, 12.17)."""
 
     EXE = os.path.join(ROOT, "Click here to start.exe")
 
-    def test_the_source_names_stage_11(self):
+    def test_the_source_names_a_stage(self):
         rc = source("launcher", "launcher.rc")
-        for needed in ("FILEVERSION 11,0,0,0", "PRODUCTVERSION 11,0,0,0",
-                       '"FileDescription", "Hexplore launcher (Stage 11)"',
-                       '"FileVersion", "11.0 (Stage 11)"', '"ProductVersion", "Stage 11"'):
+        for needed in ("FILEVERSION ", "PRODUCTVERSION ",
+                       '"FileDescription", "Hexplore launcher (Stage ',
+                       '"FileVersion", "', '"ProductVersion", "Stage '):
             self.assertIn(needed, rc)
-        self.assertNotIn("Stage 10", rc)
-        self.assertIn('name="Hexplore.Launcher" version="11.0.0.0"',
+        self.assertIn('name="Hexplore.Launcher" version="',
                       source("launcher", "launcher.manifest"))
         self.assertIn('LOG_NAME L"Hexplore.log"', source("launcher", "launcher.c"))
 
@@ -1884,16 +1890,15 @@ class Step1117LauncherTest(unittest.TestCase):
             for entry in info:
                 for table in getattr(entry, "StringTable", []):
                     strings.update({k.decode(): v.decode() for k, v in table.entries.items()})
-        self.assertEqual(strings.get("FileDescription"), "Hexplore launcher (Stage 11)")
-        self.assertEqual(strings.get("ProductVersion"), "Stage 11")
-        self.assertEqual(pe.VS_FIXEDFILEINFO[0].FileVersionMS >> 16, 11)
+        self.assertTrue(strings.get("FileDescription", "").startswith("Hexplore launcher (Stage "))
+        self.assertTrue(strings.get("ProductVersion", "").startswith("Stage "))
 
-    def test_a_saved_map_names_stage_11(self):
-        self.assertEqual(storage.APP_NAME, "Hexplore (stage 11)")
+    def test_a_saved_map_names_its_stage(self):
+        self.assertTrue(storage.APP_NAME.startswith("Hexplore (stage "))
         d = Document(starter_library())
         d.new_map(GridSpec("Rectangle", True, 4, 3))
         raw = json.loads(storage.map_json_bytes(d).decode("utf-8"))
-        self.assertEqual((raw["app"], raw["version"]), ("Hexplore (stage 11)", 2))
+        self.assertEqual((raw["app"], raw["version"]), (storage.APP_NAME, 2))
 
 
 if __name__ == "__main__":

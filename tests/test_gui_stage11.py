@@ -1472,13 +1472,14 @@ class Stage11GuiTest(unittest.TestCase):
         self.assertIn("tags: []", out.stdout, out.stderr)
         self.assertIn("icons: ['mountain']", out.stdout, out.stderr)
         self.assertIn("shading: True True", out.stdout, out.stderr)
-        # Saved from this window, a map names Stage 11 (the file stays version 2).
+        # Saved from this window, a map names its stage (the file stays version 2;
+        # Stage 12 checks which, 12.17).
         self.fresh_map(self.GridSpec("Rectangle", True, 4, 3))
         saved = os.path.join(TMP, "Stage 11 map.hexmap")
         storage.write_map(saved, self.app.doc)
         with zipfile.ZipFile(saved) as zf:
             got = jsonlib.loads(zf.read(storage.MAP_ENTRY).decode("utf-8"))
-        self.assertEqual((got["app"], got["version"]), ("Hexplore (stage 11)", 2))
+        self.assertEqual((got["app"], got["version"]), (storage.APP_NAME, 2))
 
     # ------------------------------------------------------------ the end
     def test_11_99_settings_survive_a_restart(self):

@@ -18,7 +18,7 @@ from .images import IMAGE_PREFIX, ImageLayer, ImageView
 from .palettes import Palette
 from .paths import Path, PathStyle
 from .route_palettes import RoutePalette, stage9_palette
-from .themes import BUILTIN_IDS, Theme
+from .themes import EVERY_BUILTIN_IDS, Theme
 from .photos import MAP_PREFIX
 from .model import (SCOPE_LIBRARY, SCOPE_MAP, Cell, FieldRule, GridSpec, MapData, Tag,
                     normalize_color, starter_library)
@@ -33,7 +33,7 @@ KNOWN_MAP_KEYS = ("format", "version", "app", "grid", "tags", "priority", "cells
                   "active_palette", "rules", "placeholder", "movement", "levels", "scales",
                   "base_scale", "icon_palettes", "active_icon_palette", "image_layers", "paths",
                   "path_styles", "route_palettes", "field_rules")
-APP_NAME = "Hexplore (stage 11)"
+APP_NAME = "Hexplore (stage 12)"
 RULE_LIBRARY_FORMAT = "hexmap-rule-library"
 PALETTE_FORMAT = "hexmap-palette"
 PALETTE_LIBRARY_FORMAT = "hexmap-palette-library"
@@ -586,7 +586,7 @@ class ThemeFile:
         try:
             with open(self.path, "r", encoding="utf-8") as f:
                 d = json.load(f)
-            themes, seen = [], set(BUILTIN_IDS)
+            themes, seen = [], set(EVERY_BUILTIN_IDS)
             for item in d["themes"]:
                 t = Theme.from_dict(item)
                 if t is not None and t.id not in seen:

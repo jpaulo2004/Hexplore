@@ -15,8 +15,11 @@ _edit_ids = itertools.count(1)
 class Edit:
     """One undoable step."""
 
-    def __init__(self, label, merge_key=None, kind=None):
+    def __init__(self, label, merge_key=None, kind=None, who=None):
         self.id = next(_edit_ids)
+        # The person who made it (12.01): every Edit records it, ready for online play,
+        # where the DM's Ctrl+Z undoes only the DM's own changes.
+        self.who = who
         self.label = label
         self.merge_key = merge_key
         self.kind = kind  # what the step changes (model.EDIT_KINDS); modes allow some kinds

@@ -156,7 +156,9 @@ class Step1002NamesTest(unittest.TestCase):
     # internal field list.
     OTHER_LINKS = ("Link icon to", "Link rule to library", "linked file", "web link",
                    "links them to", "linked copies", "file or link", "paint link parts")
-    INTERNAL = {"path styles"}   # model.EDIT_PATH_STYLES, an edit kind's id
+    # model.EDIT_PATH_STYLES, an edit kind's id; Windows' registry key where Edge's
+    # place is found (app_window.py, Stage 12), which nobody reads.
+    INTERNAL = {"path styles", "SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\App Paths\\"}
 
     def test_no_old_words(self):
         import re
@@ -1135,10 +1137,12 @@ class Step1013ThemesTest(unittest.TestCase):
 class Step1014BuiltinThemesTest(unittest.TestCase):
     """10.14: the twelve built-in themes, readable; the default, once."""
 
-    NAMES = ["Color No. 216-190-216", "Claude Classic", "Pink as Hell", "Balaclavas Are Forever",
-             "Waterlogged Lab Coat", "The Value of Teamwork", "Mann Co. Orange", "Team Spirit",
-             "The Bitter Taste of Defeat and Lime", "A Distinctive Lack of Hue",
-             "Peculiarly Drab Tincture", "A Mann's Mint"]
+    # Stage 12 (12.13) names five of them "(Dark)", beside their light twins.
+    NAMES = ["Color No. 216-190-216", "Claude Classic", "Pink as Hell (Dark)",
+             "Balaclavas Are Forever", "Waterlogged Lab Coat (Dark)", "The Value of Teamwork",
+             "Mann Co. Orange", "Team Spirit", "The Bitter Taste of Defeat and Lime",
+             "A Distinctive Lack of Hue (Dark)", "Peculiarly Drab Tincture (Dark)",
+             "A Mann's Mint (Dark)"]
 
     def test_the_twelve_in_order(self):
         from hexmap import themes

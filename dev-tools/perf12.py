@@ -1,0 +1,160 @@
+"""perf12.py N [rows...] [--theme ID] [--out FILE]: the new screen's timings in headless
+Google Chrome (12.03), on the map perf11.py times the old screen on (an N x N map,
+biome tags with their Stage 6 colors, so every hex is patterned by its tag (11.15), a
+star icon on every 7th hex, labels on), with drop shadows and hex borders on, in a
+1366 x 768 window, fitted and zoomed in to 42 px. Run it beside
+`perf11.py APP_DIR N plain` (and the other rows) on the same machine; 2,500 hexes is
+N=50, 10,000 is N=100.
+
+Rows (each the median of several, in ms; the screen measures them itself, from the
+event to the frame drawn, `hexplore.perf` in hexmap/screen/perf.js):
+- start: from the engine starting (user_data and the map loaded) to the map drawn in
+  the page (the browser already running);
+- open: opening the map again (File > Open's work: the engine loads it, the screen
+  gets the snapshot and draws it);
+- pan, zoom, hover, paint, stroke: a pan step (14 pixels), a zoom step, the pointer
+  moved to another hex, painting one hex, and one hex of a stroke (12.04 on);
+- palette, strip: switching the Swatch Tool's palette, and scrolling its strip (12.16).
+A row the screen can't measure yet prints "-".
+"""
+
+import os
+import shutil
+import statistics
+import sys
+import tempfile
+import time
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+ROOT = os.path.dirname(HERE)
+sys.path.insert(0, ROOT)
+sys.path.insert(0, os.path.join(ROOT, "tests"))
+
+from chrome import CHROME, Browser  # noqa: E402
+
+CLASSIC_LOOKS = {"t_ocean": "#3d6fb0", "t_grassland": "#9cc35b", "t_forest": "#3e8a45",
+                 "t_desert": "#e0c27a", "t_mountain": "#8c7b6b", "t_swamp": "#6b7a45"}
+ROWS = ("start", "open", "pan", "zoom", "hover", "paint", "stroke", "palette", "strip")
+
+
+def make_map(n, path):
+    """perf11.py's map, saved as a .hexmap."""
+    from hexmap import storage
+    from hexmap.model import Document, GridSpec, starter_library
+    doc = Document(starter_library())
+    doc.new_map(GridSpec("Rectangle", True, n, n))
+    for tid, color in CLASSIC_LOOKS.items():
+        doc.tags[tid].color, doc.tags[tid].advanced = color, True
+    doc._invalidate_tags()
+    biomes = list(CLASSIC_LOOKS)
+    hexes = list(doc.grid_order)
+    doc.begin("setup", kind="tags")
+    for h in hexes:
+        doc.assign_tag([h], biomes[(h[0] // 3 + h[1] // 4) % len(biomes)])
+    doc.commit()
+    doc.place_icon([h for i, h in enumerate(hexes) if i % 7 == 0], doc.palette_icon("p_star"))
+    storage.write_map(path, doc)
+
+
+def classic_looks(engine):
+    """The biome tags' Stage 6 colors, as perf11.py switches them on in the app (a map
+    takes its library tags' looks from the library, so they are set in the engine)."""
+    from hexmap.model import Change
+
+    def run(e):
+        doc = e.doc
+        for tid, color in CLASSIC_LOOKS.items():
+            doc.tags[tid].color, doc.tags[tid].advanced = color, True
+        doc._invalidate_tags()
+        doc._emit(Change(tags=True))
+    engine.call(run)
+
+
+def main():
+    args = sys.argv[1:]
+    out = None
+    if "--out" in args:
+        i = args.index("--out")
+        out = args[i + 1]
+        del args[i:i + 2]
+    theme = None
+    if "--theme" in args:
+        i = args.index("--theme")
+        theme = args[i + 1]
+        del args[i:i + 2]
+    n = int(args[0])
+    rows = [r for r in args[1:] if r in ROWS] or list(ROWS)
+    if CHROME is None:
+        sys.exit("perf12 needs Google Chrome")
+    tmp = tempfile.mkdtemp(prefix="perf12-")
+    os.environ["HEXMAP_USER_DATA"] = os.path.join(tmp, "user_data")
+    os.makedirs(os.environ["HEXMAP_USER_DATA"])
+    from hexmap.settings import Settings
+    s = Settings()
+    s.set("elevation_shading", True)
+    s.set("gaps", {"paint": True, "annotate": False, "showcase": False})
+    # The paint and stroke rows time painting: a stroke starting at the map's edge would
+    # otherwise grow the map (Auto-expand Canvas) and time that too.
+    s.set("auto_expand", False)
+    if theme:
+        s.set("theme", theme)
+    s.save()
+    map_path = os.path.join(tmp, f"perf{n}.hexmap")
+    make_map(n, map_path)
+    from hexmap.door import Engine
+    from hexmap.server import Door
+    browser = Browser()
+    results = {}
+    try:
+        t0 = time.perf_counter()
+        engine = Engine(path=map_path).start()
+        classic_looks(engine)
+        door = Door(engine).start()
+        page = browser.new_page(door.url, (1366, 768))
+        page.wait("hexplore.ready && hexplore.ready()", timeout=120)
+        page.settle(120)
+        results["start"] = [(time.perf_counter() - t0) * 1000]
+        page.eval("hexplore.perf && hexplore.perf.setup && hexplore.perf.setup({labels: true})")
+        page.settle(60)
+        for row in rows:
+            if row == "start":
+                continue
+            if row == "open":   # opening takes the library's looks again: put them back after
+                got = page.eval("hexplore.perf.run('open')", timeout=300)
+                results[row] = got
+                classic_looks(engine)
+                page.settle(120)
+                continue
+            got = page.eval(f"hexplore.perf && hexplore.perf.has('{row}') ? "
+                            f"hexplore.perf.run('{row}') : null", timeout=300)
+            if got is not None:
+                results[row] = got
+        errors = list(page.errors)
+        page.close()
+        door.stop()
+        engine.stop()
+    finally:
+        browser.close()
+        shutil.rmtree(tmp, ignore_errors=True)
+    lines = []
+    for row in rows:
+        got = results.get(row)
+        if got is None:
+            lines.append(f"{n * n:>6} {row:8} -")
+        elif isinstance(got, dict):   # {view: [ms...]}
+            parts = [f"{view} {statistics.median(v):6.1f}/{max(v):6.1f}"
+                     for view, v in got.items() if v]
+            lines.append(f"{n * n:>6} {row:8} " + "  ".join(parts) + " ms (median/max)")
+        else:
+            lines.append(f"{n * n:>6} {row:8} {statistics.median(got):7.1f} ms")
+    text = "\n".join(lines)
+    print(text, flush=True)
+    if errors:
+        print("console errors:", errors, file=sys.stderr)
+    if out:
+        with open(out, "a", encoding="utf-8") as f:
+            f.write(text + "\n")
+
+
+if __name__ == "__main__":
+    main()

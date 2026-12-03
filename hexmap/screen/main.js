@@ -1,0 +1,490 @@
+// The new screen. 12.01: it connects to the engine. 12.02: the app window's part.
+// 12.03: what the test bench asks of it (ready, settle). 12.04: the map. 12.10: the
+// frame around it (menus, toolbar, left panel, status bar).
+import { Link } from "./link.js";
+import { Guard } from "./guard.js";
+import { AppWindow } from "./window.js";
+import { messageBox, askSaveChanges, confirmBox, tellBox } from "./dialogs.js";
+import { applyTheme } from "./theme.js";
+import { Perf } from "./perf.js";
+import { MapView } from "./map.js";
+import { Commands } from "./commands.js";
+import { Keys, specOf } from "./keys.js";
+import { IconLayer } from "./icons.js";
+import { RouteLayer } from "./routes.js";
+import { ImageLayer } from "./images.js";
+import { Frame } from "./frame.js";
+import { HoverWindow, ROUTE_KINDS } from "./hover.js";
+import { SelectTool } from "./select.js";
+import { SwatchTool } from "./swatches.js";
+import { Section, legendHex } from "./panels.js";
+import { iconsLoading } from "./uiicons.js";
+import { HOVER_OUTLINE } from "./colors.js";
+
+export const link = new Link();
+const commands = new Commands();
+const keys = new Keys(commands);
+let settings = {};
+const pending = new Map();   // key -> {value}: set here, not yet back from the engine
+
+// Settings from the engine, with the ones this screen set and the engine hasn't
+// answered yet kept as set here.
+function withPending(got) {
+  const out = Object.assign({}, got);
+  for (const [key, mine] of [...pending]) {
+    if (JSON.stringify(got[key]) === mine.value) pending.delete(key);
+    else out[key] = JSON.parse(mine.value);
+  }
+  return out;
+}
+const app = document.getElementById("app");
+const frame = new Frame(app, {
+  link, commands, ask: (op, args) => ask(op, args),
+  keyLabel: (cid) => keys.label(cid), menuKey: (cid) => keys.label(cid, true),
+  settings: () => settings,
+  setSetting: (key, value) => {
+    settings = Object.assign({}, settings, { [key]: value });
+    // Kept as set here until the engine says so too: settings it sends meanwhile, from
+    // before this one, don't take it back.
+    const mine = { value: JSON.stringify(value) };
+    pending.set(key, mine);
+    link.request("setting", { key, value }).then((r) => {
+      if (r && !r.ok && pending.get(key) === mine) pending.delete(key);
+    }).catch(() => {});
+  },
+});
+commands.currentTool = () => frame.tool;
+const dialogOpen = () => !!document.querySelector(".hx-shade");
+const guard = new Guard((e, typing) => {
+  if (frame.menubar.isOpen()) {   // an open menu takes the keys
+    frame.menubar.key(e);
+    return;
+  }
+  if (dialogOpen()) return;       // so does a question
+  // F10 opens the first menu, as Tk does today, unless the person gave F10 a command
+  // (Southpaw's Showcase mode is F10).
+  if (!typing && e.key === "F10" && !e.ctrlKey && !e.altKey && !e.shiftKey && !e.metaKey
+      && !keys.lookup(specOf(e), frame.tool)) {
+    frame.menubar.openTop(0, true);
+    return;
+  }
+  keys.handle(e, typing);
+});
+const appWindow = new AppWindow(link, { messageBox });
+const map = new MapView(frame.mapHost, { link });
+const hover = new HoverWindow({
+  frame, link, map, settings: () => settings,
+  setSetting: (k, v) => frame.setSetting(k, v),
+  flash: (text) => frame.flash(text),
+  onGo: (r) => {
+    if (!r) return;
+    if (r.value && r.value.note) note(r.value.note);
+    if (r.value && r.value.center) map.centerOn(r.value.center[0], r.value.center[1]);
+  },
+});
+map.hoverHeld = () => !!document.querySelector(".hx-float.hx-dragging, .hx-divider.hx-dragging");
+frame.onReset = () => hover.reset();
+const select = new SelectTool({
+  map, link,
+  onChange: () => {
+    selected = select.sel.hexes.size;
+    statusRight();
+    hover.refresh();   // the distance from the selected hex
+  },
+});
+// The marks, bottom first: the selection, the line from it, the hover outline, the box.
+map.marks.splice(1, 0, (g) => select.drawLine(g));
+map.onLeftDown = (e, x, y) => {
+  if (frame.tool === "select") select.down(e, x, y);
+  else if (frame.tool === "paint") swatches.down(e, x, y);
+};
+map.onShiftWheel = (dir) => {
+  if (frame.tool === "paint") swatches.step(dir);
+};
+
+// The left panel's "Overlays on selected hex" (Neighbors and Line to cursor; Range comes
+// later), as the old screen's section (stashed at first, as there).
+const overlays = new Section(frame, "Overlays on selected hex", "overlays", {
+  settings: () => settings, setSetting: (k, v) => frame.setSetting(k, v) });
+const OVERLAY_TIPS = { neighbors: "Outline the six hexes around the selected hex",
+  line: "Draw the hexes in a line from the selected hex to the pointer" };
+for (const [key, color, text] of [["neighbors", "#4fd1c5", "Neighbors"], ["line", "#ff7a7a", "Line to cursor"]]) {
+  const row = document.createElement("div");
+  row.className = "hx-overlay-row";
+  const box = frame.checkbox(text, () => {
+    select.overlays[key] = !select.overlays[key];
+    box.set(select.overlays[key]);
+    map.marksChanged();
+  });
+  box.el.dataset.overlay = key;
+  frame.tips.add(box.el, OVERLAY_TIPS[key]);
+  row.append(legendHex(color), box.el);
+  overlays.body.appendChild(row);
+}
+const icons = new IconLayer(map);
+const swatches = new SwatchTool({
+  frame, link, map, iconLayer: icons, ask: (op, args) => ask(op, args),
+  themeId: () => (theme ? theme.id : ""), note: (t) => note(t),
+});
+// The hover outline: white with Select; the paint's color with the Swatch Tool.
+hover.outlineColor = () => (frame.tool === "paint" ? swatches.outlineColor() || HOVER_OUTLINE : HOVER_OUTLINE);
+frame.on("tool", () => map.marksChanged());
+const routes = new RouteLayer(map, link);
+const images = new ImageLayer(map);
+map.reachOf = () => icons.reach;
+let snapshots = 0;
+let mapInfo = null;
+let selected = 0;
+let themes = [];      // View > Theme's choices (12.13)
+let theme = null;
+
+function statusRight() {
+  frame.statusRight(map.size, selected);
+}
+map.on("view", statusRight);
+
+function settingsChanged(old) {
+  const s = settings;
+  const differ = (k) => JSON.stringify(old[k]) !== JSON.stringify(s[k]);
+  if (["left_width", "screen_left_collapsed", "stashed"].some(differ)) frame.applyPanels();
+  if (["hover_docked", "hover_folds", "hover_position", "collapsed_sections", "stashed"].some(differ)) {
+    hover.place();
+    overlays.place();
+  }
+  if (["hover_crossing", "hover_bordering", "hover_endpoints"].some(differ)) hover.refresh();
+  if (differ("floating")) {
+    for (const f of frame.floaters) {
+      if (!f.drag) {
+        f.readSpot();
+        f.layout();
+      }
+    }
+  }
+}
+
+link.on("snapshot", (m) => {
+  snapshots += 1;
+  mapInfo = m.map;
+  const old = settings;
+  settings = withPending(m.settings || {});
+  theme = m.theme;
+  themes = m.themes || [];
+  applyTheme(m.theme);
+  keys.load(m.keys);
+  frame.mapInfo(m.map);
+  frame.snapshot(m);
+  select.load({ hexes: m.view.selection || [], anchor: m.view.anchor || null });
+  if (snapshots === 1) {
+    frame.applyPanels();
+    hover.start();
+    overlays.place();
+  } else {
+    settingsChanged(old);
+  }
+  map.updateHover();   // another sheet: the pointer is over another hex (or none)
+  hover.refresh();
+  // The map given at the start couldn't be read, or is from a newer Hexplore (12.11).
+  for (const [title, text] of m.notices || []) tellBox(title, text);
+  icons.load(m);
+  swatches.chips.clear();   // a new icon table: the chips are drawn again
+  swatches.load(m.strip, m.paint || null);
+  images.load(m.images);
+  map.load(m);
+  routes.load(m.routes);
+  routes.loadOthers(m.others);
+  icons.others = m.others || [];
+  statusRight();
+});
+link.on("change", (m) => {
+  if (m.map) {
+    mapInfo = m.map;
+    frame.mapInfo(m.map);
+  }
+  if (m.settings) {
+    const old = settings;
+    settings = withPending(m.settings);
+    settingsChanged(old);
+  }
+  if (m.selection) select.load(m.selection);   // the engine changed it (B, a portal...)
+  if (m.theme) {   // another theme: every part of the screen recolors at once (12.13)
+    theme = m.theme;
+    applyTheme(m.theme);
+    map.setTheme(m.theme);
+  }
+  if (m.icons) icons.add(m.icons);
+  if (m.strip || m.paint !== undefined) {
+    swatches.load(m.strip || null, m.paint !== undefined ? m.paint : undefined);
+    map.marksChanged();   // the hover outline's color
+  }
+  if (m.images) {
+    images.load(m.images);
+    map.invalidateAll();
+  }
+  if (m.routes) routes.load(m.routes);
+  if (m.others) {
+    routes.loadOthers(m.others);
+    icons.others = m.others;
+  }
+  if (typeof m.workAlpha === "number" && m.workAlpha !== icons.workAlpha) {
+    icons.workAlpha = m.workAlpha;   // the working Level's icons fade with it
+    map.invalidateAll();
+  }
+  map.change(m);
+  if (m.map) statusRight();
+  if (m.looks || m.map) hover.refresh();   // the hex hovered may say something else now
+});
+
+// ------------------------------------------------------------ commands (app.run_command)
+const PAN_STEP = 60;
+commands.add("view.fit", () => map.fitAll());
+commands.add("view.zoom_in", () => map.zoomBy(1.2));
+commands.add("view.zoom_out", () => map.zoomBy(1 / 1.2));
+commands.add("view.labels", () => map.setLabels(!map.showLabels));
+commands.add("view.gaps", () => {
+  // V: hex borders on or off for the mode on screen, kept in the settings (9.16).
+  const gaps = Object.assign({}, settings.gaps || {});
+  gaps[map.mode] = !map.gaps;
+  link.request("setting", { key: "gaps", value: gaps }).catch(() => {});
+});
+// View > Elevation Shading (12.06; the menu comes in 12.10, no key as today).
+commands.add("view.elevation_shading", () => {
+  link.request("setting", { key: "elevation_shading", value: !settings.elevation_shading })
+    .catch(() => {});
+});
+// Levels and Scales (12.08): the engine changes the sheet on screen; a snapshot follows.
+let lastNote = null;
+function ask(op, args = {}) {
+  return link.request(op, args).then((r) => {
+    if (r && r.value && r.value.note) note(r.value.note);
+    if (r && !r.ok && r.error) note(r.error);
+    return r;
+  }).catch(() => {});
+}
+function note(text) {
+  lastNote = text;
+  frame.flash(text);   // in the status bar, as the old screen's flash_status
+}
+commands.add("level.down", () => ask("level.step", { delta: 1 }));
+commands.add("level.up", () => ask("level.step", { delta: -1 }));
+commands.add("level.ghost", () => ask("level.ghost"));
+commands.add("scale.up", () => ask("scale.up"));
+commands.add("scale.dive", () => ask("scale.dive"));
+map.onDive = (h) => ask("scale.dive", { h });
+commands.add("view.other_routes", () => toggleSetting("other_routes"));
+commands.add("view.other_portals", () => toggleSetting("other_portals"));
+commands.add("view.hover", () => hover.setShown(hover.stashed()));
+for (const [kind] of ROUTE_KINDS) {
+  commands.add(`view.hover_${kind}`, () => toggleSetting(`hover_${kind}`));
+}
+commands.add("tool.select", () => frame.setTool("select"));
+commands.add("tool.paint", () => frame.setTool("paint"));
+commands.add("edit.undo", () => ask("undo"));
+commands.add("edit.redo", () => ask("redo"));
+commands.add("edit.clear_selection", () => clearSelection());
+commands.add("file.new", () => newMap());
+commands.add("file.open", () => openMap());
+commands.add("file.save", () => saveMap(false));
+commands.add("file.save_as", () => saveMap(true));
+commands.add("view.auto_expand", () => {
+  const on = !settings.auto_expand;
+  frame.setSetting("auto_expand", on);
+  frame.flash(on ? "Auto-expand is on: painting near the edge grows the map." : "Auto-expand is off.");
+});
+
+// ------------------------------------------------------------ File and Edit (12.11)
+// The old screen's questions before losing changes (app.confirm_discard): true to go on.
+let asking = false;
+async function confirmDiscard() {
+  if (!mapInfo || !mapInfo.dirty) return true;
+  const answer = await askSaveChanges(mapInfo.name);
+  if (answer === "save") return saveMap(false);
+  return answer === "discard";
+}
+
+// One question at a time: a key pressed while one is open does nothing.
+async function once(fn) {
+  if (asking) return false;
+  asking = true;
+  try {
+    return await fn();
+  } finally {
+    asking = false;
+  }
+}
+
+function newMap() {
+  return once(async () => {
+    if (await confirmDiscard()) await ask("new");
+  });
+}
+
+function openMap() {
+  return once(async () => {
+    if (!(await confirmDiscard())) return;
+    const r = await link.request("open", {}).catch(() => null);
+    if (!r) return;
+    if (!r.ok) {
+      await tellBox("Open failed", r.error);
+    } else if (r.value && r.value.notice) {
+      await tellBox("Newer map", r.value.notice);
+    }
+  });
+}
+
+// File > Save (or Save As...): true when saved.
+async function saveMap(as) {
+  const r = await link.request("save", as ? { as: true } : {}).catch(() => null);
+  if (!r) return false;
+  if (!r.ok) {
+    await tellBox("Save failed", r.error);
+    return false;
+  }
+  const v = r.value || {};
+  if (v.note) note(v.note);
+  if (v.missing) {
+    await tellBox("Missing photos", `${v.missing} photo(s) used in this map couldn't be found, ` +
+      "so they weren't saved in it. Hexes using them show their average color.");
+  }
+  return !!v.saved;
+}
+
+function quit() {
+  return once(async () => {
+    if (!(await confirmDiscard())) return;
+    await link.request("quit").catch(() => null);
+    window.close();   // the engine stops once the window has gone
+  });
+}
+
+// Edit > Clear Paint and the toolbar's button: asks first (8.04), unless the person
+// said not to ask again.
+function clearPaint() {
+  return once(async () => {
+    const skipped = Array.isArray(settings.dont_ask) ? settings.dont_ask : [];
+    if (skipped.includes("clear_paint")) {
+      await ask("clear_paint");
+      return;
+    }
+    const got = await confirmBox("Clear Paint", "Clear all paint on this Level and Scale? You can undo this.",
+      "Clear");
+    if (got) await ask("clear_paint", { dont_ask: got.skip });
+  });
+}
+
+function clearSelection() {
+  select.clear();
+  return ask("selection.clear");
+}
+frame.onClearPaint = clearPaint;
+commands.add("view.pan_left", () => map.panBy(PAN_STEP, 0));
+commands.add("view.pan_right", () => map.panBy(-PAN_STEP, 0));
+commands.add("view.pan_up", () => map.panBy(0, PAN_STEP));
+commands.add("view.pan_down", () => map.panBy(0, -PAN_STEP));
+
+function toggleSetting(key) {
+  frame.setSetting(key, !settings[key]);
+}
+
+// ------------------------------------------------------------ the menus (12.10 on)
+const COORD_MODES = ["Axial", "Cube", "Offset"];
+const run = (cid) => () => commands.run(cid);
+const stepLabel = (word, key) => () => (mapInfo && mapInfo[key] ? `${word} ${mapInfo[key]}` : word);
+frame.menubar.add("File", [
+  { label: "New Map", cid: "file.new", run: run("file.new") },
+  { label: "Open Map...", cid: "file.open", run: run("file.open") },
+  { label: "Save", cid: "file.save", run: run("file.save") },
+  { label: "Save As...", cid: "file.save_as", run: run("file.save_as") },
+  { sep: true },
+  { label: "Quit", run: () => quit() },
+]);
+frame.menubar.add("Edit", [
+  { label: stepLabel("Undo", "undo"), cid: "edit.undo", enabled: () => !!(mapInfo && mapInfo.undo),
+    run: run("edit.undo") },
+  { label: stepLabel("Redo", "redo"), cid: "edit.redo", enabled: () => !!(mapInfo && mapInfo.redo),
+    run: run("edit.redo") },
+  { sep: true },
+  { label: "Clear Paint", run: () => clearPaint() },
+  { label: "Clear Selection", cid: "edit.clear_selection", run: run("edit.clear_selection") },
+]);
+frame.menubar.add("View", [
+  { label: "Fit Grid to Window", cid: "view.fit", run: run("view.fit") },
+  { label: "Zoom In", cid: "view.zoom_in", run: run("view.zoom_in") },
+  { label: "Zoom Out", cid: "view.zoom_out", run: run("view.zoom_out") },
+  { sep: true },
+  { label: "Coordinate Labels", cid: "view.labels", check: () => map.showLabels, run: run("view.labels") },
+  ...COORD_MODES.map((mode) => ({ label: `${mode} Coordinates`, radio: () => map.coordMode === mode,
+    run: () => map.setCoordMode(mode) })),
+  { label: "Hex Borders", cid: "view.gaps", check: () => map.gaps, run: run("view.gaps") },
+  { label: "Elevation Shading", check: () => !!settings.elevation_shading, run: run("view.elevation_shading") },
+  { label: "Show Images on Other Scales", check: () => !!settings.images_other_scales,
+    run: () => toggleSetting("images_other_scales") },
+  { label: "Routes from Other Levels", cid: "view.other_routes", check: () => !!settings.other_routes,
+    run: run("view.other_routes") },
+  { label: "Portals from Other Levels", cid: "view.other_portals", check: () => !!settings.other_portals,
+    run: run("view.other_portals") },
+  { sep: true },
+  { label: "Left Panel", check: () => !frame.left.collapsed, run: () => frame.showLeft(frame.left.collapsed) },
+  { label: "Hover Window", cid: "view.hover", check: () => !hover.stashed(), run: run("view.hover") },
+  { label: "Routes in the Hover Window", items: ROUTE_KINDS.map(([kind, label]) => ({
+    label, cid: `view.hover_${kind}`, check: () => !!settings[`hover_${kind}`], run: run(`view.hover_${kind}`) })) },
+  { label: "Show Other Levels", cid: "level.ghost", check: () => !!(mapInfo && mapInfo.others_shown),
+    run: run("level.ghost") },
+  { label: "Reset Panel Layout", run: () => frame.resetLayout() },
+  { sep: true },
+  { label: "Auto-expand Canvas", cid: "view.auto_expand", check: () => !!settings.auto_expand,
+    run: run("view.auto_expand") },
+  { sep: true },
+  { label: "Theme", items: () => themeItems() },
+]);
+
+// View > Theme (12.13): a "Dark" heading over the dark themes (the built-ins in their
+// order, then the user's own dark ones after a line), a line, and a "Light" heading over
+// the light ones the same way. The headings are labels, not choices.
+function themeItems() {
+  const out = [];
+  const pick = (t) => ({ label: t.name, radio: () => !!theme && theme.id === t.id,
+    run: () => frame.setSetting("theme", t.id) });
+  for (const [light, heading] of [[false, "Dark"], [true, "Light"]]) {
+    if (light) out.push({ sep: true });
+    out.push({ heading });
+    const group = themes.filter((t) => t.light === light);
+    const own = group.filter((t) => !t.builtin);
+    for (const t of group.filter((t) => t.builtin)) out.push(pick(t));
+    if (own.length) out.push({ sep: true });
+    for (const t of own) out.push(pick(t));
+  }
+  return out;
+}
+
+guard.start();
+appWindow.start();
+link.start();
+
+const nextFrame = () => new Promise((r) => requestAnimationFrame(() => r()));
+
+window.hexplore = {
+  link, guard, keys, commands, appWindow, messageBox, map, icons, routes, images, frame, hover,
+  select, overlays, swatches,
+  newMap, openMap, saveMap, quit, clearPaint,
+  get mapInfo() { return mapInfo; },
+  get lastNote() { return lastNote; },
+  ask, note,
+  get settings() { return settings; },
+  get theme() { return theme; },
+  get themes() { return themes; },
+  snapshotsTaken: () => snapshots,
+  // Whether the first snapshot has come and been drawn (the bench waits for it).
+  ready: () => snapshots > 0,
+  // Resolves once nothing is on its way to or from the engine and the screen has
+  // drawn what it has (two frames, so a frame started meanwhile is finished).
+  settle: async () => {
+    for (let i = 0; i < 1000; i++) {
+      if (link.waiting.size === 0 && !map.busy() && !iconsLoading()) break;
+      await new Promise((r) => setTimeout(r, 10));
+    }
+    await nextFrame();
+    await nextFrame();
+    return true;
+  },
+};
+window.hexplore.perf = new Perf(window.hexplore);

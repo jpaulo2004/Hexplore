@@ -1,0 +1,393 @@
+// The main window's frame (12.10), as the old screen lays it out (ui/app.py _build_ui):
+// the menu bar; the toolbar row (the tools' buttons, the tool's options, the Level
+// control, Undo and Redo); the breadcrumb strip below the top Scale; the left panel with
+// its divider; the map; and the status bar (the hint, the hover or a message at the
+// left, the grid at the right). Everything is drawn in the theme's colors, with a
+// tooltip on every control. Only what works is here: the tools of Stage 12 (Select and
+// the Swatch Tool) and the menu items of 12.04 to 12.16. The menus are filled by
+// main.js; the frame calls `onClearPaint` for its button.
+
+import { MenuBar } from "./menus.js";
+import { Tips } from "./tips.js";
+import { uiIcon, setIcon } from "./uiicons.js";
+import { SidePanel, Stash, PANEL_WIDTHS, MIN_PANEL_WIDTHS, MAX_PANEL_WIDTH, MIN_MAP_WIDTH } from "./panels.js";
+
+export const IS_MAC = /Mac/.test(navigator.platform);
+const MULTI = IS_MAC ? "Cmd" : "Ctrl";
+
+// The tools of Stage 12, in the old screen's order (map_view.TOOLS, TOOL_NAMES).
+export const TOOLS = [["select", "Select"], ["paint", "Swatches"]];
+export const TOOL_NAMES = { select: "Select", paint: "Swatch Tool" };
+// map_view.TOOL_HINTS: the status bar's hint for each tool.
+export const TOOL_HINTS = {
+  select: `Click a hex to select it, ${MULTI}+click to add more, ${MULTI}+drag to add every ` +
+    "hex you pass over, Shift+drag to box-select. Drag to pan, scroll to zoom.",
+  paint: "Click or drag to paint. Shift+click fills the connected area of the same color. " +
+    "Shift+scroll picks the next or previous swatch. Right-drag to pan.",
+};
+// annotate_toolbar.SELECT_HINT: Select's options row.
+export const SELECT_HINT = "Click a hex to select it. Double-click opens it in a window.";
+const FLASH_MS = 4500;   // app.flash_status
+
+function el(tag, cls, text) {
+  const e = document.createElement(tag);
+  if (cls) e.className = cls;
+  if (text !== undefined) e.textContent = text;
+  return e;
+}
+
+function button(text, cls = "hx-button hx-bar") {
+  const b = el("button", cls, text);
+  b.type = "button";
+  return b;
+}
+
+export class Frame {
+  constructor(host, ctx) {
+    // {link, commands, ask, keyLabel(cid) (every key), menuKey(cid) (the first),
+    //  settings(), setSetting(k, v)}
+    this.ctx = ctx;
+    this.tips = new Tips(ctx.keyLabel);
+    this.floaters = [];
+    this.tool = "select";
+    this.flashText = null;
+    this.flashTimer = null;
+    this.hoverText = null;   // the hover's line (12.14)
+    this.info = null;        // the engine's map info
+    this.snap = null;        // the last snapshot's Levels and Scales
+    this.toolRows = {};
+    this.listeners = { tool: [] };
+
+    host.classList.add("hx-frame");
+    this.menubar = new MenuBar(host, ctx.menuKey);
+    this.buildToolbar(host);
+    this.crumbs = el("div", "hx-crumbs hx-hidden");
+    this.buildBody(host);
+    host.appendChild(el("div", "hx-rule"));
+    this.buildStatus(host);
+    this.syncTool();
+    this.stash = new Stash(this);
+    new ResizeObserver(() => this.mapResized()).observe(this.mapHost);
+  }
+
+  on(type, fn) {
+    this.listeners[type].push(fn);
+  }
+
+  settings() {
+    return this.ctx.settings();
+  }
+
+  setSetting(key, value) {
+    this.ctx.setSetting(key, value);
+  }
+
+  // ------------------------------------------------------------ the toolbar row
+  buildToolbar(host) {
+    const bar = this.toolbar = el("div", "hx-toolbar");
+    host.appendChild(bar);
+    host.appendChild(el("div", "hx-rule"));
+    const tips = this.tips;
+    // The tools.
+    const tools = el("div", "hx-tools");
+    this.toolButtons = {};
+    for (const [key, label] of TOOLS) {
+      const b = button(label, "hx-button hx-toolbutton");
+      b.dataset.tool = key;
+      b.setAttribute("role", "radio");
+      b.addEventListener("click", () => this.setTool(key));
+      tips.add(b, tips.tip(`tool.${key}`, TOOL_NAMES[key]));
+      tools.appendChild(b);
+      this.toolButtons[key] = b;
+    }
+    bar.appendChild(tools);
+    bar.appendChild(el("div", "hx-bar-sep"));
+    // The tool's options: each tool has its own row (the Swatch Tool's comes in 12.16).
+    this.options = el("div", "hx-options");
+    const hint = el("div", "hx-fit-text", SELECT_HINT);
+    tips.add(hint, SELECT_HINT);
+    this.addToolRow("select", hint);
+    bar.appendChild(this.options);
+    // The Level control (as the old screen's floating one, in the row here): Up, the
+    // Level's name and place in the stack, Down, Show other Levels.
+    const lv = this.levelBar = el("div", "hx-levels hx-hidden");
+    this.levelUp = button("Up", "hx-button hx-small");
+    this.levelUp.addEventListener("click", () => this.ctx.commands.run("level.up"));
+    tips.add(this.levelUp, tips.tip("level.up", "Level up"));
+    const box = el("div", "hx-levels-name");
+    this.levelName = el("div", "hx-strong");
+    this.levelWhere = el("div", "hx-muted hx-small-text");
+    box.append(this.levelName, this.levelWhere);
+    this.levelDown = button("Down", "hx-button hx-small");
+    this.levelDown.addEventListener("click", () => this.ctx.commands.run("level.down"));
+    tips.add(this.levelDown, tips.tip("level.down", "Level down"));
+    this.others = this.checkbox("Show other Levels", () => this.ctx.commands.run("level.ghost"));
+    tips.add(this.others.el, tips.tip("level.ghost", "Show other Levels"));
+    lv.append(this.levelUp, box, this.levelDown, this.others.el);
+    bar.appendChild(lv);
+    // Undo and Redo, at the far right.
+    const right = el("div", "hx-bar-right");
+    this.undoButton = button("Undo");
+    this.undoButton.dataset.cmd = "edit.undo";
+    this.undoButton.addEventListener("click", () => this.ctx.commands.run("edit.undo"));
+    tips.add(this.undoButton, tips.tip("edit.undo", "Undo"));
+    this.redoButton = button("Redo");
+    this.redoButton.dataset.cmd = "edit.redo";
+    this.redoButton.addEventListener("click", () => this.ctx.commands.run("edit.redo"));
+    tips.add(this.redoButton, tips.tip("edit.redo", "Redo"));
+    const clear = button("Clear paint");
+    clear.dataset.cmd = "clear_paint";
+    clear.addEventListener("click", () => this.onClearPaint && this.onClearPaint());
+    tips.add(clear, "Take the paint off every hex of the Level you work on (asks first)");
+    right.append(this.undoButton, this.redoButton, clear);
+    this.barRight = right;
+    bar.appendChild(right);
+  }
+
+  addToolRow(tool, row) {
+    row.classList.add("hx-tool-row");
+    row.dataset.tool = tool;
+    this.toolRows[tool] = row;
+    // Shown only while its tool is picked, from the start too.
+    row.classList.toggle("hx-hidden", tool !== this.tool);
+    this.options.appendChild(row);
+  }
+
+  // A checkbox drawn with the interface icons (ttk-check, ttk-check-on), as Tk's.
+  checkbox(text, onClick) {
+    const b = button("", "hx-check");
+    b.setAttribute("role", "checkbox");
+    const icon = uiIcon("ttk-check");
+    b.append(icon, el("span", "", text));
+    b.addEventListener("click", () => onClick());
+    return {
+      el: b,
+      set(on) {
+        b.setAttribute("aria-checked", on ? "true" : "false");
+        setIcon(icon, on ? "ttk-check-on" : "ttk-check");
+      },
+    };
+  }
+
+  setTool(tool) {
+    if (!TOOL_NAMES[tool] || tool === this.tool) return;
+    this.tool = tool;
+    this.syncTool();
+    for (const fn of this.listeners.tool) fn(tool);
+  }
+
+  syncTool() {
+    for (const [key, b] of Object.entries(this.toolButtons)) {
+      const on = key === this.tool;
+      b.classList.toggle("hx-selected", on);
+      b.setAttribute("aria-checked", on ? "true" : "false");
+    }
+    for (const [key, row] of Object.entries(this.toolRows)) row.classList.toggle("hx-hidden", key !== this.tool);
+    this.statusLeft();
+  }
+
+  // ------------------------------------------------------------ the body
+  buildBody(host) {
+    const body = this.body = el("div", "hx-body");
+    host.appendChild(body);
+    this.left = new SidePanel(this, "left", (collapsed) => {
+      this.setSetting("screen_left_collapsed", collapsed);
+      this.panelsChanged();
+    });
+    const center = el("div", "hx-center");
+    center.appendChild(this.crumbs);
+    this.mapHost = el("div", "hx-map-host");
+    center.appendChild(this.mapHost);
+    body.append(this.left.el, this.left.divider.el, center);
+    this.buildCrumbs();
+  }
+
+  // The panel's width and fold from the settings.
+  applyPanels() {
+    const s = this.settings();
+    this.left.setWidth(this.savedWidth("left"));
+    const folded = s.screen_left_collapsed === undefined || s.screen_left_collapsed === null
+      ? true : !!s.screen_left_collapsed;
+    if (folded !== this.left.collapsed) this.left.setCollapsed(folded);
+    this.stash.refresh();
+  }
+
+  savedWidth(side) {
+    const w = Number(this.settings()[`${side}_width`]);
+    const got = Number.isFinite(w) && w > 0 ? w : PANEL_WIDTHS[side];
+    return Math.max(MIN_PANEL_WIDTHS[side], Math.min(MAX_PANEL_WIDTH, got));
+  }
+
+  // The divider dragged: the panel widens or narrows, the map takes the rest and
+  // keeps at least MIN_MAP_WIDTH.
+  dragPanel(panel, want) {
+    const room = this.body.clientWidth - MIN_MAP_WIDTH - panel.divider.el.offsetWidth
+      - (panel.el.offsetWidth - panel.width());
+    panel.setWidth(Math.max(MIN_PANEL_WIDTHS[panel.side], Math.min(room, want)));
+  }
+
+  dropPanel(panel) {
+    this.setSetting(`${panel.side}_width`, Math.round(panel.width()));
+  }
+
+  panelsChanged() {
+    this.stash.refresh();
+  }
+
+  // View > Left Panel.
+  showLeft(show) {
+    if (show === !this.left.collapsed) return;
+    this.left.setCollapsed(!show);
+    this.setSetting("screen_left_collapsed", !show);
+    this.panelsChanged();
+  }
+
+  // View > Reset Panel Layout (app.reset_panel_layout), for what this screen has: the
+  // stashed panels back, every floating panel at its default place, the left panel
+  // at its default width.
+  resetLayout() {
+    for (const key of this.stash.stashed()) {
+      if (this.stash.items.has(key)) this.stash.unstash(key);
+    }
+    const places = Object.assign({}, this.settings().floating || {});
+    for (const f of this.floaters) {
+      f.reset();
+      delete places[f.key];
+    }
+    this.setSetting("floating", places);
+    this.setSetting("left_width", null);
+    this.left.setWidth(this.savedWidth("left"));
+    if (this.onReset) this.onReset();
+  }
+
+  // ------------------------------------------------------------ the map's area
+  mapSize() {
+    return [Math.max(1, this.mapHost.clientWidth), Math.max(1, this.mapHost.clientHeight)];
+  }
+
+  mapResized() {
+    for (const f of this.floaters) f.layout();
+  }
+
+  // The floating panel pressed comes over the others.
+  raise(floater) {
+    this.topZ = (this.topZ || 20) + 1;
+    floater.el.style.zIndex = String(this.topZ);
+  }
+
+  // ------------------------------------------------------------ the breadcrumb strip
+  buildCrumbs() {
+    const c = this.crumbs;
+    this.trail = el("div", "hx-crumbs-trail");
+    this.backUp = button("Back up", "hx-button hx-small");
+    this.backUp.addEventListener("click", () => this.ctx.commands.run("scale.up"));
+    this.tips.add(this.backUp, this.tips.tip("scale.up", "Back up one Scale"));
+    this.crumbHint = el("div", "hx-muted hx-small-text");
+    const right = el("div", "hx-crumbs-right");
+    right.append(this.crumbHint, this.backUp);
+    c.append(this.trail, right);
+  }
+
+  // Shown below the top Scale: "Surface:  World  >  Region (3, 4)  >  Local (17, 21)".
+  refreshCrumbs() {
+    const s = this.snap;
+    const top = s && s.scales && s.scales.length ? s.scales[0].scale : 0;
+    const scale = s ? s.view.sheet[1] : 0;
+    const shown = s && scale !== top;
+    this.crumbs.classList.toggle("hx-hidden", !shown);
+    if (!shown) return;
+    this.trail.replaceChildren();
+    if (s.levels.length > 1) {
+      const lv = s.levels.find((l) => l.id === s.view.sheet[0]);
+      this.trail.appendChild(el("span", "hx-muted hx-crumb-level", `${lv ? lv.name : ""}:`));
+    }
+    s.crumbs.forEach((c, i) => {
+      if (i) this.trail.appendChild(el("span", "hx-muted hx-crumb-sep", ">"));
+      const last = i === s.crumbs.length - 1;
+      const text = c.name + (c.focus ? ` (${c.focus[0]}, ${c.focus[1]})` : "");
+      const crumb = el("span", last ? "hx-crumb hx-strong" : "hx-crumb hx-link", text);
+      if (!last) {
+        crumb.addEventListener("click", () => this.ctx.ask("scale.show", { scale: c.scale }));
+        this.tips.add(crumb, `Back up to ${c.name}`);
+      }
+      this.trail.appendChild(crumb);
+    });
+    const bottom = s.scales.length ? s.scales[s.scales.length - 1].scale : 0;
+    this.crumbHint.textContent = scale < bottom ? "Alt+click a hex for the next Scale." : "The smallest Scale.";
+  }
+
+  // ------------------------------------------------------------ the status bar
+  buildStatus(host) {
+    const sb = this.status = el("div", "hx-status");
+    this.statusLeftEl = el("div", "hx-status-left");
+    this.statusRightEl = el("div", "hx-status-right");
+    sb.append(this.statusLeftEl, this.statusRightEl);
+    host.appendChild(sb);
+  }
+
+  // A message in the status bar for a while (app.flash_status).
+  flash(text, ms = FLASH_MS) {
+    this.flashText = text;
+    clearTimeout(this.flashTimer);
+    this.flashTimer = setTimeout(() => {
+      this.flashText = null;
+      this.flashTimer = null;
+      this.statusLeft();
+    }, ms);
+    this.statusLeft();
+  }
+
+  setHover(text) {
+    this.hoverText = text;
+    this.statusLeft();
+  }
+
+  // app.update_status_left: a message, the hover, or the tool's hint.
+  statusLeft() {
+    const text = this.flashText || this.hoverText || TOOL_HINTS[this.tool] || "";
+    if (this.statusLeftEl.textContent !== text) this.statusLeftEl.textContent = text;
+  }
+
+  // app.update_status: "Level: Caves    Rectangle, pointy top    1200 cells    ...".
+  statusRight(hexSize, selected) {
+    const st = this.info && this.info.status;
+    if (!st) return;
+    const parts = [`${st.shape}, ${st.orient}`, `${st.cells} cells`, `${st.painted} painted`,
+      `${st.tagged} tagged`];
+    if (selected) parts.push(`${selected} selected`);
+    parts.push(`hex size ${Math.round(hexSize)} px`);
+    if (st.scale) parts.unshift(`Scale: ${st.scale}`);
+    if (st.level) parts.unshift(`Level: ${st.level}`);
+    const text = parts.join("    ");
+    if (this.statusRightEl.textContent !== text) this.statusRightEl.textContent = text;
+  }
+
+  // ------------------------------------------------------------ the engine's data
+  mapInfo(info) {
+    if (!info) return;
+    this.info = info;
+    const undo = info.undo, redo = info.redo;
+    this.undoButton.disabled = !undo;
+    this.redoButton.disabled = !redo;
+    this.others.set(!!info.others_shown);
+  }
+
+  snapshot(m) {
+    this.snap = { levels: m.levels, crumbs: m.crumbs, scales: m.scales, view: m.view };
+    this.refreshLevels();
+    this.refreshCrumbs();
+  }
+
+  // The Level control: shown when the map has more than one Level (LevelControl.refresh).
+  refreshLevels() {
+    const s = this.snap;
+    const many = s && s.levels.length > 1;
+    this.levelBar.classList.toggle("hx-hidden", !many);
+    if (!many) return;
+    const i = s.levels.findIndex((l) => l.id === s.view.sheet[0]);
+    this.levelName.textContent = i >= 0 ? s.levels[i].name : "";
+    this.levelWhere.textContent = `Level ${i + 1} of ${s.levels.length}, top first`;
+    this.levelUp.disabled = i <= 0;
+    this.levelDown.disabled = i === s.levels.length - 1;
+  }
+}

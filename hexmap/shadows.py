@@ -13,8 +13,10 @@ elevation shadow, as wide as the whole difference makes it.
 
 Shadows are binary: every band is the color under it mixed DARKNESS toward black, and a
 hex's bands are drawn as one shape (runs of sides that meet in mitered corners), so
-nothing darkens twice. Bands start at the hex's full outline, over the gap of the hex
-borders, so the shadows of hexes side by side join at their corners.
+nothing darkens twice. Bands start at the hex's full outline. A band keeps its full
+width to its end (12.06): where it reaches a side that gets no band, its end lies along
+that side, so where two lower hexes meet under one higher hex their bands meet in one
+unbroken V.
 
 The light is a clock position on the screen: 0 is the top, 1 is 30 degrees clockwise
 from it, and so on to 11; ABOVE is the middle ("All sides (from above)").
@@ -199,7 +201,8 @@ def band_shapes(cx, cy, size, pointy, banded):
     """The polygons (flat x, y lists) that draw a hex's bands, `banded` as `bands`
     gives them: one per run of sides side by side (a hex banded all round in two), each
     from the hex's outline in to lines `share` x size inside it, mitered where two
-    bands meet; a band's free end follows the same miter, narrowing into the corner."""
+    bands meet. A band's free end keeps its full width and lies along the hex's next
+    side (12.06; Stage 11 narrowed it into the corner on the miter)."""
     if not banded:
         return []
     widths = dict(banded)
@@ -218,11 +221,11 @@ def band_shapes(cx, cy, size, pointy, banded):
         return (ax - ox * w, ay - oy * w), (bx - ax, by - ay)
 
     def inner_corner(j):
-        """Where the bands meet at corner j (between sides j - 1 and j)."""
+        """Where the bands meet at corner j (between sides j - 1 and j): on the miter
+        when both sides have a band; at a free end, where the band's inner line meets
+        the other side itself (width 0), so the end lies along that side."""
         a, b = (j - 1) % 6, j % 6
-        sa, sb = widths.get(a), widths.get(b)
-        sa = sb if sa is None else sa   # a free end: the same width both ways
-        sb = sa if sb is None else sb
+        sa, sb = widths.get(a, 0.0), widths.get(b, 0.0)
         return _cross(*inner_line(a, sa * size), *inner_line(b, sb * size))
 
     if len(widths) == 6:

@@ -30,24 +30,31 @@ other hexes** (every painted hex, or those with chosen tags, now and later),
 **cropping** image layers, **drop shadows** with an **Elevation Shading** window and a
 light picker, and **pattern icons**: every terrain and underground tag brings its
 swatch's pattern (peaks, trees, waves...), with Erase's **Make inherited icons
-permanent?**. Stage 11's notes are in `HANDOFF_STAGE11.md` (earlier stages' in
-`HANDOFF_STAGE10.md` to `HANDOFF_STAGE5.md`), and every choice made along the way is
-listed in `docs/planning/decisions-S1-S11.md`.
+permanent?**. Stage 12 starts **the new screen**: Hexplore split into an engine (the
+map and everything it works out) and a screen drawn with web tools, which opens in a
+window of its own beside the screen you know (see The new screen). It brings **eleven
+light themes**, drop shadows that keep their full width to their ends, hex borders over
+the shadows, and swatch chips that show their icons. Stage 12's notes are in
+`HANDOFF_STAGE12.md` (earlier stages' in `HANDOFF_STAGE11.md` to `HANDOFF_STAGE5.md`),
+and the choices made before Stage 12 are listed in `docs/planning/decisions-S1-S11.md`.
 
 ## Setup on Windows
 
 1. Install Python 3.9 or newer from [python.org](https://www.python.org/downloads/)
    (tick "Add python.exe to PATH"). The standard installer includes tkinter, which the
    app needs.
-2. **Double-click `Click here to start.exe`** in this folder. It starts the app with
-   no console window. The program isn't signed, so the first time Windows may say it
+2. **Double-click `Click here to start (new screen).exe`** in this folder to try the
+   new screen, or **`Click here to start.exe`** for the screen you know. Both start the
+   app with no console window, open the same maps and share your settings. Neither
+   program is signed, so the first time you start each one Windows may say it
    **"protected your PC"**: choose **More info**, then **Run anyway**.
    - It finds your Python by itself (the one on PATH, the `py` launcher, or the ones
      Windows has registered), skipping any older than 3.9 or without tkinter.
    - Drop a `.hexmap` file on it to open that map.
    - If the app stops while starting, it shows Python's message; the whole of it is
-     in `%TEMP%\Hexplore.log`. If no Python will do, it says how to get one.
-   - Its source is in `launcher/` (`launcher/build.md` says how to build it).
+     in `%TEMP%\Hexplore.log` (the new screen's: `%TEMP%\Hexplore (new screen).log`).
+     If no Python will do, it says how to get one.
+   - Their source is in `launcher/` (`launcher/build.md` says how to build them).
 3. With several monitors at different Windows scaling (100%, 150%...), the window
    draws itself again at a monitor's scale once you let go of it there, so it stays
    crisp and the same size on each.
@@ -66,17 +73,75 @@ The steps below still work, and are the way to start the app on macOS and Linux.
 2. Start the app:
 
    ```
+   py main.py --new-screen
    py main.py
    ```
 
-   You can also open a map straight away with `py main.py mymap.hexmap`.
+   The first opens the new screen, the second the screen you know. You can also open a
+   map straight away with `py main.py --new-screen mymap.hexmap` or
+   `py main.py mymap.hexmap`.
 
 **macOS / Linux:** use `python3` instead of `py`. On Linux, if tkinter is
 missing, install it with your package manager (for example
 `sudo apt install python3-tk`).
 
 **Running the tests:** `py -m unittest discover tests`. On Linux without a
-screen, run them under Xvfb: `xvfb-run -a python3 -m unittest discover tests`.
+screen, run them under Xvfb: `xvfb-run -a python3 -m unittest discover tests`. The new
+screen's tests run in Google Chrome without a window, from the same command; where
+Chrome isn't installed they are skipped and say so.
+
+## The new screen
+
+From Stage 12 Hexplore is two parts: an **engine** (the map, your tags, palettes and
+settings, and everything worked out from them) and a **screen** drawn with web tools.
+The screen you know (tkinter) stays the default until the new one has everything, in
+Stage 15; until then both open the same maps and share everything in `user_data/`, so
+a map or a setting saved in one opens in the other with nothing lost.
+
+**Opening it:** double-click `Click here to start (new screen).exe`, or run
+`py main.py --new-screen` (`python3 main.py --new-screen` on macOS and Linux). It opens
+in a window of its own, with no tabs or address bar: on Windows, Microsoft Edge's app
+window (every Windows 11 has Edge; nothing to install); on macOS and Linux, Chrome,
+Edge or Chromium's, or your default browser if none of them is there. The window
+remembers its size and whether it was maximized. Every Hexplore key reaches the app:
+the browser's own keys (help, find, reload, full screen, zooming the page...) are off.
+
+**Closing it** with unsaved changes asks **Save / Don't Save / Cancel** in a small
+window of the system's own, just after the app window closes; Cancel opens the app
+window again where it was. When the window closes, the engine stops.
+
+**What it has so far (Stage 12):**
+- **The map, drawn in full** and smooth at every zoom: paint, photos, tag looks, Air and
+  Void; every icon (shapes, text icons, the built-in icons, pattern icons and the icons
+  hexes get from their tags and swatches); drop shadows and Obstructed View shading;
+  routes with their joints; portal markers; image layers with their crops; the Level
+  stack with real see-through, other Levels' faded routes and portals; hex borders
+  and coordinate labels; panning, zooming (it glides) and Fit Grid to Window.
+- **Levels and Scales:** Level up and down (`X`, `Z`), Show other Levels (`G`), Back up
+  one Scale (`B`), `Alt`+click to see a hex at the next smaller Scale, the Level
+  control in the toolbar row and the breadcrumb above the map.
+- **The frame:** the menu bar (File, Edit, View), the toolbar row with **Select** and
+  **Swatches**, Undo, Redo and Clear paint, the status bar, the left panel (View > Left
+  Panel; it starts folded) with its divider, tooltips on every control, and panels that
+  float, dock and stash as today.
+- **File:** New Map, Open Map..., Save, Save As... (the system's own Open and Save
+  windows) and Quit; **Edit:** Undo, Redo, Clear Paint, Clear Selection; **View:** the
+  map's switches, Left Panel, Hover Window, Routes in the Hover Window, Show Other
+  Levels, Reset Panel Layout, Auto-expand Canvas and Theme.
+- **The hover window**, floating or docked, with its folds, and the hover outline.
+- **Select** (`1`) and the **Swatch Tool** (`2`), as today, with the Overlays section's
+  Neighbors and Line to cursor. Every swatch chip shows the icons a hex painted with it
+  gets (its tags' pattern, its own icons, its tag icon).
+- **Themes:** the twelve dark themes and **eleven light ones** (see Themes).
+- Your keys, in the Orthodox or Southpaw layout, with the ones you changed in Edit >
+  Shortcuts... of the screen you know.
+
+**Still to come:** Stage 13 brings the Icon Tool, Move, Erase, the Route Tool, the
+Portal Tool, the preview cards and holding Space; Stage 14 the left panel's sections,
+Find, Hex details, image layers' handles and the modes (Annotate and Showcase); Stage 15
+the editor and dialog windows, the theme editor, Export, and the switch-over. Until
+then, use the screen you know for these: keys for them do nothing in the new screen
+yet and stay theirs.
 
 ## What starts on and off
 
@@ -92,8 +157,8 @@ New options start off, so the app opens simple:
 - Hex details opens with a one-line readout, `Hex (2, -1)`, in the coordinate style
   the View section uses; **More** at its right shows the old seven lines.
 - The look is the theme **Color No. 216-190-216**, a soft lavender dark theme;
-  **View > Theme** has eleven more, Claude Classic (the look of Stages 1 to 9) among
-  them (see Themes).
+  **View > Theme** has eleven more dark ones, Claude Classic (the look of Stages 1 to 9)
+  among them, and in the new screen eleven light ones (see Themes).
 - These start on: **Elevation Shading** (drop shadows), **Routes from other Levels**
   and **Portals from other Levels**, and Erase's **Make inherited icons permanent?**.
 
@@ -845,21 +910,44 @@ system allows), dialog, the hover window and the map's background behind the hex
 follow it, and so do the interface icons. What you paint (swatch, tag, route and icon
 colors) never changes, and neither do exported images.
 
-Twelve built-in themes, read-only:
+Twelve built-in dark themes, read-only:
 1. **Color No. 216-190-216** (the default): soft lavender.
 2. **Claude Classic**: the look of Stages 1 to 9.
-3. Pink as Hell
+3. Pink as Hell (Dark)
 4. Balaclavas Are Forever
-5. Waterlogged Lab Coat
+5. Waterlogged Lab Coat (Dark)
 6. The Value of Teamwork
 7. Mann Co. Orange
 8. Team Spirit
 9. The Bitter Taste of Defeat and Lime
-10. A Distinctive Lack of Hue (high contrast)
-11. Peculiarly Drab Tincture
-12. A Mann's Mint
+10. A Distinctive Lack of Hue (Dark) (high contrast)
+11. Peculiarly Drab Tincture (Dark)
+12. A Mann's Mint (Dark)
 
-Your own themes come after them in the menu. **View > Theme > Edit Themes...** opens
+**Light themes (the new screen):** in the new screen, View > Theme has a **Dark**
+section with the twelve above and a **Light** section with eleven light themes, from
+the Team Fortress 2 paints:
+1. A Color Similar to Slate
+2. A Deep Commitment to Purple
+3. Aged Moustache Grey
+4. An Extraordinary Abundance of Tinge
+5. Dark Salmon Injustice
+6. The Color of a Gentlemann's Business Pants
+7. Pink as Hell (Light)
+8. Waterlogged Lab Coat (Light)
+9. A Distinctive Lack of Hue (Light)
+10. Peculiarly Drab Tincture (Light)
+11. A Mann's Mint (Light)
+
+In a light theme the map's background is light, and unpainted hexes are a soft light
+grey worked out from the theme (dark themes keep today's dark empty hex). The map's own
+marks (the white hover outline, the yellow selection, Find's pink) stay the same in
+every theme. Your own themes go in the Dark or the Light section by their background.
+The screen you know keeps the twelve dark themes: if a light one is picked in the new
+screen, it opens in Color No. 216-190-216 and leaves your choice as it is.
+
+Your own themes come after the built-in ones in the menu. In the screen you know,
+**View > Theme > Edit Themes...** opens
 the theme manager: **Use**, **New...**, **Duplicate**, **Rename...**, **Edit...** and
 **Delete**. Editing a built-in theme offers an editable copy first. The **theme
 editor** has the name and five main colors (**Background, Panels, Text, Accent,
@@ -960,23 +1048,33 @@ undo and file shortcuts do nothing. Every key above works whatever tool is picke
   portal direction last used, which descriptions are folded, the hover window's folds
   and the theme. From Stage 11 also Elevation Shading and its window's choices, the
   two "from other Levels" boxes, which routes the hover window lists and Erase's "Make
-  inherited icons permanent?".
+  inherited icons permanent?". From Stage 12 also the new screen's own: its window's
+  size and whether it was maximized, and whether its left panel is folded (keys
+  `screen_window_size`, `screen_window_zoomed`, `screen_left_collapsed`); everything
+  else the two screens share.
+- The new screen's window keeps a browser profile of its own, outside this folder (on
+  Windows `%LOCALAPPDATA%\Hexplore\Screen`, on macOS `~/Library/Application
+  Support/Hexplore/Screen`, on Linux `~/.cache/hexplore/screen`), so it never touches
+  your own browsing.
 
 A map file keeps the Surface's top-Scale hexes where earlier versions look for them,
-and everything else in keys they don't know, so an older build still opens a Stage 11
-map (it shows what it understands and keeps the rest when it saves, image layers,
-routes, crops, fields on other hexes, pattern icons and icons taken off hexes
-included; Stage 10 draws a cropped image whole and draws nothing for a pattern icon;
-Stage 9 draws its routes with the copies of their styles the map carries).
+and everything else in keys they don't know, so an older build still opens a Stage 12
+map, which keeps Stage 11's file format. It shows what it understands and keeps the
+rest when it saves, image layers, routes, crops, fields on other hexes, pattern icons
+and icons taken off hexes included; Stage 10 draws a cropped image whole and draws
+nothing for a pattern icon; Stage 9 draws its routes with the copies of their styles
+the map carries.
 
-Both stay inside this folder, so you can move or copy the whole folder.
+Both stay inside this folder (the new screen's browser profile aside), so you can move
+or copy the whole folder.
 
 ## Project layout
 
 ```
-main.py               entry point
+main.py               entry point (--new-screen for the new screen)
 Click here to start.exe  the Windows start-up program (built from launcher/)
-launcher/             its source (C, resources, build.md, a Wine test)
+Click here to start (new screen).exe  the same, starting the new screen
+launcher/             their source (C, resources, build.md, a Wine test)
 requirements.txt      Pillow (optional)
 hexmap/
   hexmath.py          hex math, including the shared-rows fit (no tkinter)
@@ -1012,7 +1110,20 @@ hexmap/
   rules.py            auto-tag rules and their evaluation (no tkinter)
   rule_text.py        rules as text: reading, writing and the syntax help (no tkinter)
   movement.py         movement costs and range by movement (no tkinter)
-  render.py           layered canvas drawing with caching and culling
+  door.py             the engine's door: requests one at a time, what each screen is sent
+  server.py           the engine's local server: the screen's files, pictures, WebSockets
+  websocket.py        WebSockets, standard library only
+  looks.py            what a screen draws, worked out by the engine
+  visibility.py       what a person may see, decided in one place
+  describe.py         the hover window's and the status bar's words, for the new screen
+  session.py          user_data for the engine, loaded and saved as the old screen does
+  newscreen.py        starting the new screen (main.py --new-screen)
+  app_window.py       opening it in an app window (Edge, Chrome or Chromium)
+  native.py           the system's own windows for it (Open, Save, the closing question)
+  screen/             the new screen: index.html, screen.css and its modules (map.js,
+                      icons.js, routes.js, images.js, frame.js, menus.js, panels.js,
+                      floating.js, hover.js, select.js, swatches.js, keys.js, theme.js...)
+  render.py           layered canvas drawing with caching and culling (the old screen)
   export_area.py      what an exported image covers and its size (no tkinter)
   export.py           PNG and JPEG export (Pillow)
   ui/                 main window, panels, dialogs, map input, hover window, and:
@@ -1058,8 +1169,10 @@ hexmap/
     place.py            centring windows
 assets/               palettes to import, and ui-icons/: the icon set (SVG sources,
                       PNGs at six scales, the app icon; see its README.md)
-dev-tools/            screenshots, timing scripts (perf6.py to perf11.py) and
-                      build_ui_icons.py (the PNGs from the SVGs)
+dev-tools/            screenshots (shot.py; shot12.py for the new screen), timing
+                      scripts (perf6.py to perf11.py; perf12.py times the new screen in
+                      Chrome) and build_ui_icons.py (the PNGs from the SVGs)
 user_data/            global tag library and settings
-tests/                unit tests and GUI tests (one file per stage)
+tests/                unit tests and GUI tests (one file per stage); chrome.py is the
+                      new screen's test bench (headless Chrome)
 ```
