@@ -17,8 +17,10 @@ from . import patterns
 from .icon_palettes import DEFAULT_STAMP_ICON
 from .icons import PATTERN
 from .looks import parse_hex
-from .model import EDIT_ICONS
-from .tool_words import TOOL_HINTS, icon_text
+from .model import DUPLICATE, EDIT_ICONS, EDIT_MOVE, MOVE, SWAP, EditBlocked, TagError
+from .photos import fill_color, is_special
+from .tool_words import (IDLE_MOVE_TEXT, MOVE_NAMES, REFUSED_DROP, TOOL_HINTS, done_text,
+                         icon_text, plan_text)
 
 CHOOSE_ICON = "Choose an icon in the Icon Tool's strip first."   # map_view's flash
 
@@ -159,6 +161,86 @@ def op_drop_icon(engine, screen, args):
     return None
 
 
+# ------------------------------------------------------------ Move (13.03)
+MOVE_MODES = (MOVE, SWAP, DUPLICATE)
+
+
+def _mode(args):
+    mode = args.get("mode", MOVE)
+    if mode not in MOVE_MODES:
+        raise ToolError("Unknown drop mode.")
+    return mode
+
+
+def _delta(args):
+    try:
+        return (int(args["delta"][0]), int(args["delta"][1]))
+    except (KeyError, TypeError, ValueError, IndexError):
+        raise ToolError("How far is needed (delta).")
+
+
+def op_move_begin(engine, screen, args):
+    """A press with Move (move_tool.MoveGesture): the hex pressed, or the selection it is
+    part of. Refused where the mode doesn't allow moving (move_tool.can_start). The
+    ghost: each hex and its color (the paint's, the empty hex's for none, Air or Void)."""
+    doc = engine.doc
+    h = _hex(args)
+    if not doc.allows(EDIT_MOVE):
+        raise EditBlocked(EDIT_MOVE)
+    if h not in doc.view_set:
+        raise ToolError("Press on a hex of the map.")
+    sel = screen.selection.hexes
+    hexes = sorted(sel) if h in sel else [h]
+    screen.move = {"hexes": hexes, "start": h}
+    fills = []
+    for x in hexes:
+        fill = doc.effective_fill(x)
+        fills.append(None if fill is None or is_special(fill) else fill_color(fill))
+    return {"hexes": [list(x) for x in hexes], "fills": fills, "idle": IDLE_MOVE_TEXT}
+
+
+def _plan(engine, screen, args):
+    move = getattr(screen, "move", None)
+    if not move:
+        raise ToolError("No move is under way.")
+    return move, engine.doc.move_plan(move["hexes"], _delta(args), _mode(args))
+
+
+def op_move_plan(engine, screen, args):
+    """The drop as it would be now (MoveGesture._show): the options row's name and line,
+    and the ghost's color (None: the theme's accent)."""
+    _move, plan = _plan(engine, screen, args)
+    name, color = REFUSED_DROP if plan.outside else MOVE_NAMES[plan.mode]
+    return {"name": name, "text": plan_text(engine.doc, plan), "color": color,
+            "outside": bool(plan.outside), "nothing": not plan.mapping}
+
+
+def op_move_drop(engine, screen, args):
+    """Let go (MoveGesture.drop): the keys held then chose the mode. One undo step; the
+    selection goes with the hexes (to the copies, for a duplicate)."""
+    doc = engine.doc
+    move, plan = _plan(engine, screen, args)
+    screen.move = None
+    if plan.outside:
+        raise ToolError(f"Can't drop here: {plan_text(doc, plan)}.")
+    if not plan.mapping:
+        return None
+    hexes, delta = move["hexes"], _delta(args)
+    try:
+        doc.move_hexes(hexes, delta, plan.mode)
+    except TagError as exc:
+        raise ToolError(str(exc))
+    sel = screen.selection
+    if set(hexes) <= sel.hexes:
+        sel.set_many([plan.mapping[h] for h in hexes], anchor=plan.mapping[move["start"]])
+    return {"note": done_text(plan)}
+
+
+def op_move_cancel(engine, screen, args):
+    """Esc, or a press that ended without a drop."""
+    screen.move = None
+
+
 # ------------------------------------------------------------ strokes
 STROKES = {
     # tool: (undo label, edit kind, one hex)
@@ -191,6 +273,10 @@ def stroke_hex(engine, screen, h):
 
 
 OPS = {
+    "move.begin": op_move_begin,
+    "move.plan": op_move_plan,
+    "move.drop": op_move_drop,
+    "move.cancel": op_move_cancel,
     "icon_palette": op_icon_palette,
     "stamp_icon": op_stamp_icon,
     "unstamp": op_unstamp,
@@ -201,6 +287,7 @@ OPS = {
 def snapshot_parts(engine, screen, msg):
     """What a snapshot carries for the tools."""
     msg["hints"] = hints(engine)
+    msg["moveIdle"] = IDLE_MOVE_TEXT
     msg["iconStrip"] = screen.sent_icon_strip = icon_strip_of(engine, screen)
 
 

@@ -226,3 +226,8 @@ body.hx-dragging-icon, body.hx-dragging-icon * { cursor: cell !important; }
 .hx-icon-row { flex: 1; min-width: 0; display: flex; align-items: center; gap: 6px; }
 .hx-icon-chip > canvas, .hx-icon-chip > .hx-icon { position: absolute; left: 0; top: 0; }
 .hx-icon-chip.hx-big { width: 26px; height: 26px; }
+.hx-move-row { flex: 1; min-width: 0; display: flex; align-items: center; gap: 8px; }
+.hx-move-text { flex: 1; min-width: 0; }
+/* While a Move drag is refused (it would land off the map) or duplicates. */
+.hx-map-host[data-tool="move"] .hx-map.hx-move-refused { cursor: not-allowed; }
+.hx-map-host[data-tool="move"] .hx-map.hx-move-duplicate { cursor: copy; }

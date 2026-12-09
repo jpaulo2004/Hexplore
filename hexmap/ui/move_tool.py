@@ -7,24 +7,24 @@ moving (Document.move_hexes, 8.13)."""
 
 from tkinter import ttk
 
-from ..colors import CELL, ERASE
+from ..colors import CELL
 from ..hexmath import hex_to_pixel
 from ..icons import hex_corners
 from ..model import DUPLICATE, EDIT_MOVE, MOVE, SWAP, TagError
 from ..photos import fill_color, is_special
 from ..shortcuts import modifiers
-from .theme import IS_MAC
+from ..tool_words import (IDLE_MOVE_TEXT, MOVE_NAMES, REFUSED_DROP, MULTI,  # noqa: F401
+                          done_text, hexes_text, plan_text)
 from .widgets import FitText
 from . import theme
 
-MULTI = "Cmd" if IS_MAC else "Ctrl"
 # Each mode's name, the color of its ghost, and the pointer over the map while it holds.
-# Move's is the theme's accent (None here: read when it is drawn, 10.13).
-MODES = {MOVE: ("Move", None, "fleur"), SWAP: ("Swap", "#ffb74d", "exchange"),
-         DUPLICATE: ("Duplicate", "#81c784", "plus")}
-REFUSED = ("Can't drop here", ERASE, "X_cursor")
-IDLE_TEXT = (f"Drag a hex, or the selection, to a new place. Hold Shift when you let go to "
-             f"swap, {MULTI} to duplicate. Esc cancels.")
+# Move's is the theme's accent (None here: read when it is drawn, 10.13). The words and
+# colors are tool_words' (13.03: the engine sends them to the new screen too).
+MODES = {MOVE: MOVE_NAMES[MOVE] + ("fleur",), SWAP: MOVE_NAMES[SWAP] + ("exchange",),
+         DUPLICATE: MOVE_NAMES[DUPLICATE] + ("plus",)}
+REFUSED = REFUSED_DROP + ("X_cursor",)
+IDLE_TEXT = IDLE_MOVE_TEXT
 
 
 def mode_of(state, platform):
@@ -32,36 +32,6 @@ def mode_of(state, platform):
     Alt is left out: Alt+click dives into a Scale (S6-27)."""
     ctrl, _alt, shift = modifiers(state, platform)
     return DUPLICATE if ctrl else (SWAP if shift else MOVE)
-
-
-def hexes_text(n):
-    return f"{n} hex" if n == 1 else f"{n} hexes"
-
-
-def plan_text(doc, plan):
-    """What a drop with this plan does, for the options row."""
-    n = len(plan.moved)
-    if plan.outside:
-        return f"{hexes_text(len(plan.outside))} would land off the map"
-    if not plan.mapping:
-        return f"{hexes_text(n)} over their own place: nothing moves"
-    if plan.mode == SWAP:
-        moved = set(plan.moved)
-        there = sum(1 for h in plan.mapping if h not in moved and doc.cells.get(h) is not None
-                    and not doc.cells[h].is_empty())
-        return f"Swap {hexes_text(n)}" + (f" with the {hexes_text(there)} there" if there
-                                          else ": nothing is there")
-    verb = "Move" if plan.mode == MOVE else "Duplicate"
-    lost = len(plan.overwritten)
-    return f"{verb} {hexes_text(n)}" + (f": {lost} will be overwritten" if lost else "")
-
-
-def done_text(plan):
-    """What a drop did, for the status bar."""
-    verb = {MOVE: "Moved", SWAP: "Swapped", DUPLICATE: "Duplicated"}[plan.mode]
-    lost = len(plan.overwritten)
-    return f"{verb} {hexes_text(len(plan.moved))}" + (f" ({lost} overwritten)." if lost
-                                                      else ".")
 
 
 class MoveBar(ttk.Frame):

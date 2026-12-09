@@ -25,9 +25,15 @@
 - Old tests changed: test_stage11 Step1101WaterTest.test_the_library_update and Step1115PatternsOnTagsTest.test_the_library_update, test_stage9 Step909OverworldTest.test_the_library_update and Step910TerrainValuesTest.test_the_library_update_gives_the_values, test_stage7 LibraryUpdateTest test_update, test_elevations_part and test_app_runs_it_once_and_records_it (the library updates that run include 13.02's: added to `done` or to the list expected); test_stage11 Step1114PatternIconsTest.test_both_files_load_whole (counts the swatch patterns, not the landmarks); test_tags TagTreeTest.test_paths_and_ancestors (the top tags end with landmark); test_gui_stage7 test_7_11 (finds the tag it made, not the landmark "ruins").
 - Perf: landmarkpan (2,500 hexes zoomed, a landmark on every hex) 0.1 ms median, as the plain pan (tiles drawn ahead).
 
+## 13.03
+- Engine: `move.begin` (the hex or the selection, its ghost colors; refused where the mode doesn't allow moving), `move.plan` (the row's name and line, the ghost's color), `move.drop`, `move.cancel` in door_tools. Move's words moved unchanged from ui/move_tool.py to tool_words.py (IDLE_MOVE_TEXT, MOVE_NAMES, REFUSED_DROP, plan_text, done_text); the old screen imports them.
+- Screen: `movetool.js`; the ghost on the marks canvas; Esc (edit.clear_selection's key) cancels a drag first.
+
 ## Choices you might notice
 - 13.00: the white outline at the bottom right of your picture is the old screen's hover outline; the new screen's shot has no pointer over the map, so it isn't there (the only spot the difference image shows besides antialiasing).
 - 13.01: the Icon Tool stamps at each hex's own spot, as the old screen does with the left panel's "Stamp at the hex center" ticked (its start-up value); the box itself comes with the Icons section in Stage 14.
 - 13.02: landmarks are cut to the hex, as the swatch patterns are (they are pattern icons); at size 1 every landmark lies inside its hex.
 - 13.02: in the strips and menus a landmark is shown on a light hex (#dcd6c8), so its dark ink shows in every theme; on the map nothing is painted behind it.
+- 13.03: while a Move drag would duplicate, the pointer is the browser's copy arrow; while it would land off the map, the not-allowed sign (the old screen's Tk pointers: plus, X); move and swap keep the four-way arrow (Tk's swap pointer has no browser twin).
+- 13.03: the ghost is each hex's color at half strength (Tk's 50% stipple), outlined 2 px in the mode's color.
 - 13.01: the pointer over the map follows the tool in the new screen now: a pencil for the Swatch Tool (Stage 12 left the arrow), a plus for the Icon Tool.

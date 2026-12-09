@@ -124,6 +124,7 @@ class Screen:
         self.sent_icon_strip = None
         self.sent_hints = None
         self.tools_dirty = False
+        self.move = None             # a Move drag under way: {"hexes", "start"} (13.03)
         self.closing = False         # the page said goodbye (its window is closing)
 
     def permits(self, kind):

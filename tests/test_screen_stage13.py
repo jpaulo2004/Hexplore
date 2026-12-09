@@ -346,6 +346,106 @@ class Step1301IconToolTest(ToolCase):
         self.assertEqual(self.on_engine(lambda e: e.doc.cells[h].icons[-1].link), "p_circle")
 
 
+class Step1303MoveTest(ToolCase):
+    """13.03: Move: the row as the keys go down and up, the ghost on the marks canvas
+    (never the map), move, swap and duplicate, Esc."""
+
+    tool_key = "4"
+    tool = "move"
+
+    def prepare(self, e):
+        super().prepare(e)
+        pal = e.doc.palette("pal_terrain")
+        sw = {x.name: x for x in pal.swatches}
+        for h in self.hexes:
+            e.doc.set_paint(h, sw["desert"].fill, link=(pal.id, sw["desert"].id))
+
+    def row(self):
+        return self.page.eval("[document.querySelector('.hx-move-name').textContent, "
+                              "document.querySelector('.hx-move-text').textContent]")
+
+    def paint_at(self, h):
+        return self.on_engine(lambda e: e.doc.effective_fill(h))
+
+    def start_drag(self, a, b):
+        p = self.page
+        p.move(*self.center(a))
+        p.press(*self.center(a))
+        p.wait("hexplore.moveTool.drag && hexplore.moveTool.drag.ready")
+        p.move(*self.center(b), buttons=1)
+        p.wait("hexplore.moveTool.drag.seq > 0")
+        p.settle()
+
+    def test_the_row_and_the_pointer(self):
+        from hexmap.tool_words import IDLE_MOVE_TEXT, TOOL_HINTS
+        p = self.page
+        self.assertEqual(self.row(), ["Move", IDLE_MOVE_TEXT])
+        self.assertEqual(p.eval("getComputedStyle(hexplore.map.el).cursor"), "move")
+        self.assertEqual(p.eval("document.querySelector('.hx-status-left').textContent"),
+                         TOOL_HINTS["move"])
+
+    def test_move_with_its_ghost(self):
+        p = self.page
+        a, b = self.mid_hexes(2)
+        self.on_engine(lambda e: e.doc.set_paint(a, "#2e7d32"))
+        p.settle()
+        before = p.eval("[hexplore.map.stats.tiles, hexplore.map.stats.regions]")
+        self.start_drag(a, b)
+        self.assertEqual(self.row(), ["Move", "Move 1 hex: 1 will be overwritten"])
+        # The ghost: the hex's green, half see-through, over b; the map isn't drawn again.
+        x, y = self.center(b)
+        self.assertTrue(close_colors(p.pixel(int(x), int(y)), "#87a051", 40), p.pixel(int(x), int(y)))
+        self.assertEqual(p.eval("[hexplore.map.stats.tiles, hexplore.map.stats.regions]"), before)
+        # Shift: swap; Ctrl: duplicate; as the keys go down and up.
+        p._modifier("Shift", True, 8)
+        p.wait("document.querySelector('.hx-move-name').textContent === 'Swap'")
+        self.assertEqual(self.row()[1], "Swap 1 hex with the 1 hex there")
+        p._modifier("Shift", False, 0)
+        p._modifier("Ctrl", True, 2)
+        p.wait("document.querySelector('.hx-move-name').textContent === 'Duplicate'")
+        p._modifier("Ctrl", False, 0)
+        p.wait("document.querySelector('.hx-move-name').textContent === 'Move'")
+        p.release_mouse(*self.center(b))
+        p.settle()
+        self.assertEqual(self.paint_at(b), "#2e7d32")
+        self.assertIsNone(self.paint_at(a))
+        self.assertEqual(self.undo_label(), "Move hexes")
+        self.assertEqual(self.row()[0], "Move")
+        p.key("Ctrl+z")
+        p.settle()
+        self.assertEqual(self.paint_at(a), "#2e7d32")
+
+    def test_swap_and_duplicate_by_the_keys_on_letting_go(self):
+        p = self.page
+        a, b = self.mid_hexes(2)
+        self.on_engine(lambda e: e.doc.set_paint(a, "#2e7d32"))
+        desert = self.paint_at(b)
+        self.start_drag(a, b)
+        p.release_mouse(*self.center(b), mods=8)   # Shift held on letting go
+        p.settle()
+        self.assertEqual((self.paint_at(a), self.paint_at(b)), (desert, "#2e7d32"))
+        self.assertEqual(self.undo_label(), "Swap hexes")
+        self.start_drag(b, a)
+        p.release_mouse(*self.center(a), mods=2)   # Ctrl: duplicate
+        p.settle()
+        self.assertEqual((self.paint_at(a), self.paint_at(b)), ("#2e7d32", "#2e7d32"))
+        self.assertEqual(self.undo_label(), "Duplicate hexes")
+
+    def test_esc_cancels(self):
+        from hexmap.tool_words import IDLE_MOVE_TEXT
+        p = self.page
+        a, b = self.mid_hexes(2)
+        self.on_engine(lambda e: e.doc.set_paint(a, "#2e7d32"))
+        self.start_drag(a, b)
+        p.key("Escape")
+        p.wait("hexplore.moveTool.drag === null")
+        self.assertEqual(self.row(), ["Move", IDLE_MOVE_TEXT])
+        p.release_mouse(*self.center(b))
+        p.settle()
+        self.assertEqual(self.paint_at(a), "#2e7d32")
+        self.assertNotEqual(self.undo_label(), "Move hexes")
+
+
 class Step1302LandmarksTest(ToolCase):
     """13.02: the landmark palettes in the Icon Tool, their chips on a light hex, a
     landmark stamped and drawn, on pointy-top and flat-top maps."""

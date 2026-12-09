@@ -383,6 +383,118 @@ def _inside_evenodd(pt, poly):
     return inside
 
 
+class Step1303MoveTest(EngineCase, unittest.TestCase):
+    """13.03: Move's requests: the hex or the selection, the row's words for move, swap,
+    duplicate and off the map, one undo step, the selection following, refusals."""
+
+    def setUp(self):
+        super().setUp()
+
+        def paint(e):
+            d = e.doc
+            pal = d.palette("pal_terrain")
+            sw = {x.name: x for x in pal.swatches}
+            hexes = list(d.view_order)
+            for h, name in zip(hexes[20:23], ("desert", "forest", "badlands")):
+                d.set_paint(h, sw[name].fill, link=(pal.id, sw[name].id))
+            return hexes
+        self.hexes = self.on_engine(paint)
+
+    def fill(self, h):
+        return self.on_engine(lambda e: e.doc.effective_fill(h))
+
+    def test_a_move_is_one_undo_step(self):
+        from hexmap.hexmath import hex_neighbors
+        c = self.screen()
+        a = self.hexes[20]
+        to = next(n for n in hex_neighbors(a) if n in self.hexes and n not in self.hexes[20:23])
+        delta = [to[0] - a[0], to[1] - a[1]]
+        was = self.fill(a)
+        r = c.request("move.begin", {"h": list(a)})
+        self.assertEqual(r["value"]["hexes"], [list(a)])
+        self.assertEqual(len(r["value"]["fills"]), 1)
+        plan = c.request("move.plan", {"delta": delta, "mode": "move"})["value"]
+        self.assertEqual((plan["name"], plan["text"], plan["color"]), ("Move", "Move 1 hex", None))
+        r = c.request("move.drop", {"delta": delta, "mode": "move"})
+        self.assertEqual(r["value"]["note"], "Moved 1 hex.")
+        self.assertEqual(self.fill(to), was)
+        self.assertIsNone(self.fill(a))
+        self.assertEqual(self.on_engine(lambda e: e.doc.history.undo_label()), "Move hexes")
+        c.request("undo")
+        self.assertEqual(self.fill(a), was)
+
+    def test_swap_and_duplicate(self):
+        c = self.screen()
+        a, b = self.hexes[20], self.hexes[21]
+        fa, fb = self.fill(a), self.fill(b)
+        delta = [b[0] - a[0], b[1] - a[1]]
+        c.request("move.begin", {"h": list(a)})
+        plan = c.request("move.plan", {"delta": delta, "mode": "swap"})["value"]
+        self.assertEqual((plan["name"], plan["color"]), ("Swap", "#ffb74d"))
+        self.assertEqual(plan["text"], "Swap 1 hex with the 1 hex there")
+        c.request("move.drop", {"delta": delta, "mode": "swap"})
+        self.assertEqual((self.fill(a), self.fill(b)), (fb, fa))
+        c.request("move.begin", {"h": list(b)})
+        plan = c.request("move.plan", {"delta": [-delta[0], -delta[1]], "mode": "duplicate"})["value"]
+        self.assertEqual((plan["name"], plan["color"]), ("Duplicate", "#81c784"))
+        self.assertEqual(plan["text"], "Duplicate 1 hex: 1 will be overwritten")
+        r = c.request("move.drop", {"delta": [-delta[0], -delta[1]], "mode": "duplicate"})
+        self.assertEqual(r["value"]["note"], "Duplicated 1 hex (1 overwritten).")
+        self.assertEqual((self.fill(a), self.fill(b)), (fa, fa))
+
+    def test_the_selection_goes_with_it(self):
+        c = self.screen()
+        sel = [list(h) for h in self.hexes[20:23]]
+        c.request("select", {"how": "set", "hexes": sel, "add": False, "anchor": sel[0]})
+        r = c.request("move.begin", {"h": sel[1]})
+        self.assertEqual(sorted(r["value"]["hexes"]), sorted(sel))
+        # one row down: every hex lands on the map
+        delta = [0, 1]
+        c.request("move.plan", {"delta": delta, "mode": "move"})
+        c.request("move.drop", {"delta": delta, "mode": "move"})
+        got = self.on_engine(lambda e: sorted(list(h) for h in e.screens[c.screen].selection.hexes))
+        self.assertEqual(got, sorted([h[0], h[1] + 1] for h in sel))
+        sent = [m["selection"] for m in c.numbered if "selection" in m][-1]
+        self.assertEqual(sorted(sent["hexes"]), got)
+
+    def test_off_the_map_and_over_its_own_place(self):
+        c = self.screen()
+        a = self.hexes[0]
+        c.request("move.begin", {"h": list(a)})
+        plan = c.request("move.plan", {"delta": [-40, 0], "mode": "move"})["value"]
+        self.assertEqual((plan["name"], plan["color"], plan["outside"]),
+                         ("Can't drop here", "#ff8a80", True))
+        self.assertEqual(plan["text"], "1 hex would land off the map")
+        r = c.request("move.drop", {"delta": [-40, 0], "mode": "move"})
+        self.assertFalse(r["ok"])
+        self.assertEqual(r["error"], "Can't drop here: 1 hex would land off the map.")
+        c.request("move.begin", {"h": list(a)})
+        plan = c.request("move.plan", {"delta": [0, 0], "mode": "move"})["value"]
+        self.assertEqual(plan["text"], "1 hex over their own place: nothing moves")
+        undo = self.on_engine(lambda e: len(e.doc.history.undo_stack))
+        r = c.request("move.drop", {"delta": [0, 0], "mode": "move"})
+        self.assertTrue(r["ok"])
+        self.assertEqual(self.on_engine(lambda e: len(e.doc.history.undo_stack)), undo)
+
+    def test_refused_where_the_mode_doesnt_allow_it(self):
+        from hexmap.modes import SHOWCASE
+        c = self.screen()
+
+        def showcase(e):
+            for x in e.screens.values():
+                x.mode = SHOWCASE
+        self.on_engine(showcase)
+        r = c.request("move.begin", {"h": list(self.hexes[20])})
+        self.assertFalse(r["ok"])
+        self.assertEqual(r.get("blocked"), "move")
+
+    def test_the_words_are_the_old_screens(self):
+        from hexmap.ui import move_tool
+        c = self.screen()
+        self.assertEqual(c.numbered[0]["moveIdle"], move_tool.IDLE_TEXT)
+        self.assertEqual(move_tool.MODES["swap"][:2], ("Swap", "#ffb74d"))
+
+
 class Step1302LandmarksTest(unittest.TestCase):
     """13.02: the landmark icons: the three files whole, even-odd fills, the three
     palettes, their tags (the starter library, and the user's library once), their

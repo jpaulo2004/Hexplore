@@ -64,3 +64,44 @@ def icon_text(doc, icon):
         text += "  (keeps its position: it goes to its saved spot in the hex)"
     tags = [doc.tags[t].name for t in doc.carried_tags(icon)]
     return text + ("    tags: " + ", ".join(tags) if tags else "")
+
+
+# ---------------------------------------------------------------- Move (8.14, 13.03)
+# Each drop mode's name and the color of its ghost (Move's is the theme's accent: None);
+# a drop that would land off the map. ui/move_tool.py and the engine read them here.
+MOVE_MODE, SWAP_MODE, DUPLICATE_MODE = "move", "swap", "duplicate"   # model.MOVE, SWAP, DUPLICATE
+MOVE_NAMES = {MOVE_MODE: ("Move", None), SWAP_MODE: ("Swap", "#ffb74d"),
+              DUPLICATE_MODE: ("Duplicate", "#81c784")}
+REFUSED_DROP = ("Can't drop here", "#ff8a80")   # colors.ERASE
+IDLE_MOVE_TEXT = (f"Drag a hex, or the selection, to a new place. Hold Shift when you let "
+                  f"go to swap, {MULTI} to duplicate. Esc cancels.")
+
+
+def hexes_text(n):
+    return f"{n} hex" if n == 1 else f"{n} hexes"
+
+
+def plan_text(doc, plan):
+    """What a drop with this plan does, for the options row."""
+    n = len(plan.moved)
+    if plan.outside:
+        return f"{hexes_text(len(plan.outside))} would land off the map"
+    if not plan.mapping:
+        return f"{hexes_text(n)} over their own place: nothing moves"
+    if plan.mode == SWAP_MODE:
+        moved = set(plan.moved)
+        there = sum(1 for h in plan.mapping if h not in moved and doc.cells.get(h) is not None
+                    and not doc.cells[h].is_empty())
+        return f"Swap {hexes_text(n)}" + (f" with the {hexes_text(there)} there" if there
+                                          else ": nothing is there")
+    verb = "Move" if plan.mode == MOVE_MODE else "Duplicate"
+    lost = len(plan.overwritten)
+    return f"{verb} {hexes_text(n)}" + (f": {lost} will be overwritten" if lost else "")
+
+
+def done_text(plan):
+    """What a drop did, for the status bar."""
+    verb = {MOVE_MODE: "Moved", SWAP_MODE: "Swapped", DUPLICATE_MODE: "Duplicated"}[plan.mode]
+    lost = len(plan.overwritten)
+    return f"{verb} {hexes_text(len(plan.moved))}" + (f" ({lost} overwritten)." if lost
+                                                      else ".")

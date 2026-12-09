@@ -18,6 +18,7 @@ import { HoverWindow, ROUTE_KINDS } from "./hover.js";
 import { SelectTool } from "./select.js";
 import { SwatchTool } from "./swatches.js";
 import { IconTool } from "./icontool.js";
+import { MoveTool } from "./movetool.js";
 import { ModKeys } from "./modkeys.js";
 import { Section, legendHex } from "./panels.js";
 import { iconsLoading } from "./uiicons.js";
@@ -100,6 +101,7 @@ map.onLeftDown = (e, x, y) => {
   if (frame.tool === "select") select.down(e, x, y);
   else if (frame.tool === "paint") swatches.down(e, x, y);
   else if (frame.tool === "stamp") iconTool.down(e, x, y);
+  else if (frame.tool === "move") moveTool.down(e, x, y);
 };
 map.onShiftWheel = (dir) => {
   if (frame.tool === "paint") swatches.step(dir);
@@ -137,6 +139,10 @@ const swatches = new SwatchTool({
 const iconTool = new IconTool({
   frame, link, map, iconLayer: icons, ask: (op, args) => ask(op, args),
   themeId: () => (theme ? theme.id : ""), note: (t) => note(t), mods, accent,
+});
+const moveTool = new MoveTool({
+  frame, link, map, ask: (op, args) => ask(op, args), note: (t) => note(t), mods, accent,
+  emptyColor: () => (theme && theme.empty) || "#262b35",
 });
 // The hover outline (hover inventory item 1): white with Select; the paint's color with
 // the Swatch Tool; the accent with the Icon Tool (the erase salmon with Shift held).
@@ -208,6 +214,7 @@ link.on("snapshot", (m) => {
   iconTool.chips.clear();
   iconTool.load(m.iconStrip);
   frame.setHints(m.hints);
+  moveTool.setIdle(m.moveIdle);
   images.load(m.images);
   map.load(m);
   routes.load(m.routes);
@@ -301,6 +308,7 @@ for (const [kind] of ROUTE_KINDS) {
 commands.add("tool.select", () => frame.setTool("select"));
 commands.add("tool.paint", () => frame.setTool("paint"));
 commands.add("tool.stamp", () => frame.setTool("stamp"));
+commands.add("tool.move", () => frame.setTool("move"));
 commands.add("edit.undo", () => ask("undo"));
 commands.add("edit.redo", () => ask("redo"));
 commands.add("edit.clear_selection", () => clearSelection());
@@ -395,6 +403,8 @@ function clearPaint() {
 }
 
 function clearSelection() {
+  // Esc cancels a tool's gesture first (app.escape: a Move drag).
+  if (moveTool.cancel()) return null;
   select.clear();
   return ask("selection.clear");
 }
@@ -487,7 +497,7 @@ const nextFrame = () => new Promise((r) => requestAnimationFrame(() => r()));
 
 window.hexplore = {
   link, guard, keys, commands, appWindow, messageBox, map, icons, routes, images, frame, hover,
-  select, overlays, swatches, iconTool, mods,
+  select, overlays, swatches, iconTool, moveTool, mods,
   newMap, openMap, saveMap, quit, clearPaint,
   get mapInfo() { return mapInfo; },
   get lastNote() { return lastNote; },

@@ -2008,8 +2008,8 @@ ORTHODOX_KEYS = {"tool.select": "1", "tool.paint": "2", "view.labels": "c", "vie
                  "edit.clear_selection": "Escape"}
 # What Stage 13 builds, step by step (13.01 on): the toolbar's tools, and the commands
 # that now do something (their keys are tested in test_screen_stage13).
-TOOLS_BUILT = ["Select", "Swatches", "Icons"]
-COMMANDS_BUILT_LATER = {"tool.stamp"}
+TOOLS_BUILT = ["Select", "Swatches", "Icons", "Move"]
+COMMANDS_BUILT_LATER = {"tool.stamp", "tool.move"}
 
 SOUTHPAW_KEYS = dict(ORTHODOX_KEYS, **{
     "tool.select": "0", "tool.paint": "9", "view.labels": "comma", "view.gaps": "m",
