@@ -34,8 +34,10 @@ from .rules import F_ELEVATION, F_OBSTRUCTED, RuleEngine, new_rule_id
 from .icons import SHAPES as ICON_SHAPES
 from .icons import ICON_TAGS, KEEP_POSITION, PATTERN, Icon
 from .icon_palettes import (BUILTIN_ICON_IDS, BUILTIN_ICON_PALETTES, DEFAULT_ICON_PALETTE,
-                            MY_ICONS, PATTERN_TAGS, IconPalette, new_icon_palette_id,
-                            new_palette_icon_id, make_palette_icon, pattern_tag_icon)
+                            LANDMARK_TAG, LANDMARK_TAGS, MY_ICONS, PATTERN_TAGS,
+                            IconPalette, new_icon_palette_id, new_palette_icon_id,
+                            make_palette_icon, pattern_tag_icon)
+from .patterns import LANDMARK
 from .palettes import (BUILTIN_IDS, BUILTIN_PALETTES, DEFAULT_PALETTE, SCOPE_GLOBAL,
                        SPECIAL_SWATCHES, Palette, Swatch, new_palette_id, parse_fill,
                        retired_swatches)
@@ -463,6 +465,11 @@ def starter_library():
         add(tid_of(name), name, "t_faction")
     # The tag the example Coast rule adds (rules.example_rules).
     add("t_coast", "coast")
+    # 13.02: the landmark icons' tags, "landmark" > each icon's name, in the palettes'
+    # order. Plain: no look of their own.
+    add(LANDMARK_TAG, LANDMARK)
+    for tid, name in LANDMARK_TAGS.items():
+        add(tid, name, LANDMARK_TAG)
     by_id = {t.id: t for t in tags}
     for tid, height in STARTER_ELEVATION.items():   # 7.23, with the switch on
         by_id[tid].elevation, by_id[tid].advanced = height, True
@@ -2498,7 +2505,31 @@ class Document:
         icon = self.palette_icon(iid) if iid else None
         if icon is None:
             return ()
-        return tuple(t for t in icon.carried_tags if t in self.tags)
+        return self.carried_tags(icon)
+
+    def carried_tags(self, icon):
+        """The library's tags an icon carries (8.10): those that exist. A landmark's tag
+        (13.02) that isn't there by its id is found by its path, "landmark" > its name,
+        so a library that had its own landmark tags before the starter ones came uses
+        those."""
+        out = []
+        for t in icon.carried_tags:
+            if t not in self.tags and t in LANDMARK_TAGS:
+                t = self._landmark_tag(LANDMARK_TAGS[t])
+            if t in self.tags and t not in out:
+                out.append(t)
+        return tuple(out)
+
+    def _landmark_tag(self, name):
+        """The id of the tag "landmark" > name here (case ignored), or None."""
+        roots = [t for t in self.tags.values() if t.parent is None
+                 and t.name.lower() == LANDMARK]
+        roots.sort(key=lambda t: t.id != LANDMARK_TAG)   # the starter one first
+        for root in roots:
+            for t in self.tags.values():
+                if t.parent == root.id and t.name.lower() == name.lower():
+                    return t.id
+        return None
 
     def icon_tags(self, h):
         """The tags hex h has from its own icons' palette icons (8.10), without any

@@ -146,7 +146,12 @@ export class IconLayer {
     } else if (d.k === "p") {
       p.lines = new Path2D();
       p.dots = new Path2D();
+      p.evenodd = [];   // a landmark's filled shapes, each filled even-odd (13.02)
       for (const [flat, closed, filled] of d.m) {
+        if (filled === 2) {
+          p.evenodd.push(poly(flat));
+          continue;
+        }
         if (filled) {
           p.dots.addPath(poly(flat));
           continue;
@@ -277,6 +282,7 @@ export class IconLayer {
     ctx.lineJoin = "round";
     ctx.stroke(p.lines);
     ctx.fill(p.dots);
+    for (const shape of p.evenodd) ctx.fill(shape, "evenodd");
     ctx.restore();
   }
 }

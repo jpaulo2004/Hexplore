@@ -13,9 +13,9 @@ finds the icons stamped from the same one, as it found a preset's copies before.
 import copy
 import uuid
 
-from .icons import DEFAULT_FILL, DEFAULT_OUTLINE, KEEP_POSITION, PATTERN, Icon
+from .icons import DEFAULT_FILL, DEFAULT_OUTLINE, ICON_TAGS, KEEP_POSITION, PATTERN, Icon
 from .palettes import TERRAIN, UNDERGROUND
-from .patterns import PATTERNS, key_of
+from .patterns import DARKER, LANDMARK_COLOR, LANDMARK_PALETTES, LANDMARKS, PATTERNS, key_of
 
 SCOPE_GLOBAL = "global"   # in your icon palettes
 SCOPE_MAP = "map"         # came with the open map only
@@ -178,6 +178,37 @@ def _builtin(key, name, icons):
     return IconPalette(f"ipal_{key}", name, icons, builtin=True)
 
 
+# The landmark icons (13.02): three palettes in the files' order, each icon a pattern
+# icon ("landmark/<key>") in its own color, #1a1a1a to start (so Worked out darker or
+# lighter is a choice in the icon editor, as for the swatch patterns), carrying its one
+# tag, "landmark" > its name. Ids "p_landmark_<key>" and "t_landmark_<key>".
+LANDMARK_TAG = "t_landmark"
+
+
+def landmark_tag_id(key):
+    """The starter tag id of landmark pattern `key` ("landmark/rune-stone-1" ->
+    "t_landmark_rune_stone_1")."""
+    return LANDMARK_TAG + "_" + key.split("/", 1)[1].replace("-", "_")
+
+
+def _landmarks(keys):
+    out = []
+    for key in keys:
+        name, _path = LANDMARKS[key]
+        out.append(_icon(f"landmark_{key.split('/', 1)[1].replace('-', '_')}", name,
+                         shape=PATTERN, pattern=key, side=DARKER, fill=LANDMARK_COLOR,
+                         outline=None, extra={ICON_TAGS: [landmark_tag_id(key)]}))
+    return out
+
+
+# Every landmark tag id -> its name, in the palettes' order.
+LANDMARK_TAGS = {landmark_tag_id(key): LANDMARKS[key][1][-1]
+                 for _name, keys in LANDMARK_PALETTES for key in keys}
+
+LANDMARK_PALETTE_IDS = {name: "ipal_" + name.lower().replace(" & ", "_and_").replace(" ", "_")
+                        for name, _keys in LANDMARK_PALETTES}
+
+
 # 11.15: the starter tag each pattern goes on (its swatch's first tag) -> pattern key.
 # Muted Terrain and Muted Underground give the same tags; solid rock has no pattern and
 # upper ledge's tag none (it left the palettes in 11.02).
@@ -196,7 +227,8 @@ BUILTIN_ICON_PALETTES = [
     _builtin("terrain_patterns", "Terrain Patterns", _patterns(TERRAIN, "pattern")),
     _builtin("underground_patterns", "Underground Patterns",
              _patterns(UNDERGROUND, "underground_pattern")),
-]
+] + [IconPalette(LANDMARK_PALETTE_IDS[name], name, _landmarks(keys), builtin=True)
+     for name, keys in LANDMARK_PALETTES]
 BUILTIN_ICON_IDS = {p.id for p in BUILTIN_ICON_PALETTES}
 # New maps, and maps with no icon palette chosen (or one that is gone), show this one.
 DEFAULT_ICON_PALETTE = "ipal_shapes"

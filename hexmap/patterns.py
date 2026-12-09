@@ -6,6 +6,12 @@ per swatch key ("mountain", "deep-water"...): marks as SVG path data in a pointy
 `line_width` wide (3.4) with round caps and joins; [path, 1] is a filled dot. `side`
 says how the marks are colored: darker or lighter than the hex's paint (`mark_color`).
 
+The landmark icons (13.02) live in landmark_data/, one file per built-in icon palette,
+in the same units: a string is a line, [path, 1, ...] a filled shape (even-odd: its
+holes stay open), [path, 0, ...] a line; every line `line_width` (3.6) wide. They are
+pattern icons too, keyed "landmark/<key>", each with one tag "landmark" > its name
+(LANDMARKS keeps each file's order, name and tag) and its color #1a1a1a to start.
+
 Here the marks are read once and flattened into polylines in units of the pattern
 hex's radius (corners at 1). `placed` moves them as an icon's transform says, in units
 of the map hex's radius: at scale 1 the pattern's hex is the map hex. On flat-top maps
@@ -21,6 +27,14 @@ import re
 
 HERE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "pattern_data")
 FILES = ("overworld.json", "underground.json")
+LANDMARK_HERE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "landmark_data")
+LANDMARK_FILES = ("where-people-live.json", "wonders-and-monuments.json",
+                  "danger-and-mystery.json")
+LANDMARK = "landmark"    # the landmarks' group, the start of their keys and their tag
+LANDMARK_COLOR = "#1a1a1a"
+# The hex a landmark is shown on in the strips and menus (they are icons, not swatches:
+# on the map nothing is painted behind them). Light, so the dark ink shows on any theme.
+LANDMARK_CHIP = "#dcd6c8"
 UNITS = 100.0            # the pattern hex's radius in the files' units
 DARKER, LIGHTER = "darker", "lighter"
 SIDES = (DARKER, LIGHTER)
@@ -30,22 +44,29 @@ STEP = 3.0               # curves are flattened into pieces about this long (fil
 
 class Mark:
     """One mark: its points (pattern radius units), whether it closes on itself, and
-    whether it is a filled dot rather than a line."""
+    whether it is a filled dot rather than a line. A landmark's filled shape is filled
+    even-odd (`evenodd`): its subpaths are joined into one polygon by thin seams
+    (icons.keyhole), so its holes stay open in every drawing that fills even-odd."""
 
-    __slots__ = ("points", "closed", "filled")
+    __slots__ = ("points", "closed", "filled", "evenodd")
 
-    def __init__(self, points, closed=False, filled=False):
+    def __init__(self, points, closed=False, filled=False, evenodd=False):
         self.points = tuple(points)
         self.closed = bool(closed)
         self.filled = bool(filled)
+        self.evenodd = bool(evenodd)
 
 
 class Pattern:
-    __slots__ = ("key", "name", "side", "group", "marks")
+    """A pattern's marks, with `share`, its lines' width as a share of the pattern
+    hex's height (the swatch patterns' 3.4 of 200, the landmarks' 3.6)."""
 
-    def __init__(self, key, name, side, group, marks):
+    __slots__ = ("key", "name", "side", "group", "marks", "share")
+
+    def __init__(self, key, name, side, group, marks, share=None):
         self.key, self.name, self.side, self.group = key, name, side, group
         self.marks = tuple(marks)
+        self.share = share
 
 
 # ---------------------------------------------------------------------------
@@ -214,6 +235,48 @@ def _marks(raw):
     return out
 
 
+def _landmark_marks(raw):
+    """A landmark's marks (13.02): strings and [path, 0, ...] are lines; [path, 1, ...]
+    is one filled shape, even-odd, its subpaths joined by seams so the holes stay open.
+    Anything after the second item is the design tools' and means nothing here."""
+    from .icons import keyhole
+    out = []
+    for m in raw:
+        if isinstance(m, list):
+            d, filled = m[0], bool(m[1]) if len(m) > 1 else False
+        else:
+            d, filled = m, False
+        subpaths = parse_path(d)
+        if filled:
+            rings = [[(x / UNITS, y / UNITS) for x, y in pts] for pts, _closed in subpaths
+                     if len(pts) >= 3]
+            if rings:
+                out.append(Mark(keyhole(rings), True, True, True))
+            continue
+        for pts, closed in subpaths:
+            out.append(Mark([(x / UNITS, y / UNITS) for x, y in pts], closed, False))
+    return out
+
+
+def _load_landmarks(patterns):
+    """The landmark files into `patterns`; [(palette name, [keys])] in the files' order,
+    and {key: (name, [tag path])}."""
+    palettes, about = [], {}
+    for name in LANDMARK_FILES:
+        with open(os.path.join(LANDMARK_HERE, name), encoding="utf-8") as f:
+            data = json.load(f)
+        share = float(data.get("line_width", 3.6)) / (2 * UNITS)
+        keys = []
+        for raw_key, p in data["icons"].items():
+            key = f"{LANDMARK}/{raw_key}"
+            patterns[key] = Pattern(key, p.get("name", raw_key), DARKER, LANDMARK,
+                                    _landmark_marks(p.get("marks") or ()), share)
+            about[key] = (p.get("name", raw_key), list(p.get("tag") or (LANDMARK, raw_key)))
+            keys.append(key)
+        palettes.append((data.get("palette", name), keys))
+    return palettes, about
+
+
 def _load():
     patterns, width = {}, 3.4
     for name in FILES:
@@ -226,12 +289,28 @@ def _load():
             side = p.get("side") if p.get("side") in SIDES else DARKER
             patterns[key] = Pattern(key, p.get("name", key), side, data.get("group", ""),
                                     _marks(p.get("marks") or ()))
-    return patterns, width / (2 * UNITS)
+    share = width / (2 * UNITS)
+    for p in patterns.values():
+        p.share = share
+    landmarks = _load_landmarks(patterns)
+    return patterns, share, landmarks
 
 
-# Every pattern by key, in the files' order (solid rock's has no marks), and the line
-# width as a share of the pattern hex's radius (3.4 of 200 tall: 0.017 of the height).
-PATTERNS, LINE_SHARE = _load()
+# Every pattern by key, in the files' order (solid rock's has no marks), the landmarks
+# after them; the swatch patterns' line width as a share of the pattern hex's radius
+# (3.4 of 200 tall: 0.017 of the height); the landmark palettes [(name, [keys])] and
+# each landmark's name and tag path.
+PATTERNS, LINE_SHARE, (LANDMARK_PALETTES, LANDMARKS) = _load()
+
+
+def is_landmark(key):
+    return isinstance(key, str) and key.startswith(LANDMARK + "/")
+
+
+def share_of(icon):
+    """The line width of a pattern icon's marks, as a share of its pattern hex's height."""
+    p = PATTERNS.get(icon.pattern)
+    return p.share if p is not None and p.share else LINE_SHARE
 
 
 def pattern(key):
@@ -283,6 +362,8 @@ def swatch_color(key):
     """The color of the built-in swatch a pattern belongs to (Terrain & Biomes, or
     Underground for the underground ones): what menus show a pattern on."""
     from .palettes import BUILTIN_PALETTES
+    if is_landmark(key):
+        return LANDMARK_CHIP
     p = PATTERNS.get(key)
     pal = "pal_underground" if p is not None and p.group == "underground" else "pal_terrain"
     for palette in BUILTIN_PALETTES:
@@ -326,7 +407,8 @@ def placed(icon, pointy):
         def move(pt):
             x, y = pt[0] * fx, pt[1] * fy
             return (ox + x * c - y * s, oy + x * s + y * c)
-        got = tuple(Mark([move(pt) for pt in m.points], m.closed, m.filled) for m in p.marks)
+        got = tuple(Mark([move(pt) for pt in m.points], m.closed, m.filled, m.evenodd)
+                    for m in p.marks)
     if len(_placed) > 512:
         _placed.clear()
     _placed[key] = got
@@ -334,9 +416,9 @@ def placed(icon, pointy):
 
 
 def line_width(icon, hex_size):
-    """The marks' width in pixels on a hex of radius `hex_size`: 3.4 of 200 at scale 1,
-    never under one pixel."""
-    return max(1.0, LINE_SHARE * icon.scale * hex_size)
+    """The marks' width in pixels on a hex of radius `hex_size`: 3.4 of 200 at scale 1
+    (a landmark's 3.6), never under one pixel."""
+    return max(1.0, share_of(icon) * icon.scale * hex_size)
 
 
 def hex_points(radius, pointy):

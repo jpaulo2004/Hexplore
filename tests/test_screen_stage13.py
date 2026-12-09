@@ -346,5 +346,85 @@ class Step1301IconToolTest(ToolCase):
         self.assertEqual(self.on_engine(lambda e: e.doc.cells[h].icons[-1].link), "p_circle")
 
 
+class Step1302LandmarksTest(ToolCase):
+    """13.02: the landmark palettes in the Icon Tool, their chips on a light hex, a
+    landmark stamped and drawn, on pointy-top and flat-top maps."""
+
+    tool_key = "3"
+    tool = "stamp"
+    pointy = True
+
+    def prepare(self, e):
+        from hexmap.model import GridSpec
+        if not self.pointy:
+            e.doc.new_map(GridSpec("Rectangle", False, 12, 9))
+        self.hexes = list(e.doc.view_order)
+        pal = e.doc.palette("pal_terrain")
+        sw = next(s for s in pal.swatches if s.name == "desert")
+        for h in self.hexes:   # landmarks have no paint of their own: the desert shows
+            e.doc.set_paint(h, sw.fill, link=(pal.id, sw.id))
+
+    def pick_palette(self, name):
+        p = self.page
+        p.click_element(".hx-tool-row[data-tool=stamp] .hx-combo")
+        p.wait("!!document.querySelector('.hx-menu')")
+        self.menu_item(name)
+        p.wait(f"document.querySelector('.hx-tool-row[data-tool=stamp] .hx-combo-text')"
+               f".textContent === {json.dumps(name)}")
+
+    def test_the_three_palettes(self):
+        from hexmap import patterns
+        p = self.page
+        pals = p.eval("hexplore.iconTool.strip.palettes.map(([, n]) => n)")
+        i = pals.index("Underground Patterns")
+        self.assertEqual(pals[i + 1:i + 4], ["Where People Live", "Wonders & Monuments",
+                                             "Danger & Mystery"])
+        for name, n in (("Where People Live", 12), ("Wonders & Monuments", 13),
+                        ("Danger & Mystery", 12)):
+            self.pick_palette(name)
+            self.assertEqual(p.eval("hexplore.iconTool.items().length"), n)
+        # Each chip: the light hex with the dark ink over it.
+        r = self.rect(".hx-tool-row[data-tool=stamp] .hx-strip .hx-icon-chip")
+        px = png_pixels(p.screenshot(whole=True))
+        x0, y0 = int(r[0]), int(r[1])
+        colors = {pixel(px, x0 + dx, y0 + dy) for dx in range(4, 20) for dy in range(4, 20)}
+        self.assertTrue(any(close_colors(c, patterns.LANDMARK_CHIP, 10) for c in colors))
+        self.assertTrue(any(close_colors(c, "#1a1a1a", 40) for c in colors))
+
+    def test_a_landmark_stamped_and_drawn(self):
+        p = self.page
+        self.pick_palette("Danger & Mystery")
+        p.click_element(".hx-tool-row[data-tool=stamp] .hx-icon-chip[data-icon=p_landmark_dark_tower]")
+        p.wait("hexplore.iconTool.strip.stamp === 'p_landmark_dark_tower'")
+        p.eval("hexplore.map.zoomTo(90, hexplore.map.cssW / 2, hexplore.map.cssH / 2); "
+               "hexplore.map.endGlide(); true")
+        p.settle()
+        h = self.mid_hexes(1)[0]
+        p.click(*self.center(h))
+        p.settle()
+        self.assertEqual(self.on_engine(lambda e: e.doc.cells[h].icons[-1].link), "p_landmark_dark_tower")
+        self.assertIn("t_landmark_dark_tower", self.on_engine(lambda e: e.doc.icon_tags(h)))
+        p.move(5, 5)
+        p.settle()
+        x, y = self.center(h)
+        size = p.eval("hexplore.map.size")
+        # The tower's body, dark; a point beside it, the hex's own color.
+        ux, uy = (0.0, -0.2) if self.pointy else (0.2 * math.sin(math.radians(30)),
+                                                  -0.2 * math.cos(math.radians(30)))
+        body = p.pixel(int(round(x + ux * size)), int(round(y + uy * size)))
+        self.assertTrue(close_colors(body, "#1a1a1a", 30), body)
+        beside = p.pixel(int(round(x + 0.6 * size)), int(round(y - 0.05 * size)))
+        self.assertFalse(close_colors(beside, "#1a1a1a", 60), beside)
+
+
+class Step1302FlatLandmarksTest(Step1302LandmarksTest):
+    """13.02 on a flat-top map: the landmark turned with the hex."""
+
+    pointy = False
+
+    def test_the_three_palettes(self):
+        """(The row is the same on flat-top maps.)"""
+
+
 if __name__ == "__main__":
     unittest.main()

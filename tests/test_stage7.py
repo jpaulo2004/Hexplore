@@ -214,8 +214,8 @@ class LibraryUpdateTest(unittest.TestCase):
         tags = list(self.load().values())
         self.assertTrue(next(t for t in tags if t.id == "t_ocean").advanced,
                         "an old tag with a color reads as switched on")
-        tags, ran = run_updates(tags, [ELEVATIONS, STAGE9_TAGS, WATER, PATTERNS],
-                                self.path)   # 7.03's only
+        tags, ran = run_updates(tags, [ELEVATIONS, STAGE9_TAGS, WATER, PATTERNS,
+                                       "stage13-landmarks"], self.path)   # 7.03's only
         self.assertEqual(ran, [STARTER_TAGS])
         with open(os.path.join(self.dir, BACKUP_NAME), "rb") as f:
             self.assertEqual(f.read(), before, "the old file was copied first")
@@ -242,14 +242,15 @@ class LibraryUpdateTest(unittest.TestCase):
         self.assertTrue(got["t_forest"].advanced)
         # Once done, it doesn't run again.
         self.assertEqual(run_updates(tags, [STARTER_TAGS, ELEVATIONS, STAGE9_TAGS, WATER,
-                                            PATTERNS], self.path), (tags, []))
+                                            PATTERNS, "stage13-landmarks"], self.path),
+                         (tags, []))
 
     def test_elevations_part(self):
         stage6_library_file(self.path, rename={"t_mountain": "peaks"})
         tags = list(self.load().values())
         # Stages 7 to 9's updates (11.01's, which takes warm ocean away, and 11.15's are
         # tested in test_stage11).
-        tags, ran = run_updates(tags, [WATER, PATTERNS], self.path)
+        tags, ran = run_updates(tags, [WATER, PATTERNS, "stage13-landmarks"], self.path)
         self.assertEqual(ran, [STARTER_TAGS, ELEVATIONS, STAGE9_TAGS])   # 9.09 added one
         got = {t.id: t for t in tags}
         self.assertEqual((got["t_ocean"].elevation, got["t_ocean"].advanced), (0, True))
@@ -258,7 +259,8 @@ class LibraryUpdateTest(unittest.TestCase):
         self.assertIsNone(got["t_mountain"].elevation, "a renamed tag is the user's")
         # Only that part, on a library 7.03's part already updated.
         tags, ran = run_updates(list(self.load().values()),
-                                [STARTER_TAGS, STAGE9_TAGS, WATER, PATTERNS], self.path)
+                                [STARTER_TAGS, STAGE9_TAGS, WATER, PATTERNS,
+                                 "stage13-landmarks"], self.path)
         self.assertEqual(ran, [ELEVATIONS])
 
     def test_deleted_branches_and_names_already_there(self):
@@ -289,7 +291,7 @@ class LibraryUpdateTest(unittest.TestCase):
         self.assertIn("t_meadow", {t.id for t in tags})
         self.assertEqual(Settings(host.settings.path).get("library_updates"),
                          [STARTER_TAGS, ELEVATIONS, STAGE9_TAGS, WATER,
-                          PATTERNS])   # 11.01 and 11.15 added one each
+                          PATTERNS, "stage13-landmarks"])   # 11.01, 11.15, 13.02 added one each
         self.assertIn("t_meadow", self.load(), "the updated library was saved")
         # A user who switches ocean back on keeps it on: the update doesn't run again.
         lib = storage.LibraryFile(self.path)
@@ -303,7 +305,8 @@ class LibraryUpdateTest(unittest.TestCase):
         host.settings.set("library_updates", [])
         tags, _ = HexMapApp._load_library(host)
         self.assertEqual(host.settings.get("library_updates"),
-                         [STARTER_TAGS, ELEVATIONS, STAGE9_TAGS, WATER, PATTERNS])
+                         [STARTER_TAGS, ELEVATIONS, STAGE9_TAGS, WATER, PATTERNS,
+                          "stage13-landmarks"])
         self.assertEqual(len(tags), len(starter_library()))
 
 

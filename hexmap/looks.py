@@ -98,7 +98,8 @@ def icon_def(icon, pointy):
 
     k   "g" a shape: c its contours (holes after the first), sc its drop shadow's;
         "t" a text icon: t, x, y, rot, s (its radius in hex radii); "p" a pattern:
-        m its marks [[flat points, closed, filled]], w the marks' width in hex radii.
+        m its marks [[flat points, closed, filled]] (filled 2: even-odd, a landmark's
+        shape with holes, 13.02), w the marks' width in hex radii.
     f, o, ow   fill, outline and the outline's width in hex radii (at least a pixel)
     a          opacity; sh: a drop shadow
     r          how far it reaches from the hex's centre, in hex radii (for redrawing)
@@ -107,9 +108,10 @@ def icon_def(icon, pointy):
     s = icon.scale * ICON_BASE
     if icon.shape == PATTERN:
         d["k"] = "p"
-        d["m"] = [[_flat(m.points), 1 if m.closed else 0, 1 if m.filled else 0]
+        d["m"] = [[_flat(m.points), 1 if m.closed else 0,
+                   (2 if m.evenodd else 1) if m.filled else 0]
                   for m in patterns.placed(icon, pointy)]
-        d["w"] = round(patterns.LINE_SHARE * icon.scale, 6)
+        d["w"] = round(patterns.share_of(icon) * icon.scale, 6)
         if icon.fill:
             d["f"] = icon.fill
         d["r"] = 1.0   # cut to the hex

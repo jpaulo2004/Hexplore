@@ -19,7 +19,7 @@ import functools
 import tkinter as tk
 
 from ..icons import PATTERN, icon_contours, outline_pixels
-from ..patterns import LINE_SHARE, clipped, hex_points, swatch_color
+from ..patterns import clipped, hex_points, share_of, swatch_color
 from ..render import pattern_color
 from .smooth import _rgb, png
 
@@ -104,7 +104,7 @@ def _pattern_counts(icon, size):
             dots.append([(c + x * r, c + y * r) for x, y in shape])
         else:
             runs += [[(c + x * r, c + y * r) for x, y in run] for run in shape]
-    width = max(PATTERN_LINE, LINE_SHARE * r)
+    width = max(PATTERN_LINE, share_of(icon) * r)
     marks = _line_samples(runs, size, width) | (_fill_samples(dots, size) if dots else set())
     return _counts(_fill_samples([hexagon], size), size), _counts(marks, size)
 

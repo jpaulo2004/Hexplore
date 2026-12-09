@@ -366,5 +366,248 @@ class Step1301IconToolTest(EngineCase, unittest.TestCase):
                              self.on_engine(lambda e, h=h: [i.link for i in e.doc.cells[h].icons]))
 
 
+WHERE = ["city", "village", "castle", "frontier outpost", "camp", "igloo", "inn",
+         "trading post", "harbor", "lighthouse", "windmill", "signpost"]
+WONDERS = ["temple", "ziggurat", "pyramid", "colossal statue", "beacon", "stone circle",
+           "volcano", "waterfall", "geyser", "crater", "whirlpool", "oasis", "blank signpost"]
+DANGER = ["evil tower", "monster", "battlefield", "shipwreck", "ruins", "graveyard", "dungeon",
+          "cave", "crystal outcrop", "rune stone 1", "rune stone 2", "rune stone 3"]
+
+
+def _inside_evenodd(pt, poly):
+    x, y = pt
+    inside = False
+    for (x0, y0), (x1, y1) in zip(poly, poly[1:] + poly[:1]):
+        if (y0 > y) != (y1 > y) and x < x0 + (y - y0) * (x1 - x0) / (y1 - y0):
+            inside = not inside
+    return inside
+
+
+class Step1302LandmarksTest(unittest.TestCase):
+    """13.02: the landmark icons: the three files whole, even-odd fills, the three
+    palettes, their tags (the starter library, and the user's library once), their
+    color, pointy-top and flat-top, the old screen's drawing, older builds."""
+
+    def test_the_files_load_whole(self):
+        import json
+        from hexmap import patterns
+        names = []
+        for fname, want in zip(patterns.LANDMARK_FILES, (WHERE, WONDERS, DANGER)):
+            with open(os.path.join(patterns.LANDMARK_HERE, fname), encoding="utf-8") as f:
+                data = json.load(f)
+            self.assertEqual([v["name"] for v in data["icons"].values()], want)
+            for key, v in data["icons"].items():
+                p = patterns.PATTERNS["landmark/" + key]
+                self.assertTrue(p.marks, key)
+                self.assertEqual(p.share, 3.6 / 200)   # every line the same width
+                self.assertEqual(p.group, "landmark")
+                n_lines = sum(len(patterns.parse_path(m if isinstance(m, str) else m[0]))
+                              for m in v["marks"] if isinstance(m, str) or not m[1])
+                self.assertEqual(sum(1 for m in p.marks if not m.filled), n_lines, key)
+                self.assertEqual(sum(1 for m in p.marks if m.filled),
+                                 sum(1 for m in v["marks"] if isinstance(m, list) and m[1]), key)
+            names += want
+        self.assertEqual(len(names), 37)
+        self.assertEqual(len(set(names)), 37)
+
+    def test_filled_shapes_keep_their_holes(self):
+        """A filled shape is one even-odd polygon: a hole stays open."""
+        from hexmap import patterns
+        marks = patterns._landmark_marks([["M-50 -50 L50 -50 L50 50 L-50 50 Z "
+                                           "M-20 -20 L20 -20 L20 20 L-20 20 Z", 1, "note"],
+                                          ["M0 0 L10 10", 0, "fine"], "M1 1 L2 2"])
+        filled = [m for m in marks if m.filled]
+        self.assertEqual(len(filled), 1)
+        self.assertTrue(filled[0].evenodd)
+        poly = list(filled[0].points)
+        self.assertTrue(_inside_evenodd((-0.35, 0.0), poly))   # the ring
+        self.assertFalse(_inside_evenodd((0.0, 0.0), poly))    # the hole
+        self.assertEqual(sum(1 for m in marks if not m.filled), 2)
+        # The waterfall's shape with three subpaths is one polygon too.
+        w = patterns.PATTERNS["landmark/waterfall"]
+        self.assertEqual(sum(1 for m in w.marks if m.filled), 2)
+        self.assertTrue(all(m.evenodd for m in w.marks if m.filled))
+
+    def test_three_palettes_after_the_patterns(self):
+        from hexmap.icon_palettes import BUILTIN_ICON_PALETTES
+        from hexmap.icons import PATTERN
+        names = [p.name for p in BUILTIN_ICON_PALETTES]
+        i = names.index("Underground Patterns")
+        self.assertEqual(names[i + 1:], ["Where People Live", "Wonders & Monuments",
+                                         "Danger & Mystery"])
+        for pal, want in zip(BUILTIN_ICON_PALETTES[i + 1:], (WHERE, WONDERS, DANGER)):
+            self.assertTrue(pal.builtin)
+            self.assertEqual([icon.name for icon in pal.icons], want)
+            for icon in pal.icons:
+                self.assertEqual(icon.shape, PATTERN)
+                self.assertTrue(icon.pattern.startswith("landmark/"))
+                self.assertEqual(icon.fill, "#1a1a1a")   # its own color
+                self.assertEqual(icon.side, "darker")
+                self.assertEqual(icon.scale, 1.0)
+
+    def test_each_carries_its_tag(self):
+        from hexmap.model import Document, starter_library
+        doc = Document(starter_library())
+        root = doc.tags["t_landmark"]
+        self.assertEqual((root.name, root.parent), ("landmark", None))
+        kids = sorted((t for t in doc.tags.values() if t.parent == "t_landmark"),
+                      key=lambda t: t.position)
+        self.assertEqual([t.name for t in kids], WHERE + WONDERS + DANGER)
+        self.assertTrue(all(t.icon is None and t.color is None for t in kids))   # no look
+        castle = doc.palette_icon("p_landmark_castle")
+        got = [(doc.tags[doc.tags[t].parent].name, doc.tags[t].name)
+               for t in doc.carried_tags(castle)]
+        self.assertEqual(got, [("landmark", "castle")])
+        h = next(iter(doc.view_order))
+        doc.place_icon([h], doc.palette_icon("p_landmark_rune_stone_1"))
+        self.assertIn("t_landmark_rune_stone_1", doc.icon_tags(h))
+
+    def test_the_users_library_gets_them_once(self):
+        from hexmap.library_update import LANDMARKS, run_updates
+        from hexmap.model import Tag, starter_library
+        def before_stage13():
+            return [t for t in starter_library()
+                    if t.id != "t_landmark" and t.parent != "t_landmark"]
+        old = before_stage13()
+        tmp = tempfile.mkdtemp()
+        lib = os.path.join(tmp, "tag_library.json")
+        with open(lib, "w") as f:
+            f.write("{}")
+        done = ["stage7-starter-tags", "stage7-elevations", "stage9-terrain-tags",
+                "stage11-water", "stage11-patterns"]
+        tags, ran = run_updates(old, done, lib)
+        self.assertEqual(ran, [LANDMARKS])
+        self.assertTrue(os.path.exists(os.path.join(tmp, "tag_library.before-stage13.json")))
+        kids = [t for t in tags if t.parent == "t_landmark"]
+        self.assertEqual([t.name for t in sorted(kids, key=lambda t: t.position)],
+                         WHERE + WONDERS + DANGER)
+        # Once: run again, nothing more.
+        again, ran = run_updates(tags, done + ran, lib)
+        self.assertEqual(ran, [])
+        self.assertEqual(len(again), len(tags))
+        # A library with its own "landmark" > "castle": used, not doubled.
+        mine = before_stage13() + [Tag("t_mine", "Landmark", None),
+                                   Tag("t_my_castle", "Castle", "t_mine")]
+        tags, _ran = run_updates(mine, done, lib)
+        self.assertFalse(any(t.id == "t_landmark" for t in tags))
+        under = [t for t in tags if t.parent == "t_mine"]
+        self.assertEqual(len(under), 37)
+        self.assertEqual(sum(1 for t in under if t.name.lower() == "castle"), 1)
+        # and the castle icon carries the user's own castle tag.
+        from hexmap.model import Document
+        doc = Document(tags)
+        self.assertEqual(doc.carried_tags(doc.palette_icon("p_landmark_castle")), ("t_my_castle",))
+
+    def test_pointy_and_flat(self):
+        from hexmap import patterns
+        from hexmap.model import Document, starter_library
+        icon = Document(starter_library()).palette_icon("p_landmark_temple")
+        pointy = patterns.placed(icon, True)
+        flat = patterns.placed(icon, False)
+        a, b = pointy[0].points[0], flat[0].points[0]
+        t = math.radians(30)
+        self.assertAlmostEqual(b[0], a[0] * math.cos(t) - a[1] * math.sin(t))
+        self.assertAlmostEqual(b[1], a[0] * math.sin(t) + a[1] * math.cos(t))
+        # Every mark inside the map hex at size 1, on both.
+        for marks in (pointy, flat):
+            for m in marks:
+                for x, y in m.points:
+                    self.assertLess(math.hypot(x, y), 1.0)
+
+    def test_the_line_width_scales_and_keeps_a_pixel(self):
+        from hexmap import patterns
+        from hexmap.model import Document, starter_library
+        icon = Document(starter_library()).palette_icon("p_landmark_city").copy()
+        self.assertAlmostEqual(patterns.line_width(icon, 100.0), 1.8)
+        icon.scale = 2.0
+        self.assertAlmostEqual(patterns.line_width(icon, 100.0), 3.6)
+        self.assertEqual(patterns.line_width(icon, 5.0), 1.0)   # never under a pixel
+
+    def test_the_color_is_its_own(self):
+        from hexmap.render import pattern_color
+        from hexmap.model import Document, starter_library
+        icon = Document(starter_library()).palette_icon("p_landmark_cave").placed_copy()
+        self.assertEqual(pattern_color(icon, "#2e7d32"), "#1a1a1a")
+        icon.fill = None   # Worked out (darker), as the icon editor offers
+        self.assertNotEqual(pattern_color(icon, "#2e7d32"), "#1a1a1a")
+
+    def test_the_screens_get_them(self):
+        """The new screen's icon description: its marks, 3.6 of 200 wide, even-odd
+        shapes marked 2; the old screen's menus and strips show it on a light hex."""
+        from hexmap import looks, patterns
+        from hexmap.model import Document, starter_library
+        icon = Document(starter_library()).palette_icon("p_landmark_waterfall")
+        d = looks.icon_def(icon, True)
+        self.assertEqual(d["k"], "p")
+        self.assertAlmostEqual(d["w"], 0.018)
+        self.assertEqual(d["f"], "#1a1a1a")
+        self.assertEqual(sorted({m[2] for m in d["m"]}), [0, 2])
+        self.assertEqual(patterns.swatch_color(icon.pattern), patterns.LANDMARK_CHIP)
+
+    def test_older_builds_keep_them(self):
+        """Written as an empty text icon with the pattern's key: a build that doesn't know
+        the key (Stage 12 and before) reads it back and writes it out unchanged."""
+        from hexmap import patterns
+        from hexmap.icons import Icon
+        from hexmap.model import Document, starter_library
+        icon = Document(starter_library()).palette_icon("p_landmark_inn").placed_copy()
+        d = icon.to_dict()
+        self.assertEqual((d["shape"], d["text"], d["pattern"]), ("text", "", "landmark/inn"))
+        saved = patterns.PATTERNS.pop("landmark/inn")
+        try:   # a build without the landmarks
+            back = Icon.from_dict(d)
+            self.assertEqual(back.to_dict(), d)
+        finally:
+            patterns.PATTERNS["landmark/inn"] = saved
+
+
+class Step1302OldScreenTest(unittest.TestCase):
+    """13.02: the old screen draws landmarks with its own pattern drawing: Pillow's
+    picture (the map, Showcase, export) with the hole of an even-odd shape open, and
+    canvas items without Pillow."""
+
+    def landmark(self, key):
+        from hexmap.model import Document, starter_library
+        return Document(starter_library()).palette_icon(key).placed_copy()
+
+    def test_the_picture(self):
+        from hexmap import deps
+        if not deps.pillow_available():
+            self.skipTest("needs Pillow")
+        from hexmap.pattern_render import picture
+        icon = self.landmark("p_landmark_dark_tower")
+        pic = picture(icon, 100.0, True, 0.985, "#1a1a1a")
+        self.assertEqual(pic.getpixel((pic.width // 2, pic.height // 2 - 40))[3], 255)  # the tower
+        # The door: inside the tower's outline, left open by its even-odd fill... the
+        # evil tower's door is cut into its outline, so the middle of the door is clear.
+        cx, cy = pic.width // 2, pic.height // 2
+        self.assertLess(pic.getpixel((cx, cy + 43))[3], 128)
+
+    def test_canvas_items_without_pillow(self):
+        try:
+            import tkinter as tk
+            root = tk.Tk()
+        except Exception as exc:   # no display
+            self.skipTest(f"needs a display: {exc}")
+        try:
+            from hexmap import pattern_draw
+            canvas = tk.Canvas(root, width=200, height=200)
+            saved = pattern_draw._pillow
+            pattern_draw._pillow = False
+            try:
+                items = pattern_draw.draw_pattern(canvas, self.landmark("p_landmark_cave"),
+                                                  100, 100, 80.0, True, "#1a1a1a", "#e0c27a", ())
+            finally:
+                pattern_draw._pillow = saved
+            self.assertTrue(items)
+            kinds = {canvas.type(i) for i in items}
+            self.assertEqual(kinds, {"line", "polygon"})   # the cave mouth is filled
+            widths = {round(float(canvas.itemcget(i, "width")), 6) for i in items
+                      if canvas.type(i) == "line"}
+            self.assertEqual(widths, {round(0.018 * 80.0, 6)})
+        finally:
+            root.destroy()
+
+
 if __name__ == "__main__":
     unittest.main()

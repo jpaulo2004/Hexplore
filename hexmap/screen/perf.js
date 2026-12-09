@@ -22,6 +22,9 @@ export class Perf {
       stamp: () => this.views(() => this.stamp(false)),
       stampstroke: () => this.views(() => this.stamp(true)),
       iconpalette: () => this.iconPalette(),
+      // 13.02: a pan step zoomed in with a landmark on every hex (perf12.py puts them
+      // there before this row).
+      landmarkpan: () => this.views((v) => (v === "zoomed" ? this.pan(v) : Promise.resolve([]))),
     };
   }
 

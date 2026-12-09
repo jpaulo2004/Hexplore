@@ -16,7 +16,9 @@ event to the frame drawn, `hexplore.perf` in hexmap/screen/perf.js):
   moved to another hex, painting one hex, and one hex of a stroke (12.04 on);
 - palette, strip: switching the Swatch Tool's palette, and scrolling its strip (12.16);
 - stamp, stampstroke, iconpalette: stamping one hex with the Icon Tool, one hex of an
-  Icon Tool stroke, and switching the icon palette (13.01).
+  Icon Tool stroke, and switching the icon palette (13.01);
+- landmarkpan: a pan step zoomed in with a landmark on every hex (13.02; the landmarks
+  are put on the map just before it, so run it last).
 A row the screen can't measure yet prints "-".
 """
 
@@ -37,7 +39,7 @@ from chrome import CHROME, Browser  # noqa: E402
 CLASSIC_LOOKS = {"t_ocean": "#3d6fb0", "t_grassland": "#9cc35b", "t_forest": "#3e8a45",
                  "t_desert": "#e0c27a", "t_mountain": "#8c7b6b", "t_swamp": "#6b7a45"}
 ROWS = ("start", "open", "pan", "zoom", "hover", "paint", "stroke", "palette", "strip",
-        "stamp", "stampstroke", "iconpalette")
+        "stamp", "stampstroke", "iconpalette", "landmarkpan")
 
 
 def make_map(n, path):
@@ -70,6 +72,19 @@ def classic_looks(engine):
             doc.tags[tid].color, doc.tags[tid].advanced = color, True
         doc._invalidate_tags()
         doc._emit(Change(tags=True))
+    engine.call(run)
+
+
+def landmarks_everywhere(engine):
+    """A landmark on every hex, the 37 in turn (13.02's pan row)."""
+    def run(e):
+        doc = e.doc
+        icons = [i for p in doc.all_icon_palettes() if p.id in (
+            "ipal_where_people_live", "ipal_wonders_and_monuments", "ipal_danger_and_mystery")
+            for i in p.icons]
+        hexes = list(doc.grid_order)
+        for k, icon in enumerate(icons):
+            doc.place_icon(hexes[k::len(icons)], icon)
     engine.call(run)
 
 
@@ -128,6 +143,9 @@ def main():
                 classic_looks(engine)
                 page.settle(120)
                 continue
+            if row == "landmarkpan":
+                landmarks_everywhere(engine)
+                page.settle(120)
             got = page.eval(f"hexplore.perf && hexplore.perf.has('{row}') ? "
                             f"hexplore.perf.run('{row}') : null", timeout=300)
             if got is not None:

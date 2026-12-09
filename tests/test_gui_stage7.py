@@ -789,9 +789,11 @@ class Stage7GuiTest(unittest.TestCase):
         try:
             answers["name"] = "ruins"
             undo_len = len(d.history.undo_stack)
+            before = set(d.tags)
             form._new_tag(False)
             self.pump(3)
-            ruins = next(t for t in d.tags if d.tags[t].name == "ruins")
+            # The new tag (13.02's landmarks have a "ruins" of their own).
+            ruins = next(t for t in d.tags if t not in before and d.tags[t].name == "ruins")
             self.assertEqual(answers["tick_text"], "Put it on this hex")
             self.assertIn(ruins, d.hand_tags(h), "ticked on the hex at once")
             self.assertEqual(len(d.history.undo_stack), undo_len + 1, "one undo step")

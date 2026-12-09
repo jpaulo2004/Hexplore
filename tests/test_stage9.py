@@ -366,7 +366,7 @@ class Step909OverworldTest(unittest.TestCase):
             with open(path, "w") as f:
                 f.write("{}")
             done = ["stage7-starter-tags", "stage7-elevations", "stage11-water",
-                    "stage11-patterns"]
+                    "stage11-patterns", "stage13-landmarks"]
             self.assertEqual(pending(done), [STAGE9_TAGS])
             tags, ran = run_updates(old + [mine], done, path)
             self.assertEqual(ran, [STAGE9_TAGS])
@@ -561,7 +561,8 @@ class Step910TerrainValuesTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             path = os.path.join(tmp, "tag_library.json")
             tags, ran = run_updates(tags, ["stage7-starter-tags", "stage7-elevations",
-                                           "stage11-water", "stage11-patterns"], path)
+                                           "stage11-water", "stage11-patterns",
+                                           "stage13-landmarks"], path)
         self.assertEqual(ran, [STAGE9_TAGS])
         got = {t.id: t for t in tags}
         for tid, want in (("t_forest", (0, True, True)), ("t_meadow", (0, False, True)),

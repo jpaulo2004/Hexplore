@@ -17,7 +17,8 @@ class TagTreeTest(unittest.TestCase):
         self.assertIn("t_deep_ocean", d.descendants("t_biome"))
         self.assertEqual(d.children(None), ["t_settlement", "t_dungeon", "t_biome",
                                             "t_underground", "t_hazardous", "t_faction",
-                                            "t_coast"])   # 9.11 added underground
+                                            "t_coast", "t_landmark"])
+        # 9.11 added underground, 13.02 landmark
 
     def test_starter_library(self):
         d = self.doc

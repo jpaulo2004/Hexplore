@@ -18,7 +18,16 @@
 - Tests: test_screen_stage12's Step1210 (the toolbar's tools) and Step1212 (unbuilt commands) read `TOOLS_BUILT` / `COMMANDS_BUILT_LATER`, which each step extends. Tool tests turn Auto-expand off (the map growing at the edge moves the hexes under the pointer).
 - Perf (2,500 hexes, this machine): stamp 6.6 / 7.5 ms, a stroke's next hex 6.6 / 8.4 ms (fitted / zoomed medians), icon palette switch 9.8 ms.
 
+## 13.02
+- Landmarks are pattern icons (the same kind, `icons.PATTERN`), keyed "landmark/<file key>" in `patterns.PATTERNS` (loaded from `hexmap/landmark_data/`, the three files copied as they are). `Pattern.share` is each pattern's line width (3.4 or 3.6 of 200); `Mark.evenodd` marks a landmark's filled shape, its subpaths joined by `icons.keyhole` (Tk and Pillow fill even-odd; the new screen fills those marks with "evenodd", sent as filled 2).
+- Ids: palettes `ipal_where_people_live`, `ipal_wonders_and_monuments`, `ipal_danger_and_mystery`; icons `p_landmark_<key>`; tags `t_landmark` and `t_landmark_<key>` (file keys: the evil tower's is `t_landmark_dark_tower`, the frontier outpost's `t_landmark_outpost`).
+- `Document.carried_tags(icon)`: a landmark tag missing by id is found by path ("landmark" > name), so a library with its own landmark tags uses them. Library update "stage13-landmarks" (backup tag_library.before-stage13.json).
+- Old tests changed: test_stage11 Step1101WaterTest.test_the_library_update and Step1115PatternsOnTagsTest.test_the_library_update, test_stage9 Step909OverworldTest.test_the_library_update and Step910TerrainValuesTest.test_the_library_update_gives_the_values, test_stage7 LibraryUpdateTest test_update, test_elevations_part and test_app_runs_it_once_and_records_it (the library updates that run include 13.02's: added to `done` or to the list expected); test_stage11 Step1114PatternIconsTest.test_both_files_load_whole (counts the swatch patterns, not the landmarks); test_tags TagTreeTest.test_paths_and_ancestors (the top tags end with landmark); test_gui_stage7 test_7_11 (finds the tag it made, not the landmark "ruins").
+- Perf: landmarkpan (2,500 hexes zoomed, a landmark on every hex) 0.1 ms median, as the plain pan (tiles drawn ahead).
+
 ## Choices you might notice
 - 13.00: the white outline at the bottom right of your picture is the old screen's hover outline; the new screen's shot has no pointer over the map, so it isn't there (the only spot the difference image shows besides antialiasing).
 - 13.01: the Icon Tool stamps at each hex's own spot, as the old screen does with the left panel's "Stamp at the hex center" ticked (its start-up value); the box itself comes with the Icons section in Stage 14.
+- 13.02: landmarks are cut to the hex, as the swatch patterns are (they are pattern icons); at size 1 every landmark lies inside its hex.
+- 13.02: in the strips and menus a landmark is shown on a light hex (#dcd6c8), so its dark ink shows in every theme; on the map nothing is painted behind it.
 - 13.01: the pointer over the map follows the tool in the new screen now: a pencil for the Swatch Tool (Stage 12 left the arrow), a plus for the Icon Tool.

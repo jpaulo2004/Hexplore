@@ -62,5 +62,5 @@ def icon_text(doc, icon):
     text = icon.name or icon.label()
     if icon.keeps_position:
         text += "  (keeps its position: it goes to its saved spot in the hex)"
-    tags = [doc.tags[t].name for t in icon.carried_tags if t in doc.tags]
+    tags = [doc.tags[t].name for t in doc.carried_tags(icon)]
     return text + ("    tags: " + ", ".join(tags) if tags else "")

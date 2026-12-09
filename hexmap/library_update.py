@@ -30,6 +30,12 @@ output: the launcher's log), and deletes warm ocean and cold ocean with every ta
 them, whatever they are called. Its second (11.15) gives each terrain and underground
 swatch's starter tag, found by id whatever it is called, its swatch's pattern as its
 icon and switches its Advanced section on, unless the tag has an icon of its own.
+
+Stage 13's update (13.02) adds the landmark icons' tags: a "landmark" tag at the top with
+the 37 landmark names under it, in the palettes' order, as the starter library has them.
+A "landmark" tag already at the top of the library (whatever its id) is used rather than
+doubled, and so is a tag of the same name already under it (names compared without
+case); a landmark icon finds such a tag by its path (Document.carried_tags).
 """
 
 import functools
@@ -37,7 +43,8 @@ import os
 import shutil
 import sys
 
-from .icon_palettes import PATTERN_TAGS, pattern_tag_icon
+from .icon_palettes import LANDMARK_TAG, LANDMARK_TAGS, PATTERN_TAGS, pattern_tag_icon
+from .patterns import LANDMARK
 from .model import (REMOVED_TAGS, STAGE9_BIOMES, STARTER_ELEVATION, STARTER_TERRAIN,
                     UNDERGROUND_TAGS, WATER_NAMES, starter_library)
 
@@ -47,6 +54,7 @@ ELEVATIONS = "stage7-elevations"
 STAGE9_TAGS = "stage9-terrain-tags"
 WATER = "stage11-water"
 PATTERNS = "stage11-patterns"
+LANDMARKS = "stage13-landmarks"
 
 # The starter tags of Stages 1 to 6 (id -> name). A tag with one of these ids and
 # another name was renamed by the user; one that is missing was deleted.
@@ -185,14 +193,40 @@ def _patterns(tags):
     return tags
 
 
+def _landmarks(tags):
+    """13.02: the landmark tags (see the module's text). Changes `tags` in place and
+    returns it."""
+    starter = {t.id: t for t in starter_library()}
+    root = next((t for t in tags if t.id == LANDMARK_TAG), None)
+    if root is None:
+        root = next((t for t in tags if t.parent is None and t.name.lower() == LANDMARK), None)
+    if root is None:
+        root = starter[LANDMARK_TAG]
+        root.position = 1 + max((x.position for x in tags if x.parent is None), default=-1)
+        tags.append(root)
+    ids = {t.id for t in tags}
+    for tid, name in LANDMARK_TAGS.items():
+        siblings = [x for x in tags if x.parent == root.id]
+        if tid in ids or any(x.name.lower() == name.lower() for x in siblings):
+            continue
+        t = starter[tid]
+        t.parent = root.id
+        t.position = 1 + max((x.position for x in siblings), default=-1)
+        tags.append(t)
+        ids.add(tid)
+    return tags
+
+
 # (name, function) in the order they run.
 UPDATES = [(STARTER_TAGS, _starter_tags), (ELEVATIONS, _elevations),
-           (STAGE9_TAGS, _stage9_tags), (WATER, _water), (PATTERNS, _patterns)]
+           (STAGE9_TAGS, _stage9_tags), (WATER, _water), (PATTERNS, _patterns),
+           (LANDMARKS, _landmarks)]
 # The copy of the library made before a stage's first update changes it.
 BACKUPS = {STARTER_TAGS: BACKUP_NAME, ELEVATIONS: BACKUP_NAME,
            STAGE9_TAGS: "tag_library.before-stage9.json",
            WATER: "tag_library.before-stage11.json",
-           PATTERNS: "tag_library.before-stage11.json"}
+           PATTERNS: "tag_library.before-stage11.json",
+           LANDMARKS: "tag_library.before-stage13.json"}
 
 
 def pending(done):

@@ -102,7 +102,8 @@ class Step1101WaterTest(unittest.TestCase):
         tags.append(Tag("t_my_warm_reef", "reef", "t_warm_ocean"))
         next(t for t in tags if t.id == "t_shallow_ocean").name = "shoals"
         done = ["stage7-starter-tags", "stage7-elevations", "stage9-terrain-tags",
-                "stage11-patterns"]   # 11.15's is tested in Step1115
+                "stage11-patterns",   # 11.15's is tested in Step1115
+                "stage13-landmarks"]   # and 13.02's in test_stage13
         self.assertEqual(pending(done), [WATER])
         with tempfile.TemporaryDirectory() as tmp:
             path = os.path.join(tmp, "tag_library.json")
@@ -1409,13 +1410,15 @@ class Step1114PatternIconsTest(unittest.TestCase):
             self.assertEqual(data["line_width"], 3.4)
             for key, p in data["patterns"].items():
                 raw.setdefault(key, p)
-        self.assertEqual(len(PATTERNS), 34)
-        with_marks = [k for k, p in PATTERNS.items() if p.marks]
+        # The swatch patterns (13.02's landmarks are pattern icons too, "landmark/...").
+        swatch_patterns = {k: p for k, p in PATTERNS.items() if not k.startswith("landmark/")}
+        self.assertEqual(len(swatch_patterns), 34)
+        with_marks = [k for k, p in swatch_patterns.items() if p.marks]
         self.assertEqual(len(with_marks), 33)
         self.assertEqual([k for k, p in PATTERNS.items() if not p.marks], ["solid-rock"])
         self.assertEqual(PATTERNS["chasm"].group, "overworld", "one chasm for both")
         self.assertAlmostEqual(LINE_SHARE, 0.017)
-        for key, p in PATTERNS.items():
+        for key, p in swatch_patterns.items():
             self.assertEqual(p.side, raw[key]["side"], key)
             self.assertEqual(p.name, raw[key]["name"], key)
             # Every mark is read, and lies inside the pattern's hex.
@@ -1682,7 +1685,7 @@ class Step1115PatternsOnTagsTest(unittest.TestCase):
         by_id["t_hills"].name = "knolls"   # renamed: found by id
         by_id["t_swamp"].advanced = False   # switched off: switched on with its icon
         done = ["stage7-starter-tags", "stage7-elevations", "stage9-terrain-tags",
-                "stage11-water"]
+                "stage11-water", "stage13-landmarks"]   # 13.02's is tested in test_stage13
         self.assertEqual(pending(done), [PATTERNS])
         with tempfile.TemporaryDirectory() as tmp:
             path = os.path.join(tmp, "tag_library.json")
