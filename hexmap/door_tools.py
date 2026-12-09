@@ -832,6 +832,26 @@ def op_link_marker(engine, screen, args):
         s.tools_dirty = True
 
 
+# ------------------------------------------------------------ the preview card (13.07)
+def op_card_swatch(engine, screen, args):
+    """A swatch's preview card (describe.swatch_card): its title and folds' lines; the
+    screen draws its hex from the strip's item."""
+    from . import describe
+    from .palettes import SPECIAL_SWATCHES
+    doc = engine.doc
+    special = args.get("special")
+    if special is not None:
+        sw = next((s for s in SPECIAL_SWATCHES if s.fill == special), None)
+        if sw is None:
+            raise ToolError("That swatch isn't here.")
+        return describe.swatch_card(doc, None, sw)
+    pal = doc.palette(args.get("palette"))
+    sw = next((s for s in pal.swatches if s.id == args.get("swatch")), None) if pal else None
+    if sw is None:
+        raise ToolError("That swatch isn't in its palette.")
+    return describe.swatch_card(doc, pal.id, sw)
+
+
 STROKES = {
     # tool: (undo label, edit kind, one hex); Erase's label is its mode's
     "stamp": ("Stamp icon", EDIT_ICONS, stamp_hex),
@@ -870,6 +890,7 @@ def stroke_hex(engine, screen, h):
 
 
 OPS = {
+    "card.swatch": op_card_swatch,
     "link_way": op_link_way,
     "portal.click": op_portal_click,
     "portal.cancel": op_portal_cancel,

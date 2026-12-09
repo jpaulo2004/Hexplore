@@ -65,12 +65,15 @@ FRAME_SETTINGS = ("left_width", "screen_left_collapsed", "floating", "stashed")
 # left panel's folded sections (the docked window folds as one).
 HOVER_SETTINGS = ("hover_visible", "hover_position", "hover_docked", "hover_folds",
                   "hover_crossing", "hover_bordering", "hover_endpoints", "collapsed_sections")
+# The preview cards' folded folds (13.07): the new screen's own.
+CARD_SETTINGS = ("screen_card_folds",)
 SCREEN_SETTINGS = ("gaps", "theme", "screen_window_size", "screen_window_zoomed",
                    "images_other_scales", "other_routes", "other_portals",
                    "show_around", "auto_expand", "dont_ask") + SHADING_SETTINGS + FRAME_SETTINGS \
-    + HOVER_SETTINGS
+    + HOVER_SETTINGS + CARD_SETTINGS
 SCREEN_SETTABLE = ("gaps", "elevation_shading", "images_other_scales", "other_routes",
-                   "other_portals", "auto_expand", "theme") + FRAME_SETTINGS + HOVER_SETTINGS
+                   "other_portals", "auto_expand", "theme") + FRAME_SETTINGS + HOVER_SETTINGS \
+    + CARD_SETTINGS
 AIR_STRENGTH = 1.0 - 0.72   # a Level seen through air (render.AIR_FADE)
 
 
@@ -1415,6 +1418,7 @@ SETTING_CHECKS = {
     "hover_docked": lambda v: isinstance(v, bool),
     "hover_folds": lambda v: isinstance(v, list) and all(
         k in ("coords", "routes", "portals", "tags", "icons") for k in v),
+    "screen_card_folds": lambda v: isinstance(v, list) and all(k in ("tags", "icons") for k in v),
     "hover_crossing": lambda v: isinstance(v, bool),
     "hover_bordering": lambda v: isinstance(v, bool),
     "hover_endpoints": lambda v: isinstance(v, bool),

@@ -19,6 +19,8 @@ import { follow } from "./floating.js";
 export const SLOT = 24;            // a chip's side, px (the old strip's px(24))
 export const BIG = 26;                    // the swatch in use, at the row's end (px(26))
 const RADIUS = 0.42, IN_RING = 0.32;
+// The preview card's hex (13.07): about 225 px from corner to corner.
+export const CARD_HEX_R = 112, CARD_PIC_W = 280, CARD_PIC_H = 232;
 export const GAP = 2;
 
 export function hexPath(g, cx, cy, r) {
@@ -233,7 +235,12 @@ export class SwatchTool {
       el.addEventListener("click", () => this.pick(it));
       el.addEventListener("pointerenter", () => this.frame.setHover(it.text));
       el.addEventListener("pointerleave", () => this.frame.setHover(null));
-      this.frame.tips.add(el, it.text);
+      // The preview card takes the place of the item's tooltip (13.07).
+      this.ctx.card.attach(el, {
+        content: () => this.ctx.link.request("card.swatch", it.kind === "air" || it.kind === "void"
+          ? { special: it.kind } : { palette: this.strip.active, swatch: it.id }).then((r) => (r && r.ok ? r.value : null)),
+        picture: () => this.cardPicture(it),
+      });
       els.push(el);
     });
     this.inner.replaceChildren(...els);
@@ -258,6 +265,17 @@ export class SwatchTool {
     g.scale(dpr, dpr);
     const r = size * (active ? IN_RING : RADIUS);
     const cx = size / 2, cy = size / 2;
+    if (this.drawHex(g, it, cx, cy, r, dpr)) c.photoDrawn = true;
+    this.drawn += 1;
+    c.cloneable = true;
+    this.chips.set(key, c);
+    return this.copy(c);
+  }
+
+  // A swatch on a pointy hex of radius r: its color or photo, then its icons with the
+  // map's icon code. True when a photo's picture was drawn.
+  drawHex(g, it, cx, cy, r, dpr) {
+    let photo = false;
     hexPath(g, cx, cy, r);
     if (it.kind === "photo") {
       g.fillStyle = it.fill.a;
@@ -271,17 +289,40 @@ export class SwatchTool {
         g.drawImage(img, -img.naturalWidth * k / 2, -img.naturalHeight * k / 2,
           img.naturalWidth * k, img.naturalHeight * k);
         g.restore();
-        c.photoDrawn = true;
+        photo = true;
       }
     } else {
       g.fillStyle = it.fill;
       g.fill();
     }
     this.drawIcons(g, it.icons || [], cx, cy, r, dpr);
-    this.drawn += 1;
-    c.cloneable = true;
-    this.chips.set(key, c);
-    return this.copy(c);
+    return photo;
+  }
+
+  // The preview card's picture (13.07): the swatch on a large hex (about 225 px across)
+  // with its inherited icons; Air and Void their symbol, large.
+  cardPicture(it) {
+    if (it.kind === "air" || it.kind === "void") {
+      const icon = uiIcon(it.kind);
+      icon.classList.add("hx-card-symbol");
+      return icon;
+    }
+    const dpr = window.devicePixelRatio || 1;
+    const w = CARD_PIC_W, h = CARD_PIC_H, r = CARD_HEX_R;
+    const c = document.createElement("canvas");
+    c.className = "hx-card-hex";
+    c.width = Math.round(w * dpr);
+    c.height = Math.round(h * dpr);
+    c.style.width = `${w}px`;
+    c.style.height = `${h}px`;
+    const g = c.getContext("2d");
+    g.scale(dpr, dpr);
+    this.drawHex(g, it, w / 2, h / 2, r, dpr);
+    hexPath(g, w / 2, h / 2, r);   // a dark outline round it (the user's design)
+    g.strokeStyle = "#15171c";
+    g.lineWidth = 2;
+    g.stroke();
+    return c;
   }
 
   // A chip canvas can be in one place only: each use gets a copy of the drawing.

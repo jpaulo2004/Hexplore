@@ -22,6 +22,7 @@ import { MoveTool } from "./movetool.js";
 import { RouteTool, LIT } from "./routetool.js";
 import { EraseTool } from "./erasetool.js";
 import { PortalTool } from "./portaltool.js";
+import { PreviewCard } from "./previewcard.js";
 import { ModKeys } from "./modkeys.js";
 import { Section, legendHex } from "./panels.js";
 import { iconsLoading } from "./uiicons.js";
@@ -151,8 +152,10 @@ for (const [key, color, text] of [["neighbors", "#4fd1c5", "Neighbors"], ["line"
   overlays.body.appendChild(row);
 }
 const icons = new IconLayer(map);
+// The preview card on the tools' strips (13.07): one piece, every strip.
+const card = new PreviewCard({ settings: () => settings, setSetting: (k, v) => frame.setSetting(k, v) });
 const swatches = new SwatchTool({
-  frame, link, map, iconLayer: icons, ask: (op, args) => ask(op, args),
+  frame, link, map, iconLayer: icons, card, ask: (op, args) => ask(op, args),
   themeId: () => (theme ? theme.id : ""), note: (t) => note(t),
 });
 const iconTool = new IconTool({
@@ -556,7 +559,7 @@ const nextFrame = () => new Promise((r) => requestAnimationFrame(() => r()));
 
 window.hexplore = {
   link, guard, keys, commands, appWindow, messageBox, map, icons, routes, images, frame, hover,
-  select, overlays, swatches, iconTool, moveTool, routeTool, eraseTool, portalTool, mods,
+  select, overlays, swatches, iconTool, moveTool, routeTool, eraseTool, portalTool, card, mods,
   newMap, openMap, saveMap, quit, clearPaint,
   get mapInfo() { return mapInfo; },
   get lastNote() { return lastNote; },

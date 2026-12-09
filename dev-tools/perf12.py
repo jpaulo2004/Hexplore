@@ -20,6 +20,8 @@ event to the frame drawn, `hexplore.perf` in hexmap/screen/perf.js):
 - routehover, routepoint: the pointer moved onto another route with the Route Tool, to
   the route lit up (the map never drawn again), and a drawn route's next point, to the
   draft drawn (13.04; 300 routes are put on the map before them and taken off after);
+- card: a swatch's preview card opened, from asking the engine to the card laid out
+  (13.07);
 - landmarkpan: a pan step zoomed in with a landmark on every hex (13.02; the landmarks
   are put on the map just before it, so run it last).
 A row the screen can't measure yet prints "-".
@@ -42,7 +44,7 @@ from chrome import CHROME, Browser  # noqa: E402
 CLASSIC_LOOKS = {"t_ocean": "#3d6fb0", "t_grassland": "#9cc35b", "t_forest": "#3e8a45",
                  "t_desert": "#e0c27a", "t_mountain": "#8c7b6b", "t_swamp": "#6b7a45"}
 ROWS = ("start", "open", "pan", "zoom", "hover", "paint", "stroke", "palette", "strip",
-        "stamp", "stampstroke", "iconpalette", "routehover", "routepoint", "landmarkpan")
+        "stamp", "stampstroke", "iconpalette", "routehover", "routepoint", "card", "landmarkpan")
 ROUTE_ROWS = ("routehover", "routepoint")
 
 

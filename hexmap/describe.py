@@ -270,3 +270,71 @@ def swatch_icons(doc, sw):
     if best[0] is not None:
         out.append(best[0][1][1])
     return out
+
+
+# ------------------------------------------------------------ the preview card (13.07)
+# The user's design (Stage 12 future list, sections 5 and 6): a title, a large hex, and
+# two folds under these headers.
+CARD_SECTIONS = (("tags", "Inherited Tags & Fields"), ("icons", "Inherited Icons"))
+
+
+def _card(title, tags, icons):
+    lines = {"tags": tags, "icons": icons}
+    return {"title": title,
+            "sections": [{"key": k, "title": t, "lines": lines[k]} for k, t in CARD_SECTIONS
+                         if lines[k]]}
+
+
+def _tag_fields(doc, tids):
+    """The standard fields' lines a hex with these tags shows (Document.standard_fields:
+    the highest elevation, Obstructed View? Yes when any says Yes): "Elevation: 1"."""
+    from .model import STANDARD_FIELDS
+    elevation, obstructed = None, None
+    for t in tids:
+        e = doc.tag_elevation(t)
+        if e is not None and (elevation is None or e > elevation):
+            elevation = e
+        o = doc.tag_obstructed(t)
+        if o is not None:
+            obstructed = bool(obstructed) or o
+    return [f"{f.name}: {format_field_value(f, v)}"
+            for f, v in zip(STANDARD_FIELDS, (elevation, obstructed)) if v is not None]
+
+
+def _best_icons(doc, tids):
+    """(tag icon, pattern) as (tag id, Icon), each chosen by the tags' priority, as a hex
+    shows one of each (swatch_icons)."""
+    best = [None, None]
+    for tid in tids:
+        if tid not in doc.tags:
+            continue
+        for kind in (0, 1):
+            src = doc.icon_source(tid, bool(kind))
+            if src is not None:
+                rank = doc.priority_rank(src[0])
+                if best[kind] is None or rank < best[kind][0]:
+                    best[kind] = (rank, src)
+    return [b[1] if b is not None else None for b in best]
+
+
+def swatch_card(doc, pal_id, sw):
+    """A swatch's preview card: "Name (#rrggbb)"; under Inherited Tags & Fields each tag
+    a hex painted with it gets, as its path with where it comes from (as the hover
+    window writes it, "biome > badlands  [color: badlands (Terrain & Biomes)]"), then the
+    standard fields its tags give; under Inherited Icons each icon with its source, in
+    the hover window's order ("badlands (from badlands)"). Air and Void: their names."""
+    if is_special(sw.fill):
+        return _card(sw.name or SPECIAL_NAMES[sw.fill], [], [])
+    code = "photo" if isinstance(sw.fill, PhotoFill) else sw.fill
+    title = f"{sw.name} ({code})" if sw.name else code
+    tids = [t for t in sw.tags if t in doc.tags]
+    source = doc.swatch_label((pal_id, sw.id))
+    tags = [f"{doc.path(t)}  [color: {source}]" for t in tids] + _tag_fields(doc, tids)
+    tag_icon, pattern = _best_icons(doc, tids)
+    icons = []
+    if tag_icon is not None:
+        icons.append(f"{tag_icon[1].label()} (from {doc.tags[tag_icon[0]].name})")
+    icons += [f"{i.label()} (from color)" for i in reversed(sw.icons)]
+    if pattern is not None:
+        icons.append(f"{pattern[1].label()} (from {doc.tags[pattern[0]].name})")
+    return _card(title, tags, icons)

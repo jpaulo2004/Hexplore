@@ -2565,12 +2565,13 @@ class Step1216SwatchToolTest(FrameCase):
         self.menu_item("Underground")
         p.wait("document.querySelector('.hx-combo-text').textContent === 'Underground'")
         self.assertEqual(self.on_engine(lambda e: e.doc.active_palette), "pal_underground")
-        # Pointing at a chip names it in the status bar and its tooltip.
+        # Pointing at a chip names it in the status bar; its preview card takes the place
+        # of its tooltip (13.07, test_screen_stage13's Step1307).
         self.point_at(".hx-chip[data-kind=color]")
         text = p.eval("document.querySelector('.hx-status-left').textContent")
         self.assertTrue(text and "#" in text, text)
-        p.wait("hexplore.frame.tips.shown() !== null", timeout=3)
-        self.assertEqual(p.eval("hexplore.frame.tips.shown().text"), text)
+        p.wait("hexplore.card.shown() !== null", timeout=3)
+        self.assertIsNone(p.eval("hexplore.frame.tips.shown()"))
 
     def test_chips_show_their_icons_drawn_once(self):
         from hexmap import patterns

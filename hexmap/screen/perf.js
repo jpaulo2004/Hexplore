@@ -28,6 +28,9 @@ export class Perf {
       // 13.04: the Route Tool (perf12.py puts 300 routes on the map before these rows).
       routehover: () => this.views(() => this.routeHover()),
       routepoint: () => this.views(() => this.routePoint()),
+      // 13.07: a swatch's preview card, from the engine's answer asked to the card on
+      // screen (its large hex drawn, laid out).
+      card: () => this.views((v) => (v === "fitted" ? this.openCard() : Promise.resolve([]))),
     };
   }
 
@@ -366,6 +369,26 @@ export class Perf {
     rt.gesture = null;
     rt.setDraft(null);
     await h.settle();
+    return out;
+  }
+
+  async openCard() {
+    const h = this.screen, card = h.card;
+    h.frame.setTool("paint");
+    const chips = [...document.querySelectorAll(".hx-tool-row[data-tool=paint] .hx-chip[data-kind=color]")];
+    if (!chips.length) return [];
+    const out = [];
+    for (let i = 0; i < 20; i++) {
+      const el = chips[i % chips.length];
+      card.close();
+      const t = performance.now();
+      card.pending = el;
+      await card.open(el, el.hxCard);
+      void card.el.offsetHeight;   // laid out
+      out.push(performance.now() - t);
+      await frame();
+    }
+    card.close();
     return out;
   }
 

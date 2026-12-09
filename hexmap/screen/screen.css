@@ -166,6 +166,19 @@ button:hover > .hx-icon.hx-two .hx-s1 { display: none; }
   background: var(--hx-fields); color: var(--hx-text); border: 1px solid var(--hx-borders);
   padding: 3px 7px; white-space: pre-line; overflow-wrap: break-word; font-size: 13px; }
 .hx-tip.hx-shown { display: block; }
+/* The preview card (13.07): about 300 px wide, in the theme's colors; the title on a band
+   in the fields color, the picture, the folds in the sections' title style. */
+.hx-card { position: fixed; z-index: 1950; display: none; width: 300px; box-sizing: border-box;
+  background: var(--hx-panels); color: var(--hx-text); border: 1px solid var(--hx-borders);
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.35); padding-bottom: 6px; }
+.hx-card.hx-shown { display: block; }
+.hx-card-title { background: var(--hx-fields); padding: 6px 10px; font-weight: 700;
+  overflow-wrap: anywhere; border-bottom: 1px solid var(--hx-borders); }
+.hx-card-picture { display: flex; justify-content: center; padding: 6px 0 2px; }
+.hx-card-symbol svg { width: 120px; height: 120px; margin: 40px 0; }
+.hx-card-section { padding: 0 10px; }
+.hx-card .hx-card-fold { min-height: 24px; }
+.hx-card-lines { padding: 0 0 4px 14px; font-size: 12px; white-space: pre-wrap; overflow-wrap: anywhere; }
 .hx-map canvas { position: absolute; left: 0; top: 0; }
 .hx-map-marks, .hx-map-labels { pointer-events: none; }
 .hx-map.hx-panning { cursor: move; }

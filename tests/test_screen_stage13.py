@@ -984,6 +984,140 @@ class Step1306PortalToolTest(ToolCase):
         self.assertEqual(self.on_engine(lambda e: e.settings.get("link_marker"))["shape"], "star")
 
 
+class Step1307PreviewCardTest(ToolCase):
+    """13.07: the preview card on the Swatch Tool's strip: after the tooltip delay, beside
+    the swatch, in place of its tooltip; open while the pointer is on the swatch or the
+    card, closed when it leaves both; the folds clicked and remembered; its lines for a
+    swatch, a photo swatch, Air and Void; its large hex drawn with the map's drawing."""
+
+    tool_key = "2"
+    tool = "paint"
+
+    def chip(self, name):
+        sid = self.on_engine(lambda e: next(s.id for s in e.doc.palette("pal_terrain").swatches
+                                            if s.name == name))
+        return f".hx-chip[data-swatch={sid}]"
+
+    def rest_on(self, sel):
+        x, y, w, h = self.rect(sel)
+        self.page.move(x + w / 2, y + h / 2, origin=(0, 0))
+        return x, y, w, h
+
+    def test_the_card_opens_after_the_delay(self):
+        from hexmap import describe
+        p = self.page
+        sel = self.chip("badlands")
+        t0 = time.time()
+        self.rest_on(sel)
+        time.sleep(0.3)
+        self.assertIsNone(p.eval("hexplore.card.shown()"), "not before the delay")
+        p.wait("hexplore.card.shown() !== null", timeout=3)
+        self.assertGreaterEqual(time.time() - t0, 0.55)
+        got = p.eval("hexplore.card.shown()")
+        want = self.on_engine(lambda e: describe.swatch_card(
+            e.doc, "pal_terrain", next(s for s in e.doc.palette("pal_terrain").swatches if s.name == "badlands")))
+        self.assertEqual(got["title"], "badlands (#b8643f)")
+        self.assertEqual([(s["title"], s["lines"]) for s in got["sections"]],
+                         [(s["title"].upper(), s["lines"]) for s in want["sections"]])
+        self.assertEqual(got["sections"][0]["lines"][:1], ["biome > badlands  [color: badlands (Terrain & Biomes)]"])
+        self.assertIn("Elevation: 1", got["sections"][0]["lines"])
+        self.assertEqual(got["sections"][1]["lines"], ["badlands (from badlands)"])
+        # Beside the swatch (under it), about 300 px wide; no tooltip; the status bar line.
+        x, y, w, h = self.rect(sel)
+        self.assertAlmostEqual(got["rect"]["top"], y + h + 4, delta=1)
+        self.assertEqual(round(got["rect"]["width"]), 300)
+        self.assertIsNone(p.eval("hexplore.frame.tips.shown()"))
+        self.assertIn("badlands", p.eval("document.querySelector('.hx-status-left').textContent"))
+        # The large hex: the swatch's color, with its pattern, drawn with the map's code.
+        r = self.rect(".hx-card .hx-card-hex")
+        self.assertAlmostEqual(r[3], 232, delta=1)
+        shot = png_pixels(p.screenshot(whole=True))
+        cx, cy = int(r[0] + r[2] / 2), int(r[1] + r[3] / 2)
+        colors = {pixel(shot, cx + dx, cy + dy) for dx in range(-60, 61, 6) for dy in range(-60, 61, 6)}
+        self.assertTrue(any(close_colors(c, "#b8643f", 6) for c in colors))
+        self.assertGreater(len(colors), 3, "the pattern shows on it")
+
+    def test_open_while_on_the_card_closed_after_both(self):
+        p = self.page
+        self.rest_on(self.chip("forest"))
+        p.wait("hexplore.card.shown() !== null", timeout=3)
+        r = p.eval("hexplore.card.shown().rect")
+        # Onto the card (across the gap): it stays.
+        p.move(r["left"] + 40, r["top"] + 2, origin=(0, 0))
+        p.move(r["left"] + 60, r["top"] + 80, origin=(0, 0))
+        time.sleep(0.5)
+        self.assertIsNotNone(p.eval("hexplore.card.shown()"))
+        # Off both: it closes.
+        p.move(r["left"] + 60, r["bottom"] + 120, origin=(0, 0))
+        p.wait("hexplore.card.shown() === null", timeout=2)
+        # Another swatch: its own card, after the delay again.
+        self.rest_on(self.chip("desert"))
+        p.wait("hexplore.card.shown() !== null && hexplore.card.shown().title.startsWith('desert')", timeout=3)
+        # A press closes it, as a tooltip.
+        p.eval("document.dispatchEvent(new PointerEvent('pointerdown', {bubbles: true})); true")
+        p.wait("hexplore.card.shown() === null", timeout=2)
+
+    def test_the_folds_are_remembered(self):
+        p = self.page
+        self.rest_on(self.chip("forest"))
+        p.wait("hexplore.card.shown() !== null", timeout=3)
+        r = self.rect(".hx-card-section[data-section=tags] .hx-card-fold")
+        p.move(r[0] + 20, r[1] + r[3] / 2, origin=(0, 0))
+        p.eval("document.querySelector('.hx-card-section[data-section=tags] .hx-card-fold').click(); true")
+        p.wait("hexplore.card.shown() && hexplore.card.shown().sections[0].folded")
+        self.assertFalse(p.eval("hexplore.card.shown().sections[1].folded"))
+        p.wait("(hexplore.frame.ctx.settings().screen_card_folds || []).includes('tags')")
+        self.assertEqual(self.on_engine(lambda e: e.settings.get("screen_card_folds")), ["tags"])
+        # Still open (the pointer is on the card); another card opens folded the same.
+        self.assertIsNotNone(p.eval("hexplore.card.shown()"))
+        p.move(10, 700, origin=(0, 0))
+        p.wait("hexplore.card.shown() === null", timeout=2)
+        self.rest_on(self.chip("desert"))
+        p.wait("hexplore.card.shown() !== null", timeout=3)
+        self.assertEqual([s["folded"] for s in p.eval("hexplore.card.shown().sections")], [True, False])
+        p.eval("document.querySelector('.hx-card-section[data-section=tags] .hx-card-fold').click(); true")
+        p.wait("!(hexplore.frame.ctx.settings().screen_card_folds || []).includes('tags')")
+
+    def test_air_void_and_a_photo(self):
+        p = self.page
+        self.rest_on(".hx-chip[data-kind=air]")
+        p.wait("hexplore.card.shown() !== null", timeout=3)
+        self.assertEqual(p.eval("hexplore.card.shown()")["title"], "Air")
+        self.assertEqual(p.eval("hexplore.card.shown()")["sections"], [])
+        self.assertTrue(p.eval("!!document.querySelector('.hx-card .hx-card-symbol[data-icon=air]')"))
+        p.move(10, 700, origin=(0, 0))
+        p.wait("hexplore.card.shown() === null", timeout=2)
+        self.rest_on(".hx-chip[data-kind=void]")
+        p.wait("hexplore.card.shown() !== null && hexplore.card.shown().title === 'Void'", timeout=3)
+        p.move(10, 700, origin=(0, 0))
+        p.wait("hexplore.card.shown() === null", timeout=2)
+
+        def photo(e):
+            from hexmap.photos import PhotoFill
+            import helpers as h
+            d = e.doc
+            d.assets["assets/photos/p1.png"] = h.tiny_png(8, 8, (200, 120, 40))
+            pid = d.create_palette("Mine")
+            d.add_swatch(pid, PhotoFill("p1.png", avg="#808080"), "my photo", tags=["t_forest"])
+            d.seal_history()
+            return pid
+        self.on_engine(photo)
+        p.settle()
+        p.wait("!!document.querySelector('.hx-chip[data-kind=photo]')")
+        p.settle()
+        self.rest_on(".hx-chip[data-kind=photo]")
+        p.wait("hexplore.card.shown() !== null", timeout=3)
+        got = p.eval("hexplore.card.shown()")
+        self.assertEqual(got["title"], "my photo (photo)")
+        self.assertTrue(got["sections"][0]["lines"][0].startswith("biome > forest  [color: my photo (Mine)]"))
+        p.settle()
+        r = self.rect(".hx-card .hx-card-hex")
+        shot = png_pixels(p.screenshot(whole=True))
+        cx, cy = int(r[0] + r[2] / 2), int(r[1] + r[3] / 2)
+        colors = {pixel(shot, cx + dx, cy + dy) for dx in range(-40, 41, 8) for dy in range(-40, 41, 8)}
+        self.assertTrue(any(close_colors(c, "#c87828", 4) for c in colors), colors)
+
+
 class Step1302LandmarksTest(ToolCase):
     """13.02: the landmark palettes in the Icon Tool, their chips on a light hex, a
     landmark stamped and drawn, on pointy-top and flat-top maps."""

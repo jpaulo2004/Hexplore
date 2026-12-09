@@ -1336,5 +1336,68 @@ class Step1306PortalToolTest(EngineCase, unittest.TestCase):
         self.assertIsNone(self.rows(c)[-1]["start"])
 
 
+class Step1307PreviewCardTest(EngineCase, unittest.TestCase):
+    """13.07: a swatch's preview card says what a hex painted with it shows in the hover
+    window (its tags with where they come from, the standard fields, the icons with
+    their sources); Air, Void and photos; the folds' setting."""
+
+    def test_the_card_says_what_a_painted_hex_shows(self):
+        from hexmap import describe
+
+        def run(e):
+            d = e.doc
+            out = []
+            for pid in ("pal_terrain", "pal_underground"):
+                pal = d.palette(pid)
+                for sw in pal.swatches:
+                    h = a_row(d, 1, skip=1)[0]
+                    d.set_paint(h, sw.fill, link=(pid, sw.id))
+                    parts = describe.hex_parts(d, h, brief=False)
+                    card = describe.swatch_card(d, pid, sw)
+                    lines = {s["key"]: s["lines"] for s in card["sections"]}
+                    icons = parts["icons"][0][len("Icons: "):].split(", ") if parts["icons"] else []
+                    out.append((sw.name, card["title"], lines.get("tags", []), parts["tags"] + parts["fields"],
+                                lines.get("icons", []), icons))
+                    d.undo()
+            return out
+        got = self.on_engine(run)
+        self.assertGreater(len(got), 20)
+        for name, title, card_tags, hex_tags, card_icons, hex_icons in got:
+            self.assertEqual(card_tags, hex_tags, name)
+            self.assertEqual(card_icons, hex_icons, name)
+        badlands = next(g for g in got if g[0] == "badlands")
+        self.assertEqual(badlands[1], "badlands (#b8643f)")
+        self.assertEqual(badlands[2], ["biome > badlands  [color: badlands (Terrain & Biomes)]",
+                                       "Elevation: 1", "Obstructed View?: No"])
+        self.assertEqual(badlands[4], ["badlands (from badlands)"])
+
+    def test_requests(self):
+        c = self.screen()
+        sid = self.on_engine(lambda e: e.doc.palette("pal_terrain").swatches[0].id)
+        r = c.request("card.swatch", {"palette": "pal_terrain", "swatch": sid})["value"]
+        self.assertEqual([s["title"] for s in r["sections"]], ["Inherited Tags & Fields", "Inherited Icons"])
+        self.assertEqual(c.request("card.swatch", {"special": "void"})["value"], {"title": "Void", "sections": []})
+        self.assertEqual(c.request("card.swatch", {"palette": "pal_terrain", "swatch": "nope"})["error"],
+                         "That swatch isn't in its palette.")
+        # The folds are the new screen's own setting.
+        self.assertTrue(c.request("setting", {"key": "screen_card_folds", "value": ["icons"]})["ok"])
+        self.assertEqual(self.on_engine(lambda e: e.settings.get("screen_card_folds")), ["icons"])
+        self.assertFalse(c.request("setting", {"key": "screen_card_folds", "value": ["coords"]})["ok"])
+
+    def test_a_photo_swatch(self):
+        from hexmap import describe
+        from hexmap.photos import PhotoFill
+
+        def run(e):
+            d = e.doc
+            pid = d.create_palette("Mine")
+            sid = d.add_swatch(pid, PhotoFill("p1.png", avg="#808080"), "my photo", tags=["t_forest"])
+            sw = next(s for s in d.palette(pid).swatches if s.id == sid)
+            return describe.swatch_card(d, pid, sw)
+        card = self.on_engine(run)
+        self.assertEqual(card["title"], "my photo (photo)")
+        self.assertEqual(card["sections"][0]["lines"][0], "biome > forest  [color: my photo (Mine)]")
+
+
 if __name__ == "__main__":
     unittest.main()

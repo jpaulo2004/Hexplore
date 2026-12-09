@@ -46,6 +46,12 @@
 - Screen: `portaltool.js`; `markerwindow.js` (`markerWindow(ctx, opts)`, for Stage 14's Hex details' Marker... too: pass MARKER_ONE_TITLE / NOTE, the portal's way, `random: null`); `messageBox` takes a `body` part; menus sit above question boxes now (z-index), for the window's Shape dropdown.
 - Old tests changed: test_screen_stage12's `TOOLS_BUILT` gains "Portals" and `COMMANDS_BUILT_LATER` "tool.link".
 
+## 13.07
+- Engine: `describe.swatch_card` (the title, and the folds' lines as the hover window writes them for a hex painted with the swatch: tags with "[color: ...]", the standard fields, the icons with their sources; a test checks they match `hex_parts` for every Terrain & Biomes and Underground swatch), `card.swatch`, and the setting `screen_card_folds` (the new screen's own, in SCREEN_SETTINGS / SCREEN_SETTABLE as CARD_SETTINGS).
+- Screen: `previewcard.js` (`PreviewCard`: one piece, `attach(item, {content, picture})`; a 150 ms grace to cross from the item to the card); the swatch strip's items use it instead of a tooltip; `SwatchTool.drawHex` (the chip's drawing, shared with the card's large hex) and `cardPicture`.
+- Perf: card (a swatch's card opened) 3.4 ms median at 2,500 hexes.
+- Old tests changed: test_screen_stage12 Step1216SwatchToolTest.test_the_row_as_today (a chip's tooltip: now its preview card, and no tooltip).
+
 ## Choices you might notice
 - 13.00: the white outline at the bottom right of your picture is the old screen's hover outline; the new screen's shot has no pointer over the map, so it isn't there (the only spot the difference image shows besides antialiasing).
 - 13.01: the Icon Tool stamps at each hex's own spot, as the old screen does with the left panel's "Stamp at the hex center" ticked (its start-up value); the box itself comes with the Icons section in Stage 14.
@@ -58,3 +64,7 @@
 - 13.04: the lit route's outline is drawn with round ends and joins at the route's width plus two of the marks' line widths, as the old screen's canvas line.
 - 13.05: Erase's row is chips, divider, keys line, then the box right after the keys line (they move left together, as the user's picture shows); the room left over is at the row's end. In a narrow window the keys line goes first, then the chips' end (the box is always whole, as S11-74 packs it). With a map of several Levels the Level control shares the toolbar: at 1,366 pixels the keys line has no room and the last chips are cut; at 1,600 everything shows but the keys line's end (its tooltip has it all).
 - 13.06: the marker window's Choose... opens the browser's color chooser (the old screen opens the system's); its Shape list is a dropdown like the strips' palette pickers.
+- 13.07: a photo swatch's card is titled "Name (photo)", as its status bar line says, since a photo has no one color code; a swatch with no name shows its code alone.
+- 13.07: the card lists the standard fields its tags give (Elevation, Obstructed View?), as the hover window shows for a painted hex; tags' own fields have no values until a hex gets them, so none show.
+- 13.07: the card closes on a press anywhere but on it, a wheel, or the window going, as a tooltip does; between the swatch and the card the pointer has 0.15 s to cross the gap.
+- 13.07: a section with nothing in it (Air and Void, a swatch with no tags or icons) isn't shown, so the card has no empty headers.
