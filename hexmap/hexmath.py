@@ -60,6 +60,20 @@ def hex_range(center, radius):
     return out
 
 
+def hex_ring(center, radius):
+    if radius == 0:
+        return [center]
+    # Start at a corner, then walk the six sides in direction order.
+    dq, dr = DIRECTIONS[4]
+    q, r = center[0] + radius * dq, center[1] + radius * dr
+    out = []
+    for dq, dr in DIRECTIONS:
+        for _ in range(radius):
+            out.append((q, r))
+            q, r = q + dq, r + dr
+    return out
+
+
 # ---------------------------------------------------------------------------
 # Scales: small hexes nested in big ones
 # ---------------------------------------------------------------------------
