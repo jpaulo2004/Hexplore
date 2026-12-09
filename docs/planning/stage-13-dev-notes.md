@@ -29,6 +29,13 @@
 - Engine: `move.begin` (the hex or the selection, its ghost colors; refused where the mode doesn't allow moving), `move.plan` (the row's name and line, the ghost's color), `move.drop`, `move.cancel` in door_tools. Move's words moved unchanged from ui/move_tool.py to tool_words.py (IDLE_MOVE_TEXT, MOVE_NAMES, REFUSED_DROP, plan_text, done_text); the old screen imports them.
 - Screen: `movetool.js`; the ghost on the marks canvas; Esc (edit.clear_selection's key) cancels a drag first.
 
+## 13.04
+- Engine: route_hits.py (no tkinter) holds the Route Tool's geometry, moved unchanged from ui/path_tool.py (snap, route, end_at, end_near, routes_near, route_at, sections_near, click_zone, route_reach) with its words (KIND_NAMES, KIND_TIPS, style_text); path_tool imports them. door_tools: `RouteView` (route_hits' view in the screen's map pixels at a given size), `routeStrip` (palettes, styles with their chips' strokes and lines, the style and placement), `route_style`, `route_palette`, `route_kind`, `route.at` (the lit route's line as drawn, joints too), `route.begin` / `route.drag` / `route.end` / `route.cancel` (the draft's line in its style; one undo step), `route.menu`, `route.rename`, `route.restyle`.
+- Screen: `routetool.js`; the draft on the marks canvas (a ring in the accent color at its last point); `dialogs.askText` (StringDialog's twin, for Rename...); `frame.radio`; map.js gives `onPointer` and `onRightClick` (a right press and release within 4 px; a right-drag still pans).
+- The lit route: each tile is two canvases now, the map up to the other Levels' routes below, routes and icons above (`LAYERS` from "litRoute" on); the frame composes lower tiles, the light, upper tiles. A hover changes only the light; the tiles aren't drawn again (the Chrome test checks the map's counters).
+- Old tests changed: test_screen_stage12's `TOOLS_BUILT` gains "Routes" and `COMMANDS_BUILT_LATER` "tool.path".
+- Perf (10,000 hexes, 300 routes, this machine): routehover 10.1 / 10.3 ms, routepoint 4.8 / 3.1 ms (fitted / zoomed medians). perf12 waits for the routes it adds to arrive before timing, and takes them off after.
+
 ## Choices you might notice
 - 13.00: the white outline at the bottom right of your picture is the old screen's hover outline; the new screen's shot has no pointer over the map, so it isn't there (the only spot the difference image shows besides antialiasing).
 - 13.01: the Icon Tool stamps at each hex's own spot, as the old screen does with the left panel's "Stamp at the hex center" ticked (its start-up value); the box itself comes with the Icons section in Stage 14.
@@ -37,3 +44,5 @@
 - 13.03: while a Move drag would duplicate, the pointer is the browser's copy arrow; while it would land off the map, the not-allowed sign (the old screen's Tk pointers: plus, X); move and swap keep the four-way arrow (Tk's swap pointer has no browser twin).
 - 13.03: the ghost is each hex's color at half strength (Tk's 50% stipple), outlined 2 px in the mode's color.
 - 13.01: the pointer over the map follows the tool in the new screen now: a pencil for the Swatch Tool (Stage 12 left the arrow), a plus for the Icon Tool.
+- 13.04: the route style strip has no + and its chips no right-click menu yet (Edit style..., Rename..., Delete): those come with Route Palettes in Stage 15, as the Swatch strip's editing does.
+- 13.04: the lit route's outline is drawn with round ends and joins at the route's width plus two of the marks' line widths, as the old screen's canvas line.

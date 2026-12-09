@@ -721,5 +721,254 @@ class Step1302OldScreenTest(unittest.TestCase):
             root.destroy()
 
 
+def a_row(doc, n, skip=1):
+    """n hexes of the map in a row (one r, q going up), away from the map's edge."""
+    rows = {}
+    for q, r in doc.view_order:
+        rows.setdefault(r, []).append(q)
+    r = sorted(rows)[len(rows) // 2]
+    qs = sorted(rows[r])[skip:skip + n]
+    return [(q, r) for q in qs]
+
+
+class Step1304RouteToolTest(EngineCase, unittest.TestCase):
+    """13.04: the Route Tool's requests: its options row (palettes, styles, chips, the
+    placement switch), drawing (one undo step), extending, joining, Esc, Between and
+    Through, the route under the pointer, the right-click menu, refusals."""
+
+    SIZE = 40.0
+
+    def xy(self, h, dx=0.0, dy=0.0):
+        from hexmap.hexmath import hex_to_pixel
+        x, y = hex_to_pixel(h[0], h[1], self.SIZE, self.doc.pointy)
+        return {"x": x + dx, "y": y + dy, "size": self.SIZE}
+
+    def draw(self, c, hexes, kind="through"):
+        c.request("route_kind", {"kind": kind})
+        r = c.request("route.begin", self.xy(hexes[0]))
+        self.assertTrue(r["ok"], r)
+        for h in hexes[1:]:
+            a = self.xy(h)
+            r = c.request("route.drag", {"x": a["x"], "y": a["y"]})
+        return c.request("route.end")
+
+    def paths(self):
+        return self.on_engine(lambda e: {pid: (p.kind, list(p.points), p.style, p.name)
+                                         for pid, p in e.doc.paths.items()})
+
+    def test_the_options_row(self):
+        from hexmap import route_hits
+        from hexmap.paths import BETWEEN, THROUGH
+        c = self.screen()
+        strip = c.numbered[0]["routeStrip"]
+        doc = self.doc
+        self.assertEqual(strip["palettes"], self.on_engine(
+            lambda e: [[p.id, p.name] for p in e.doc.all_route_palettes()]))
+        pal = self.on_engine(lambda e: e.doc.route_palette(strip["active"]))
+        self.assertEqual([s["id"] for s in strip["styles"]], [st.id for st in pal.styles])
+        self.assertEqual(strip["style"], "ps_river")
+        self.assertEqual(strip["kind"], doc.path_style("ps_river").placement)
+        self.assertEqual(strip["kinds"], [[BETWEEN, "Between hexes", route_hits.KIND_TIPS[BETWEEN]],
+                                          [THROUGH, "Through hexes", route_hits.KIND_TIPS[THROUGH]]])
+        river = next(s for s in strip["styles"] if s["id"] == "ps_river")
+        self.assertEqual(river["text"], self.on_engine(
+            lambda e: route_hits.style_text(e.doc, e.doc.path_style("ps_river"))))
+        # Each chip: a short line in the style (its border first, if it has one), in a
+        # chip 36 x 24 px.
+        self.assertTrue(river["chip"])
+        for flat, w, color, dash, ends, band in river["chip"]:
+            self.assertTrue(all(0 <= v <= 36 for v in flat[0::2]))
+            self.assertTrue(all(0 <= v <= 24 for v in flat[1::2]))
+        self.assertEqual(river["chip"][-1][2], doc.path_style("ps_river").color)
+
+    def test_style_palette_and_placement(self):
+        c = self.screen()
+        strip = c.numbered[0]["routeStrip"]
+        other = next(s for s in strip["styles"] if s["id"] != strip["style"])
+        c.request("route_style", {"id": other["id"]})
+        got = [m["routeStrip"] for m in c.numbered if "routeStrip" in m][-1]
+        self.assertEqual(got["style"], other["id"])
+        self.assertEqual(got["kind"], other["placement"])
+        self.assertEqual(self.on_engine(lambda e: e.settings.get("path_style")), other["id"])
+        # Between or Through for the next route only (the style keeps its own).
+        flip = "between" if got["kind"] == "through" else "through"
+        c.request("route_kind", {"kind": flip})
+        got = [m["routeStrip"] for m in c.numbered if "routeStrip" in m][-1]
+        self.assertEqual(got["kind"], flip)
+        # Another palette: its style of the same name, else its first.
+        pals = [p for p in strip["palettes"] if p[0] != strip["active"]]
+        if pals:
+            c.request("route_palette", {"id": pals[0][0]})
+            got = [m["routeStrip"] for m in c.numbered if "routeStrip" in m][-1]
+            self.assertEqual(got["active"], pals[0][0])
+            self.assertIn(got["style"], [s["id"] for s in got["styles"]])
+        r = c.request("route_style", {"id": "nope"})
+        self.assertFalse(r["ok"])
+        self.assertEqual(r["error"], "That route style isn't here.")
+
+    def test_drawing_a_route_is_one_undo_step(self):
+        c = self.screen()
+        c.request("routes", {"size": self.SIZE})   # the screen's routes at its zoom
+        row = a_row(self.doc, 4)
+        before = self.paths()
+        undo = self.on_engine(lambda e: len(e.doc.history.undo_stack))
+        c.request("route_kind", {"kind": "through"})
+        r = c.request("route.begin", dict(self.xy(row[0])))
+        d = r["value"]
+        self.assertEqual(d["n"], 1)
+        self.assertEqual(d["strokes"], [])
+        a = self.xy(row[0])
+        self.assertEqual(d["last"], [round(a["x"], 2), round(a["y"], 2)])
+        for h in row[1:]:
+            a = self.xy(h)
+            d = c.request("route.drag", {"x": a["x"], "y": a["y"]})["value"]
+        self.assertEqual(d["n"], 4)
+        self.assertTrue(d["strokes"])
+        r = c.request("route.end")
+        pid = r["value"]["id"]
+        self.assertEqual(r["value"]["note"], "Draw route: River")
+        self.assertEqual(r["value"]["ms"], 2500)
+        after = self.paths()
+        self.assertEqual(set(after) - set(before), {pid})
+        self.assertEqual(after[pid][:3], ("through", [tuple(h) for h in row], "ps_river"))
+        self.assertEqual(self.on_engine(lambda e: len(e.doc.history.undo_stack)), undo + 1)
+        self.assertEqual(self.on_engine(lambda e: e.doc.history.undo_label()), "Draw route")
+        # The routes on screen follow.
+        self.assertEqual(len([u for u in [m for m in c.numbered if m.get("routes")][-1]["routes"]["units"]]), 1)
+        c.request("undo")
+        self.assertEqual(self.paths(), before)
+
+    def test_going_back_takes_points_off(self):
+        c = self.screen()
+        row = a_row(self.doc, 4)
+        c.request("route_kind", {"kind": "through"})
+        c.request("route.begin", self.xy(row[0]))
+        a = self.xy(row[3])
+        self.assertEqual(c.request("route.drag", {"x": a["x"], "y": a["y"]})["value"]["n"], 4)
+        a = self.xy(row[1])
+        self.assertEqual(c.request("route.drag", {"x": a["x"], "y": a["y"]})["value"]["n"], 2)
+
+    def test_extending_and_joining(self):
+        c = self.screen()
+        row = a_row(self.doc, 9)
+        pid = self.draw(c, row[:3])["value"]["id"]
+        # Start on its end: the route grows, in its own style.
+        c.request("route_style", {"id": "ps_road"})
+        r = self.draw(c, row[2:5])
+        self.assertEqual(r["value"]["id"], pid)
+        self.assertEqual(r["value"]["note"], "Extend route: River")
+        self.assertEqual(self.paths()[pid][1], [tuple(h) for h in row[:5]])
+        # Another route further on; then one from this one's end to that one's: joined.
+        other = self.draw(c, row[6:9])["value"]["id"]
+        n = len(self.paths())
+        r = self.draw(c, row[4:7])
+        self.assertEqual(r["value"]["note"].split(":")[0], "Join routes")
+        paths = self.paths()
+        self.assertEqual(len(paths), n - 1)
+        joined = paths[r["value"]["id"]]
+        self.assertEqual(sorted(joined[1]), sorted(tuple(h) for h in row))
+        self.assertIn(r["value"]["id"], (pid, other))
+
+    def test_esc_cancels(self):
+        c = self.screen()
+        row = a_row(self.doc, 3)
+        before = self.paths()
+        c.request("route.begin", self.xy(row[0]))
+        a = self.xy(row[2])
+        c.request("route.drag", {"x": a["x"], "y": a["y"]})
+        c.request("route.cancel")
+        self.assertIsNone(c.request("route.end").get("value"))
+        self.assertEqual(self.paths(), before)
+        # A press without a drag draws nothing either.
+        c.request("route.begin", self.xy(row[0]))
+        self.assertIsNone(c.request("route.end").get("value"))
+        self.assertEqual(self.paths(), before)
+
+    def test_between_runs_corner_to_corner(self):
+        from hexmap.paths import corner_hexes
+        c = self.screen()
+        row = a_row(self.doc, 4)
+        r = self.draw(c, row, kind="between")
+        p = self.paths()[r["value"]["id"]]
+        self.assertEqual(p[0], "between")
+        self.assertGreaterEqual(len(p[1]), 2)
+        for corner in p[1]:
+            self.assertEqual(len(corner_hexes(corner)), 3)
+
+    def test_the_route_under_the_pointer(self):
+        c = self.screen()
+        row = a_row(self.doc, 4)
+        pid = self.draw(c, row)["value"]["id"]
+        # On the line, and a quarter of a hex off its edge: that route, its line as drawn.
+        mid = self.xy(row[1], dx=self.SIZE * 0.5)
+        got = c.request("route.at", mid)["value"]
+        self.assertEqual(got["id"], pid)
+        a, b = self.xy(row[0]), self.xy(row[3])
+        self.assertAlmostEqual(got["line"][0], a["x"], delta=1)
+        self.assertAlmostEqual(got["line"][-2], b["x"], delta=1)
+        from hexmap.path_draw import widths
+        w, border = widths(self.doc.path_style("ps_river"), self.SIZE)
+        self.assertAlmostEqual(got["w"], max(w, border), places=2)
+        edge = got["w"] / 2
+        off = 0.25 * self.SIZE
+        flat = not self.doc.pointy
+        # straight across the row's line (pointy: rows are horizontal; flat: zig-zag)
+        if not flat:
+            near = self.xy(row[1], dx=self.SIZE * 0.5, dy=edge + off - 1)
+            far = self.xy(row[1], dx=self.SIZE * 0.5, dy=edge + off + 3)
+            self.assertEqual(c.request("route.at", near)["value"]["id"], pid)
+            self.assertIsNone(c.request("route.at", far).get("value"))
+        self.assertIsNone(c.request("route.at", self.xy(a_row(self.doc, 1, skip=1)[0], dy=self.SIZE * 3)).get("value"))
+
+    def test_the_lit_line_grows_with_the_size(self):
+        c = self.screen()
+        row = a_row(self.doc, 3)
+        self.draw(c, row)
+        a = self.xy(row[1])
+        small = c.request("route.at", a)["value"]
+        big = c.request("route.at", {"x": a["x"] * 2, "y": a["y"] * 2, "size": self.SIZE * 2})["value"]
+        self.assertAlmostEqual(big["line"][0], small["line"][0] * 2, delta=0.1)
+        self.assertAlmostEqual(big["w"], small["w"] * 2, delta=0.1)
+
+    def test_the_menu_rename_and_restyle(self):
+        c = self.screen()
+        row = a_row(self.doc, 3)
+        pid = self.draw(c, row)["value"]["id"]
+        m = c.request("route.menu", self.xy(row[1]))["value"]
+        self.assertEqual((m["id"], m["label"], m["name"], m["style"], m["allowed"]),
+                         (pid, "River", "", "ps_river", True))
+        self.assertEqual([p[0] for p in m["palettes"]], self.on_engine(
+            lambda e: [p.id for p in e.doc.all_route_palettes()]))
+        self.assertIsNone(c.request("route.menu", self.xy(row[1], dy=self.SIZE * 3)).get("value"))
+        c.request("route.rename", {"id": pid, "name": "Silverrun"})
+        self.assertEqual(self.paths()[pid][3], "Silverrun")
+        self.assertEqual(c.request("route.menu", {"id": pid})["value"]["label"], "Silverrun (River)")
+        c.request("route.rename", {"id": pid, "name": ""})
+        self.assertEqual(self.paths()[pid][3], "")
+        c.request("route.restyle", {"id": pid, "style": "ps_road"})
+        self.assertEqual(self.paths()[pid][2], "ps_road")
+        c.request("undo")
+        self.assertEqual(self.paths()[pid][2], "ps_river")
+        r = c.request("route.rename", {"id": "nope", "name": "x"})
+        self.assertEqual(r["error"], "That route isn't here.")
+
+    def test_refused_where_the_mode_doesnt_allow_it(self):
+        from hexmap.modes import SHOWCASE
+        c = self.screen()
+        row = a_row(self.doc, 3)
+        pid = self.draw(c, row)["value"]["id"]
+
+        def showcase(e):
+            for x in e.screens.values():
+                x.mode = SHOWCASE
+        self.on_engine(showcase)
+        r = c.request("route.begin", self.xy(row[0]))
+        self.assertFalse(r["ok"])
+        self.assertEqual(r.get("blocked"), "paths")
+        self.assertFalse(c.request("route.menu", {"id": pid})["value"]["allowed"])
+        # The light still shows where the route is.
+        self.assertEqual(c.request("route.at", self.xy(row[1]))["value"]["id"], pid)
+
+
 if __name__ == "__main__":
     unittest.main()

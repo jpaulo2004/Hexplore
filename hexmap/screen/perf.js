@@ -25,6 +25,9 @@ export class Perf {
       // 13.02: a pan step zoomed in with a landmark on every hex (perf12.py puts them
       // there before this row).
       landmarkpan: () => this.views((v) => (v === "zoomed" ? this.pan(v) : Promise.resolve([]))),
+      // 13.04: the Route Tool (perf12.py puts 300 routes on the map before these rows).
+      routehover: () => this.views(() => this.routeHover()),
+      routepoint: () => this.views(() => this.routePoint()),
     };
   }
 
@@ -286,6 +289,83 @@ export class Perf {
       out.push(performance.now() - t);
       await frame();
     }
+    return out;
+  }
+
+  // The lit route (13.04): the pointer moved onto another route with the Route Tool,
+  // to the route lit up (the engine's answer in, the frame composed now). Nothing of the
+  // map is drawn again: `drawn` counts the map's own drawing meanwhile (it should be 0).
+  async routeHover() {
+    const h = this.screen, map = h.map, rt = h.routeTool;
+    h.frame.setTool("path");
+    const d = h.routes.data;
+    if (!d) return [];
+    const k = map.size / d.size;
+    const r = map.el.getBoundingClientRect();
+    // A point 30% along a step of each route line in view (its first stroke's).
+    const spots = [];
+    const seen = new Set();
+    for (const u of d.units) {
+      for (const [flat] of u.s) {
+        if (flat.length < 4) continue;
+        const key = `${flat[0]},${flat[1]}`;
+        if (seen.has(key)) continue;
+        seen.add(key);
+        const x = (flat[0] + (flat[2] - flat[0]) * 0.3) * k + map.ox;
+        const y = (flat[1] + (flat[3] - flat[1]) * 0.3) * k + map.oy;
+        if (x > 20 && y > 20 && x < map.cssW - 20 && y < map.cssH - 20) spots.push([x, y]);
+      }
+    }
+    if (spots.length < 2) return [];
+    const out = [];
+    const before = map.stats.regions + map.stats.tiles;
+    for (let i = 0; i < 30; i++) {
+      const [x, y] = spots[(i * 7919) % spots.length];
+      const was = rt.lit;
+      const t = performance.now();
+      map.el.dispatchEvent(new PointerEvent("pointermove", { clientX: r.left + x, clientY: r.top + y, bubbles: true }));
+      for (let n = 0; n < 2000 && (rt.lit === was || rt.asking); n++) {
+        await new Promise((res) => setTimeout(res, 0));
+      }
+      map.frameNow();
+      out.push(performance.now() - t);
+      await frame();
+    }
+    out.drawn = map.stats.regions + map.stats.tiles - before;
+    map.el.dispatchEvent(new PointerEvent("pointerleave", { bubbles: true }));
+    return out;
+  }
+
+  // A drawn route's next point (13.04): from the pointer's step to the next hex to the
+  // draft drawn there (the engine's answer in, the marks drawn now).
+  async routePoint() {
+    const h = this.screen, map = h.map, rt = h.routeTool, link = h.link;
+    h.frame.setTool("path");
+    const on = map.hexes.filter(([q, r]) => {
+      const [x, y] = map.centerOf(q, r);
+      return x > 20 && y > 20 && x < map.cssW - 20 && y < map.cssH - 20;
+    });
+    const mid = on[Math.floor(on.length / 2)];
+    const row = on.filter(([, r]) => r === mid[1]).sort((a, b) => a[0] - b[0]).slice(0, 21);
+    const g = { size: map.size, seq: 0 };
+    rt.gesture = g;
+    const [x0, y0] = map.centerOf(row[0][0], row[0][1]);
+    let got = await link.request("route.begin", Object.assign(rt.at(x0, y0, g.size), { size: g.size }));
+    rt.setDraft(got.value, g);
+    const out = [];
+    for (let i = 1; i < row.length; i++) {
+      const [x, y] = map.centerOf(row[i][0], row[i][1]);
+      const t = performance.now();
+      got = await link.request("route.drag", rt.at(x, y, g.size));
+      rt.setDraft(got.value, g);
+      map.drawMarks();
+      out.push(performance.now() - t);
+      await frame();
+    }
+    await link.request("route.cancel");
+    rt.gesture = null;
+    rt.setDraft(null);
+    await h.settle();
     return out;
   }
 

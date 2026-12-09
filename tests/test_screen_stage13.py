@@ -446,6 +446,225 @@ class Step1303MoveTest(ToolCase):
         self.assertNotEqual(self.undo_label(), "Move hexes")
 
 
+class Step1304RouteToolTest(ToolCase):
+    """13.04: the Route Tool: its row, drawing (one undo step, the draft on the marks
+    canvas), Esc, the lit route (a hover never draws the map), the right-click menu
+    with Rename... in a question box."""
+
+    tool_key = "w"
+    tool = "path"
+
+    def row_sel(self):
+        return ".hx-tool-row[data-tool=path]"
+
+    def a_route(self, n=4):
+        """A River through n hexes in the middle of the view, drawn by the engine."""
+        hexes = self.mid_hexes(n)
+        self.on_engine(lambda e: e.doc.draw_path("through", hexes, "ps_river"))
+        self.page.settle()
+        return hexes
+
+    def beside(self, a, b, off, t=0.3):
+        """The point `off` px off the line from a's centre to b's, at `t` of the way
+        (clear of the hexes' shared side, where the hover outline runs)."""
+        (ax, ay), (bx, by) = self.center(a), self.center(b)
+        mx, my = ax + (bx - ax) * t, ay + (by - ay) * t
+        d = math.hypot(bx - ax, by - ay)
+        nx, ny = -(by - ay) / d, (bx - ax) / d
+        return mx + nx * off, my + ny * off
+
+    def stats(self):
+        return self.page.eval("[hexplore.map.stats.tiles, hexplore.map.stats.regions]")
+
+    def test_the_row_as_today(self):
+        from hexmap import route_hits
+        from hexmap.tool_words import TOOL_HINTS
+        p = self.page
+        row = self.row_sel()
+        self.assertFalse(p.eval(f"document.querySelector('{row}').classList.contains('hx-hidden')"))
+        strip = p.eval("hexplore.routeTool.strip")
+        pal = self.on_engine(lambda e: e.doc.route_palette(strip["active"]))
+        self.assertEqual(p.eval(f"document.querySelector('{row} .hx-combo-text').textContent"), pal.name)
+        self.assertEqual(p.eval(f"document.querySelectorAll('{row} .hx-route-chip').length"), len(pal.styles))
+        self.assertEqual(self.rect(f"{row} .hx-route-chip")[2:], [36, 24])
+        # The picked style framed (path-picked); its chip a short line in the style.
+        self.assertTrue(p.eval(f"!!document.querySelector('{row} .hx-route-chip.hx-chosen[data-style=ps_river] .hx-icon')"))
+        # A divider, then the placement switch at the row's end, the next route's ticked.
+        self.assertEqual(p.eval(f"[...document.querySelectorAll('{row} .hx-radio')].map(b => [b.textContent, b.getAttribute('aria-checked')])"),
+                         [[route_hits.KIND_NAMES[k], "true" if k == strip["kind"] else "false"]
+                          for k in ("between", "through")])
+        r_sep, r_kinds, r_row = self.rect(f"{row} .hx-row-sep"), self.rect(f"{row} .hx-route-kinds"), self.rect(row)
+        self.assertLess(r_sep[0], r_kinds[0])
+        self.assertLessEqual(r_row[0] + r_row[2] - (r_kinds[0] + r_kinds[2]), 12)
+        # The hint and the pointer.
+        self.assertEqual(p.eval("document.querySelector('.hx-status-left').textContent"), TOOL_HINTS["path"])
+        self.assertEqual(p.eval("getComputedStyle(hexplore.map.el).cursor"), "crosshair")
+        # Pointing at a chip names it in the status bar (style_text).
+        self.point_at(f"{row} .hx-route-chip")
+        self.assertEqual(p.eval("document.querySelector('.hx-status-left').textContent"),
+                         self.on_engine(lambda e: route_hits.style_text(e.doc, pal.styles[0])))
+        # The switch and the strip pick.
+        other = "through" if strip["kind"] == "between" else "between"
+        p.click_element(f"{row} .hx-radio[data-kind={other}]")
+        p.wait(f"hexplore.routeTool.strip.kind === '{other}'")
+        self.assertEqual(p.eval(f"document.querySelector('{row} .hx-radio[data-kind={other}]').getAttribute('aria-checked')"), "true")
+        second = pal.styles[1].id
+        p.click_element(f"{row} .hx-route-chip[data-style={second}]")
+        p.wait(f"!!document.querySelector('{row} .hx-route-chip.hx-chosen[data-style={second}]')")
+        # The picker lists every route palette.
+        names = self.on_engine(lambda e: [q.name for q in e.doc.all_route_palettes()])
+        p.click_element(f"{row} .hx-combo")
+        p.wait("!!document.querySelector('.hx-menu')")
+        self.assertEqual(p.eval("[...document.querySelectorAll('.hx-menu .hx-menu-label')].map(e => e.textContent)"), names)
+        p.key("Escape")
+
+    def test_a_drag_draws_a_route_as_one_undo_step(self):
+        p = self.page
+        p.click_element(f"{self.row_sel()} .hx-radio[data-kind=through]")
+        p.wait("hexplore.routeTool.strip.kind === 'through'")
+        hexes = self.mid_hexes(4)
+        before = self.on_engine(lambda e: set(e.doc.paths))
+        # While drawing: the draft on the marks canvas, the map never drawn again.
+        p.move(*self.center(hexes[0]))
+        p.press(*self.center(hexes[0]))
+        p.wait("!!hexplore.routeTool.draft")
+        tiles = self.stats()
+        for h in hexes[1:]:
+            p.move(*self.center(h), buttons=1)
+        p.wait("hexplore.routeTool.draft && hexplore.routeTool.draft.n === 4")
+        p.settle()
+        self.assertEqual(self.stats(), tiles)
+        x, y = self.beside(hexes[1], hexes[2], 0)
+        river = self.on_engine(lambda e: e.doc.path_style("ps_river").color)
+        self.assertTrue(close_colors(p.pixel(int(round(x)), int(round(y))), river, 40))
+        p.release_mouse(*self.center(hexes[-1]))
+        p.wait("!hexplore.routeTool.draft")
+        p.settle()
+        new = self.on_engine(lambda e: [(list(e.doc.paths[i].points), e.doc.paths[i].style)
+                                        for i in set(e.doc.paths) - before])
+        self.assertEqual(new, [([tuple(h) for h in hexes], "ps_river")])
+        self.assertEqual(self.undo_label(), "Draw route")
+        self.assertEqual(p.eval("hexplore.lastNote || document.querySelector('.hx-status-left').textContent"),
+                         "Draw route: River")
+        # Drawn on the map (its tiles), the draft gone.
+        self.assertTrue(close_colors(p.pixel(int(round(x)), int(round(y))), river, 40))
+        p.key("Ctrl+z")
+        p.settle()
+        self.assertEqual(self.on_engine(lambda e: set(e.doc.paths)), before)
+
+    def test_shift_wheel_steps_the_style(self):
+        from hexmap import route_hits
+        p = self.page
+        styles = p.eval("hexplore.routeTool.strip.styles.map(s => s.id)")
+        i = styles.index(p.eval("hexplore.routeTool.strip.style"))
+        x, y = self.center(self.mid_hexes(1)[0])
+        p.wheel(x, y, 120, mods=8)
+        nxt = styles[(i + 1) % len(styles)]
+        p.wait(f"hexplore.routeTool.strip.style === {json.dumps(nxt)}")
+        st = self.on_engine(lambda e: e.doc.path_style(nxt))
+        self.assertEqual(p.eval("document.querySelector('.hx-status-left').textContent"),
+                         self.on_engine(lambda e: route_hits.style_text(e.doc, st)))
+        p.wheel(x, y, -120, mods=8)
+        p.wait(f"hexplore.routeTool.strip.style === {json.dumps(styles[i])}")
+
+    def test_esc_cancels_the_route_being_drawn(self):
+        p = self.page
+        hexes = self.mid_hexes(3)
+        before = self.on_engine(lambda e: set(e.doc.paths))
+        p.move(*self.center(hexes[0]))
+        p.press(*self.center(hexes[0]))
+        p.move(*self.center(hexes[2]), buttons=1)
+        p.wait("hexplore.routeTool.draft && hexplore.routeTool.draft.n >= 2")
+        p.key("Escape")
+        p.wait("!hexplore.routeTool.draft && !hexplore.routeTool.gesture")
+        p.release_mouse(*self.center(hexes[2]))
+        p.settle()
+        self.assertEqual(self.on_engine(lambda e: set(e.doc.paths)), before)
+
+    def test_the_lit_route(self):
+        p = self.page
+        hexes = self.a_route()
+        pid = self.on_engine(lambda e: next(iter(e.doc.paths)))
+        before = self.stats()
+        from hexmap.path_draw import widths
+        size, lw = p.eval("[hexplore.map.size, hexplore.map.lineWidth()]")
+        half = max(self.on_engine(lambda e: widths(e.doc.path_style("ps_river"), size))) / 2
+        ring = half + lw / 2   # in the outline: past the route's edge
+        spot = [int(round(v)) for v in self.beside(hexes[1], hexes[2], ring)]
+        was = p.pixel(*spot)
+        self.assertFalse(close_colors(was, "#ffffff", 60), was)
+        # The pointer within a quarter of a hex of the line: it lights up in white.
+        p.move(*self.beside(hexes[1], hexes[2], half + size * 0.2))
+        p.wait(f"hexplore.routeTool.lit && hexplore.routeTool.lit.id === {json.dumps(pid)}")
+        p.settle()
+        self.assertTrue(close_colors(p.pixel(*spot), "#ffffff", 40), p.pixel(*spot))
+        # Under the route: its middle keeps the route's color.
+        river = self.on_engine(lambda e: e.doc.path_style("ps_river").color)
+        mid = [int(round(v)) for v in self.beside(hexes[1], hexes[2], 0)]
+        self.assertTrue(close_colors(p.pixel(*mid), river, 40), (p.pixel(*mid), river, mid))
+        # The hover outline white, as with Select.
+        self.assertEqual(p.eval("hexplore.hover.outlineColor()"), "#ffffff")
+        # Away from it: the light goes. A hover never drew the map.
+        p.move(*self.beside(hexes[1], hexes[2], size * 2))
+        p.wait("!hexplore.routeTool.lit")
+        p.settle()
+        self.assertTrue(close_colors(p.pixel(*spot), was, 12), (p.pixel(*spot), was))
+        self.assertEqual(self.stats(), before)
+        # Another tool: no light.
+        p.move(*self.beside(hexes[1], hexes[2], 2))
+        p.wait("!!hexplore.routeTool.lit")
+        p.key("1")
+        p.wait("!hexplore.routeTool.lit")
+
+    def test_the_right_click_menu(self):
+        p = self.page
+        hexes = self.a_route(3)
+        pid = self.on_engine(lambda e: next(iter(e.doc.paths)))
+        x, y = self.center(hexes[1])
+        p.move(x, y)
+        p.press(x, y, button="right")
+        p.release_mouse(x, y, button="right")
+        p.wait("!!document.querySelector('.hx-menu')")
+        rows = p.eval("[...document.querySelectorAll('.hx-menu .hx-menu-item')].map(e => [e.querySelector('.hx-menu-label').textContent, !e.classList.contains('hx-disabled')])")
+        self.assertEqual(rows, [["River", False], ["Rename...", True], ["Change style", True]])
+        # Change style: a submenu per route palette, the route's style ticked.
+        pals = self.on_engine(lambda e: [(q.name, [s.name for s in q.styles]) for q in e.doc.all_route_palettes()])
+        self.menu_item("Change style")
+        p.wait("document.querySelectorAll('.hx-menu').length >= 2")
+        self.assertEqual(p.eval("[...document.querySelectorAll('.hx-menu')[1].querySelectorAll('.hx-menu-label')].map(e => e.textContent)"),
+                         [n for n, _ in pals])
+        self.menu_item(pals[0][0])
+        p.wait("document.querySelectorAll('.hx-menu').length >= 3")
+        ticked = p.eval("[...document.querySelectorAll('.hx-menu')[2].querySelectorAll('.hx-menu-item')].filter(e => e.getAttribute('aria-checked') === 'true').map(e => e.querySelector('.hx-menu-label').textContent)")
+        self.assertEqual(ticked, ["River"])
+        road = next(n for n in pals[0][1] if n != "River")
+        self.menu_item(road)
+        p.settle()
+        self.assertEqual(self.on_engine(lambda e: e.doc.path_style(e.doc.paths[pid].style).name), road)
+        # Rename...: a question box in the theme; Enter is OK.
+        p.press(x, y, button="right")
+        p.release_mouse(x, y, button="right")
+        p.wait("!!document.querySelector('.hx-menu')")
+        self.menu_item("Rename...")
+        p.wait("!!document.querySelector('.hx-dialog .hx-dialog-entry')")
+        self.assertEqual(p.eval("document.querySelector('.hx-dialog-title').textContent"), "Rename route")
+        self.assertEqual(p.eval("document.querySelector('.hx-dialog-text').textContent"), "Route name (empty: none):")
+        p.wait("document.activeElement && document.activeElement.classList.contains('hx-dialog-entry')")
+        p.type_text("Silverrun")
+        p.key("Return")
+        p.wait("!document.querySelector('.hx-dialog')")
+        p.settle()
+        self.assertEqual(self.on_engine(lambda e: e.doc.paths[pid].name), "Silverrun")
+        # A right-drag still pans, with no menu.
+        ox = p.eval("hexplore.map.ox")
+        p.press(x, y, button="right")
+        p.move(x + 40, y, buttons=2)
+        p.release_mouse(x + 40, y, button="right")
+        p.settle()
+        self.assertFalse(p.eval("!!document.querySelector('.hx-menu')"))
+        self.assertAlmostEqual(p.eval("hexplore.map.ox"), ox + 40, delta=1)
+
+
 class Step1302LandmarksTest(ToolCase):
     """13.02: the landmark palettes in the Icon Tool, their chips on a light hex, a
     landmark stamped and drawn, on pointy-top and flat-top maps."""

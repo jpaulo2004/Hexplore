@@ -17,6 +17,9 @@ event to the frame drawn, `hexplore.perf` in hexmap/screen/perf.js):
 - palette, strip: switching the Swatch Tool's palette, and scrolling its strip (12.16);
 - stamp, stampstroke, iconpalette: stamping one hex with the Icon Tool, one hex of an
   Icon Tool stroke, and switching the icon palette (13.01);
+- routehover, routepoint: the pointer moved onto another route with the Route Tool, to
+  the route lit up (the map never drawn again), and a drawn route's next point, to the
+  draft drawn (13.04; 300 routes are put on the map before them and taken off after);
 - landmarkpan: a pan step zoomed in with a landmark on every hex (13.02; the landmarks
   are put on the map just before it, so run it last).
 A row the screen can't measure yet prints "-".
@@ -39,7 +42,8 @@ from chrome import CHROME, Browser  # noqa: E402
 CLASSIC_LOOKS = {"t_ocean": "#3d6fb0", "t_grassland": "#9cc35b", "t_forest": "#3e8a45",
                  "t_desert": "#e0c27a", "t_mountain": "#8c7b6b", "t_swamp": "#6b7a45"}
 ROWS = ("start", "open", "pan", "zoom", "hover", "paint", "stroke", "palette", "strip",
-        "stamp", "stampstroke", "iconpalette", "landmarkpan")
+        "stamp", "stampstroke", "iconpalette", "routehover", "routepoint", "landmarkpan")
+ROUTE_ROWS = ("routehover", "routepoint")
 
 
 def make_map(n, path):
@@ -72,6 +76,36 @@ def classic_looks(engine):
             doc.tags[tid].color, doc.tags[tid].advanced = color, True
         doc._invalidate_tags()
         doc._emit(Change(tags=True))
+    engine.call(run)
+
+
+def routes_everywhere(engine, n):
+    """300 routes (13.04's rows): on every third row of hexes, ten Through routes of
+    eight hexes each, in the River palette's styles in turn. Gives back their ids."""
+    from hexmap.hexmath import offset_to_axial
+
+    def run(e):
+        doc = e.doc
+        styles = [st.id for st in doc.route_palette_of("ps_river").styles]
+        ids = []
+        rows = max(1, min(30, n // 3))
+        per = max(1, min(10, n // 10))
+        while rows * per < 300 and per < n // 9:
+            per += 1
+        for i in range(rows):
+            for j in range(per):
+                pts = [offset_to_axial(10 * j + 1 + c, 3 * i + 1, doc.pointy) for c in range(8)]
+                pts = [h for h in pts if h in doc.view_set]
+                if len(pts) >= 2:
+                    ids.append(doc.draw_path("through", pts, styles[len(ids) % len(styles)]))
+        return [i for i in ids if i]
+    return engine.call(run)
+
+
+def routes_gone(engine, ids):
+    def run(e):
+        for pid in ids:
+            e.doc.delete_path(pid)
     engine.call(run)
 
 
@@ -134,6 +168,7 @@ def main():
         results["start"] = [(time.perf_counter() - t0) * 1000]
         page.eval("hexplore.perf && hexplore.perf.setup && hexplore.perf.setup({labels: true})")
         page.settle(60)
+        route_ids = None
         for row in rows:
             if row == "start":
                 continue
@@ -143,6 +178,16 @@ def main():
                 classic_looks(engine)
                 page.settle(120)
                 continue
+            if row in ROUTE_ROWS and route_ids is None:
+                route_ids = routes_everywhere(engine, n)
+                # The engine sends them unasked: wait for them to come.
+                page.wait(f"hexplore.routes.data && hexplore.routes.data.units.length >= {len(route_ids)}",
+                          timeout=120)
+                page.settle(120)
+            if row not in ROUTE_ROWS and route_ids is not None:
+                routes_gone(engine, route_ids)
+                route_ids = []
+                page.settle(120)
             if row == "landmarkpan":
                 landmarks_everywhere(engine)
                 page.settle(120)

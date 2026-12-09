@@ -18,9 +18,9 @@ const MULTI = IS_MAC ? "Cmd" : "Ctrl";
 // The tools built so far, in the old screen's order (map_view.TOOLS, TOOL_NAMES): Stage
 // 12's Select and the Swatch Tool, then Stage 13's.
 export const TOOLS = [["select", "Select"], ["paint", "Swatches"], ["stamp", "Icons"],
-  ["move", "Move"]];
+  ["move", "Move"], ["path", "Routes"]];
 export const TOOL_NAMES = { select: "Select", paint: "Swatch Tool", stamp: "Icon Tool",
-  move: "Move" };
+  move: "Move", path: "Route Tool" };
 // The status bar's hint for each tool comes from the engine (tool_words.TOOL_HINTS, 13.01);
 // these stand in until the first snapshot.
 export const TOOL_HINTS = {
@@ -170,6 +170,22 @@ export class Frame {
       set(on) {
         b.setAttribute("aria-checked", on ? "true" : "false");
         setIcon(icon, on ? "ttk-check-on" : "ttk-check");
+      },
+    };
+  }
+
+  // A radio button drawn with the interface icons (ttk-radio, ttk-radio-on), as Tk's.
+  radio(text, onClick) {
+    const b = button("", "hx-check hx-radio");
+    b.setAttribute("role", "radio");
+    const icon = uiIcon("ttk-radio");
+    b.append(icon, el("span", "", text));
+    b.addEventListener("click", () => onClick());
+    return {
+      el: b,
+      set(on) {
+        b.setAttribute("aria-checked", on ? "true" : "false");
+        setIcon(icon, on ? "ttk-radio-on" : "ttk-radio");
       },
     };
   }

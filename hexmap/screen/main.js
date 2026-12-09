@@ -19,6 +19,7 @@ import { SelectTool } from "./select.js";
 import { SwatchTool } from "./swatches.js";
 import { IconTool } from "./icontool.js";
 import { MoveTool } from "./movetool.js";
+import { RouteTool } from "./routetool.js";
 import { ModKeys } from "./modkeys.js";
 import { Section, legendHex } from "./panels.js";
 import { iconsLoading } from "./uiicons.js";
@@ -102,10 +103,18 @@ map.onLeftDown = (e, x, y) => {
   else if (frame.tool === "paint") swatches.down(e, x, y);
   else if (frame.tool === "stamp") iconTool.down(e, x, y);
   else if (frame.tool === "move") moveTool.down(e, x, y);
+  else if (frame.tool === "path") routeTool.down(e, x, y);
 };
 map.onShiftWheel = (dir) => {
   if (frame.tool === "paint") swatches.step(dir);
   else if (frame.tool === "stamp") iconTool.step(dir);
+  else if (frame.tool === "path") routeTool.step(dir);
+};
+// The pointer over the map (13.04): the route under it lights up.
+map.onPointer = () => routeTool.hover();
+// A right-click without a drag (a right-drag pans): the Route Tool's menu on a route.
+map.onRightClick = (e, x, y) => {
+  if (frame.tool === "path") routeTool.menu(e, x, y);
 };
 // The modifier keys held (13.01): the hover outline changes at once as they go down and up.
 const mods = new ModKeys();
@@ -144,6 +153,10 @@ const moveTool = new MoveTool({
   frame, link, map, ask: (op, args) => ask(op, args), note: (t) => note(t), mods, accent,
   emptyColor: () => (theme && theme.empty) || "#262b35",
 });
+const routeTool = new RouteTool({
+  frame, link, map, ask: (op, args) => ask(op, args), note: (t) => note(t), accent,
+  themeId: () => (theme ? theme.id : ""),
+});
 // The hover outline (hover inventory item 1): white with Select; the paint's color with
 // the Swatch Tool; the accent with the Icon Tool (the erase salmon with Shift held).
 hover.outlineColor = () => {
@@ -151,7 +164,10 @@ hover.outlineColor = () => {
   if (frame.tool === "stamp") return iconTool.outlineColor();
   return HOVER_OUTLINE;
 };
-frame.on("tool", () => map.marksChanged());
+frame.on("tool", () => {
+  map.marksChanged();
+  routeTool.hover();   // the light goes with the tool, or comes with it
+});
 const routes = new RouteLayer(map, link);
 const images = new ImageLayer(map);
 map.reachOf = () => icons.reach;
@@ -215,11 +231,14 @@ link.on("snapshot", (m) => {
   iconTool.load(m.iconStrip);
   frame.setHints(m.hints);
   moveTool.setIdle(m.moveIdle);
+  routeTool.chips.clear();
+  routeTool.load(m.routeStrip);
   images.load(m.images);
   map.load(m);
   routes.load(m.routes);
   routes.loadOthers(m.others);
   icons.others = m.others || [];
+  routeTool.routesChanged();
   statusRight();
 });
 link.on("change", (m) => {
@@ -244,12 +263,19 @@ link.on("change", (m) => {
     map.marksChanged();   // the hover outline's color
   }
   if (m.iconStrip) iconTool.load(m.iconStrip);
+  if (m.routeStrip) {
+    if (m.theme) routeTool.chips.clear();
+    routeTool.load(m.routeStrip);
+  }
   if (m.hints) frame.setHints(m.hints);
   if (m.images) {
     images.load(m.images);
     map.invalidateAll();
   }
-  if (m.routes) routes.load(m.routes);
+  if (m.routes) {
+    routes.load(m.routes);
+    routeTool.routesChanged();
+  }
   if (m.others) {
     routes.loadOthers(m.others);
     icons.others = m.others;
@@ -309,6 +335,7 @@ commands.add("tool.select", () => frame.setTool("select"));
 commands.add("tool.paint", () => frame.setTool("paint"));
 commands.add("tool.stamp", () => frame.setTool("stamp"));
 commands.add("tool.move", () => frame.setTool("move"));
+commands.add("tool.path", () => frame.setTool("path"));
 commands.add("edit.undo", () => ask("undo"));
 commands.add("edit.redo", () => ask("redo"));
 commands.add("edit.clear_selection", () => clearSelection());
@@ -404,7 +431,7 @@ function clearPaint() {
 
 function clearSelection() {
   // Esc cancels a tool's gesture first (app.escape: a Move drag).
-  if (moveTool.cancel()) return null;
+  if (moveTool.cancel() || routeTool.cancel()) return null;
   select.clear();
   return ask("selection.clear");
 }
@@ -497,7 +524,7 @@ const nextFrame = () => new Promise((r) => requestAnimationFrame(() => r()));
 
 window.hexplore = {
   link, guard, keys, commands, appWindow, messageBox, map, icons, routes, images, frame, hover,
-  select, overlays, swatches, iconTool, moveTool, mods,
+  select, overlays, swatches, iconTool, moveTool, routeTool, mods,
   newMap, openMap, saveMap, quit, clearPaint,
   get mapInfo() { return mapInfo; },
   get lastNote() { return lastNote; },

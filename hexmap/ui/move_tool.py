@@ -13,7 +13,7 @@ from ..icons import hex_corners
 from ..model import DUPLICATE, EDIT_MOVE, MOVE, SWAP, TagError
 from ..photos import fill_color, is_special
 from ..shortcuts import modifiers
-from ..tool_words import (IDLE_MOVE_TEXT, MOVE_NAMES, REFUSED_DROP, MULTI,  # noqa: F401
+from ..tool_words import (IDLE_MOVE_TEXT, MOVE_NAMES, REFUSED_DROP,  # noqa: F401
                           done_text, hexes_text, plan_text)
 from .widgets import FitText
 from . import theme

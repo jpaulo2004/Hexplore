@@ -13,11 +13,18 @@ strip, the route styles...), worked out here, and the tools' words (`hints`), fr
 tool_words, the old screen's.
 """
 
-from . import patterns
+from types import SimpleNamespace
+
+from . import patterns, route_hits
+from .hexmath import hex_to_pixel, pixel_to_hex
 from .icon_palettes import DEFAULT_STAMP_ICON
+from .path_draw import MISSING_STYLE, dash, shaped, widths, world_points
+from .paths import BETWEEN, THROUGH
+from .route_palettes import DEFAULT_STYLE
 from .icons import PATTERN
 from .looks import parse_hex
-from .model import DUPLICATE, EDIT_ICONS, EDIT_MOVE, MOVE, SWAP, EditBlocked, TagError
+from .model import (DUPLICATE, EDIT_ICONS, EDIT_MOVE, EDIT_PATHS, MOVE, SWAP, EditBlocked,
+                    TagError)
 from .photos import fill_color, is_special
 from .tool_words import (IDLE_MOVE_TEXT, MOVE_NAMES, REFUSED_DROP, TOOL_HINTS, done_text,
                          icon_text, plan_text)
@@ -241,6 +248,311 @@ def op_move_cancel(engine, screen, args):
     screen.move = None
 
 
+# ------------------------------------------------------------ the Route Tool (13.04)
+CHIP = 24   # a style chip's height (the strips' slot); 1.5 times as wide (PathStrip)
+
+
+class RouteView:
+    """route_hits' view for a screen: the hex size in the screen's CSS pixels (100%
+    display scale), map pixels relative to hex (0, 0)'s centre."""
+
+    def __init__(self, engine, size):
+        self.size = float(size)
+        self.pointy = engine.doc.pointy
+        self.app = SimpleNamespace(doc=engine.doc)
+        self.renderer = self.view = self
+
+    def px(self, n):
+        return n
+
+    def hex_at(self, x, y):
+        return pixel_to_hex(x, y, self.size, self.pointy)
+
+    def center(self, h):
+        return hex_to_pixel(h[0], h[1], self.size, self.pointy)
+
+    def path_screen(self, p):
+        return world_points(p, self.size, self.pointy)
+
+
+def _strokes(pts, style, size, ox=0.0, oy=0.0):
+    """A line through `pts` in a style, as the screen strokes routes (render.stroke_path:
+    its border, then the line): [[flat, width, color, dash, ends, band]]."""
+    pts = shaped(pts, style, size)
+    if len(pts) < 2:
+        return []
+    flat = [round(v, 2) for x, y in pts for v in (x + ox, y + oy)]
+    w, border = widths(style, size)
+    pattern = dash(style, w)
+    out = []
+    if border:
+        out.append([flat, round(border, 3), style.border_color, list(pattern) if pattern else None,
+                    3, 0])
+    out.append([flat, round(w, 3), style.color, list(pattern) if pattern else None, 3, 0])
+    return out
+
+
+def path_style_of(engine, screen):
+    doc = engine.doc
+    sid = getattr(screen, "path_style", None) or engine.settings.get("path_style")
+    return sid if doc.path_style(sid) is not None else DEFAULT_STYLE
+
+
+def route_palette_of(engine, screen):
+    doc = engine.doc
+    pid = getattr(screen, "route_palette", None) or engine.settings.get("route_palette")
+    if doc.route_palette(pid) is None:
+        pid = doc.route_palette_of(path_style_of(engine, screen)).id
+    return pid
+
+
+def path_kind_of(engine, screen):
+    kind = getattr(screen, "path_kind", None)
+    if kind in (BETWEEN, THROUGH):
+        return kind
+    return engine.doc.path_style(path_style_of(engine, screen)).placement
+
+
+def route_strip_of(engine, screen):
+    """The Route Tool's options row (path_tool.PathBar): the route palettes, the one on
+    show and its styles, each with its chip's strokes (PathStrip.draw_item: a short line
+    in the style, in chip pixels) and its line for the status bar; the style picked and
+    the placement switch."""
+    doc = engine.doc
+    pal = doc.route_palette(route_palette_of(engine, screen))
+    s = CHIP
+    w = s * 1.5
+    pts = [(s * 0.2, s * 0.68), (w * 0.45, s * 0.32), (w - s * 0.2, s * 0.62)]
+    styles = [{"id": st.id, "name": st.name, "text": route_hits.style_text(doc, st),
+               "placement": st.placement, "chip": _strokes(pts, st, s * 0.6)}
+              for st in (pal.styles if pal else ())]
+    return {"palettes": [[p.id, p.name] for p in doc.all_route_palettes()],
+            "active": pal.id if pal else None, "styles": styles,
+            "style": path_style_of(engine, screen), "kind": path_kind_of(engine, screen),
+            "kinds": [[k, route_hits.KIND_NAMES[k], route_hits.KIND_TIPS[k]]
+                      for k in (BETWEEN, THROUGH)]}
+
+
+def op_route_style(engine, screen, args):
+    """A click on a style (app.set_path_style): the next route is drawn in it, Between
+    or Through as it says; a style of another palette brings its palette on show.
+    Kept in the settings, as the old screen keeps it."""
+    doc = engine.doc
+    st = doc.path_style(args.get("id"))
+    if st is None:
+        raise ToolError("That route style isn't here.")
+    screen.path_style = st.id
+    screen.path_kind = st.placement
+    engine.settings.set("path_style", st.id)
+    pal = doc.route_palette_of(st.id)
+    if pal is not None and pal.id != route_palette_of(engine, screen):
+        screen.route_palette = pal.id
+        engine.settings.set("route_palette", pal.id)
+    screen.tools_dirty = True
+
+
+def op_route_palette(engine, screen, args):
+    """The route palette picker (app.use_route_palette): its style of the same name as
+    the one picked (a muted twin's River for River) is picked, else its first."""
+    doc = engine.doc
+    pal = doc.route_palette(args.get("id"))
+    if pal is None:
+        raise ToolError("That route palette isn't here.")
+    screen.route_palette = pal.id
+    engine.settings.set("route_palette", pal.id)
+    cur = path_style_of(engine, screen)
+    if pal.styles and cur not in {st.id for st in pal.styles}:
+        old = doc.path_style(cur)
+        same = next((st for st in pal.styles if old is not None and st.name == old.name),
+                    pal.styles[0])
+        screen.path_style, screen.path_kind = same.id, same.placement
+        engine.settings.set("path_style", same.id)
+    screen.tools_dirty = True
+
+
+def op_route_kind(engine, screen, args):
+    """The placement switch: Between hexes or Through hexes, for the next route."""
+    kind = args.get("kind")
+    if kind not in (BETWEEN, THROUGH):
+        raise ToolError("Between or Through is needed.")
+    screen.path_kind = kind
+    screen.tools_dirty = True
+
+
+def _point(args):
+    try:
+        return float(args["x"]), float(args["y"])
+    except (KeyError, TypeError, ValueError):
+        raise ToolError("Where the pointer is is needed (x, y).")
+
+
+def _size(args):
+    try:
+        size = float(args["size"])
+    except (KeyError, TypeError, ValueError):
+        raise ToolError("The hex size is needed.")
+    if size <= 0:
+        raise ToolError("The hex size is needed.")
+    return size
+
+
+def lit_line(engine, screen, p, size):
+    """The lit route's outline (Renderer._lit_line): its line as drawn, joints too, at
+    this size in map pixels, and the route's own width; the screen adds two of its
+    marks' line widths."""
+    from .route_joints import geometry, style_lookup
+    doc = engine.doc
+    style = doc.path_style(p.style) or MISSING_STYLE
+    cache = getattr(screen, "hit_cache", None)
+    if cache is None or cache.get("size") != size:
+        cache = screen.hit_cache = {"size": size, "units": {}}
+    topo = doc.route_topology(doc.pointy)
+    paths = {q.id: q for q in doc.sheet_paths()}
+    pts = None
+    for ud in geometry(topo, paths, style_lookup(doc), size, doc.pointy, cache["units"]):
+        if p.id in ud.shapes:
+            pts = ud.shapes[p.id]
+            break
+    if not pts:
+        pts = shaped(world_points(p, size, doc.pointy), style, size)
+    w, border = widths(style, size)
+    return [round(v, 2) for x, y in pts for v in (x, y)], round(max(w, border), 3)
+
+
+def op_route_at(engine, screen, args):
+    """The route under the pointer (path_tool.route_at, 10.08: within a quarter of a hex
+    of its line, the nearer where zones overlap), to light up; None when there is none."""
+    x, y = _point(args)
+    size = _size(args)
+    hit = route_hits.route_at(RouteView(engine, size), x, y)
+    if hit is None:
+        return None
+    line, w = lit_line(engine, screen, hit, size)
+    return {"id": hit.id, "line": line, "w": w}
+
+
+def _draft(engine, screen):
+    """The route being drawn, as the screen shows it (PathGesture._draw): its line in its
+    style, and the last point, which gets a ring in the accent color."""
+    d = screen.route_draft
+    doc = engine.doc
+    view = RouteView(engine, d["size"])
+    st = doc.path_style(d["style"]) or MISSING_STYLE
+    pts = [route_hits.point_xy(view, d["kind"], p) for p in d["points"]]
+    return {"strokes": _strokes(pts, st, d["size"]) if len(pts) >= 2 else [],
+            "last": [round(v, 2) for v in pts[-1]] if pts else None, "n": len(pts)}
+
+
+def op_route_begin(engine, screen, args):
+    """A press with the Route Tool (path_tool.PathGesture): on a route's end it extends
+    that route, in its kind and style; else the route starts at the hex, or its nearest
+    corner, under the pointer. Refused where the mode doesn't allow drawing routes."""
+    doc = engine.doc
+    if not doc.allows(EDIT_PATHS):
+        raise EditBlocked(EDIT_PATHS)
+    x, y = _point(args)
+    size = _size(args)
+    view = RouteView(engine, size)
+    kind, style = path_kind_of(engine, screen), path_style_of(engine, screen)
+    on_end = route_hits.end_near(view, x, y)
+    if on_end is not None:
+        p, i = on_end
+        kind, style = p.kind, p.style
+        points, start = [p.points[i]], (p.id, i)
+    else:
+        p0 = route_hits.snap(view, x, y, kind)
+        points = [p0] if p0 is not None else []
+        start = route_hits.end_at(doc, kind, p0) if p0 is not None else None
+        if start is not None:
+            style = doc.paths[start[0]].style   # extending keeps the route's own style
+    screen.route_draft = {"size": size, "kind": kind, "style": style, "points": points,
+                          "start": start}
+    return _draft(engine, screen)
+
+
+def op_route_drag(engine, screen, args):
+    """The pointer moved while drawing (PathGesture.drag): the points walk to it one step
+    at a time; going back over the last point takes it off."""
+    d = getattr(screen, "route_draft", None)
+    if not d:
+        raise ToolError("No route is being drawn.")
+    x, y = _point(args)
+    view = RouteView(engine, d["size"])
+    p = route_hits.snap(view, x, y, d["kind"])
+    if p is None:
+        return _draft(engine, screen)
+    pts = d["points"]
+    if not pts:
+        d["points"] = [p]
+        d["start"] = route_hits.end_at(engine.doc, d["kind"], p)
+        return _draft(engine, screen)
+    if p != pts[-1]:
+        for q in route_hits.route(view, d["kind"], pts[-1], p):
+            if len(pts) >= 2 and q == pts[-2]:
+                pts.pop()
+            elif q != pts[-1]:
+                pts.append(q)
+    return _draft(engine, screen)
+
+
+def op_route_end(engine, screen, args):
+    """Let go (PathGesture.drop): the route is drawn, one undo step; ending on another
+    route's end joins them. The status bar names it."""
+    doc = engine.doc
+    d = getattr(screen, "route_draft", None)
+    screen.route_draft = None
+    if not d or len(d["points"]) < 2:
+        return None
+    start = d["start"]
+    end = route_hits.end_at(doc, d["kind"], d["points"][-1], skip=start[0] if start else None)
+    pid = doc.draw_path(d["kind"], d["points"], d["style"], start, end)
+    if pid is None:
+        return None
+    return {"note": f"{doc.next_undo().label}: {doc.path_label(doc.paths[pid])}", "ms": 2500,
+            "id": pid}
+
+
+def op_route_cancel(engine, screen, args):
+    """Esc while drawing: the route is let go."""
+    screen.route_draft = None
+
+
+def op_route_menu(engine, screen, args):
+    """Right-click a route (path_tool.path_menu): its name, Rename... and Change style
+    with a submenu per route palette, the route's style ticked."""
+    doc = engine.doc
+    if "id" in args:
+        p = doc.paths.get(args.get("id"))
+    else:
+        x, y = _point(args)
+        p = route_hits.route_at(RouteView(engine, _size(args)), x, y)
+    if p is None:
+        return None
+    return {"id": p.id, "label": doc.path_label(p), "name": p.name, "style": p.style,
+            "allowed": doc.allows(EDIT_PATHS),
+            "palettes": [[pal.id, pal.name, [[st.id, st.name] for st in pal.styles]]
+                         for pal in doc.all_route_palettes()]}
+
+
+def op_route_rename(engine, screen, args):
+    """Rename... (app.rename_path): an empty name takes it off."""
+    doc = engine.doc
+    if args.get("id") not in doc.paths:
+        raise ToolError("That route isn't here.")
+    name = args.get("name")
+    if not isinstance(name, str):
+        raise ToolError("A name is needed.")
+    doc.rename_path(args["id"], name)
+
+
+def op_route_restyle(engine, screen, args):
+    """Change style: the route in another style, one undo step."""
+    doc = engine.doc
+    if args.get("id") not in doc.paths or doc.path_style(args.get("style")) is None:
+        raise ToolError("That route or style isn't here.")
+    doc.restyle_path(args["id"], args["style"])
+
+
 # ------------------------------------------------------------ strokes
 STROKES = {
     # tool: (undo label, edit kind, one hex)
@@ -273,6 +585,17 @@ def stroke_hex(engine, screen, h):
 
 
 OPS = {
+    "route_style": op_route_style,
+    "route_palette": op_route_palette,
+    "route_kind": op_route_kind,
+    "route.at": op_route_at,
+    "route.begin": op_route_begin,
+    "route.drag": op_route_drag,
+    "route.end": op_route_end,
+    "route.cancel": op_route_cancel,
+    "route.menu": op_route_menu,
+    "route.rename": op_route_rename,
+    "route.restyle": op_route_restyle,
     "move.begin": op_move_begin,
     "move.plan": op_move_plan,
     "move.drop": op_move_drop,
@@ -289,6 +612,7 @@ def snapshot_parts(engine, screen, msg):
     msg["hints"] = hints(engine)
     msg["moveIdle"] = IDLE_MOVE_TEXT
     msg["iconStrip"] = screen.sent_icon_strip = icon_strip_of(engine, screen)
+    msg["routeStrip"] = screen.sent_route_strip = route_strip_of(engine, screen)
 
 
 def update_parts(engine, screen, changes, msg, theme_changed):
@@ -299,6 +623,12 @@ def update_parts(engine, screen, changes, msg, theme_changed):
         strip = icon_strip_of(engine, screen)
         if strip != screen.sent_icon_strip:
             screen.sent_icon_strip = msg["iconStrip"] = strip
+    if (theme_changed or screen.tools_dirty or getattr(screen, "sent_route_strip", None) is None
+            or any(ch.route_palettes or ch.paths or ch.tags or ch.library or ch.reset
+                   for _at, ch in changes)):
+        strip = route_strip_of(engine, screen)
+        if strip != getattr(screen, "sent_route_strip", None):
+            screen.sent_route_strip = msg["routeStrip"] = strip
     got = hints(engine)
     if got != getattr(screen, "sent_hints", None):
         screen.sent_hints = msg["hints"] = got

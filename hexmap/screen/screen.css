@@ -24,6 +24,11 @@ input, textarea { user-select: text; -webkit-user-select: text; }
 .hx-dialog-text { white-space: pre-line; max-width: 380px; }
 .hx-dialog-text.hx-plain { color: var(--hx-text); }
 .hx-dialog-check { margin: 2px 0 12px -2px; }
+/* A question's text box (StringDialog's entry, 36 characters wide). */
+.hx-entry { background: var(--hx-fields); color: var(--hx-text); border: 1px solid var(--hx-borders);
+  font: inherit; padding: 3px 5px; outline: none; }
+.hx-entry:focus { border-color: var(--hx-accent); }
+.hx-dialog-entry { display: block; box-sizing: border-box; width: 300px; margin: -6px 0 12px; }
 .hx-button { background: var(--hx-buttons); color: var(--hx-text); border: 1px solid var(--hx-borders);
   padding: 4px 12px; font: inherit; }
 .hx-button:hover { background: var(--hx-button-hover); }
@@ -227,6 +232,13 @@ body.hx-dragging-icon, body.hx-dragging-icon * { cursor: cell !important; }
 .hx-icon-chip > canvas, .hx-icon-chip > .hx-icon { position: absolute; left: 0; top: 0; }
 .hx-icon-chip.hx-big { width: 26px; height: 26px; }
 .hx-move-row { flex: 1; min-width: 0; display: flex; align-items: center; gap: 8px; }
+/* The Route Tool (13.04): its style chips are 1.5 times as wide; a divider, then the
+   placement switch at the row's end (PathBar). */
+.hx-route-row { flex: 1; min-width: 0; display: flex; align-items: center; gap: 6px; }
+.hx-chip.hx-route-chip { width: 36px; }
+.hx-row-sep { flex: none; align-self: stretch; width: 1px; margin: 2px 0 2px 6px;
+  background: var(--hx-borders); }
+.hx-route-kinds { flex: none; display: flex; gap: 8px; }
 .hx-move-text { flex: 1; min-width: 0; }
 /* While a Move drag is refused (it would land off the map) or duplicates. */
 .hx-map-host[data-tool="move"] .hx-map.hx-move-refused { cursor: not-allowed; }

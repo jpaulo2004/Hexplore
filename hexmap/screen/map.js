@@ -47,6 +47,10 @@ const AHEAD_BUDGET_MS = 8;    // and at most this long at a time
 // the hover outline, the tools' lines; `marks`), then the coordinate labels.
 export const LAYERS = ["paint", "shadows", "images", "markers", "borders", "otherRoutes",
   "litRoute", "routes", "icons"];
+// A tile keeps what lies under the lit route on its canvas and what lies over it (routes
+// and icons) on a second one (13.04): a frame shows the first, then the lit route's
+// outline (`light`), then the second, so lighting a route up never draws the map again.
+const LIT = LAYERS.indexOf("litRoute");
 
 export class MapView {
   constructor(host, screen) {
@@ -89,6 +93,7 @@ export class MapView {
     this.dpr = window.devicePixelRatio || 1;
     this.marks = [];         // fn(ctx) drawers for the marks canvas (12.14, 12.15)
     this.marksAsked = false;
+    this.light = null;       // the lit route (13.04), see setLight
     this.pointer = null;     // where the pointer is on the map (CSS px), or null
     this.hovered = null;     // the hex under it, [q, r], or null (12.14)
     this.onHover = null;     // fn(h) when it changes
@@ -386,7 +391,8 @@ export class MapView {
       }
       if (e.button === 1 || e.button === 2) {
         el.setPointerCapture(e.pointerId);
-        this.pan = { x: e.clientX, y: e.clientY, id: e.pointerId };
+        this.pan = { x: e.clientX, y: e.clientY, id: e.pointerId, button: e.button,
+          x0: e.clientX, y0: e.clientY };
         el.classList.add("hx-panning");
         e.preventDefault();
       }
@@ -400,6 +406,7 @@ export class MapView {
       const r = this.el.getBoundingClientRect();
       this.pointer = [e.clientX - r.left, e.clientY - r.top];
       this.updateHover();
+      if (this.onPointer) this.onPointer(this.pointer);   // the lit route (13.04)
     });
     // Off the map: no hex is hovered, but for a move onto the floating hover window's
     // rows, which keep its hex so they can be clicked (12.14).
@@ -407,11 +414,19 @@ export class MapView {
       if (e.relatedTarget && e.relatedTarget.closest && e.relatedTarget.closest(".hx-keeps-hover")) return;
       this.pointer = null;
       this.updateHover();
+      if (this.onPointer) this.onPointer(null);
     });
     const end = (e) => {
       if (this.pan && e.pointerId === this.pan.id) {
+        const pan = this.pan;
         this.pan = null;
         el.classList.remove("hx-panning");
+        // A right-click (no drag): a tool's menu there (the Route Tool's, 13.04).
+        if (e.type === "pointerup" && pan.button === 2 && this.onRightClick
+            && Math.abs(e.clientX - pan.x0) + Math.abs(e.clientY - pan.y0) <= 4) {
+          const r = this.el.getBoundingClientRect();
+          this.onRightClick(e, e.clientX - r.left, e.clientY - r.top);
+        }
       }
     };
     el.addEventListener("pointerup", end);
@@ -573,12 +588,15 @@ export class MapView {
     if (!tile) {
       const dpr = this.dpr, side = Math.ceil(TILE * dpr);
       const canvas = this.pool.pop() || new OffscreenCanvas(side, side);
-      if (canvas.width !== side) {
-        canvas.width = side;
-        canvas.height = side;
+      const top = this.pool.pop() || new OffscreenCanvas(side, side);
+      for (const c of [canvas, top]) {
+        if (c.width !== side) {
+          c.width = side;
+          c.height = side;
+        }
       }
-      tile = { i, j, canvas, ctx: canvas.getContext("2d"), rect: this.tileRect(i, j), dpr,
-        labels: null };
+      tile = { i, j, canvas, ctx: canvas.getContext("2d"), top, topCtx: top.getContext("2d"),
+        rect: this.tileRect(i, j), dpr, labels: null };
       this.tiles.map.set(key, tile);
       this.drawTilePart(tile, tile.rect);
       this.stats.tiles = (this.stats.tiles || 0) + 1;
@@ -629,7 +647,9 @@ export class MapView {
       const r = tile.rect;
       if (r[2] < v[0] - far || r[0] > v[2] + far || r[3] < v[1] - far || r[1] > v[3] + far) {
         this.tiles.map.delete(key);
-        if (this.pool.length < 64) this.pool.push(tile.canvas);
+        for (const c of [tile.canvas, tile.top, tile.labels]) {
+          if (c && this.pool.length < 128) this.pool.push(c);
+        }
       }
     }
   }
@@ -661,11 +681,47 @@ export class MapView {
     ctx.fillStyle = this.colors.bg;
     ctx.fillRect(region[0], region[1], region[2] - region[0], region[3] - region[1]);
     const r = { rect: region, hexes: this.hexesIn(region, this.size * 1.2), world };
-    for (const name of LAYERS) {
+    const top = world.topCtx;
+    LAYERS.forEach((name, k) => {
+      if (top && k === LIT) {   // a tile: the rest goes on its second canvas
+        ctx.restore();
+        top.setTransform(dpr, 0, 0, dpr, -world.rect[0] * dpr, -world.rect[1] * dpr);
+        top.clearRect(region[0], region[1], region[2] - region[0], region[3] - region[1]);
+        top.save();
+        top.beginPath();
+        top.rect(region[0], region[1], region[2] - region[0], region[3] - region[1]);
+        top.clip();
+        ctx = top;
+        return;
+      }
       const fn = name === "paint" ? this.drawPaint : name === "borders" ? this.drawBorders
         : name === "shadows" ? this.drawShadows : this.layers[name];
       if (fn) fn.call(this, ctx, r);
-    }
+    });
+    ctx.restore();
+  }
+
+  // The lit route (13.04): its outline's line in map pixels at `size`, its width there
+  // and its color, or null. Shown between the tiles' two canvases.
+  setLight(light) {
+    this.light = light;
+    this.askFrame();
+  }
+
+  drawLight(ctx) {
+    const L = this.light;
+    if (!L || !L.line || L.line.length < 4) return;
+    const k = this.size / L.size, dpr = this.dpr;
+    ctx.save();
+    ctx.setTransform(dpr * k, 0, 0, dpr * k, this.ox * dpr, this.oy * dpr);
+    ctx.beginPath();
+    ctx.moveTo(L.line[0], L.line[1]);
+    for (let i = 2; i < L.line.length; i += 2) ctx.lineTo(L.line[i], L.line[i + 1]);
+    ctx.strokeStyle = L.color;
+    ctx.lineWidth = (L.w * k + 2 * this.lineWidth()) / k;
+    ctx.lineCap = "round";
+    ctx.lineJoin = "round";
+    ctx.stroke();
     ctx.restore();
   }
 
@@ -1036,6 +1092,7 @@ export class MapView {
     const smooth = Math.abs(k - 1) > 1e-6;
     ctx.imageSmoothingEnabled = smooth;
     lc.imageSmoothingEnabled = smooth;
+    const shown = [];
     for (const [i, j] of this.tilesIn(v)) {
       const tile = draw ? this.tile(i, j) : t.map.get(this.tileKey(i, j));
       if (!tile) continue;
@@ -1046,7 +1103,12 @@ export class MapView {
       const y1 = Math.round((tile.rect[3] * k + this.oy) * dpr);
       ctx.drawImage(pick(tile).canvas, x0, y0, x1 - x0, y1 - y0);
       if (tile.labels && t.labelPx >= 8) lc.drawImage(tile.labels, x0, y0, x1 - x0, y1 - y0);
+      shown.push([tile, x0, y0, x1 - x0, y1 - y0]);
     }
+    // The lit route, then what lies over it: routes and icons (LIT).
+    this.drawLight(ctx);
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    for (const [tile, x0, y0, w, h] of shown) if (tile.top) ctx.drawImage(tile.top, x0, y0, w, h);
   }
 
   drawMarks() {

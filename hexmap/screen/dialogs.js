@@ -1,11 +1,12 @@
 // Message boxes and questions drawn by the screen, in the theme (12.02 on): a button
 // is {label, value, main, cancel, run}; Enter is the main button, Esc the cancel one.
 // `check`, a box's text ("Don't ask again"), adds a tick box under the text; the
-// answer is then [value, ticked].
+// answer is then [value, ticked]. `entry`, a text, adds a text box with it under the
+// text, which takes the typing; the main button's answer is then what it holds.
 
 import { uiIcon, setIcon } from "./uiicons.js";
 
-export function messageBox(title, text, buttons, { check = null, plain = false } = {}) {
+export function messageBox(title, text, buttons, { check = null, plain = false, entry = null } = {}) {
   const shade = document.createElement("div");
   shade.className = "hx-shade";
   const box = document.createElement("div");
@@ -40,13 +41,22 @@ export function messageBox(title, text, buttons, { check = null, plain = false }
     });
     box.appendChild(c);
   }
+  let input = null;
+  if (entry !== null) {
+    input = document.createElement("input");
+    input.type = "text";
+    input.className = "hx-entry hx-dialog-entry";
+    input.value = entry;
+    input.spellcheck = false;
+    box.appendChild(input);
+  }
   const row = document.createElement("div");
   row.className = "hx-dialog-buttons";
   let main = null;
   return new Promise((resolve) => {
     const finish = (b) => {
       shade.remove();
-      const value = b ? b.value : null;
+      const value = b ? (input && b.main ? input.value : b.value) : null;
       resolve(check ? [value, ticked] : value);
       if (b && b.run) b.run();
     };
@@ -74,7 +84,8 @@ export function messageBox(title, text, buttons, { check = null, plain = false }
         else if (e.key === "Enter" && main) finish(buttons.find((b) => b.main));
       }
     });
-    (main || row.firstChild).focus();
+    if (input) takeTyping(input);
+    else (main || row.firstChild).focus();
   });
 }
 
@@ -108,6 +119,14 @@ export async function confirmBox(title, text, yes) {
     { label: "Cancel", value: null, cancel: true },
   ], { check: "Don't ask again", plain: true });
   return value ? { skip: ticked } : null;
+}
+
+// A question with a text box (ui/dialogs.StringDialog): its text, or null for Cancel.
+export function askText(title, prompt, initial = "") {
+  return messageBox(title, prompt, [
+    { label: "OK", value: true, main: true },
+    { label: "Cancel", value: null, cancel: true },
+  ], { plain: true, entry: initial });
 }
 
 // A message with OK (messagebox.showerror / showwarning).

@@ -125,6 +125,12 @@ class Screen:
         self.sent_hints = None
         self.tools_dirty = False
         self.move = None             # a Move drag under way: {"hexes", "start"} (13.03)
+        # The Route Tool (13.04): the style, its palette and the placement (None: the
+        # settings' and the style's), the route being drawn, the lit route's units.
+        self.path_style = self.route_palette = self.path_kind = None
+        self.route_draft = None
+        self.sent_route_strip = None
+        self.hit_cache = None
         self.closing = False         # the page said goodbye (its window is closing)
 
     def permits(self, kind):
