@@ -5,7 +5,7 @@ tabletop RPG hex crawls, and board or war game design. Paint hexes, tag them
 (`biome > water > deep water`, `settlement > city`), give them names, notes,
 custom fields, routes and portals, then search and highlight what you need.
 
-This build contains **eleven stages**: foundation and tags, icons and the icon
+This build contains **thirteen stages**: foundation and tags, icons and the icon
 editor, palettes and photo fills, the Paint / Annotate / Showcase modes, Stage 5
 (customizable shortcuts, placeholder names, a map that grows as you paint, auto-tag
 rules, movement costs), Stage 6 (**Levels** and **Scales**), Stage 7 (colors that
@@ -34,9 +34,14 @@ permanent?**. Stage 12 starts **the new screen**: Hexplore split into an engine 
 map and everything it works out) and a screen drawn with web tools, which opens in a
 window of its own beside the screen you know (see The new screen). It brings **eleven
 light themes**, drop shadows that keep their full width to their ends, hex borders over
-the shadows, and swatch chips that show their icons. Stage 12's notes are in
-`HANDOFF_STAGE12.md` (earlier stages' in `HANDOFF_STAGE11.md` to `HANDOFF_STAGE5.md`),
-and the choices made before Stage 12 are listed in `docs/planning/decisions-S1-S11.md`.
+the shadows, and swatch chips that show their icons. Stage 13 gives the new screen
+**every tool** (the Icon Tool, Move, Erase, the Route Tool with the route under the
+pointer lighting up, the Portal Tool with its marker window), **37 landmark icons** in
+three new icon palettes (in both screens), **preview cards** when the pointer rests on
+a strip's item, and **holding Space to freeze every hover effect**; drop shadow ends
+follow your picture. Stage 13's notes are in `HANDOFF_STAGE13.md` (earlier stages' in
+`HANDOFF_STAGE12.md` to `HANDOFF_STAGE5.md`), and the choices made before Stage 12 are
+listed in `docs/planning/decisions-S1-S11.md`.
 
 ## Setup on Windows
 
@@ -110,7 +115,7 @@ the browser's own keys (help, find, reload, full screen, zooming the page...) ar
 window of the system's own, just after the app window closes; Cancel opens the app
 window again where it was. When the window closes, the engine stops.
 
-**What it has so far (Stage 12):**
+**What it has so far (Stages 12 and 13):**
 - **The map, drawn in full** and smooth at every zoom: paint, photos, tag looks, Air and
   Void; every icon (shapes, text icons, the built-in icons, pattern icons and the icons
   hexes get from their tags and swatches); drop shadows and Obstructed View shading;
@@ -132,16 +137,37 @@ window again where it was. When the window closes, the engine stops.
 - **Select** (`1`) and the **Swatch Tool** (`2`), as today, with the Overlays section's
   Neighbors and Line to cursor. Every swatch chip shows the icons a hex painted with it
   gets (its tags' pattern, its own icons, its tag icon).
+- **Every tool** (Stage 13), as in the screen you know: the **Icon Tool** (`3`: stamp,
+  Shift+click to take an icon off, drag one from the strip to place it freely), **Move**
+  (`4`: move, Shift to swap, Ctrl to duplicate, with a ghost of the hexes), **Erase**
+  (`Q`: by the keys held, its row on one line with four chips, Paint, Icons, Routes and
+  & everything else), the **Route Tool** (`W`: draw, extend, join, Esc; right-click a
+  route to rename it or change its style; the route under the pointer lights up) and the
+  **Portal Tool** (`E`: two clicks, on one Level or two; its Marker chip opens the marker
+  window). See Erasing, Routes and Portals for what each does.
+- **Preview cards** (Stage 13): rest the pointer on a swatch, an icon or a route style
+  in a tool's strip and a card opens beside it, in place of the tooltip: the item large
+  on a hex, with **Inherited Tags & Fields** and **Inherited Icons** under it, worded as
+  the hover window words a hex. Move the pointer onto the card to click its folds; they
+  stay as you leave them.
+- **Hold Space to freeze every hover effect** (Stage 13): while Space is held, the hover
+  outline, the lit route, the lines that follow the pointer, the hover window, the status
+  bar and an open card stay as they are, so the pointer can go to the hover window's or a
+  card's folds without the hex changing; clicks on the map do nothing, panning and
+  zooming still work. Let go and everything catches up. Edit > Shortcuts... in the
+  screen you know can give it another key ("Hold to freeze hover"); holding it does
+  nothing there.
 - **Themes:** the twelve dark themes and **eleven light ones** (see Themes).
 - Your keys, in the Orthodox or Southpaw layout, with the ones you changed in Edit >
   Shortcuts... of the screen you know.
 
-**Still to come:** Stage 13 brings the Icon Tool, Move, Erase, the Route Tool, the
-Portal Tool, the preview cards and holding Space; Stage 14 the left panel's sections,
-Find, Hex details, image layers' handles and the modes (Annotate and Showcase); Stage 15
-the editor and dialog windows, the theme editor, Export, and the switch-over. Until
-then, use the screen you know for these: keys for them do nothing in the new screen
-yet and stay theirs.
+**Still to come:** Stage 14 brings the left panel's sections (Layers, Scales, Tags,
+Icons with "Stamp at the hex center", Overlays' Range), Find, Hex details, image layers'
+handles and crops, and the modes (Annotate and Showcase); Stage 15 the editor and
+dialog windows (the palette windows with the strips' **+** and their items' right-click
+menus, the icon editor, Edit > Shortcuts..., the theme editor, Elevation Shading,
+Export, Help) and the switch-over. Until then, use the screen you know for these: keys
+for them do nothing in the new screen yet and stay theirs.
 
 ## What starts on and off
 
@@ -413,6 +439,16 @@ in notes) and in separate windows such as the hex details pop-up.
   **Your own color**.
 - **Terrain Patterns** (21, in Terrain & Biomes' order) and **Underground Patterns**
   (13) are built-in icon palettes, each icon named after its swatch.
+- **Landmark icons** (Stage 13): your 37 landmarks, drawn in one line width, in three
+  more built-in icon palettes: **Where People Live** (12: city, village, castle,
+  frontier outpost, camp, igloo, inn, trading post, harbor, lighthouse, windmill,
+  signpost), **Wonders & Monuments** (13: temple, ziggurat, pyramid, colossal statue,
+  beacon, stone circle, volcano, waterfall, geyser, crater, whirlpool, oasis, blank
+  signpost) and **Danger & Mystery** (12: evil tower, monster, battlefield, shipwreck,
+  ruins, graveyard, dungeon, cave, crystal outcrop, rune stones 1 to 3). They work like
+  pattern icons, in their own ink (`#1a1a1a`, Your own color in the icon editor), with
+  nothing painted behind them, and each carries its tag, **landmark > its name** (your
+  library got the 37 tags once).
 - **Patterns come with the tags.** Every terrain and underground swatch's tag has its
   pattern as its icon (solid rock has none), so painting a swatch shows its pattern;
   the tag put on by hand, by a rule or by a route style brings it too. Muted Terrain
@@ -1011,6 +1047,7 @@ The keys, in the **Orthodox** layout and its **Southpaw** mirror:
 | Export image | `Ctrl+E` | the same |
 | Undo / Redo | `Ctrl+Z` / `Ctrl+Y` | the same |
 | Clear the selection (or put down a picked image, or let a portal's first hex go) | `Esc` | `Esc` |
+| Hold to freeze hover (the new screen) | `Space` | `Space` |
 
 `R` (Southpaw `U`) is free. Zoom in and out, New map, Open map, the Hover window,
 Auto-expand, the next smaller Scale, the Edit menu's windows, Routes and Portals from
@@ -1050,20 +1087,22 @@ undo and file shortcuts do nothing. Every key above works whatever tool is picke
   two "from other Levels" boxes, which routes the hover window lists and Erase's "Make
   inherited icons permanent?". From Stage 12 also the new screen's own: its window's
   size and whether it was maximized, and whether its left panel is folded (keys
-  `screen_window_size`, `screen_window_zoomed`, `screen_left_collapsed`); everything
-  else the two screens share.
+  `screen_window_size`, `screen_window_zoomed`, `screen_left_collapsed`), and from
+  Stage 13 the preview cards' folds (`screen_card_folds`); everything else the two
+  screens share.
 - The new screen's window keeps a browser profile of its own, outside this folder (on
   Windows `%LOCALAPPDATA%\Hexplore\Screen`, on macOS `~/Library/Application
   Support/Hexplore/Screen`, on Linux `~/.cache/hexplore/screen`), so it never touches
   your own browsing.
 
 A map file keeps the Surface's top-Scale hexes where earlier versions look for them,
-and everything else in keys they don't know, so an older build still opens a Stage 12
+and everything else in keys they don't know, so an older build still opens a Stage 13
 map, which keeps Stage 11's file format. It shows what it understands and keeps the
 rest when it saves, image layers, routes, crops, fields on other hexes, pattern icons
 and icons taken off hexes included; Stage 10 draws a cropped image whole and draws
 nothing for a pattern icon; Stage 9 draws its routes with the copies of their styles
-the map carries.
+the map carries. Stage 12 and earlier show nothing where a landmark is (it is written
+as an empty text icon with its key) and keep it when they save.
 
 Both stay inside this folder (the new screen's browser profile aside), so you can move
 or copy the whole folder.
@@ -1120,9 +1159,16 @@ hexmap/
   newscreen.py        starting the new screen (main.py --new-screen)
   app_window.py       opening it in an app window (Edge, Chrome or Chromium)
   native.py           the system's own windows for it (Open, Save, the closing question)
+  door_tools.py       the tools' requests (Stage 13): Icon Tool, Move, Routes, Erase,
+                      Portals, the preview cards
+  tool_words.py       the tools' words, for both screens (no tkinter)
+  route_hits.py       the Route Tool's geometry: snapping, the route under the pointer
+  landmark_data/      the landmark icons, as drawn (three files)
   screen/             the new screen: index.html, screen.css and its modules (map.js,
                       icons.js, routes.js, images.js, frame.js, menus.js, panels.js,
-                      floating.js, hover.js, select.js, swatches.js, keys.js, theme.js...)
+                      floating.js, hover.js, select.js, swatches.js, keys.js, theme.js,
+                      icontool.js, movetool.js, routetool.js, erasetool.js,
+                      portaltool.js, markerwindow.js, previewcard.js, freeze.js...)
   render.py           layered canvas drawing with caching and culling (the old screen)
   export_area.py      what an exported image covers and its size (no tkinter)
   export.py           PNG and JPEG export (Pillow)
@@ -1169,7 +1215,7 @@ hexmap/
     place.py            centring windows
 assets/               palettes to import, and ui-icons/: the icon set (SVG sources,
                       PNGs at six scales, the app icon; see its README.md)
-dev-tools/            screenshots (shot.py; shot12.py for the new screen), timing
+dev-tools/            screenshots (shot.py; shot12.py and shot13.py for the new screen), timing
                       scripts (perf6.py to perf11.py; perf12.py times the new screen in
                       Chrome) and build_ui_icons.py (the PNGs from the SVGs)
 user_data/            global tag library and settings

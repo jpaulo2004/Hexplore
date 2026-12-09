@@ -62,6 +62,13 @@
 - Old tests changed: test_stage9 Step902ShortcutsTest.test_orthodox_defaults and test_southpaw_mirrors_every_default (their table of default keys gains Hold to freeze hover's Space, the same in both layouts).
 - Tests also: Step13RestartTest (what the new screen keeps from Stage 13) and Step13BothScreensTest (a map from every tool's requests opens whole as the old screen opens maps).
 
+## 13.10
+- Launchers rebuilt with Zig 0.17.1 (the commands in `launcher/build.md`): launcher.rc and launcher.manifest name Stage 13 (13.0.0.0); both PE32+ x64 GUI, 75,264 bytes. Tested under Wine 9.0 (`launcher/wine-test/run.sh`), installed through apt.
+- storage.APP_NAME = "Hexplore (stage 13)".
+- screen.css: `.hx-tool-row` clips what doesn't fit at its end (`overflow-x: clip`), so a long row never runs under the Level control; `.hx-route-row` is a size container, and at 460 px or less Between hexes and Through hexes stack in two small lines. `.hx-menu` sits above the card and the floating panels (z-index 1100).
+- Old tests changed: test_stage12 Step1217LauncherTest (checks the launchers and a saved map name a stage from 12 on, by a pattern on the stage number; test_a_saved_map_names_stage_12 became test_a_saved_map_names_its_stage). Step1310LaunchersTest checks Stage 13 by name.
+- Screenshots: `dev-tools/shot13.py` (each shot by name; the old screen's Erase row grabbed from Xvfb with ImageMagick's import). perf12.py gains routehover, routepoint and card rows.
+
 ## Choices you might notice
 - 13.00: the white outline at the bottom right of your picture is the old screen's hover outline; the new screen's shot has no pointer over the map, so it isn't there (the only spot the difference image shows besides antialiasing).
 - 13.01: the Icon Tool stamps at each hex's own spot, as the old screen does with the left panel's "Stamp at the hex center" ticked (its start-up value); the box itself comes with the Icons section in Stage 14.
@@ -72,7 +79,7 @@
 - 13.01: the pointer over the map follows the tool in the new screen now: a pencil for the Swatch Tool (Stage 12 left the arrow), a plus for the Icon Tool.
 - 13.04: the route style strip has no + and its chips no right-click menu yet (Edit style..., Rename..., Delete): those come with Route Palettes in Stage 15, as the Swatch strip's editing does.
 - 13.04: the lit route's outline is drawn with round ends and joins at the route's width plus two of the marks' line widths, as the old screen's canvas line.
-- 13.05: Erase's row is chips, divider, keys line, then the box right after the keys line (they move left together, as the user's picture shows); the room left over is at the row's end. In a narrow window the keys line goes first, then the chips' end (the box is always whole, as S11-74 packs it). With a map of several Levels the Level control shares the toolbar: at 1,366 pixels the keys line has no room and the last chips are cut; at 1,600 everything shows but the keys line's end (its tooltip has it all).
+- 13.05: Erase's row is chips, divider, keys line, then the box right after the keys line (they move left together, as the user's picture shows); the room left over is at the row's end. In a narrow window the keys line goes first, then the chips' end (the box is always whole, as S11-74 packs it). With a map of several Levels the Level control shares the toolbar: at 1,600 pixels the four chips, part of the keys line and the box show (the keys line's tooltip has it all); at 1,366 the keys line has no room and the last chips are cut; at 1,280 with three Levels the row has about 300 pixels, so only the box shows and its end is cut (screenshot 07; Known issues: Stage 14 should move or fold the Level control).
 - 13.06: the marker window's Choose... opens the browser's color chooser (the old screen opens the system's); its Shape list is a dropdown like the strips' palette pickers.
 - 13.07: a photo swatch's card is titled "Name (photo)", as its status bar line says, since a photo has no one color code; a swatch with no name shows its code alone.
 - 13.07: the card lists the standard fields its tags give (Elevation, Obstructed View?), as the hover window shows for a painted hex; tags' own fields have no values until a hex gets them, so none show.
@@ -82,3 +89,4 @@
 - 13.08: a route style's card: its name; a stretch of the route in its style through five empty hexes zigzagging across two rows (so a curved or wavy style shows its bends), 280 by 150 px; under the headers the tags the style carries ("[route: Lava flow]") and any icons they bring. The built-in styles carry no tags, so their cards are the name and the picture.
 - 13.09: while Space is held, a press anywhere but on the card doesn't close it (it closes when Space is let go and the pointer is on neither it nor its item); a tooltip already showing stays until the pointer presses or leaves the window.
 - 13.09: with a modifier held, Space is another key (Shift+Space and so on run nothing), as every key works in the shortcuts.
+- 13.04, 13.10: in a narrow toolbar row (the Level control beside it, about 1,366 pixels and under with several Levels) Between hexes and Through hexes stack in two small lines, so both stay whole; a tool's row still too long is cut at its end rather than running under the Level control.

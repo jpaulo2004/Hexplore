@@ -3,6 +3,7 @@
 import json
 import math
 import os
+import re
 import shutil
 import socket
 import tempfile
@@ -358,8 +359,9 @@ class Step1217MessagesAtOnceTest(EngineCase, unittest.TestCase):
 
 
 class Step1217LauncherTest(unittest.TestCase):
-    """12.17: both launchers, built from one source for Stage 12, and what a saved map
-    says it came from."""
+    """12.17: both launchers, built from one source, and what a saved map says it came
+    from. They name the stage they were built for (Stage 12 or later: test_stage13's
+    Step1310LaunchersTest checks which)."""
 
     ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
     OLD = os.path.join(ROOT, "Click here to start.exe")
@@ -375,16 +377,18 @@ class Step1217LauncherTest(unittest.TestCase):
         self.assertIn('#define SCREEN_ARG L"--new-screen "', c)
         self.assertIn('#define LOG_NAME L"Hexplore.log"', c)
         rc = self.source("launcher.rc")
-        for needed in ("FILEVERSION 12,0,0,0", "PRODUCTVERSION 12,0,0,0",
-                       '"FileDescription", "Hexplore launcher (Stage 12)"',
-                       '"FileDescription", "Hexplore launcher (Stage 12, new screen)"',
-                       '"FileVersion", "12.0 (Stage 12)"', '"ProductVersion", "Stage 12"'):
+        n = int(re.search(r"FILEVERSION (\d+),0,0,0", rc).group(1))
+        self.assertGreaterEqual(n, 12)
+        for needed in (f"PRODUCTVERSION {n},0,0,0",
+                       f'"FileDescription", "Hexplore launcher (Stage {n})"',
+                       f'"FileDescription", "Hexplore launcher (Stage {n}, new screen)"',
+                       f'"FileVersion", "{n}.0 (Stage {n})"', f'"ProductVersion", "Stage {n}"'):
             self.assertIn(needed, rc)
         self.assertNotIn("Stage 11", rc)
         both = self.source("launcher-new-screen.rc")
         self.assertIn("#define NEW_SCREEN", both)
         self.assertIn('#include "launcher.rc"', both)
-        self.assertIn('version="12.0.0.0"', self.source("launcher.manifest"))
+        self.assertIn(f'version="{n}.0.0.0"', self.source("launcher.manifest"))
         self.assertIn("launcher-new-screen.rc", self.source("build.md"))
 
     def read(self, exe):
@@ -409,15 +413,17 @@ class Step1217LauncherTest(unittest.TestCase):
             pe, strings, _ = self.read(exe)
             self.assertEqual(pe.FILE_HEADER.Machine, 0x8664, exe)          # x64
             self.assertEqual(pe.OPTIONAL_HEADER.Subsystem, 2, exe)          # Windows GUI
-            self.assertEqual(strings.get("ProductVersion"), "Stage 12")
-            self.assertEqual(pe.VS_FIXEDFILEINFO[0].FileVersionMS >> 16, 12)
+            n = pe.VS_FIXEDFILEINFO[0].FileVersionMS >> 16
+            self.assertGreaterEqual(n, 12)
+            self.assertEqual(strings.get("ProductVersion"), f"Stage {n}")
             self.assertEqual(strings.get("OriginalFilename"), os.path.basename(exe))
 
     def test_each_starts_its_own_screen_and_log(self):
         _, old, old_data = self.read(self.OLD)
         _, new, new_data = self.read(self.NEW)
-        self.assertEqual(old.get("FileDescription"), "Hexplore launcher (Stage 12)")
-        self.assertEqual(new.get("FileDescription"), "Hexplore launcher (Stage 12, new screen)")
+        self.assertRegex(old.get("FileDescription"), r"^Hexplore launcher \(Stage \d+\)$")
+        self.assertEqual(new.get("FileDescription"),
+                         old.get("FileDescription")[:-1] + ", new screen)")
         wide = lambda text: text.encode("utf-16-le")   # noqa: E731
         self.assertNotIn(wide("--new-screen"), old_data)
         self.assertIn(wide("Hexplore.log"), old_data)
@@ -439,14 +445,14 @@ class Step1217LauncherTest(unittest.TestCase):
         self.assertEqual(len(icons[0]), 7)
         self.assertEqual(icons[0], icons[1])
 
-    def test_a_saved_map_names_stage_12(self):
+    def test_a_saved_map_names_its_stage(self):
         from hexmap import storage
         from hexmap.model import Document, GridSpec, starter_library
-        self.assertEqual(storage.APP_NAME, "Hexplore (stage 12)")
+        self.assertRegex(storage.APP_NAME, r"^Hexplore \(stage \d+\)$")
         d = Document(starter_library())
         d.new_map(GridSpec("Rectangle", True, 4, 3))
         raw = json.loads(storage.map_json_bytes(d).decode("utf-8"))
-        self.assertEqual((raw["app"], raw["version"]), ("Hexplore (stage 12)", 2))
+        self.assertEqual((raw["app"], raw["version"]), (storage.APP_NAME, 2))
 
 
 if __name__ == "__main__":

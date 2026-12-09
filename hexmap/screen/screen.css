@@ -96,7 +96,8 @@ button:hover > .hx-icon.hx-two .hx-s1 { display: none; }
 .hx-bar-sep { flex: none; width: 1px; align-self: stretch; margin: 8px 6px;
   background: var(--hx-borders); }
 .hx-options { flex: 1; min-width: 0; display: flex; align-items: center; }
-.hx-tool-row { flex: 1; min-width: 0; display: flex; align-items: center; gap: 6px; }
+.hx-tool-row { flex: 1; min-width: 0; display: flex; align-items: center; gap: 6px;
+  overflow-x: clip; }   /* a row too long for the room never runs under the Level control */
 .hx-fit-text { color: var(--hx-muted); font-size: 12px; line-height: 15px; overflow: hidden;
   display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
 .hx-levels { flex: none; display: flex; align-items: center; gap: 0; margin: 0 6px; }
@@ -252,6 +253,14 @@ body.hx-dragging-icon, body.hx-dragging-icon * { cursor: cell !important; }
 .hx-row-sep { flex: none; align-self: stretch; width: 1px; margin: 2px 0 2px 6px;
   background: var(--hx-borders); }
 .hx-route-kinds { flex: none; display: flex; gap: 8px; }
+/* In a narrow row (the Level control beside it), Between and Through stack, so both stay
+   whole (13.04). */
+.hx-route-row { container-type: inline-size; }
+@container (max-width: 460px) {
+  .hx-route-kinds { flex-direction: column; gap: 0; }
+  .hx-route-kinds .hx-radio { font-size: 12px; line-height: 14px; padding-top: 0; padding-bottom: 0; }
+  .hx-route-kinds .hx-radio .hx-icon svg { width: 12px; height: 12px; }
+}
 /* Erase's row (13.05): four chips, a divider, the keys line (it gives way first: it
    shrinks a thousand times faster than the chips), and the box on one line. */
 .hx-erase-row { flex: 1; min-width: 0; display: flex; align-items: center; gap: 0; overflow: hidden; }

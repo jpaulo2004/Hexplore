@@ -1558,5 +1558,55 @@ class Step1309ShortcutTest(EngineCase, unittest.TestCase):
         self.assertEqual(table["owner"]["|space"], cid)
 
 
+class Step1310LaunchersTest(unittest.TestCase):
+    """13.10: both launchers rebuilt from the one source, naming Stage 13, and a saved map
+    naming it too."""
+
+    ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+
+    def test_the_source_names_stage_13(self):
+        with open(os.path.join(self.ROOT, "launcher", "launcher.rc"), encoding="utf-8") as f:
+            rc = f.read()
+        for needed in ("FILEVERSION 13,0,0,0", "PRODUCTVERSION 13,0,0,0",
+                       '"FileDescription", "Hexplore launcher (Stage 13)"',
+                       '"FileDescription", "Hexplore launcher (Stage 13, new screen)"',
+                       '"FileVersion", "13.0 (Stage 13)"', '"ProductVersion", "Stage 13"'):
+            self.assertIn(needed, rc)
+        with open(os.path.join(self.ROOT, "launcher", "launcher.manifest"), encoding="utf-8") as f:
+            self.assertIn('version="13.0.0.0"', f.read())
+
+    def test_the_built_launchers_name_stage_13(self):
+        try:
+            import pefile
+        except ImportError:
+            self.skipTest("needs pefile")
+        for name, desc in (("Click here to start.exe", "Hexplore launcher (Stage 13)"),
+                           ("Click here to start (new screen).exe",
+                            "Hexplore launcher (Stage 13, new screen)")):
+            exe = os.path.join(self.ROOT, name)
+            if not os.path.exists(exe):
+                self.skipTest("the launchers aren't built here")
+            pe = pefile.PE(exe)
+            strings = {}
+            for info in getattr(pe, "FileInfo", []):
+                for entry in info:
+                    for table in getattr(entry, "StringTable", []):
+                        strings.update({k.decode(): v.decode() for k, v in table.entries.items()})
+            self.assertEqual((pe.FILE_HEADER.Machine, pe.OPTIONAL_HEADER.Subsystem), (0x8664, 2))
+            self.assertEqual(pe.VS_FIXEDFILEINFO[0].FileVersionMS >> 16, 13)
+            self.assertEqual((strings.get("FileDescription"), strings.get("ProductVersion")),
+                             (desc, "Stage 13"))
+
+    def test_a_saved_map_names_stage_13(self):
+        import json
+        from hexmap import storage
+        from hexmap.model import Document, GridSpec, starter_library
+        self.assertEqual(storage.APP_NAME, "Hexplore (stage 13)")
+        d = Document(starter_library())
+        d.new_map(GridSpec("Rectangle", True, 4, 3))
+        raw = json.loads(storage.map_json_bytes(d).decode("utf-8"))
+        self.assertEqual((raw["app"], raw["version"]), ("Hexplore (stage 13)", 2))
+
+
 if __name__ == "__main__":
     unittest.main()
