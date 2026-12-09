@@ -17,14 +17,10 @@ from ..render import draw_icon, marker_icon
 from .tips import tip
 from . import theme
 
-WAY_NAMES = (("Two-way", False), ("One-way", True))
-WAY_TIPS = {False: "The next portal can be used from both hexes",
-            True: "The next portal goes from the first hex you click to the second"}
-MARKER_TIP = ("The marker new portals get: click to choose its shape and color (or random "
-              "hues, each portal its own color). Hex details' Marker... changes one "
-              "portal's.")
-# The chip shows random hues as three markers in these colors.
-RANDOM_HUES = ("#4fc3f7", "#f48fb1", "#aed581")
+# The row's and the clicks' words live in tool_words (13.06: the engine sends them to
+# the new screen too).
+from ..tool_words import (MARKER_LABEL, MARKER_TIP, PORTAL_SAME_HEX, RANDOM_HUES,  # noqa: F401
+                          WAY_NAMES, WAY_TIPS, portal_first_text, portal_made_text)
 DRAFT = "link-draft"
 
 
@@ -42,7 +38,7 @@ class LinkBar(ttk.Frame):
             b.pack(side="left", padx=(0, px(8)))
             tip(b, WAY_TIPS[value])
         ttk.Separator(self, orient="vertical").pack(side="left", fill="y", padx=(0, px(8)))
-        label = ttk.Label(self, text="Marker",
+        label = ttk.Label(self, text=MARKER_LABEL,
                           style="Toolbar.TLabel" if style == "Toolbar.TFrame" else "TLabel")
         label.pack(side="left", padx=(0, px(6)))
         self.chip = tk.Canvas(self, width=px(40), height=px(24), bg=bg, highlightthickness=0,
@@ -93,14 +89,11 @@ class LinkPicker:
         if self.start is None:
             self.start = here
             down, up = app.shortcut_text("level.down"), app.shortcut_text("level.up")
-            keys = f" ({down} / {up})" if down and up else ""
-            app.flash_status(f"Portal from {app.link_text(here)}: click the hex it leads "
-                             f"to, on this Level or another{keys}. Esc cancels.", ms=8000)
+            app.flash_status(portal_first_text(app.link_text(here), down, up), ms=8000)
             self.draw()
             return
         if here == self.start:
-            app.flash_status("Click another hex: a portal can't lead from a hex to itself. "
-                             "Esc cancels.")
+            app.flash_status(PORTAL_SAME_HEX)
             return
         a, b = self.start, here
         one_way = bool(app.link_one_way_var.get())
@@ -112,13 +105,7 @@ class LinkPicker:
                 self.cancel()
             return
         self.cancel()
-        if not made:
-            app.flash_status(f"{app.link_text(a)} and {app.link_text(b)} have a portal "
-                             "between them already.")
-        elif one_way:
-            app.flash_status(f"One-way portal from {app.link_text(a)} to {app.link_text(b)}.")
-        else:
-            app.flash_status(f"Portal between {app.link_text(a)} and {app.link_text(b)}.")
+        app.flash_status(portal_made_text(app.link_text(a), app.link_text(b), made, one_way))
 
     def motion(self, x, y):
         if self.start is not None:

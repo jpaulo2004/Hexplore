@@ -1195,5 +1195,146 @@ class Step1305EraseTest(EngineCase, unittest.TestCase):
         self.assertIn(pid, self.paths())
 
 
+class Step1306PortalToolTest(EngineCase, unittest.TestCase):
+    """13.06: the Portal Tool's requests: its row (Two-way / One-way, the marker chip),
+    two clicks on one Level and across Levels, the refusals, Esc, the marker window's
+    look and the default marker kept in the settings, refusals by the mode."""
+
+    def link(self, a, b):
+        def run(e):
+            d = e.doc
+            got = d.link_between(a, b)
+            return None if got is None else (got.way, got.shape, got.color)
+        return self.on_engine(run)
+
+    def layer(self):
+        return self.on_engine(lambda e: e.doc.sheet.layer)
+
+    def rows(self, c):
+        return [m["portalRow"] for m in c.numbered if "portalRow" in m]
+
+    def test_the_row(self):
+        from hexmap.tool_words import MARKER_DEFAULT_TITLE, MARKER_TIP, MARKER_WORDS, WAY_TIPS
+        c = self.screen()
+        row = c.numbered[0]["portalRow"]
+        self.assertEqual(row["ways"], [["Two-way", False, WAY_TIPS[False]], ["One-way", True, WAY_TIPS[True]]])
+        self.assertFalse(row["oneWay"])
+        self.assertEqual((row["markerLabel"], row["markerTip"]), ("Marker", MARKER_TIP))
+        self.assertEqual(row["marker"], {"shape": "circle", "color": "#4fc3f7", "random": True})
+        self.assertEqual(len(row["chip"]), 3, "random hues: three markers")
+        icons = c.numbered[0]["icons"]
+        self.assertTrue(all(i in icons for i in row["chip"]))
+        self.assertIsNone(row["start"])
+        w = row["window"]
+        self.assertEqual((w["title"], w["words"]), (MARKER_DEFAULT_TITLE, MARKER_WORDS))
+        self.assertNotIn("text", [k for k, _l in w["shapes"]])
+        self.assertEqual(w["shapes"][0], ["circle", "Circle"])
+        c.request("link_way", {"one_way": True})
+        self.assertTrue(self.rows(c)[-1]["oneWay"])
+        self.assertTrue(self.on_engine(lambda e: e.settings.get("link_one_way")))
+
+    def test_two_clicks_make_a_portal(self):
+        from hexmap.tool_words import PORTAL_SAME_HEX
+        c = self.screen()
+        a, b = a_row(self.doc, 2, skip=2)
+        layer = self.layer()
+        r = c.request("portal.click", {"h": list(a)})["value"]
+        self.assertTrue(r["note"].startswith(f"Portal from {self.on_engine(lambda e: __import__('hexmap.describe', fromlist=['x']).link_text(e.doc, (layer, a)))}: click the hex it leads to, on this Level or another ("))
+        self.assertTrue(r["note"].endswith("). Esc cancels."))
+        self.assertEqual(r["ms"], 8000)
+        self.assertEqual(self.rows(c)[-1]["start"], {"h": list(a), "other": False, "show": True,
+                                                     "from": f"from {self.on_engine(lambda e: e.doc.level(layer[0]).name)}"})
+        # The same hex: said, and the first stays.
+        self.assertEqual(c.request("portal.click", {"h": list(a)})["value"]["note"], PORTAL_SAME_HEX)
+        undo = self.on_engine(lambda e: len(e.doc.history.undo_stack))
+        r = c.request("portal.click", {"h": list(b)})["value"]
+        self.assertTrue(r["note"].startswith("Portal between "))
+        self.assertTrue(r["made"])
+        self.assertEqual(self.link((layer, a), (layer, b))[0], "both")
+        self.assertEqual(self.link((layer, b), (layer, a))[0], "both")
+        self.assertEqual(self.on_engine(lambda e: len(e.doc.history.undo_stack)), undo + 1)
+        self.assertEqual(self.on_engine(lambda e: e.doc.next_undo().label), "Make portal")
+        self.assertIsNone(self.rows(c)[-1]["start"])
+        # Again: they have one already.
+        c.request("portal.click", {"h": list(a)})
+        r = c.request("portal.click", {"h": list(b)})["value"]
+        self.assertTrue(r["note"].endswith("have a portal between them already."))
+        self.assertFalse(r["made"])
+        c.request("undo")
+        self.assertIsNone(self.link((layer, a), (layer, b)))
+
+    def test_one_way_and_esc(self):
+        c = self.screen()
+        a, b = a_row(self.doc, 2, skip=2)
+        layer = self.layer()
+        c.request("link_way", {"one_way": True})
+        c.request("portal.click", {"h": list(a)})
+        c.request("portal.cancel")
+        self.assertIsNone(self.rows(c)[-1]["start"])
+        # Esc forgot the first: this click is a first one again.
+        r = c.request("portal.click", {"h": list(b)})["value"]
+        self.assertTrue(r["note"].startswith("Portal from "))
+        r = c.request("portal.click", {"h": list(a)})["value"]
+        self.assertTrue(r["note"].startswith("One-way portal from "))
+        self.assertEqual(self.link((layer, b), (layer, a))[0], "out")
+        self.assertEqual(self.link((layer, a), (layer, b))[0], "in")
+
+    def test_across_levels(self):
+        c = self.screen()
+
+        def two_levels(e):
+            e.doc.add_level("Caves", len(e.doc.levels))
+            e.doc.seal_history()
+            return [lv.id for lv in e.doc.levels]
+        ids = self.on_engine(two_levels)
+        a = a_row(self.doc, 1, skip=2)[0]
+        c.request("level.show", {"level": ids[0]})
+        top = (ids[0], 0)
+        c.request("portal.click", {"h": list(a)})
+        r = c.request("level.show", {"level": ids[1]})
+        self.assertTrue(r["ok"], r)
+        low = (ids[1], 0)
+        start = [m for m in c.numbered if "portalRow" in m][-1]["portalRow"]["start"]
+        self.assertEqual(start, {"h": list(a), "other": True, "show": True,
+                                 "from": f"from {self.on_engine(lambda e: e.doc.level(top[0]).name)}"})
+        r = c.request("portal.click", {"h": list(a)})["value"]
+        self.assertTrue(r["note"].startswith("Portal between "))
+        self.assertEqual(self.link((top, a), (low, a))[0], "both")
+
+    def test_the_default_marker(self):
+        c = self.screen()
+        r = c.request("marker.look", {"shape": "star", "color": "#ff0000", "way": "both"})["value"]
+        self.assertEqual(r["def"]["f"], "#ff0000")
+        self.assertIn("c", r["def"])
+        self.assertFalse(c.request("marker.look", {"shape": "text", "color": "#ff0000"})["ok"])
+        self.assertFalse(c.request("marker.look", {"shape": "star", "color": "red-ish"})["ok"])
+        c.request("link_marker", {"shape": "star", "color": "#ff0000", "random": False})
+        self.assertEqual(self.on_engine(lambda e: e.settings.get("link_marker")),
+                         {"shape": "star", "color": "#ff0000", "random": False})
+        row = self.rows(c)[-1]
+        self.assertEqual(row["marker"], {"shape": "star", "color": "#ff0000", "random": False})
+        self.assertEqual(len(row["chip"]), 1)
+        # New portals get it.
+        a, b = a_row(self.doc, 2, skip=2)
+        layer = self.layer()
+        c.request("portal.click", {"h": list(a)})
+        c.request("portal.click", {"h": list(b)})
+        self.assertEqual(self.link((layer, a), (layer, b))[1:], ("star", "#ff0000"))
+
+    def test_refused_where_the_mode_doesnt_allow_it(self):
+        from hexmap.modes import SHOWCASE
+        c = self.screen()
+        a = a_row(self.doc, 1, skip=2)[0]
+
+        def showcase(e):
+            for x in e.screens.values():
+                x.mode = SHOWCASE
+        self.on_engine(showcase)
+        r = c.request("portal.click", {"h": list(a)})
+        self.assertFalse(r["ok"])
+        self.assertEqual(r.get("blocked"), "details")
+        self.assertIsNone(self.rows(c)[-1]["start"])
+
+
 if __name__ == "__main__":
     unittest.main()

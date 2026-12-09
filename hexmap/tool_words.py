@@ -203,3 +203,49 @@ LEGEND_TIPS = {
 def legend_lit(parts):
     """The new screen's chips the mode's `parts` light."""
     return [name for name in erased(parts) if name in LEGEND_CHIPS]
+
+
+# ------------------------------------------------------------ the Portal Tool (moved here in 13.06)
+# Its options row (link_tool.LinkBar, 9.15): Two-way / One-way, a divider and the marker
+# new portals get.
+WAY_NAMES = (("Two-way", False), ("One-way", True))
+WAY_TIPS = {False: "The next portal can be used from both hexes",
+            True: "The next portal goes from the first hex you click to the second"}
+MARKER_LABEL = "Marker"
+MARKER_TIP = ("The marker new portals get: click to choose its shape and color (or random "
+              "hues, each portal its own color). Hex details' Marker... changes one "
+              "portal's.")
+# The chip shows random hues as three markers in these colors.
+RANDOM_HUES = ("#4fc3f7", "#f48fb1", "#aed581")
+# Its clicks (link_tool.LinkPicker.click): the status bar's words.
+PORTAL_SAME_HEX = ("Click another hex: a portal can't lead from a hex to itself. "
+                   "Esc cancels.")
+
+
+def portal_first_text(where, down, up):
+    """The first hex is marked: where it is, and how to go on."""
+    keys = f" ({down} / {up})" if down and up else ""
+    return (f"Portal from {where}: click the hex it leads to, on this Level or another"
+            f"{keys}. Esc cancels.")
+
+
+def portal_made_text(a, b, made, one_way):
+    """The second click: the portal made, or the two have one already."""
+    if not made:
+        return f"{a} and {b} have a portal between them already."
+    if one_way:
+        return f"One-way portal from {a} to {b}."
+    return f"Portal between {a} and {b}."
+
+
+# The marker window (ui/dialogs.MarkerDialog, 7.18): for the marker new portals get (the
+# Portal Tool's Marker chip, app.choose_default_marker) and one portal's (Hex details'
+# Marker...).
+MARKER_DEFAULT_TITLE = "Default portal marker"
+MARKER_DEFAULT_NOTE = ("New portals get this marker. Change one portal's marker with "
+                       "Marker... under Portals in Hex details.")
+MARKER_ONE_TITLE = "Portal marker"
+MARKER_ONE_NOTE = "Both ends of the portal show it."
+MARKER_WORDS = {"shape": "Shape", "color": "Color", "choose": "Choose...",
+                "random": "Random hues (each new portal gets its own color)",
+                "newHue": "a new hue each time", "chooser": "Marker color"}

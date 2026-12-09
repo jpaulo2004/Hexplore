@@ -18,9 +18,9 @@ const MULTI = IS_MAC ? "Cmd" : "Ctrl";
 // The tools built so far, in the old screen's order (map_view.TOOLS, TOOL_NAMES): Stage
 // 12's Select and the Swatch Tool, then Stage 13's.
 export const TOOLS = [["select", "Select"], ["paint", "Swatches"], ["stamp", "Icons"],
-  ["move", "Move"], ["erase", "Erase"], ["path", "Routes"]];
+  ["move", "Move"], ["erase", "Erase"], ["path", "Routes"], ["link", "Portals"]];
 export const TOOL_NAMES = { select: "Select", paint: "Swatch Tool", stamp: "Icon Tool",
-  move: "Move", erase: "Erase", path: "Route Tool" };
+  move: "Move", erase: "Erase", path: "Route Tool", link: "Portal Tool" };
 // The status bar's hint for each tool comes from the engine (tool_words.TOOL_HINTS, 13.01);
 // these stand in until the first snapshot.
 export const TOOL_HINTS = {

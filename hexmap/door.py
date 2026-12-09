@@ -134,6 +134,10 @@ class Screen:
         # Erase (13.05): its row as last sent, and an Alt gesture under way.
         self.sent_erase_row = None
         self.route_erase = None
+        # The Portal Tool (13.06): its row as last sent, and the first hex clicked,
+        # ((level id, scale), hex), kept while the Level changes.
+        self.sent_portal_row = None
+        self.link_start = None
         self.closing = False         # the page said goodbye (its window is closing)
 
     def permits(self, kind):

@@ -41,6 +41,11 @@
 - Screen: `erasetool.js`; the marked sections on the marks canvas; `map.altPicks` stops Alt+click diving with Erase; the lit route's color comes from `routeTool.lightColor` (white with Routes, the erase salmon with Erase and Alt alone).
 - Old tests changed: test_screen_stage12's `TOOLS_BUILT` gains "Erase" and `COMMANDS_BUILT_LATER` "tool.erase".
 
+## 13.06
+- Engine: the Portal Tool's words (WAY_NAMES, WAY_TIPS, MARKER_LABEL, MARKER_TIP, RANDOM_HUES, PORTAL_SAME_HEX, `portal_first_text`, `portal_made_text`) and the marker window's (MARKER_DEFAULT_TITLE / NOTE, MARKER_ONE_TITLE / NOTE, MARKER_WORDS) moved unchanged to tool_words.py from ui/link_tool.py, ui/dialogs.MarkerDialog, app.choose_default_marker and details._edit_marker, which import them. door_tools: `portalRow` (the ways, the marker and its chip's icon ids, the first hex as the screen marks it, the window's words and shapes), `link_way`, `portal.click` (first and second click, the refusals, one undo step), `portal.cancel`, `marker.look` (a marker's icon look for the window's preview), `link_marker` (the default marker, in the settings).
+- Screen: `portaltool.js`; `markerwindow.js` (`markerWindow(ctx, opts)`, for Stage 14's Hex details' Marker... too: pass MARKER_ONE_TITLE / NOTE, the portal's way, `random: null`); `messageBox` takes a `body` part; menus sit above question boxes now (z-index), for the window's Shape dropdown.
+- Old tests changed: test_screen_stage12's `TOOLS_BUILT` gains "Portals" and `COMMANDS_BUILT_LATER` "tool.link".
+
 ## Choices you might notice
 - 13.00: the white outline at the bottom right of your picture is the old screen's hover outline; the new screen's shot has no pointer over the map, so it isn't there (the only spot the difference image shows besides antialiasing).
 - 13.01: the Icon Tool stamps at each hex's own spot, as the old screen does with the left panel's "Stamp at the hex center" ticked (its start-up value); the box itself comes with the Icons section in Stage 14.
@@ -52,3 +57,4 @@
 - 13.04: the route style strip has no + and its chips no right-click menu yet (Edit style..., Rename..., Delete): those come with Route Palettes in Stage 15, as the Swatch strip's editing does.
 - 13.04: the lit route's outline is drawn with round ends and joins at the route's width plus two of the marks' line widths, as the old screen's canvas line.
 - 13.05: Erase's row is chips, divider, keys line, then the box right after the keys line (they move left together, as the user's picture shows); the room left over is at the row's end. In a narrow window the keys line goes first, then the chips' end (the box is always whole, as S11-74 packs it). With a map of several Levels the Level control shares the toolbar: at 1,366 pixels the keys line has no room and the last chips are cut; at 1,600 everything shows but the keys line's end (its tooltip has it all).
+- 13.06: the marker window's Choose... opens the browser's color chooser (the old screen opens the system's); its Shape list is a dropdown like the strips' palette pickers.

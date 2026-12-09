@@ -24,12 +24,16 @@ from .route_palettes import DEFAULT_STYLE
 from .icons import PATTERN
 from .looks import parse_hex
 from .colors import ERASE
-from .model import (DUPLICATE, EDIT_ICONS, EDIT_MOVE, EDIT_PAINT, EDIT_PATHS, ERASE_ICONS,
-                    ERASE_ALL, MOVE, SWAP, EditBlocked, TagError)
+from .model import (DUPLICATE, EDIT_DETAILS, EDIT_ICONS, EDIT_MOVE, EDIT_PAINT, EDIT_PATHS,
+                    ERASE_ICONS, ERASE_ALL, LINK_BOTH, MARKER_DEFAULT, MARKER_SHAPES, MOVE,
+                    SWAP, EditBlocked, TagError)
 from .paths import segments
 from .photos import fill_color, is_special
 from .tool_words import (EVERYTHING_ELSE, IDLE_MOVE_TEXT, KEEP_TEXT, KEEP_TIP, KEYS, KEYS_TIP,
-                         LEGEND_CHIPS, LEGEND_TIPS, MOVE_NAMES, REFUSED_DROP, ROUTES_ONLY,
+                         LEGEND_CHIPS, LEGEND_TIPS, MARKER_DEFAULT_NOTE, MARKER_DEFAULT_TITLE,
+                         MARKER_LABEL, MARKER_TIP, MARKER_WORDS, MOVE_NAMES, PORTAL_SAME_HEX,
+                         RANDOM_HUES, REFUSED_DROP, ROUTES_ONLY, WAY_NAMES, WAY_TIPS,
+                         portal_first_text, portal_made_text,
                          TOOL_HINTS, done_text, erase_mode, icon_text, legend_lit, plan_text,
                          text_on)
 
@@ -599,6 +603,7 @@ def erase_row_of(engine):
 def op_erase_keep(engine, screen, args):
     """The box ticked or unticked (EraseLegend._on_keep): remembered."""
     engine.settings.set("keep_inherited_icons", bool(args.get("on")))
+    engine.settings.save()
     for s in engine.screens.values():
         s.tools_dirty = True
 
@@ -694,6 +699,139 @@ def op_route_erase_cancel(engine, screen, args):
     screen.route_erase = None
 
 
+# ------------------------------------------------------------ the Portal Tool (13.06)
+def one_way_of(engine):
+    """The next portal goes one way (link_one_way, remembered as the old screen does)."""
+    return bool(engine.settings.get("link_one_way"))
+
+
+def marker_of(engine):
+    """The marker new portals get (Document.link_marker, from the settings): shape,
+    color, random."""
+    d = engine.doc.link_marker
+    return {"shape": d.get("shape") if d.get("shape") in MARKER_SHAPES else MARKER_DEFAULT["shape"],
+            "color": d.get("color") or MARKER_DEFAULT["color"],
+            "random": bool(d.get("random", True))}
+
+
+def marker_ref(screen, shape, color, way=LINK_BOTH, scale=1.4):
+    """A marker as an icon the screen draws (render.marker_icon), by its look's id."""
+    from .render import marker_icon
+    return screen.icons.ref(marker_icon(shape, color, way, scale=scale), True)
+
+
+def portal_start_of(engine, screen):
+    """The first hex clicked, as the screen marks it (LinkPicker.draw): its hex, whether
+    it is on another Level than the one on show (then dashed, with "from <Level>"), and
+    whether it is at this Scale at all (else nothing is drawn)."""
+    s = screen.link_start
+    if s is None:
+        return None
+    (lid, scale), h = s
+    sheet = screen.sheet or engine.doc.sheet.key
+    lv = engine.doc.level(lid)
+    return {"h": list(h), "other": lid != sheet[0], "show": scale == sheet[1],
+            "from": f"from {lv.name if lv else '?'}"}
+
+
+def portal_row_of(engine, screen):
+    """The Portal Tool's options row (LinkBar): Two-way / One-way, the marker chip (one
+    marker, or three in RANDOM_HUES for random hues), the first hex if one is marked,
+    and the marker window's words and shapes."""
+    from .icons import SHAPES
+    m = marker_of(engine)
+    colors = RANDOM_HUES if m["random"] else (m["color"],)
+    labels = dict(SHAPES)
+    return {"ways": [[text, one, WAY_TIPS[one]] for text, one in WAY_NAMES],
+            "oneWay": one_way_of(engine), "markerLabel": MARKER_LABEL, "markerTip": MARKER_TIP,
+            "marker": m, "chip": [marker_ref(screen, m["shape"], c) for c in colors],
+            "start": portal_start_of(engine, screen),
+            "window": {"title": MARKER_DEFAULT_TITLE, "note": MARKER_DEFAULT_NOTE,
+                       "words": MARKER_WORDS,
+                       "shapes": [[k, labels.get(k, k)] for k in MARKER_SHAPES]}}
+
+
+def op_link_way(engine, screen, args):
+    """Two-way or One-way (app.on_link_way): kept for next time."""
+    engine.settings.set("link_one_way", bool(args.get("one_way")))
+    engine.settings.save()
+    for s in engine.screens.values():
+        s.tools_dirty = True
+
+
+def op_portal_click(engine, screen, args):
+    """A click with the Portal Tool (LinkPicker.click): the first marks the hex; the
+    second, on this Level or another, makes the portal (one undo step) or says why not.
+    Gives the status bar's words."""
+    from .describe import link_text
+    doc = engine.doc
+    if not doc.allows(EDIT_DETAILS):
+        raise EditBlocked(EDIT_DETAILS)
+    h = _hex(args)
+    if h not in doc.view_set:
+        return None
+    here = (doc.sheet.layer, h)
+    screen.tools_dirty = True
+    if screen.link_start is None:
+        screen.link_start = here
+        down, up = engine.key_name("level.down"), engine.key_name("level.up")
+        return {"note": portal_first_text(link_text(doc, here), down, up), "ms": 8000}
+    if here == screen.link_start:
+        return {"note": PORTAL_SAME_HEX, "ms": 4500}
+    a, b = screen.link_start, here
+    one_way = one_way_of(engine)
+    try:
+        made = doc.add_link(a, b, one_way=one_way)
+    except TagError as exc:   # another Scale, or the first hex's Level went
+        if doc.level(a[0][0]) is None:
+            screen.link_start = None
+        return {"note": f"{exc} Esc cancels.", "ms": 4500}
+    screen.link_start = None
+    return {"note": portal_made_text(link_text(doc, a), link_text(doc, b), made, one_way),
+            "ms": 4500, "made": bool(made)}
+
+
+def op_portal_cancel(engine, screen, args):
+    """Esc, or another tool: the first hex is forgotten."""
+    if screen.link_start is not None:
+        screen.link_start = None
+        screen.tools_dirty = True
+
+
+def _marker_args(args):
+    shape = args.get("shape")
+    if shape not in MARKER_SHAPES:
+        raise ToolError("That marker shape isn't here.")
+    from .colors import normalize_color
+    color = normalize_color(args.get("color") or "")
+    if color is None:
+        raise ToolError("A marker color is needed (#rrggbb).")
+    return shape, color
+
+
+def op_marker_look(engine, screen, args):
+    """The marker window's preview (MarkerDialog._draw): a marker as an icon, its look
+    with it so the window can draw it at once."""
+    shape, color = _marker_args(args)
+    way = args.get("way") if args.get("way") in ("both", "out", "in") else LINK_BOTH
+    ref = marker_ref(screen, shape, color, way, scale=1.2)
+    from .looks import icon_def
+    from .render import marker_icon
+    return {"id": ref, "def": icon_def(marker_icon(shape, color, way, scale=1.2), True)}
+
+
+def op_link_marker(engine, screen, args):
+    """The marker window's OK for the marker new portals get (app.choose_default_marker):
+    kept in the settings, so it applies to every map on this computer."""
+    shape, color = _marker_args(args)
+    got = {"shape": shape, "color": color, "random": bool(args.get("random"))}
+    engine.doc.link_marker = dict(got)
+    engine.settings.set("link_marker", dict(got))
+    engine.settings.save()
+    for s in engine.screens.values():
+        s.tools_dirty = True
+
+
 STROKES = {
     # tool: (undo label, edit kind, one hex); Erase's label is its mode's
     "stamp": ("Stamp icon", EDIT_ICONS, stamp_hex),
@@ -732,6 +870,11 @@ def stroke_hex(engine, screen, h):
 
 
 OPS = {
+    "link_way": op_link_way,
+    "portal.click": op_portal_click,
+    "portal.cancel": op_portal_cancel,
+    "marker.look": op_marker_look,
+    "link_marker": op_link_marker,
     "erase_keep": op_erase_keep,
     "route.erase.begin": op_route_erase_begin,
     "route.erase.drag": op_route_erase_drag,
@@ -766,6 +909,7 @@ def snapshot_parts(engine, screen, msg):
     msg["iconStrip"] = screen.sent_icon_strip = icon_strip_of(engine, screen)
     msg["routeStrip"] = screen.sent_route_strip = route_strip_of(engine, screen)
     msg["eraseRow"] = screen.sent_erase_row = erase_row_of(engine)
+    msg["portalRow"] = screen.sent_portal_row = portal_row_of(engine, screen)
 
 
 def update_parts(engine, screen, changes, msg, theme_changed):
@@ -786,6 +930,11 @@ def update_parts(engine, screen, changes, msg, theme_changed):
         row = erase_row_of(engine)
         if row != screen.sent_erase_row:
             screen.sent_erase_row = msg["eraseRow"] = row
+    if (screen.tools_dirty or getattr(screen, "sent_portal_row", None) is None
+            or any(ch.levels or ch.reset for _at, ch in changes)):
+        row = portal_row_of(engine, screen)
+        if row != screen.sent_portal_row:
+            screen.sent_portal_row = msg["portalRow"] = row
     got = hints(engine)
     if got != getattr(screen, "sent_hints", None):
         screen.sent_hints = msg["hints"] = got

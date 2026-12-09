@@ -379,6 +379,10 @@ class ScaleDialog(Dialog):
             self.close()
 
 
+# The marker window's words live in tool_words (13.06: the new screen's window too).
+from ..tool_words import MARKER_WORDS  # noqa: E402
+
+
 class MarkerDialog(Dialog):
     """Choose a link marker (7.18): a shape from the starter icon shapes and a color.
     For the default marker of new links (`random` not None) there is also "Random
@@ -393,18 +397,18 @@ class MarkerDialog(Dialog):
         g = self.body
         labels = dict(SHAPES)
         self.shapes = list(MARKER_SHAPES)
-        ttk.Label(g, text="Shape").grid(row=0, column=0, sticky="w", padx=(0, px(10)),
+        ttk.Label(g, text=MARKER_WORDS["shape"]).grid(row=0, column=0, sticky="w", padx=(0, px(10)),
                                         pady=px(3))
         self.shape_cb = ttk.Combobox(g, values=[labels[k] for k in self.shapes],
                                      state="readonly", width=16)
         self.shape_cb.current(self.shapes.index(shape) if shape in self.shapes else 0)
         self.shape_cb.grid(row=0, column=1, sticky="w", pady=px(3))
         self.shape_cb.bind("<<ComboboxSelected>>", lambda e: self._draw())
-        ttk.Label(g, text="Color").grid(row=1, column=0, sticky="w", padx=(0, px(10)),
-                                        pady=px(3))
+        ttk.Label(g, text=MARKER_WORDS["color"]).grid(row=1, column=0, sticky="w",
+                                                      padx=(0, px(10)), pady=px(3))
         row = ttk.Frame(g)
         row.grid(row=1, column=1, sticky="w", pady=px(3))
-        ttk.Button(row, text="Choose...", style="Small.TButton",
+        ttk.Button(row, text=MARKER_WORDS["choose"], style="Small.TButton",
                    command=self._choose).pack(side="left")
         self.code = ttk.Label(row, text="")
         self.code.pack(side="left", padx=(px(8), 0))
@@ -414,7 +418,7 @@ class MarkerDialog(Dialog):
         self.random_var = None
         if random is not None:
             self.random_var = tk.BooleanVar(value=bool(random))
-            ttk.Checkbutton(g, text="Random hues (each new portal gets its own color)",
+            ttk.Checkbutton(g, text=MARKER_WORDS["random"],
                             variable=self.random_var, command=self._draw).grid(
                 row=2, column=0, columnspan=3, sticky="w", pady=(px(6), 0))
         if note:
@@ -429,7 +433,7 @@ class MarkerDialog(Dialog):
         return self.shapes[max(0, self.shape_cb.current())]
 
     def _choose(self):
-        got = colorchooser.askcolor(color=self.color, parent=self, title="Marker color")
+        got = colorchooser.askcolor(color=self.color, parent=self, title=MARKER_WORDS["chooser"])
         if got and got[1]:
             self.color = normalize_color(str(got[1])) or self.color
             self._draw()
@@ -443,7 +447,7 @@ class MarkerDialog(Dialog):
                                                       s / 2 + s * 0.46 * math.sin(a))],
                          fill=CELL, outline="")
         random = self.random_var is not None and self.random_var.get()
-        self.code.configure(text="a new hue each time" if random else self.color)
+        self.code.configure(text=MARKER_WORDS["newHue"] if random else self.color)
         icon = marker_icon(self._shape(), self.color, self.way, scale=1.2)
         draw_icon(c, icon, s / 2, s / 2, s * 0.46, True, CELL, "TkDefaultFont", ())
 

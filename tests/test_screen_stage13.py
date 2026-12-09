@@ -848,6 +848,142 @@ class Step1305EraseTest(ToolCase):
         self.assertTrue(self.on_engine(lambda e: e.settings.get("keep_inherited_icons")))
 
 
+class Step1306PortalToolTest(ToolCase):
+    """13.06: the Portal Tool: its row, two clicks (the first hex marked, the line to the
+    pointer, one undo step), Esc, across Levels, the marker window."""
+
+    tool_key = "e"
+    tool = "link"
+
+    def row_sel(self):
+        return ".hx-tool-row[data-tool=link]"
+
+    def test_the_row(self):
+        from hexmap.tool_words import WAY_TIPS
+        p = self.page
+        row = self.row_sel()
+        self.assertEqual(p.eval(f"[...document.querySelectorAll('{row} .hx-portal-way')].map(b => [b.textContent, b.getAttribute('aria-checked')])"),
+                         [["Two-way", "true"], ["One-way", "false"]])
+        self.assertEqual(p.eval(f"document.querySelector('{row} .hx-portal-way[data-one-way=\"1\"]').hxTip"), WAY_TIPS[True])
+        self.assertEqual(p.eval(f"document.querySelector('{row} .hx-portal-marker-label').textContent"), "Marker")
+        self.assertEqual(self.rect(f"{row} .hx-portal-chip")[2:], [40, 24])
+        # Random hues: three markers in the chip, the first sky blue.
+        x, y, w, h = self.rect(f"{row} .hx-portal-chip")
+        shot = png_pixels(p.screenshot(whole=True))
+        self.assertTrue(close_colors(pixel(shot, int(x + w / 6), int(y + h / 2)), "#4fc3f7", 30))
+        self.assertTrue(close_colors(pixel(shot, int(x + w / 2), int(y + h / 2)), "#f48fb1", 30))
+        p.click_element(f"{row} .hx-portal-way[data-one-way=\"1\"]")
+        p.wait("hexplore.portalTool.data.oneWay === true")
+        self.assertTrue(self.on_engine(lambda e: e.settings.get("link_one_way")))
+        self.assertEqual(p.eval("hexplore.hover.outlineColor()"), "#ffffff")
+        self.assertIn("url(", p.eval("getComputedStyle(hexplore.map.el).cursor"))
+
+    def test_two_clicks_make_a_portal(self):
+        p = self.page
+        a, b = self.mid_hexes(4)[0], self.mid_hexes(4)[3]
+        layer = self.on_engine(lambda e: e.doc.sheet.layer)
+        p.click(*self.center(a))
+        p.wait("!!(hexplore.portalTool.data.start)")
+        self.assertTrue(p.eval("document.querySelector('.hx-status-left').textContent").startswith("Portal from "))
+        # The first hex's dot, in the accent color; the line follows the pointer, and the
+        # map isn't drawn again.
+        tiles = p.eval("[hexplore.map.stats.tiles, hexplore.map.stats.regions]")
+        accent = p.eval("getComputedStyle(document.documentElement).getPropertyValue('--hx-accent').trim()")
+        p.move(*self.center(b))
+        p.settle()
+        self.assertTrue(close_colors(p.pixel(*[int(round(v)) for v in self.center(a)]), accent, 30))
+        (ax, ay), (bx, by) = self.center(a), self.center(b)
+        on_line = [p.pixel(int(round(ax + (bx - ax) * t)), int(round(ay + (by - ay) * t)))
+                   for t in [i / 40 for i in range(8, 32)]]
+        self.assertTrue(any(close_colors(c, accent, 30) for c in on_line))
+        self.assertEqual(p.eval("[hexplore.map.stats.tiles, hexplore.map.stats.regions]"), tiles)
+        p.click(*self.center(b))
+        p.wait("!hexplore.portalTool.data.start")
+        p.settle()
+        self.assertEqual(self.on_engine(lambda e: e.doc.link_between((layer, a), (layer, b)).way), "both")
+        self.assertTrue(p.eval("document.querySelector('.hx-status-left').textContent").startswith("Portal between "))
+        self.assertEqual(self.undo_label(), "Make portal")
+
+    def test_esc_cancels(self):
+        p = self.page
+        a, b = self.mid_hexes(3)[0], self.mid_hexes(3)[2]
+        p.click(*self.center(a))
+        p.wait("!!(hexplore.portalTool.data.start)")
+        p.key("Escape")
+        p.wait("!hexplore.portalTool.data.start")
+        p.click(*self.center(b))
+        p.wait("!!(hexplore.portalTool.data.start)")
+        self.assertEqual(p.eval("hexplore.portalTool.data.start.h"), list(b))
+        self.assertEqual(self.on_engine(lambda e: sum(len(c.links) for _l, _h, c in e.doc.all_layer_cells())), 0)
+        # Another tool forgets it too.
+        p.key("1")
+        p.wait("!hexplore.portalTool.data.start")
+
+    def test_across_levels(self):
+        p = self.page
+
+        def two(e):
+            e.doc.add_level("Caves", len(e.doc.levels))
+            e.doc.seal_history()
+            return [lv.id for lv in e.doc.levels]
+        ids = self.on_engine(two)
+        p.settle()
+        p.eval(f"hexplore.link.request('level.show', {{level: {json.dumps(ids[0])}}})")
+        p.settle()
+        a = self.mid_hexes(1)[0]
+        p.click(*self.center(a))
+        p.wait("!!(hexplore.portalTool.data.start)")
+        p.eval(f"hexplore.link.request('level.show', {{level: {json.dumps(ids[1])}}})")
+        p.wait("hexplore.portalTool.data.start && hexplore.portalTool.data.start.other")
+        self.assertEqual(p.eval("hexplore.portalTool.data.start.from"), "from " + self.on_engine(lambda e: e.doc.level(ids[0]).name))
+        p.settle()
+        p.click(*self.center(a))
+        p.wait("!hexplore.portalTool.data.start")
+        p.settle()
+        self.assertEqual(self.on_engine(lambda e: e.doc.link_between(((ids[0], 0), a), ((ids[1], 0), a)).way), "both")
+
+    def test_the_marker_window(self):
+        from hexmap.tool_words import MARKER_DEFAULT_NOTE, MARKER_DEFAULT_TITLE
+        p = self.page
+        p.click_element(f"{self.row_sel()} .hx-portal-chip")
+        p.wait("!!document.querySelector('.hx-dialog .hx-marker-grid')")
+        self.assertEqual(p.eval("document.querySelector('.hx-dialog-title').textContent"), MARKER_DEFAULT_TITLE)
+        self.assertEqual(p.eval("[...document.querySelectorAll('.hx-marker-label')].map(e => e.textContent)"), ["Shape", "Color"])
+        self.assertEqual(p.eval("document.querySelector('.hx-marker-shape').textContent"), "Circle")
+        self.assertEqual(p.eval("document.querySelector('.hx-marker-code').textContent"), "a new hue each time")
+        self.assertEqual(p.eval("document.querySelector('.hx-marker-random').getAttribute('aria-checked')"), "true")
+        self.assertEqual(p.eval("document.querySelector('.hx-marker-note').textContent"), MARKER_DEFAULT_NOTE)
+        self.assertEqual(p.eval("[...document.querySelectorAll('.hx-dialog-buttons .hx-button')].map(b => b.textContent)"), ["OK", "Cancel"])
+        # The shape from its dropdown; random hues off; a color from the chooser.
+        p.click_element(".hx-marker-shape")
+        p.wait("!!document.querySelector('.hx-menu')")
+        self.menu_item("Star")
+        p.wait("document.querySelector('.hx-marker-shape').textContent === 'Star'")
+        p.click_element(".hx-marker-random")
+        p.wait("document.querySelector('.hx-marker-code').textContent === '#4fc3f7'")
+        p.eval("(() => { const i = document.querySelector('.hx-marker-picker'); i.value = '#ff0000'; i.dispatchEvent(new Event('input')); })()")
+        p.wait("document.querySelector('.hx-marker-code').textContent === '#ff0000'")
+        p.settle()
+        x, y, w, h = self.rect(".hx-marker-preview")
+        shot = png_pixels(p.screenshot(whole=True))
+        self.assertTrue(close_colors(pixel(shot, int(x + w / 2), int(y + h / 2)), "#ff0000", 30))
+        p.click_element(".hx-dialog-buttons .hx-main")
+        p.wait("!document.querySelector('.hx-dialog')")
+        p.wait("hexplore.portalTool.data.marker.shape === 'star'")
+        self.assertEqual(self.on_engine(lambda e: e.settings.get("link_marker")),
+                         {"shape": "star", "color": "#ff0000", "random": False})
+        p.settle()
+        x, y, w, h = self.rect(f"{self.row_sel()} .hx-portal-chip")
+        shot = png_pixels(p.screenshot(whole=True))
+        self.assertTrue(close_colors(pixel(shot, int(x + w / 2), int(y + h / 2)), "#ff0000", 30))
+        # Cancel changes nothing.
+        p.click_element(f"{self.row_sel()} .hx-portal-chip")
+        p.wait("!!document.querySelector('.hx-dialog .hx-marker-grid')")
+        p.key("Escape")
+        p.wait("!document.querySelector('.hx-dialog')")
+        self.assertEqual(self.on_engine(lambda e: e.settings.get("link_marker"))["shape"], "star")
+
+
 class Step1302LandmarksTest(ToolCase):
     """13.02: the landmark palettes in the Icon Tool, their chips on a light hex, a
     landmark stamped and drawn, on pointy-top and flat-top maps."""

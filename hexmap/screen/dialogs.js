@@ -3,10 +3,12 @@
 // `check`, a box's text ("Don't ask again"), adds a tick box under the text; the
 // answer is then [value, ticked]. `entry`, a text, adds a text box with it under the
 // text, which takes the typing; the main button's answer is then what it holds.
+// `body`, a function, adds the part it gives ({el, value()}) under the text (a window
+// with choices, as the marker window, 13.06); the main button's answer is its value().
 
 import { uiIcon, setIcon } from "./uiicons.js";
 
-export function messageBox(title, text, buttons, { check = null, plain = false, entry = null } = {}) {
+export function messageBox(title, text, buttons, { check = null, plain = false, entry = null, body = null } = {}) {
   const shade = document.createElement("div");
   shade.className = "hx-shade";
   const box = document.createElement("div");
@@ -50,13 +52,17 @@ export function messageBox(title, text, buttons, { check = null, plain = false, 
     input.spellcheck = false;
     box.appendChild(input);
   }
+  const part = body ? body(box) : null;
+  if (part) box.appendChild(part.el);
   const row = document.createElement("div");
   row.className = "hx-dialog-buttons";
   let main = null;
   return new Promise((resolve) => {
     const finish = (b) => {
       shade.remove();
-      const value = b ? (input && b.main ? input.value : b.value) : null;
+      let value = b ? b.value : null;
+      if (b && b.main && input) value = input.value;
+      if (b && b.main && part) value = part.value();
       resolve(check ? [value, ticked] : value);
       if (b && b.run) b.run();
     };
@@ -80,7 +86,7 @@ export function messageBox(title, text, buttons, { check = null, plain = false, 
         // The keys' own work is kept from the browser (guard.js): a focused button or
         // tick box is pressed here; otherwise Enter is the main button.
         const a = document.activeElement;
-        if (a && a.closest && a.closest(".hx-dialog-buttons, .hx-dialog-check")) a.click();
+        if (a && a.closest && a.closest(".hx-dialog-buttons, .hx-dialog-check, .hx-dialog-control")) a.click();
         else if (e.key === "Enter" && main) finish(buttons.find((b) => b.main));
       }
     });

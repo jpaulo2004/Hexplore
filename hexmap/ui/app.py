@@ -61,6 +61,7 @@ from .move_tool import MoveBar
 from .path_tool import PathBar, style_text
 from .path_styles import RoutePalettesWindow, new_style, style_menu
 from .link_tool import LinkBar
+from ..tool_words import MARKER_DEFAULT_NOTE, MARKER_DEFAULT_TITLE
 from .fit import fit_panel
 from .layers_panel import LayersPanel
 from .scales_panel import ScalesPanel
@@ -2204,10 +2205,9 @@ class HexMapApp:
         """The marker new links get (7.18): kept in the settings, so it applies to every
         map on this computer."""
         d = self.doc.link_marker
-        got = MarkerDialog(parent or self.root, self, "Default portal marker", d.get("shape"),
+        got = MarkerDialog(parent or self.root, self, MARKER_DEFAULT_TITLE, d.get("shape"),
                            d.get("color") or MARKER_DEFAULT["color"], random=d.get("random", True),
-                           note="New portals get this marker. Change one portal's marker with "
-                                "Marker... under Portals in Hex details.").show()
+                           note=MARKER_DEFAULT_NOTE).show()
         if got is not None:
             self.doc.link_marker = dict(got)
             self.settings.set("link_marker", dict(got))

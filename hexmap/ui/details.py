@@ -19,6 +19,7 @@ from ..modes import blocked_message
 from ..photos import SPECIAL_NAMES, PhotoFill, is_special
 from ..render import LINK_MARK, label_text
 from .dialogs import HexFieldDialog, MarkerDialog, ask_remove_field
+from ..tool_words import MARKER_ONE_NOTE, MARKER_ONE_TITLE
 from .drag_reorder import DragReorder, merged_order
 from .fit import fit_panel
 from .link_dialog import LinkDialog
@@ -1200,9 +1201,8 @@ class DetailsForm(ttk.Frame):
         targets, link = self.targets(), self._selected_link()
         if len(targets) != 1 or link is None:
             return
-        got = MarkerDialog(self, self.app, "Portal marker", link.shape or MARKER_DEFAULT["shape"],
-                           link.color or LINK_MARK, link.way,
-                           note="Both ends of the portal show it.").show()
+        got = MarkerDialog(self, self.app, MARKER_ONE_TITLE, link.shape or MARKER_DEFAULT["shape"],
+                           link.color or LINK_MARK, link.way, note=MARKER_ONE_NOTE).show()
         if got is not None:
             self.doc.set_link_marker((self.doc.sheet.layer, targets[0]), link.end, got["shape"],
                                      got["color"])

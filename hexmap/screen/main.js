@@ -21,6 +21,7 @@ import { IconTool } from "./icontool.js";
 import { MoveTool } from "./movetool.js";
 import { RouteTool, LIT } from "./routetool.js";
 import { EraseTool } from "./erasetool.js";
+import { PortalTool } from "./portaltool.js";
 import { ModKeys } from "./modkeys.js";
 import { Section, legendHex } from "./panels.js";
 import { iconsLoading } from "./uiicons.js";
@@ -106,6 +107,7 @@ map.onLeftDown = (e, x, y) => {
   else if (frame.tool === "move") moveTool.down(e, x, y);
   else if (frame.tool === "path") routeTool.down(e, x, y);
   else if (frame.tool === "erase") eraseTool.down(e, x, y);
+  else if (frame.tool === "link") portalTool.down(e, x, y);
 };
 // With Erase, Alt picks what to erase: Alt+click doesn't dive (10.09).
 map.altPicks = () => frame.tool === "erase";
@@ -114,8 +116,12 @@ map.onShiftWheel = (dir) => {
   else if (frame.tool === "stamp") iconTool.step(dir);
   else if (frame.tool === "path") routeTool.step(dir);
 };
-// The pointer over the map (13.04): the route under it lights up.
-map.onPointer = () => routeTool.hover();
+// The pointer over the map (13.04): the route under it lights up; the Portal Tool's line
+// follows it (13.06).
+map.onPointer = () => {
+  routeTool.hover();
+  portalTool.pointer();
+};
 // A right-click without a drag (a right-drag pans): the Route Tool's menu on a route.
 map.onRightClick = (e, x, y) => {
   if (frame.tool === "path") routeTool.menu(e, x, y);
@@ -164,6 +170,10 @@ const routeTool = new RouteTool({
 const eraseTool = new EraseTool({
   frame, link, map, mods, routeTool, ask: (op, args) => ask(op, args), note: (t) => note(t),
 });
+const portalTool = new PortalTool({
+  frame, link, map, iconLayer: icons, ask: (op, args) => ask(op, args), note: (t) => note(t),
+  accent, emptyColor: () => (theme && theme.empty) || "#262b35",
+});
 // The lit route (13.04): white with the Route Tool; the erase salmon with Erase and Alt.
 routeTool.lightColor = () => {
   if (frame.tool === "path") return LIT;
@@ -182,6 +192,7 @@ hover.outlineColor = () => {
 frame.on("tool", () => {
   map.marksChanged();
   routeTool.hover();   // the light goes with the tool, or comes with it
+  if (frame.tool !== "link") portalTool.cancel();   // the first hex goes with its tool
 });
 const routes = new RouteLayer(map, link);
 const images = new ImageLayer(map);
@@ -249,6 +260,7 @@ link.on("snapshot", (m) => {
   routeTool.chips.clear();
   routeTool.load(m.routeStrip);
   eraseTool.load(m.eraseRow);
+  portalTool.load(m.portalRow);
   images.load(m.images);
   map.load(m);
   routes.load(m.routes);
@@ -284,6 +296,7 @@ link.on("change", (m) => {
     routeTool.load(m.routeStrip);
   }
   if (m.eraseRow) eraseTool.load(m.eraseRow);
+  if (m.portalRow) portalTool.load(m.portalRow);
   if (m.hints) frame.setHints(m.hints);
   if (m.images) {
     images.load(m.images);
@@ -354,6 +367,7 @@ commands.add("tool.stamp", () => frame.setTool("stamp"));
 commands.add("tool.move", () => frame.setTool("move"));
 commands.add("tool.path", () => frame.setTool("path"));
 commands.add("tool.erase", () => frame.setTool("erase"));
+commands.add("tool.link", () => frame.setTool("link"));
 commands.add("edit.undo", () => ask("undo"));
 commands.add("edit.redo", () => ask("redo"));
 commands.add("edit.clear_selection", () => clearSelection());
@@ -449,7 +463,7 @@ function clearPaint() {
 
 function clearSelection() {
   // Esc cancels a tool's gesture first (app.escape: a Move drag).
-  if (moveTool.cancel() || routeTool.cancel() || eraseTool.cancel()) return null;
+  if (moveTool.cancel() || routeTool.cancel() || eraseTool.cancel() || portalTool.cancel()) return null;
   select.clear();
   return ask("selection.clear");
 }
@@ -542,7 +556,7 @@ const nextFrame = () => new Promise((r) => requestAnimationFrame(() => r()));
 
 window.hexplore = {
   link, guard, keys, commands, appWindow, messageBox, map, icons, routes, images, frame, hover,
-  select, overlays, swatches, iconTool, moveTool, routeTool, eraseTool, mods,
+  select, overlays, swatches, iconTool, moveTool, routeTool, eraseTool, portalTool, mods,
   newMap, openMap, saveMap, quit, clearPaint,
   get mapInfo() { return mapInfo; },
   get lastNote() { return lastNote; },
