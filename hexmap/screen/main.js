@@ -17,6 +17,8 @@ import { Frame } from "./frame.js";
 import { HoverWindow, ROUTE_KINDS } from "./hover.js";
 import { SelectTool } from "./select.js";
 import { SwatchTool } from "./swatches.js";
+import { IconTool } from "./icontool.js";
+import { ModKeys } from "./modkeys.js";
 import { Section, legendHex } from "./panels.js";
 import { iconsLoading } from "./uiicons.js";
 import { HOVER_OUTLINE } from "./colors.js";
@@ -97,10 +99,16 @@ map.marks.splice(1, 0, (g) => select.drawLine(g));
 map.onLeftDown = (e, x, y) => {
   if (frame.tool === "select") select.down(e, x, y);
   else if (frame.tool === "paint") swatches.down(e, x, y);
+  else if (frame.tool === "stamp") iconTool.down(e, x, y);
 };
 map.onShiftWheel = (dir) => {
   if (frame.tool === "paint") swatches.step(dir);
+  else if (frame.tool === "stamp") iconTool.step(dir);
 };
+// The modifier keys held (13.01): the hover outline changes at once as they go down and up.
+const mods = new ModKeys();
+mods.on(() => map.marksChanged());
+const accent = () => getComputedStyle(document.documentElement).getPropertyValue("--hx-accent").trim();
 
 // The left panel's "Overlays on selected hex" (Neighbors and Line to cursor; Range comes
 // later), as the old screen's section (stashed at first, as there).
@@ -126,8 +134,17 @@ const swatches = new SwatchTool({
   frame, link, map, iconLayer: icons, ask: (op, args) => ask(op, args),
   themeId: () => (theme ? theme.id : ""), note: (t) => note(t),
 });
-// The hover outline: white with Select; the paint's color with the Swatch Tool.
-hover.outlineColor = () => (frame.tool === "paint" ? swatches.outlineColor() || HOVER_OUTLINE : HOVER_OUTLINE);
+const iconTool = new IconTool({
+  frame, link, map, iconLayer: icons, ask: (op, args) => ask(op, args),
+  themeId: () => (theme ? theme.id : ""), note: (t) => note(t), mods, accent,
+});
+// The hover outline (hover inventory item 1): white with Select; the paint's color with
+// the Swatch Tool; the accent with the Icon Tool (the erase salmon with Shift held).
+hover.outlineColor = () => {
+  if (frame.tool === "paint") return swatches.outlineColor() || HOVER_OUTLINE;
+  if (frame.tool === "stamp") return iconTool.outlineColor();
+  return HOVER_OUTLINE;
+};
 frame.on("tool", () => map.marksChanged());
 const routes = new RouteLayer(map, link);
 const images = new ImageLayer(map);
@@ -188,6 +205,9 @@ link.on("snapshot", (m) => {
   icons.load(m);
   swatches.chips.clear();   // a new icon table: the chips are drawn again
   swatches.load(m.strip, m.paint || null);
+  iconTool.chips.clear();
+  iconTool.load(m.iconStrip);
+  frame.setHints(m.hints);
   images.load(m.images);
   map.load(m);
   routes.load(m.routes);
@@ -216,6 +236,8 @@ link.on("change", (m) => {
     swatches.load(m.strip || null, m.paint !== undefined ? m.paint : undefined);
     map.marksChanged();   // the hover outline's color
   }
+  if (m.iconStrip) iconTool.load(m.iconStrip);
+  if (m.hints) frame.setHints(m.hints);
   if (m.images) {
     images.load(m.images);
     map.invalidateAll();
@@ -278,6 +300,7 @@ for (const [kind] of ROUTE_KINDS) {
 }
 commands.add("tool.select", () => frame.setTool("select"));
 commands.add("tool.paint", () => frame.setTool("paint"));
+commands.add("tool.stamp", () => frame.setTool("stamp"));
 commands.add("edit.undo", () => ask("undo"));
 commands.add("edit.redo", () => ask("redo"));
 commands.add("edit.clear_selection", () => clearSelection());
@@ -464,7 +487,7 @@ const nextFrame = () => new Promise((r) => requestAnimationFrame(() => r()));
 
 window.hexplore = {
   link, guard, keys, commands, appWindow, messageBox, map, icons, routes, images, frame, hover,
-  select, overlays, swatches,
+  select, overlays, swatches, iconTool, mods,
   newMap, openMap, saveMap, quit, clearPaint,
   get mapInfo() { return mapInfo; },
   get lastNote() { return lastNote; },

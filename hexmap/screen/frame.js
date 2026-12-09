@@ -15,10 +15,12 @@ import { SidePanel, Stash, PANEL_WIDTHS, MIN_PANEL_WIDTHS, MAX_PANEL_WIDTH, MIN_
 export const IS_MAC = /Mac/.test(navigator.platform);
 const MULTI = IS_MAC ? "Cmd" : "Ctrl";
 
-// The tools of Stage 12, in the old screen's order (map_view.TOOLS, TOOL_NAMES).
-export const TOOLS = [["select", "Select"], ["paint", "Swatches"]];
-export const TOOL_NAMES = { select: "Select", paint: "Swatch Tool" };
-// map_view.TOOL_HINTS: the status bar's hint for each tool.
+// The tools built so far, in the old screen's order (map_view.TOOLS, TOOL_NAMES): Stage
+// 12's Select and the Swatch Tool, then Stage 13's.
+export const TOOLS = [["select", "Select"], ["paint", "Swatches"], ["stamp", "Icons"]];
+export const TOOL_NAMES = { select: "Select", paint: "Swatch Tool", stamp: "Icon Tool" };
+// The status bar's hint for each tool comes from the engine (tool_words.TOOL_HINTS, 13.01);
+// these stand in until the first snapshot.
 export const TOOL_HINTS = {
   select: `Click a hex to select it, ${MULTI}+click to add more, ${MULTI}+drag to add every ` +
     "hex you pass over, Shift+drag to box-select. Drag to pan, scroll to zoom.",
@@ -53,6 +55,7 @@ export class Frame {
     this.flashText = null;
     this.flashTimer = null;
     this.hoverText = null;   // the hover's line (12.14)
+    this.hints = {};         // the tools' hints, from the engine (13.01)
     this.info = null;        // the engine's map info
     this.snap = null;        // the last snapshot's Levels and Scales
     this.toolRows = {};
@@ -183,6 +186,8 @@ export class Frame {
       b.setAttribute("aria-checked", on ? "true" : "false");
     }
     for (const [key, row] of Object.entries(this.toolRows)) row.classList.toggle("hx-hidden", key !== this.tool);
+    // The pointer's shape over the map follows the tool (map_view.TOOL_CURSORS).
+    if (this.mapHost) this.mapHost.dataset.tool = this.tool;
     this.statusLeft();
   }
 
@@ -325,6 +330,13 @@ export class Frame {
     host.appendChild(sb);
   }
 
+  // The tools' hints as the engine says them (13.01).
+  setHints(hints) {
+    if (!hints) return;
+    this.hints = hints;
+    this.statusLeft();
+  }
+
   // A message in the status bar for a while (app.flash_status).
   flash(text, ms = FLASH_MS) {
     this.flashText = text;
@@ -344,7 +356,7 @@ export class Frame {
 
   // app.update_status_left: a message, the hover, or the tool's hint.
   statusLeft() {
-    const text = this.flashText || this.hoverText || TOOL_HINTS[this.tool] || "";
+    const text = this.flashText || this.hoverText || this.hints[this.tool] || TOOL_HINTS[this.tool] || "";
     if (this.statusLeftEl.textContent !== text) this.statusLeftEl.textContent = text;
   }
 

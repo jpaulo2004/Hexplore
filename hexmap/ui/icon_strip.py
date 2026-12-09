@@ -12,22 +12,13 @@ from ..icons import PATTERN
 from ..patterns import hex_points, swatch_color
 from ..model import EDIT_ICON_PALETTES
 from ..render import draw_icon
+from ..tool_words import icon_text  # noqa: F401 (13.01: moved, the strips import it from here)
 from .dialogs import StringDialog
 from .icon_images import NORMAL, STATE2, icon_image
 from .swatch_strip import Strip
 
 THUMB_R = 24 * 0.48   # the radius of icon-thumb's hex at 100%
 PATTERN_FIT = 0.86    # a pattern icon's swatch-colored hex, inside the thumb's frame
-
-
-def icon_text(doc, icon):
-    """A palette icon for the status bar: its name, whether it keeps its position, and the
-    tags it carries (8.10)."""
-    text = icon.name or icon.label()
-    if icon.keeps_position:
-        text += "  (keeps its position: it goes to its saved spot in the hex)"
-    tags = [doc.tags[t].name for t in icon.carried_tags if t in doc.tags]
-    return text + ("    tags: " + ", ".join(tags) if tags else "")
 
 
 def draw_icon_thumb(canvas, icon, cx, cy, r, family, tags=(), selected=False):

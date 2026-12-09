@@ -43,6 +43,7 @@ from .modes import PAINT, allows, blocked_message
 from .photos import AIR, VOID
 from .sheets import sheet_key
 from .visibility import THE_DM, sight_for
+from . import door_tools
 
 LOG_KEEP = 2000            # numbered messages kept per screen for catching up
 CLOSE_WAIT = 0.8           # seconds after a page's goodbye before its window counts as closed
@@ -116,7 +117,13 @@ class Screen:
         # The Swatch Tool's paint (12.16 gives it a strip): a fill and the swatch
         # it came from, (palette id, swatch id), or None for a color of its own.
         self.fill, self.link = None, None
-        self.stroke = None           # an open stroke: {"last": hex, "label", "key"}
+        self.stroke = None           # an open stroke: {"last": hex, "label", "key", "tool"}
+        # The tools (Stage 13, door_tools): the icon stamped, the rows as last sent, and
+        # whether a request changed what only this screen's rows show.
+        self.stamp_icon = None
+        self.sent_icon_strip = None
+        self.sent_hints = None
+        self.tools_dirty = False
         self.closing = False         # the page said goodbye (its window is closing)
 
     def permits(self, kind):
@@ -458,7 +465,7 @@ class Engine:
             except EditBlocked as exc:
                 reply.update(ok=False, error=blocked_message(screen.mode, exc.kind),
                              blocked=exc.kind)
-            except RequestError as exc:
+            except (RequestError, door_tools.ToolError) as exc:
                 reply.update(ok=False, error=str(exc))
             except Exception as exc:
                 traceback.print_exc()
@@ -499,9 +506,11 @@ class Engine:
             if screen.needs_snapshot:
                 self._snapshot(screen)
             elif (changes or settings != screen.sent_settings or screen.routes_wanted
+                  or screen.tools_dirty
                   or self.selection_of(screen) != screen.sent_selection
                   or self.paint_of(screen) != screen.sent_paint):
                 self._update(screen, changes)
+            screen.tools_dirty = False
 
     def _update(self, screen, changes):
         """Turn change notices into "these hexes look like this now" for one screen."""
@@ -585,6 +594,7 @@ class Engine:
         paint = self.paint_of(screen)
         if paint != screen.sent_paint:
             screen.sent_paint = msg["paint"] = paint
+        door_tools.update_parts(self, screen, changes, msg, "theme" in msg)
         new_icons = screen.icons.take_new()
         if new_icons:
             msg["icons"] = new_icons
@@ -968,6 +978,8 @@ class Engine:
         _default_paint(self, screen)
         msg["strip"] = screen.sent_strip = self.strip_of(screen)
         msg["paint"] = screen.sent_paint = self.paint_of(screen)
+        door_tools.snapshot_parts(self, screen, msg)
+        screen.sent_hints = msg["hints"]
         msg["icons"].update(screen.icons.take_new())   # the chips' icons too
         screen.fit_to = screen.land = None   # one-shot: this snapshot carries them
         if self.notices and screen.sight.everything:
@@ -1021,6 +1033,13 @@ class Engine:
         return True
 
     # ------------------------------------------------------------ strokes
+    def _stroke_hex(self, screen, h):
+        """One hex of the open stroke, by its tool (map_view._stroke_at)."""
+        if screen.stroke.get("tool", "paint") == "paint":
+            self._paint_hex(screen, h)
+        else:
+            door_tools.stroke_hex(self, screen, h)
+
     def _paint_hex(self, screen, h):
         """One hex of a Swatch Tool stroke (map_view._stroke_at): the map grows near its
         edge first when auto-expand is on (app.expand_at), then the hex is painted (its
@@ -1028,6 +1047,13 @@ class Engine:
         doc = self.doc
         if h not in doc.view_set:
             return
+        self.expand_at(screen, h)
+        doc.set_paint(h, screen.fill, link=screen.link)
+
+    def expand_at(self, screen, h):
+        """Auto-expand (app.expand_at): the map grows near hex h when it is on; at its
+        limit, the stroke says so once."""
+        doc = self.doc
         if self.settings.get("auto_expand"):
             got = doc.expand_near(h, self.expand_maximum())
             stroke = screen.stroke or {}
@@ -1037,7 +1063,6 @@ class Engine:
                 self.notes.append((screen.id, f"The map is at its {v} \u00d7 {v} limit, so it "
                                    "didn't grow. Raise Expand maximum in the Grid section to go "
                                    "further."))
-        doc.set_paint(h, screen.fill, link=screen.link)
 
     def expand_maximum(self):
         """The largest grid auto-expand makes (app.expand_maximum): 100 unless raised."""
@@ -1157,17 +1182,22 @@ def _default_paint(engine, screen):
 
 
 def op_stroke_begin(engine, screen, args):
-    """A press with the Swatch Tool: the start of one undo step, painting hex `h`."""
+    """A press with the Swatch Tool (or, with `tool`, the Icon Tool or Erase, Stage 13):
+    the start of one undo step, on hex `h`."""
     doc = engine.doc
     h = _hex_arg(args)
-    _default_paint(engine, screen)
+    tool = args.get("tool", "paint")
+    if tool == "paint":
+        _default_paint(engine, screen)
+        label, kind, extra = "Paint", EDIT_PAINT, {}
+    else:
+        label, kind, extra = door_tools.stroke_setup(engine, screen, tool, args)
     if screen.stroke is not None:
         engine._end_stroke(screen)
     key = ("stroke", screen.id, next(engine._edit_numbers))
-    doc.begin("Paint", merge_key=key, kind=EDIT_PAINT)
-    screen.stroke = {"last": h, "key": key, "label": "Paint", "kind": EDIT_PAINT,
-                     "open": True}
-    engine._paint_hex(screen, h)
+    doc.begin(label, merge_key=key, kind=kind)
+    screen.stroke = dict(extra, last=h, key=key, label=label, kind=kind, open=True, tool=tool)
+    engine._stroke_hex(screen, h)
 
 
 def op_stroke_hex(engine, screen, args):
@@ -1182,7 +1212,7 @@ def op_stroke_hex(engine, screen, args):
         stroke["open"] = True
     last = stroke["last"]
     for x in (hex_line(last, h) if h != last else [h]):
-        engine._paint_hex(screen, x)
+        engine._stroke_hex(screen, x)
     stroke["last"] = h
 
 
@@ -1582,5 +1612,6 @@ OPS = {
     "scale.up": op_scale_up,
     "scale.show": op_scale_show,
     "ping": op_ping,
+    **door_tools.OPS,
 }
 

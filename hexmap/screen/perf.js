@@ -18,6 +18,10 @@ export class Perf {
       stroke: () => this.views(() => this.paint(true)),
       palette: () => this.palette(),
       strip: () => this.strip(),
+      // Stage 13 (13.01): the Icon Tool.
+      stamp: () => this.views(() => this.stamp(false)),
+      stampstroke: () => this.views(() => this.stamp(true)),
+      iconpalette: () => this.iconPalette(),
     };
   }
 
@@ -222,6 +226,64 @@ export class Perf {
       await frame();
     }
     return { kept, first };
+  }
+
+  // The Icon Tool (13.01): stamping one hex (a click), and one hex of a stroke: from the
+  // request to the hex drawn with its new icon, as the paint rows.
+  async stamp(stroke) {
+    const h = this.screen, map = h.map, link = h.link;
+    const inView = ([q, r]) => {
+      const [x, y] = map.centerOf(q, r);
+      return x > 20 && y > 20 && x < map.cssW - 20 && y < map.cssH - 20;
+    };
+    const on = map.hexes.filter(inView);
+    const mid = on[Math.floor(on.length / 2)];
+    const row = on.filter(([, r]) => r === mid[1]).sort((a, b) => a[0] - b[0]).slice(0, 21);
+    h.frame.setTool("stamp");
+    await link.request("stamp_icon", { id: "p_star" });
+    const out = [];
+    if (stroke) await link.request("stroke.begin", { h: row[0], tool: "stamp" });
+    for (let i = 1; i < row.length; i++) {
+      const hx = stroke ? row[i] : on[Math.floor((i * 7919) % on.length)];
+      const key = `${hx[0]},${hx[1]}`;
+      const before = (map.look(key).i || []).length;
+      const t = performance.now();
+      if (stroke) link.request("stroke.hex", { h: hx });
+      else {
+        link.request("stroke.begin", { h: hx, tool: "stamp" });
+        link.request("stroke.end");
+      }
+      for (let k = 0; k < 2000 && (map.look(key).i || []).length <= before; k++) {
+        await new Promise((r) => setTimeout(r, 0));
+      }
+      map.frameNow();
+      out.push(performance.now() - t);
+      await frame();
+    }
+    if (stroke) await link.request("stroke.end");
+    for (let i = stroke ? 1 : row.length - 1; i > 0; i--) await link.request("undo");
+    await h.settle();
+    return out;
+  }
+
+  // The Icon Tool's palette switched (13.01): from the pick to the strip drawn with the
+  // new palette's chips.
+  async iconPalette() {
+    const h = this.screen, it = h.iconTool;
+    h.frame.setTool("stamp");
+    const ids = it.strip.palettes.map(([id]) => id);
+    const out = [];
+    for (let i = 0; i < 8; i++) {
+      const id = ids[i % Math.min(ids.length, 3)];
+      const t = performance.now();
+      await h.link.request("icon_palette", { id });
+      for (let k = 0; k < 500 && (!it.strip || it.strip.active !== id); k++) {
+        await new Promise((r) => setTimeout(r, 0));
+      }
+      out.push(performance.now() - t);
+      await frame();
+    }
+    return out;
   }
 
   async open() {

@@ -14,7 +14,9 @@ event to the frame drawn, `hexplore.perf` in hexmap/screen/perf.js):
   gets the snapshot and draws it);
 - pan, zoom, hover, paint, stroke: a pan step (14 pixels), a zoom step, the pointer
   moved to another hex, painting one hex, and one hex of a stroke (12.04 on);
-- palette, strip: switching the Swatch Tool's palette, and scrolling its strip (12.16).
+- palette, strip: switching the Swatch Tool's palette, and scrolling its strip (12.16);
+- stamp, stampstroke, iconpalette: stamping one hex with the Icon Tool, one hex of an
+  Icon Tool stroke, and switching the icon palette (13.01).
 A row the screen can't measure yet prints "-".
 """
 
@@ -34,7 +36,8 @@ from chrome import CHROME, Browser  # noqa: E402
 
 CLASSIC_LOOKS = {"t_ocean": "#3d6fb0", "t_grassland": "#9cc35b", "t_forest": "#3e8a45",
                  "t_desert": "#e0c27a", "t_mountain": "#8c7b6b", "t_swamp": "#6b7a45"}
-ROWS = ("start", "open", "pan", "zoom", "hover", "paint", "stroke", "palette", "strip")
+ROWS = ("start", "open", "pan", "zoom", "hover", "paint", "stroke", "palette", "strip",
+        "stamp", "stampstroke", "iconpalette")
 
 
 def make_map(n, path):

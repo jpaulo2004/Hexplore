@@ -8,6 +8,7 @@ import time
 import unittest
 
 import helpers  # noqa: F401
+import test_screen_stage12 as s12
 from chrome import CHROME, NO_CHROME, ScreenCase, close_colors, pixel, png_pixels  # noqa: F401
 
 
@@ -164,6 +165,185 @@ class Step1300FlatShadowEndsTest(Step1300ShadowEndsTest):
 
     def test_the_v_and_the_end_against_a_higher_side(self):
         """(Flat-top: covered by the engine's tests for every light.)"""
+
+
+class ToolCase(s12.FrameCase):
+    """A Stage 13 tool's tests: the map's hexes, a press on a hex's centre, its pixels."""
+
+    size = (1366, 760)
+    tool_key = None
+    tool = None
+
+    def prepare_user_data(self, folder):
+        # The tools' tests press near the view's edge: the map growing there (Auto-expand
+        # Canvas) would move the hexes under the pointer.
+        write_settings(folder, {"auto_expand": False})
+
+    def prepare(self, e):
+        self.hexes = list(e.doc.view_order)
+
+    def setUp(self):
+        super().setUp()
+        if self.tool_key:
+            self.page.key(self.tool_key)
+            self.page.wait(f"hexplore.frame.tool === '{self.tool}'")
+            self.page.settle()
+
+    def center(self, h):
+        x, y = self.page.eval(f"hexplore.map.centerOf({h[0]}, {h[1]})")
+        return x, y
+
+    def mid_hexes(self, n):
+        """n hexes side by side in a row in the middle of the view."""
+        p = self.page
+        return [tuple(h) for h in p.eval(f"""(() => {{ const m = hexplore.map;
+            const on = m.hexes.filter(([q, r]) => {{ const [x, y] = m.centerOf(q, r);
+              return x > 60 && y > 60 && x < m.cssW - 60 && y < m.cssH - 60; }});
+            const mid = on[Math.floor(on.length / 2)];
+            return on.filter(([, r]) => r === mid[1]).sort((a, b) => a[0] - b[0]).slice(0, {n}); }})()""")]
+
+    def undo_label(self):
+        return self.on_engine(lambda e: e.doc.history.undo_label())
+
+    def outline_pixel(self, h):
+        """The color on the hover outline of hex h, at the middle of its left side."""
+        p = self.page
+        x, y = self.center(h)
+        size = p.eval("hexplore.map.size")
+        return p.pixel(int(round(x - size * 0.97 * math.sqrt(3) / 2)), int(round(y)))
+
+
+class Step1301IconToolTest(ToolCase):
+    """13.01: the Icon Tool: its row, stamping (a drag is one undo step), Shift+click
+    removing, a drop from the strip placing freely, the hover outline with and without
+    Shift, the pointer, Shift+wheel."""
+
+    tool_key = "3"
+    tool = "stamp"
+
+    def test_the_row_as_today(self):
+        p = self.page
+        row = ".hx-tool-row[data-tool=stamp]"
+        self.assertFalse(p.eval(f"document.querySelector('{row}').classList.contains('hx-hidden')"))
+        active = self.on_engine(lambda e: e.doc.icon_palette(e.doc.active_icon_palette))
+        self.assertEqual(p.eval(f"document.querySelector('{row} .hx-combo-text').textContent"), active.name)
+        self.assertEqual(p.eval(f"document.querySelectorAll('{row} .hx-strip .hx-icon-chip').length"),
+                         len(active.icons))
+        self.assertEqual(self.rect(f"{row} .hx-strip .hx-icon-chip")[2:], [24, 24])
+        # The icon in use is on its second look, and at the row's end.
+        self.assertTrue(p.eval(f"!!document.querySelector('{row} .hx-icon-chip.hx-chosen[data-icon=p_star]')"))
+        self.assertTrue(p.eval(f"!!document.querySelector('{row} .hx-current-icon canvas')"))
+        # The hint and the pointer.
+        from hexmap.tool_words import TOOL_HINTS
+        self.assertEqual(p.eval("document.querySelector('.hx-status-left').textContent"), TOOL_HINTS["stamp"])
+        self.assertEqual(p.eval("getComputedStyle(hexplore.map.el).cursor"), "cell")
+        # The picker lists every icon palette; picking one shows its icons.
+        names = self.on_engine(lambda e: [q.name for q in e.doc.all_icon_palettes()])
+        p.click_element(f"{row} .hx-combo")
+        p.wait("!!document.querySelector('.hx-menu')")
+        got = p.eval("[...document.querySelectorAll('.hx-menu .hx-menu-label')].map(e => e.textContent)")
+        self.assertEqual(got, names)
+        self.menu_item(names[1])
+        p.wait(f"document.querySelector('{row} .hx-combo-text').textContent === {json.dumps(names[1])}")
+        # Pointing at a chip names it in the status bar.
+        self.point_at(f"{row} .hx-icon-chip")
+        text = p.eval("document.querySelector('.hx-status-left').textContent")
+        first = p.eval("hexplore.iconTool.items()[0].text")
+        self.assertEqual(text, first)
+
+    def test_a_drag_stamps_as_one_undo_step(self):
+        p = self.page
+        hexes = self.mid_hexes(3)
+        p.drag([self.center(h) for h in hexes])
+        p.settle()
+        for h in hexes:
+            self.assertTrue(p.eval(f"(hexplore.map.look('{h[0]},{h[1]}').i || []).length") > 0, h)
+        self.assertEqual(self.undo_label(), "Stamp icon")
+        self.assertEqual(p.eval("hexplore.mapInfo.undo"), "Stamp icon")
+        p.key("Ctrl+z")
+        p.settle()
+        for h in hexes:
+            self.assertFalse(p.eval(f"(hexplore.map.look('{h[0]},{h[1]}').i || []).length"), h)
+
+    def test_shift_click_removes_an_icon(self):
+        p = self.page
+        h = self.mid_hexes(1)[0]
+        p.click(*self.center(h))
+        p.settle()
+        self.assertEqual(p.eval(f"hexplore.map.look('{h[0]},{h[1]}').i.length"), 1)
+        p.click(*self.center(h), mods=8)   # Shift
+        p.settle()
+        self.assertFalse(p.eval(f"(hexplore.map.look('{h[0]},{h[1]}').i || []).length"))
+        self.assertEqual(self.undo_label(), "Remove icon")
+
+    def test_a_drop_from_the_strip_places_freely(self):
+        p = self.page
+        h = self.mid_hexes(1)[0]
+        cx, cy = self.center(h)
+        size = p.eval("hexplore.map.size")
+        chip = self.rect(".hx-tool-row[data-tool=stamp] .hx-icon-chip[data-icon=p_square]")
+        box = p.map_box()
+        sx, sy = chip[0] + chip[2] / 2, chip[1] + chip[3] / 2
+        tx, ty = box[0] + cx + size * 0.3, box[1] + cy - size * 0.2
+        p.move(sx, sy, origin=(0, 0))
+        p.press(sx, sy, origin=(0, 0))
+        for k in range(1, 8):
+            p.move(sx + (tx - sx) * k / 7, sy + (ty - sy) * k / 7, buttons=1, origin=(0, 0))
+        p.release_mouse(tx, ty, origin=(0, 0))
+        p.settle()
+        icon = self.on_engine(lambda e: e.doc.cells[h].icons[-1])
+        self.assertEqual(icon.link, "p_square")
+        self.assertAlmostEqual(icon.x, 0.3, places=1)
+        self.assertAlmostEqual(icon.y, -0.2, places=1)
+        self.assertEqual(self.undo_label(), "Drop icon")
+        # A drag that isn't a click doesn't pick the icon.
+        self.assertEqual(p.eval("hexplore.iconTool.strip.stamp"), "p_star")
+
+    def test_the_outline_with_and_without_shift(self):
+        p = self.page
+        h = self.mid_hexes(1)[0]
+        p.move(*self.center(h))
+        p.settle()
+        accent = p.eval("getComputedStyle(document.documentElement).getPropertyValue('--hx-accent').trim()")
+        self.assertTrue(close_colors(self.outline_pixel(h), accent, 40), (self.outline_pixel(h), accent))
+        p._modifier("Shift", True, 8)
+        p.settle()
+        self.assertTrue(close_colors(self.outline_pixel(h), "#ff8a80", 40), self.outline_pixel(h))
+        p._modifier("Shift", False, 0)
+        p.settle()
+        self.assertTrue(close_colors(self.outline_pixel(h), accent, 40))
+
+    def test_shift_wheel_picks_the_next_icon(self):
+        p = self.page
+        items = p.eval("hexplore.iconTool.items().map(i => i.id)")
+        i = items.index("p_star")
+        x, y = self.center(self.mid_hexes(1)[0])
+        p.wheel(x, y, 120, mods=8)
+        p.wait(f"hexplore.iconTool.strip.stamp === {json.dumps(items[(i + 1) % len(items)])}")
+        text = p.eval("hexplore.iconTool.items()[%d].text" % ((i + 1) % len(items)))
+        self.assertEqual(p.eval("document.querySelector('.hx-status-left').textContent"), text)
+
+    def test_its_key_in_both_layouts(self):
+        """`3` picks the Icon Tool (Southpaw `8`), from any tool."""
+        p = self.page
+        p.key("1")
+        p.wait("hexplore.frame.tool === 'select'")
+        p.key("3")
+        p.wait("hexplore.frame.tool === 'stamp'")
+        self.on_engine(lambda e: e.settings.set("shortcut_layout", "southpaw"))
+        self.open_screen()
+        p = self.page
+        p.key("8")
+        p.wait("hexplore.frame.tool === 'stamp'")
+
+    def test_clicking_a_chip_picks_it(self):
+        p = self.page
+        p.click_element(".hx-tool-row[data-tool=stamp] .hx-icon-chip[data-icon=p_circle]")
+        p.wait("hexplore.iconTool.strip.stamp === 'p_circle'")
+        h = self.mid_hexes(1)[0]
+        p.click(*self.center(h))
+        p.settle()
+        self.assertEqual(self.on_engine(lambda e: e.doc.cells[h].icons[-1].link), "p_circle")
 
 
 if __name__ == "__main__":

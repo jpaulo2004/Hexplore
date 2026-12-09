@@ -17,11 +17,11 @@ import { Pictures } from "./pictures.js";
 import { follow } from "./floating.js";
 
 export const SLOT = 24;            // a chip's side, px (the old strip's px(24))
-const BIG = 26;                    // the swatch in use, at the row's end (px(26))
+export const BIG = 26;                    // the swatch in use, at the row's end (px(26))
 const RADIUS = 0.42, IN_RING = 0.32;
-const GAP = 2;
+export const GAP = 2;
 
-function hexPath(g, cx, cy, r) {
+export function hexPath(g, cx, cy, r) {
   g.beginPath();
   for (let i = 0; i < 6; i++) {
     const a = (60 * i - 30) * Math.PI / 180;
@@ -33,7 +33,7 @@ function hexPath(g, cx, cy, r) {
 }
 
 // The pointy hexagon of radius 1, for the patterns' clip (icons.js asks the map).
-function unitHex(clip) {
+export function unitHex(clip) {
   const p = new Path2D();
   for (let i = 0; i < 6; i++) {
     const a = (60 * i - 30) * Math.PI / 180;
@@ -44,25 +44,34 @@ function unitHex(clip) {
   return p;
 }
 
-export class SwatchTool {
-  // ctx: {frame, link, map, iconLayer, ask(op, args), themeId(), note(text)}
-  constructor(ctx) {
-    this.ctx = ctx;
-    this.frame = ctx.frame;
-    this.map = ctx.map;
-    this.strip = null;      // the engine's: {palettes, active, items}
-    this.paint = null;      // the engine's: {fill, link, color}
-    this.chips = new Map(); // key -> canvas, drawn once
-    this.drawn = 0;         // chips drawn, for the perf rows and the tests
-    this.pictures = new Pictures(() => this.photosCame());
-    this.buildRow();
+// A tool's options row (12.16; 13.01 shares it with the Icon Tool and the Route Tool):
+// a palette picker, then the strip of the palette's items, scrolling sideways with
+// arrows when they don't all fit. The tool adds what follows (the item in use).
+// Icons drawn on a chip (a canvas `g` scaled by dpr) with the map's icon code: each
+// [id, color] of the icon table at cx, cy, on a pointy hex of radius r (patterns cut
+// to it).
+export function chipIcons(layer, g, icons, cx, cy, r, dpr) {
+  const map = layer.map;
+  const saved = { wt: map.wt, hexShape: map.hexShape };
+  map.wt = { dpr, rect: [0, 0, 0, 0] };
+  map.hexShape = (clip) => unitHex(clip);
+  try {
+    for (const [id, color] of icons) {
+      const d = layer.table.get(id);
+      if (d) layer.drawIcon(g, d, id, cx, cy, r, color, 1, 1);
+    }
+  } finally {
+    map.wt = saved.wt;
+    map.hexShape = saved.hexShape;
+    g.setTransform(dpr, 0, 0, dpr, 0, 0);
   }
+}
 
-  // ------------------------------------------------------------ the options row
-  buildRow() {
-    const tips = this.frame.tips;
+export class StripRow {
+  constructor(frame, pickerTip, onPicker) {
+    this.frame = frame;
+    const tips = frame.tips;
     const row = this.row = document.createElement("div");
-    row.className = "hx-swatch-row";
     // The palette picker: a dropdown of the palettes.
     const pick = this.picker = document.createElement("button");
     pick.type = "button";
@@ -70,8 +79,8 @@ export class SwatchTool {
     this.pickerName = document.createElement("span");
     this.pickerName.className = "hx-combo-text";
     pick.append(this.pickerName, uiIcon("ttk-combo-arrow"));
-    pick.addEventListener("click", () => this.openPicker());
-    tips.add(pick, "The palette the strip shows");
+    pick.addEventListener("click", () => onPicker());
+    tips.add(pick, pickerTip);
     // The strip, with its arrows when it scrolls.
     const strip = this.stripEl = document.createElement("div");
     strip.className = "hx-strip";
@@ -89,12 +98,7 @@ export class SwatchTool {
     }, { passive: false });
     this.track.addEventListener("scroll", () => this.arrows());
     new ResizeObserver(() => this.arrows()).observe(this.track);
-    // The swatch in use.
-    this.current = document.createElement("span");
-    this.current.className = "hx-current-swatch";
-    tips.add(this.current, "The color the Swatch Tool paints with");
-    row.append(pick, strip, this.current);
-    this.frame.addToolRow("paint", row);
+    row.append(pick, strip);
   }
 
   arrow(icon, dir) {
@@ -120,15 +124,67 @@ export class SwatchTool {
     this.rightArrow.classList.toggle("hx-hidden", !need);
   }
 
-  openPicker() {
-    if (!this.strip) return;
+  setName(name) {
+    this.pickerName.textContent = name;
+  }
+
+  // The picker's menu: the palettes, the one on show ticked.
+  popup(palettes, active, onPick) {
     const menu = this.frame.menubar;
     const r = this.picker.getBoundingClientRect();
     menu.close();
-    menu.popup(this.strip.palettes.map(([id, name]) => ({
-      label: name, radio: () => this.strip.active === id,
-      run: () => this.ctx.ask("palette", { id }),
+    menu.popup(palettes.map(([id, name]) => ({
+      label: name, radio: () => active === id, run: () => onPick(id),
     })), r.left, r.bottom, null);
+  }
+
+  // Bring item i into view (Shift+wheel).
+  show(i) {
+    const el = this.inner.children[i];
+    if (el) el.scrollIntoView({ block: "nearest", inline: "nearest" });
+  }
+}
+
+export class SwatchTool {
+  // ctx: {frame, link, map, iconLayer, ask(op, args), themeId(), note(text)}
+  constructor(ctx) {
+    this.ctx = ctx;
+    this.frame = ctx.frame;
+    this.map = ctx.map;
+    this.strip = null;      // the engine's: {palettes, active, items}
+    this.paint = null;      // the engine's: {fill, link, color}
+    this.chips = new Map(); // key -> canvas, drawn once
+    this.drawn = 0;         // chips drawn, for the perf rows and the tests
+    this.pictures = new Pictures(() => this.photosCame());
+    this.buildRow();
+  }
+
+  // ------------------------------------------------------------ the options row
+  buildRow() {
+    const tips = this.frame.tips;
+    this.stripRow = new StripRow(this.frame, "The palette the strip shows",
+      () => this.openPicker());
+    this.row = this.stripRow.row;
+    this.row.classList.add("hx-swatch-row");
+    this.picker = this.stripRow.picker;
+    this.pickerName = this.stripRow.pickerName;
+    this.track = this.stripRow.track;
+    this.inner = this.stripRow.inner;
+    // The swatch in use.
+    this.current = document.createElement("span");
+    this.current.className = "hx-current-swatch";
+    tips.add(this.current, "The color the Swatch Tool paints with");
+    this.row.append(this.current);
+    this.frame.addToolRow("paint", this.row);
+  }
+
+  arrows() {
+    this.stripRow.arrows();
+  }
+
+  openPicker() {
+    if (!this.strip) return;
+    this.stripRow.popup(this.strip.palettes, this.strip.active, (id) => this.ctx.ask("palette", { id }));
   }
 
   // ------------------------------------------------------------ the engine's
@@ -156,7 +212,7 @@ export class SwatchTool {
     const s = this.strip;
     if (!s) return;
     const pal = s.palettes.find(([id]) => id === s.active);
-    this.pickerName.textContent = pal ? pal[1] : "";
+    this.stripRow.setName(pal ? pal[1] : "");
     const els = [];
     s.items.forEach((it, i) => {
       const el = document.createElement("div");
@@ -241,21 +297,7 @@ export class SwatchTool {
 
   // The swatch's icons, with the map's icon code, on a pointy hex of radius r.
   drawIcons(g, icons, cx, cy, r, dpr) {
-    const layer = this.ctx.iconLayer;
-    const map = layer.map;
-    const saved = { wt: map.wt, hexShape: map.hexShape };
-    map.wt = { dpr, rect: [0, 0, 0, 0] };
-    map.hexShape = (clip) => unitHex(clip);
-    try {
-      for (const [id, color] of icons) {
-        const d = layer.table.get(id);
-        if (d) layer.drawIcon(g, d, id, cx, cy, r, color, 1, 1);
-      }
-    } finally {
-      map.wt = saved.wt;
-      map.hexShape = saved.hexShape;
-      g.setTransform(dpr, 0, 0, dpr, 0, 0);
-    }
+    chipIcons(this.ctx.iconLayer, g, icons, cx, cy, r, dpr);
   }
 
   photosCame() {
@@ -299,8 +341,7 @@ export class SwatchTool {
     }
     const n = (i + delta + items.length) % items.length;
     this.pick(items[n]);
-    const el = this.inner.children[n];
-    if (el) el.scrollIntoView({ block: "nearest", inline: "nearest" });
+    this.stripRow.show(n);
   }
 
   // The hover outline's color while painting.

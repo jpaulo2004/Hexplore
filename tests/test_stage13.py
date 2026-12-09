@@ -1,9 +1,12 @@
 """Stage 13: the engine's side of the new screen's tools. One class per step."""
 
 import math
+import os
+import tempfile
 import unittest
 
 import helpers  # noqa: F401
+from stage12_helpers import EngineCase
 
 
 def _pts(poly):
@@ -208,6 +211,159 @@ class Step1300BandEndsTest(unittest.TestCase):
                 text = f.read()
             self.assertTrue(re.search(r"banded = (self\._bands\[h\] = )?shadows\.bands\(", text), name)
             self.assertRegex(text, r"shadows\.band_shapes\([^)]*banded\)", name)
+
+
+def first_hexes(doc, n):
+    return list(doc.view_order)[:n]
+
+
+class Step1301IconToolTest(EngineCase, unittest.TestCase):
+    """13.01: the Icon Tool's row, stamping (a stroke as one undo step), Shift+click
+    removing, a drop from the strip placing freely, refusals leaving the map as it was,
+    and the old screen's words."""
+
+    def test_the_row_comes_with_the_snapshot(self):
+        c = self.screen()
+        snap = c.numbered[0]
+        strip = snap["iconStrip"]
+        doc = self.doc
+        names = self.on_engine(lambda e: [p.name for p in e.doc.all_icon_palettes()])
+        self.assertEqual([n for _id, n in strip["palettes"]], names)
+        self.assertEqual(strip["active"], self.on_engine(lambda e: e.doc.active_icon_palette))
+        self.assertEqual(strip["stamp"], "p_star")
+        self.assertTrue(strip["items"])
+        for it in strip["items"]:
+            self.assertIn(it["ref"], snap["icons"])   # the chip's icon came with it
+        from hexmap.tool_words import icon_text
+        first = strip["items"][0]
+        want = self.on_engine(lambda e: icon_text(e.doc, e.doc.palette_icon(first["id"])))
+        self.assertEqual(first["text"], want)
+        del doc
+
+    def test_the_hints_are_the_old_screens(self):
+        from hexmap.ui.map_view import TOOL_HINTS
+        c = self.screen()
+        hints = c.numbered[0]["hints"]
+        for tool, words in TOOL_HINTS.items():
+            if tool == "link":
+                self.assertTrue(hints[tool].startswith(words))
+                self.assertIn("between the clicks: a portal across Levels.", hints[tool])
+            else:
+                self.assertEqual(hints[tool], words)
+
+    def test_picking_a_palette_and_an_icon(self):
+        c = self.screen()
+        pals = c.numbered[0]["iconStrip"]["palettes"]
+        other = pals[1][0]
+        n = c.n
+        r = c.request("icon_palette", {"id": other})
+        self.assertTrue(r["ok"])
+        got = [m for m in c.since(n) if "iconStrip" in m]
+        self.assertTrue(got)
+        self.assertEqual(got[-1]["iconStrip"]["active"], other)
+        self.assertNotIn("looks", got[-1])   # only the strip changed
+        iid = got[-1]["iconStrip"]["items"][0]["id"]
+        n = c.n
+        r = c.request("stamp_icon", {"id": iid})
+        self.assertTrue(r["ok"])
+        got = [m for m in c.since(n) if "iconStrip" in m]
+        self.assertEqual(got[-1]["iconStrip"]["stamp"], iid)
+        r = c.request("stamp_icon", {"id": "nope"})
+        self.assertFalse(r["ok"])
+
+    def test_a_stroke_is_one_undo_step(self):
+        c = self.screen()
+        hexes = self.on_engine(lambda e: first_hexes(e.doc, 4))
+        r = c.request("stroke.begin", {"h": list(hexes[0]), "tool": "stamp"})
+        self.assertTrue(r["ok"], r)
+        for h in hexes[1:3]:
+            c.request("stroke.hex", {"h": list(h)})
+        c.request("stroke.hex", {"h": list(hexes[2])})   # the same hex again: once
+        c.request("stroke.end")
+
+        def icons(e):
+            return {h: [i.link for i in e.doc.cells[h].icons] for h in hexes[:3] if h in e.doc.cells}
+        got = self.on_engine(icons)
+        self.assertEqual(got, {h: ["p_star"] for h in hexes[:3]})
+        self.assertEqual(self.on_engine(lambda e: e.doc.history.undo_label()), "Stamp icon")
+        c.request("undo")
+        self.assertEqual(self.on_engine(lambda e: sum(len(e.doc.cells[h].icons)
+                                                      for h in hexes[:3] if h in e.doc.cells)), 0)
+
+    def test_shift_click_removes_the_stamped_icon_first(self):
+        c = self.screen()
+        h = self.on_engine(lambda e: first_hexes(e.doc, 1)[0])
+
+        def two(e):
+            d = e.doc
+            d.place_icon([h], d.palette_icon("p_star"))
+            other = next(i for p in d.all_icon_palettes() for i in p.icons if i.id != "p_star")
+            d.place_icon([h], other)
+            return other.id
+        other = self.on_engine(two)
+        r = c.request("unstamp", {"h": list(h)})
+        self.assertTrue(r["ok"])
+        self.assertEqual(self.on_engine(lambda e: [i.link for i in e.doc.cells[h].icons]), [other])
+        self.assertEqual(self.on_engine(lambda e: e.doc.history.undo_label()), "Remove icon")
+
+    def test_a_drop_places_freely(self):
+        c = self.screen()
+        h = self.on_engine(lambda e: first_hexes(e.doc, 1)[0])
+        r = c.request("drop_icon", {"id": "p_star", "h": list(h), "at": [0.25, -0.1]})
+        self.assertTrue(r["ok"], r)
+        icon = self.on_engine(lambda e: e.doc.cells[h].icons[-1])
+        self.assertAlmostEqual(icon.x, 0.25)
+        self.assertAlmostEqual(icon.y, -0.1)
+        self.assertEqual(self.on_engine(lambda e: e.doc.history.undo_label()), "Drop icon")
+
+    def test_refused_in_showcase_leaves_the_map(self):
+        from hexmap.modes import SHOWCASE
+        c = self.screen()
+        h = self.on_engine(lambda e: first_hexes(e.doc, 1)[0])
+        before = self.on_engine(lambda e: e.doc.cells.get(h) and len(e.doc.cells[h].icons))
+
+        def showcase(e):
+            for s in e.screens.values():
+                s.mode = SHOWCASE
+        self.on_engine(showcase)
+        r = c.request("stroke.begin", {"h": list(h), "tool": "stamp"})
+        self.assertFalse(r["ok"])
+        self.assertEqual(r.get("blocked"), "icons")
+        c.request("stroke.end")
+        self.assertEqual(self.on_engine(lambda e: e.doc.cells.get(h) and len(e.doc.cells[h].icons)),
+                         before)
+
+    def test_no_icon_to_stamp(self):
+        c = self.screen()
+        h = self.on_engine(lambda e: first_hexes(e.doc, 1)[0])
+
+        def gone(e):
+            for s in e.screens.values():
+                s.stamp_icon = "gone"
+        self.on_engine(gone)
+        r = c.request("stroke.begin", {"h": list(h), "tool": "stamp"})
+        self.assertFalse(r["ok"])
+        self.assertEqual(r["error"], "Choose an icon in the Icon Tool's strip first.")
+
+    def test_the_map_opens_in_the_old_screen(self):
+        """A map stamped by the new screen saves and opens in the old one with nothing
+        lost (storage both ways)."""
+        from hexmap import storage
+        from hexmap.model import Document, starter_library
+        c = self.screen()
+        hexes = self.on_engine(lambda e: first_hexes(e.doc, 3))
+        c.request("stroke.begin", {"h": list(hexes[0]), "tool": "stamp"})
+        c.request("stroke.hex", {"h": list(hexes[2])})
+        c.request("stroke.end")
+        c.request("drop_icon", {"id": "p_star", "h": list(hexes[1]), "at": [0.3, 0.1]})
+        path = os.path.join(tempfile.mkdtemp(), "m.hexmap")
+        self.on_engine(lambda e: e.save(path))
+        data, _notice = storage.read_map(path)
+        d = Document(starter_library())
+        d.load(data)
+        for h in hexes:
+            self.assertEqual([i.link for i in d.cells[h].icons],
+                             self.on_engine(lambda e, h=h: [i.link for i in e.doc.cells[h].icons]))
 
 
 if __name__ == "__main__":

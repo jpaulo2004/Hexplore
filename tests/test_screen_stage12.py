@@ -1339,9 +1339,10 @@ class Step1210FrameTest(FrameCase):
         self.assertEqual(self.css(".hx-toolbar", "background-color"), rgb(theme["toolbar"]))
         self.assertEqual(self.css(".hx-status", "color"), rgb(theme["muted"]))
         self.assertEqual(self.css(".hx-menubar", "background-color"), rgb(theme["toolbar"]))
-        # The tools of Stage 12, Select chosen; its options row; Undo and Redo.
+        # The tools built so far (Stage 13 adds its own, TOOLS_BUILT), Select chosen; its
+        # options row; Undo and Redo.
         self.assertEqual(p.eval("[...document.querySelectorAll('.hx-tools button')].map(b => b.textContent)"),
-                         ["Select", "Swatches"])
+                         TOOLS_BUILT)
         self.assertEqual(p.eval("document.querySelector('.hx-toolbutton.hx-selected').textContent"),
                          "Select")
         self.assertEqual(p.eval("document.querySelector('.hx-tool-row:not(.hx-hidden)').textContent"),
@@ -2005,6 +2006,11 @@ ORTHODOX_KEYS = {"tool.select": "1", "tool.paint": "2", "view.labels": "c", "vie
                  "level.up": "x", "level.ghost": "g", "scale.up": "b", "edit.undo": "Ctrl+z",
                  "edit.redo": "Ctrl+y", "file.save": "Ctrl+s", "file.save_as": "Ctrl+Shift+s",
                  "edit.clear_selection": "Escape"}
+# What Stage 13 builds, step by step (13.01 on): the toolbar's tools, and the commands
+# that now do something (their keys are tested in test_screen_stage13).
+TOOLS_BUILT = ["Select", "Swatches", "Icons"]
+COMMANDS_BUILT_LATER = {"tool.stamp"}
+
 SOUTHPAW_KEYS = dict(ORTHODOX_KEYS, **{
     "tool.select": "0", "tool.paint": "9", "view.labels": "comma", "view.gaps": "m",
     "view.fit": "j", "view.pan_left": "Alt+k", "view.pan_right": "Alt+semicolon",
@@ -2024,6 +2030,8 @@ class Step1212OrthodoxTest(ShortcutsCase):
                           ("w", "tool.path"), ("e", "tool.link"), ("F1", "mode.paint"),
                           ("F2", "mode.annotate"), ("F3", "mode.showcase"), ("Tab", "mode.next"),
                           ("Ctrl+f", "find.focus"), ("Ctrl+e", "file.export")):
+            if cid in COMMANDS_BUILT_LATER:
+                continue   # built in Stage 13: tested there
             self.assertEqual(self.press(spec), (cid, False), spec)
         self.assertEqual(p.eval("hexplore.frame.tool"), "select")
         self.assertFalse(p.eval("hexplore.frame.menubar.isOpen()"))

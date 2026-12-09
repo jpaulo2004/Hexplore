@@ -75,7 +75,8 @@ from .image_tiles import ImageTiles
 from .swatch_strip import SwatchStrip, draw_special, special_color, swatch_text
 from .icon_images import APP_ICON_SIZES, ICON_DIR, scale_of
 from .smooth import hex_image
-from .map_view import MAX_SIZE, MIN_SIZE, TOOL_HINTS, TOOL_NAMES, TOOLS, MapView
+from .map_view import MAX_SIZE, MIN_SIZE, TOOL_NAMES, TOOLS, MapView
+from ..tool_words import tool_hint
 from .tag_panel import PriorityPanel, TagPanel
 from ..colors import LINE, NEIGH, RANGE
 from .theme import IS_MAC
@@ -2461,13 +2462,9 @@ class HexMapApp:
 
     def tool_hint(self, tool):
         """The status bar's hint for a tool, with the Level keys as they are now."""
-        hint = TOOL_HINTS.get(tool, "")
-        if tool == "link":
-            keys = " / ".join(k for k in (self.shortcut_text("level.down"),
-                                          self.shortcut_text("level.up")) if k)
-            hint += (f" {keys} between the clicks: a portal across Levels." if keys else
-                     " Change Level between the clicks for a portal across Levels.")
-        return hint
+        keys = " / ".join(k for k in (self.shortcut_text("level.down"),
+                                      self.shortcut_text("level.up")) if k)
+        return tool_hint(tool, keys)
 
     def update_title(self):
         where = ", ".join(x for x in (self.level_name(),
