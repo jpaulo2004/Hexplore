@@ -665,6 +665,189 @@ class Step1304RouteToolTest(ToolCase):
         self.assertAlmostEqual(p.eval("hexplore.map.ox"), ox + 40, delta=1)
 
 
+def css_color(c):
+    """'rgb(255, 138, 128)' as '#ff8a80'."""
+    return "#%02x%02x%02x" % tuple(int(v) for v in c[c.index("(") + 1:c.index(")")].split(",")[:3])
+
+
+class Step1305EraseTest(ToolCase):
+    """13.05: Erase: its row on one line with four chips lit by the keys held, the hover
+    outline by the keys, a click and a drag as one undo step, Shift for icons, Alt for
+    routes (the route lit in the erase salmon; a click deletes it, a drag its sections;
+    Alt+click doesn't dive), Make inherited icons permanent?"""
+
+    tool_key = "q"
+    tool = "erase"
+    BITS = {"Alt": 1, "Ctrl": 2, "Shift": 8}
+
+    def hold(self, *keys):
+        """Hold these keys down (in order); gives the CDP modifier bits."""
+        bits = 0
+        for k in keys:
+            bits |= self.BITS[k]
+            self.page._modifier(k, True, bits)
+        return bits
+
+    def let_go(self, *keys):
+        bits = sum(self.BITS[k] for k in keys)
+        for k in reversed(keys):
+            bits &= ~self.BITS[k]
+            self.page._modifier(k, False, bits)
+
+    def lit(self):
+        return self.page.eval("[...document.querySelectorAll('.hx-erase-chip.hx-lit')].map(c => [c.textContent, getComputedStyle(c).backgroundColor])")
+
+    def test_the_row_on_one_line(self):
+        from hexmap.tool_words import KEEP_TEXT, KEYS
+        p = self.page
+        row = ".hx-tool-row[data-tool=erase]"
+        self.assertFalse(p.eval(f"document.querySelector('{row}').classList.contains('hx-hidden')"))
+        self.assertEqual(p.eval(f"[...document.querySelectorAll('{row} .hx-erase-chip')].map(c => c.textContent)"),
+                         ["Paint", "Icons", "Routes", "& everything else"])
+        self.assertEqual(p.eval(f"document.querySelector('{row} .hx-erase-keys').textContent"), KEYS)
+        box = f"{row} .hx-erase-keep"
+        self.assertEqual(p.eval(f"document.querySelector('{box}').textContent"), KEEP_TEXT)
+        self.assertEqual(p.eval(f"document.querySelector('{box}').getAttribute('aria-checked')"), "true")
+        # One line: the box's words are one line high; the box comes after the keys line.
+        r_text = p.eval(f"(() => {{ const r = document.querySelector('{box} span:last-child').getBoundingClientRect(); return [r.height]; }})()")
+        self.assertLess(r_text[0], 20)
+        self.assertLess(self.rect(f"{row} .hx-erase-keys")[0], self.rect(box)[0])
+        # The keys line gives way first in a narrow window: here (1,366 px, three Levels)
+        # it has no room, and the box is whole.
+        self.assertGreater(self.rect(box)[2], 150)
+
+    def test_the_chips_and_the_outline_follow_the_keys(self):
+        p = self.page
+        hexes = self.mid_hexes(1)
+        p.move(*self.center(hexes[0]))
+        p.wait("!!hexplore.map.hovered")
+        table = [((), ["Paint"], "#ff8a80"), (("Ctrl",), ["Paint"], "#ff8a80"),
+                 (("Shift",), ["Icons"], "#ffb74d"), (("Ctrl", "Shift"), ["Icons"], "#ffb74d"),
+                 (("Alt",), ["Routes"], None), (("Shift", "Alt"), ["Routes"], None),
+                 (("Ctrl", "Alt"), ["Paint", "Icons"], "#ff5252"),
+                 (("Ctrl", "Shift", "Alt"), ["Paint", "Icons", "Routes", "& everything else"], "#ffffff")]
+        for keys, chips, outline in table:
+            self.hold(*keys)
+            p.wait(f"[...document.querySelectorAll('.hx-erase-chip.hx-lit')].length === {len(chips)}")
+            got = self.lit()
+            self.assertEqual([n for n, _c in got], chips, keys)
+            self.assertEqual(p.eval("hexplore.hover.outlineColor()"), outline, keys)
+            if outline:
+                self.assertTrue(all(close_colors(css_color(c), outline, 2) for _n, c in got), (keys, got))
+            self.let_go(*keys)
+        p.wait("[...document.querySelectorAll('.hx-erase-chip.hx-lit')].length === 1")
+        # The pointer: a dotted box.
+        self.assertIn("url(", p.eval("getComputedStyle(hexplore.map.el).cursor"))
+
+    def test_a_drag_is_one_undo_step(self):
+        p = self.page
+        hexes = self.mid_hexes(3)
+        fill = self.on_engine(lambda e: e.doc.palette(e.doc.active_palette).swatches[0].fill)
+
+        def paint(e):
+            for h in hexes:
+                e.doc.set_paint(h, fill)
+            e.doc.seal_history()
+        self.on_engine(paint)
+        p.settle()
+        undo = self.on_engine(lambda e: len(e.doc.history.undo_stack))
+        p.drag([self.center(h) for h in hexes])
+        p.settle()
+        self.assertEqual(self.on_engine(lambda e: [e.doc.cells[h].paint if h in e.doc.cells else None for h in hexes]),
+                         [None, None, None])
+        self.assertEqual(self.on_engine(lambda e: len(e.doc.history.undo_stack)), undo + 1)
+        self.assertEqual(self.undo_label(), "Erase")
+
+    def test_shift_takes_the_hexs_own_icons(self):
+        p = self.page
+        h = self.mid_hexes(1)[0]
+        fill = self.on_engine(lambda e: e.doc.palette(e.doc.active_palette).swatches[0].fill)
+
+        def stamp(e):
+            e.doc.set_paint(h, fill)
+            e.doc.place_icon([h], e.doc.palette_icon("p_star"))
+            e.doc.seal_history()
+        self.on_engine(stamp)
+        p.settle()
+        bits = self.hold("Shift")
+        x, y = self.center(h)
+        p.move(x, y, mods=bits)
+        p.press(x, y, mods=bits)
+        p.release_mouse(x, y, mods=bits)
+        self.let_go("Shift")
+        p.settle()
+        self.assertEqual(self.on_engine(lambda e: (len(e.doc.cells[h].icons), e.doc.cells[h].paint)), (0, fill))
+        self.assertEqual(self.undo_label(), "Erase icons")
+
+    def test_alt_lights_a_route_and_a_click_deletes_it(self):
+        p = self.page
+        hexes = self.mid_hexes(4)
+        pid = self.on_engine(lambda e: e.doc.draw_path("through", hexes, "ps_road"))
+        sheet = self.on_engine(lambda e: e.doc.sheet.key)
+        p.settle()
+        bits = self.hold("Alt")
+        (ax, ay), (bx, by) = self.center(hexes[1]), self.center(hexes[2])
+        x, y = ax + (bx - ax) * 0.3, ay + (by - ay) * 0.3
+        p.move(x, y, mods=bits)
+        p.wait(f"hexplore.routeTool.lit && hexplore.routeTool.lit.id === {json.dumps(pid)}")
+        self.assertEqual(p.eval("hexplore.routeTool.lit.color"), "#ff8a80")
+        self.assertIsNone(p.eval("hexplore.hover.outlineColor()"))
+        p.press(x, y, mods=bits)
+        p.release_mouse(x, y, mods=bits)
+        p.settle()
+        self.assertNotIn(pid, self.on_engine(lambda e: set(e.doc.paths)))
+        self.assertEqual(self.undo_label(), "Delete route")
+        # Alt+click didn't show the next smaller Scale.
+        self.assertEqual(self.on_engine(lambda e: e.doc.sheet.key), sheet)
+        self.let_go("Alt")
+        p.wait("!hexplore.routeTool.lit")
+
+    def test_alt_drag_erases_the_sections_crossed(self):
+        p = self.page
+        hexes = self.mid_hexes(4)
+        pid = self.on_engine(lambda e: e.doc.draw_path("through", hexes, "ps_road"))
+        p.settle()
+        (ax, ay), (bx, by) = self.center(hexes[1]), self.center(hexes[2])
+        mx, my = (ax + bx) / 2, (ay + by) / 2
+        size = p.eval("hexplore.map.size")
+        bits = self.hold("Alt")
+        tiles = p.eval("[hexplore.map.stats.tiles, hexplore.map.stats.regions]")
+        p.move(mx, my - size, mods=bits)
+        p.press(mx, my - size, mods=bits)
+        p.move(mx, my, buttons=1, mods=bits)
+        p.move(mx, my + size, buttons=1, mods=bits)
+        # The section crossed is marked in the erase salmon on the marks canvas.
+        p.wait("!!hexplore.eraseTool.marked && hexplore.eraseTool.marked.strokes.length === 1")
+        self.assertEqual(p.eval("[hexplore.map.stats.tiles, hexplore.map.stats.regions]"), tiles)
+        p.release_mouse(mx, my + size, mods=bits)
+        self.let_go("Alt")
+        p.settle()
+        lens = self.on_engine(lambda e: sorted(len(q.points) for q in e.doc.paths.values()))
+        self.assertEqual(lens, [2, 2])
+        self.assertEqual(self.undo_label(), "Erase route sections")
+        self.assertFalse(p.eval("!!hexplore.eraseTool.marked"))
+
+    def test_make_inherited_icons_permanent(self):
+        from hexmap.tool_words import LEGEND_TIPS
+        p = self.page
+        box = ".hx-erase-keep"
+        p.click_element(box)
+        p.wait(f"document.querySelector('{box}').getAttribute('aria-checked') === 'false'")
+        self.assertFalse(self.on_engine(lambda e: e.settings.get("keep_inherited_icons")))
+        # The lit Icons chip's tooltip says inherited icons go too.
+        self.hold("Shift")
+        p.wait("hexplore.eraseTool.mode().icons")
+        self.assertEqual(p.eval("document.querySelector('.hx-erase-chip[data-chip=Icons]').hxTip()"),
+                         LEGEND_TIPS["Icons+"])
+        self.let_go("Shift")
+        p.wait("!hexplore.eraseTool.mode().icons")
+        self.assertEqual(p.eval("document.querySelector('.hx-erase-chip[data-chip=Icons]').hxTip()"),
+                         LEGEND_TIPS["Icons"])
+        p.click_element(box)
+        p.wait(f"document.querySelector('{box}').getAttribute('aria-checked') === 'true'")
+        self.assertTrue(self.on_engine(lambda e: e.settings.get("keep_inherited_icons")))
+
+
 class Step1302LandmarksTest(ToolCase):
     """13.02: the landmark palettes in the Icon Tool, their chips on a light hex, a
     landmark stamped and drawn, on pointy-top and flat-top maps."""

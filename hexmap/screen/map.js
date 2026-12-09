@@ -375,8 +375,9 @@ export class MapView {
   setupInput() {
     const el = this.el;
     el.addEventListener("pointerdown", (e) => {
-      if (e.button === 0 && e.altKey) {
-        // Alt+click (Option+click on macOS): the next smaller Scale at that hex.
+      if (e.button === 0 && e.altKey && !(this.altPicks && this.altPicks())) {
+        // Alt+click (Option+click on macOS): the next smaller Scale at that hex; not with
+        // Erase, where Alt picks what to erase (map_view, 10.09).
         const r = this.el.getBoundingClientRect();
         const h = this.hexAt(e.clientX - r.left, e.clientY - r.top);
         if (this.onDive) this.onDive(h);

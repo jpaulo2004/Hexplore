@@ -23,11 +23,15 @@ from .paths import BETWEEN, THROUGH
 from .route_palettes import DEFAULT_STYLE
 from .icons import PATTERN
 from .looks import parse_hex
-from .model import (DUPLICATE, EDIT_ICONS, EDIT_MOVE, EDIT_PATHS, MOVE, SWAP, EditBlocked,
-                    TagError)
+from .colors import ERASE
+from .model import (DUPLICATE, EDIT_ICONS, EDIT_MOVE, EDIT_PAINT, EDIT_PATHS, ERASE_ICONS,
+                    ERASE_ALL, MOVE, SWAP, EditBlocked, TagError)
+from .paths import segments
 from .photos import fill_color, is_special
-from .tool_words import (IDLE_MOVE_TEXT, MOVE_NAMES, REFUSED_DROP, TOOL_HINTS, done_text,
-                         icon_text, plan_text)
+from .tool_words import (EVERYTHING_ELSE, IDLE_MOVE_TEXT, KEEP_TEXT, KEEP_TIP, KEYS, KEYS_TIP,
+                         LEGEND_CHIPS, LEGEND_TIPS, MOVE_NAMES, REFUSED_DROP, ROUTES_ONLY,
+                         TOOL_HINTS, done_text, erase_mode, icon_text, legend_lit, plan_text,
+                         text_on)
 
 CHOOSE_ICON = "Choose an icon in the Icon Tool's strip first."   # map_view's flash
 
@@ -554,9 +558,146 @@ def op_route_restyle(engine, screen, args):
 
 
 # ------------------------------------------------------------ strokes
+# ------------------------------------------------------------ Erase (13.05)
+def keep_inherited(engine):
+    """Erase's "Make inherited icons permanent?" (11.16): the setting the old screen keeps."""
+    return bool(engine.settings.get("keep_inherited_icons"))
+
+
+def _keys(args):
+    """The modifier keys held: (Ctrl or Cmd, Alt or Option, Shift)."""
+    keys = args.get("keys") or {}
+    if not isinstance(keys, dict):
+        raise ToolError("The keys held are needed (keys).")
+    return bool(keys.get("ctrl")), bool(keys.get("alt")), bool(keys.get("shift"))
+
+
+def erase_row_of(engine):
+    """Erase's options row for the new screen (erase_legend.EraseLegend, 13.05): the four
+    chips with their tooltips, the keys line, the box, and what each of the eight key
+    combinations does (the lit chips, the undo label, the hover outline: none with Alt
+    alone, where the route under the pointer lights instead), so the row and the outline
+    follow the keys at once as they go down and up."""
+    keep = keep_inherited(engine)
+    modes = {}
+    for ctrl in (False, True):
+        for alt in (False, True):
+            for shift in (False, True):
+                parts, label, color = erase_mode(ctrl, alt, shift, keep)
+                routes = parts == ROUTES_ONLY
+                modes[f"{int(ctrl)}{int(alt)}{int(shift)}"] = {
+                    "lit": legend_lit(parts), "label": label, "color": color,
+                    "ink": text_on(color),
+                    "outline": None if routes else color, "routes": routes,
+                    "icons": ERASE_ICONS in parts or ERASE_ALL in parts}
+    return {"chips": [[name, LEGEND_TIPS[name]] for name in LEGEND_CHIPS],
+            "iconsTip": LEGEND_TIPS["Icons+"], "everything": EVERYTHING_ELSE,
+            "keys": KEYS, "keysTip": KEYS_TIP, "keep": keep, "keepText": KEEP_TEXT,
+            "keepTip": KEEP_TIP, "erase": ERASE, "modes": modes}
+
+
+def op_erase_keep(engine, screen, args):
+    """The box ticked or unticked (EraseLegend._on_keep): remembered."""
+    engine.settings.set("keep_inherited_icons", bool(args.get("on")))
+    for s in engine.screens.values():
+        s.tools_dirty = True
+
+
+def erase_hex(engine, screen, h):
+    """One hex of an Erase stroke (map_view._stroke_at): what the keys held at the press
+    take (Document.erase). Erase never grows the map."""
+    doc = engine.doc
+    if h in doc.view_set:
+        doc.erase(h, screen.stroke["erase"])
+
+
+# Erase with Alt alone (path_tool.RouteEraseGesture, 10.09): routes only; hexes stay.
+DRAG_SLOP = 4   # px, as the old gesture's
+
+
+def _section_strokes(engine, view, steps):
+    """The marked sections' lines, in the erase color over the routes (_draw): one stroke
+    per step, as wide as twice the route's reach, never under 3 px."""
+    doc = engine.doc
+    out = []
+    for p in doc.sheet_paths():
+        pts = view.path_screen(p)
+        st = doc.path_style(p.style) or MISSING_STYLE
+        w = max(3.0, 2 * route_hits.route_reach(st, view.size))
+        for step, a, b in zip(segments(p.kind, p.points), pts, pts[1:]):
+            if step in steps:
+                out.append([[round(a[0], 2), round(a[1], 2), round(b[0], 2), round(b[1], 2)],
+                            round(w, 2), ERASE, None, 3, 0])
+    return out
+
+
+def op_route_erase_begin(engine, screen, args):
+    """A press with Erase and Alt alone: where the mode allows routes to be drawn
+    (path_tool.can_draw), the gesture starts; nothing changes until it ends."""
+    if not engine.doc.allows(EDIT_PATHS):
+        raise EditBlocked(EDIT_PATHS)
+    x, y = _point(args)
+    screen.route_erase = {"view": RouteView(engine, _size(args)), "start": (x, y),
+                          "last": (x, y), "dragging": False, "steps": set(), "sent": -1}
+
+
+def op_route_erase_drag(engine, screen, args):
+    """The pointer moved (RouteEraseGesture.drag): past the slop it is a drag, and every
+    section within the click zone of the track is marked (every few pixels along it, so a
+    fast drag misses nothing). Gives the marked sections' lines when they changed."""
+    g = getattr(screen, "route_erase", None)
+    if g is None:
+        return None
+    view = g["view"]
+    x, y = _point(args)
+    if not g["dragging"]:
+        sx, sy = g["start"]
+        if ((x - sx) ** 2 + (y - sy) ** 2) ** 0.5 < DRAG_SLOP:
+            return None
+        g["dragging"] = True
+        g["steps"] |= route_hits.sections_near(view, sx, sy)
+    lx, ly = g["last"]
+    n = max(1, int(((x - lx) ** 2 + (y - ly) ** 2) ** 0.5 / 4))
+    for i in range(1, n + 1):
+        g["steps"] |= route_hits.sections_near(view, lx + (x - lx) * i / n, ly + (y - ly) * i / n)
+    g["last"] = (x, y)
+    if len(g["steps"]) == g["sent"]:
+        return {"dragging": True}
+    g["sent"] = len(g["steps"])
+    return {"dragging": True, "strokes": _section_strokes(engine, view, g["steps"])}
+
+
+def op_route_erase_end(engine, screen, args):
+    """Let go (RouteEraseGesture.drop): a drag takes the marked sections off ("Erase route
+    sections", splitting a route where a middle part goes); a click deletes the route
+    under the pointer whole. One undo step. The status bar says which."""
+    g = getattr(screen, "route_erase", None)
+    screen.route_erase = None
+    if g is None:
+        return None
+    doc = engine.doc
+    if g["dragging"]:
+        if g["steps"] and doc.cut_paths(g["steps"]):
+            return {"note": "Erase route sections", "ms": 2000}
+        return None
+    p = route_hits.route_at(g["view"], *g["start"])
+    if p is None:
+        return {"note": "No route under the pointer", "ms": 2500}
+    label = doc.path_label(p)
+    if doc.delete_path(p.id):
+        return {"note": f"Delete route: {label}", "ms": 2500}
+    return None
+
+
+def op_route_erase_cancel(engine, screen, args):
+    """Esc during the gesture: nothing goes."""
+    screen.route_erase = None
+
+
 STROKES = {
-    # tool: (undo label, edit kind, one hex)
+    # tool: (undo label, edit kind, one hex); Erase's label is its mode's
     "stamp": ("Stamp icon", EDIT_ICONS, stamp_hex),
+    "erase": ("Erase", EDIT_PAINT, erase_hex),
 }
 
 
@@ -567,6 +708,12 @@ def stroke_setup(engine, screen, tool, args):
         raise ToolError("Unknown tool.")
     label, kind, _one = STROKES[tool]
     extra = {}
+    if tool == "erase":
+        # The keys held at the press decide what the whole stroke erases.
+        parts, label, _color = erase_mode(*_keys(args), keep_inherited(engine))
+        if parts == ROUTES_ONLY:
+            raise ToolError("With Alt alone, Erase takes routes (route.erase.begin).")
+        extra["erase"] = parts
     if tool == "stamp":
         if engine.doc.palette_icon(stamp_of(engine, screen)) is None:
             raise ToolError(CHOOSE_ICON)
@@ -585,6 +732,11 @@ def stroke_hex(engine, screen, h):
 
 
 OPS = {
+    "erase_keep": op_erase_keep,
+    "route.erase.begin": op_route_erase_begin,
+    "route.erase.drag": op_route_erase_drag,
+    "route.erase.end": op_route_erase_end,
+    "route.erase.cancel": op_route_erase_cancel,
     "route_style": op_route_style,
     "route_palette": op_route_palette,
     "route_kind": op_route_kind,
@@ -613,6 +765,7 @@ def snapshot_parts(engine, screen, msg):
     msg["moveIdle"] = IDLE_MOVE_TEXT
     msg["iconStrip"] = screen.sent_icon_strip = icon_strip_of(engine, screen)
     msg["routeStrip"] = screen.sent_route_strip = route_strip_of(engine, screen)
+    msg["eraseRow"] = screen.sent_erase_row = erase_row_of(engine)
 
 
 def update_parts(engine, screen, changes, msg, theme_changed):
@@ -629,6 +782,10 @@ def update_parts(engine, screen, changes, msg, theme_changed):
         strip = route_strip_of(engine, screen)
         if strip != getattr(screen, "sent_route_strip", None):
             screen.sent_route_strip = msg["routeStrip"] = strip
+    if screen.tools_dirty or getattr(screen, "sent_erase_row", None) is None:
+        row = erase_row_of(engine)
+        if row != screen.sent_erase_row:
+            screen.sent_erase_row = msg["eraseRow"] = row
     got = hints(engine)
     if got != getattr(screen, "sent_hints", None):
         screen.sent_hints = msg["hints"] = got

@@ -36,6 +36,11 @@
 - Old tests changed: test_screen_stage12's `TOOLS_BUILT` gains "Routes" and `COMMANDS_BUILT_LATER` "tool.path".
 - Perf (10,000 hexes, 300 routes, this machine): routehover 10.1 / 10.3 ms, routepoint 4.8 / 3.1 ms (fitted / zoomed medians). perf12 waits for the routes it adds to arrive before timing, and takes them off after.
 
+## 13.05
+- Engine: Erase's modes (ERASE_MODES, ROUTES_ONLY, `erase_mode`) and the legend's words (CHIPS, TIPS, KEEP_TEXT, KEEP_TIP, KEYS, KEYS_TIP, `erased`, `text_on`) moved unchanged from ui/map_view.py and ui/erase_legend.py to tool_words.py; the old screen imports them. New: LEGEND_CHIPS / LEGEND_TIPS / `legend_lit` (four chips, the Tags chip's words in "& everything else"'s tooltip). door_tools: `eraseRow` (the chips, the keys line, the box, and all eight key combinations' modes, so the row and outline follow the keys with no round trip), `erase_keep`, `stroke.begin` with `tool: "erase"` and `keys`, `route.erase.begin` / `.drag` / `.end` / `.cancel` (RouteEraseGesture: a click deletes the route whole, a drag marks and cuts the sections crossed).
+- Screen: `erasetool.js`; the marked sections on the marks canvas; `map.altPicks` stops Alt+click diving with Erase; the lit route's color comes from `routeTool.lightColor` (white with Routes, the erase salmon with Erase and Alt alone).
+- Old tests changed: test_screen_stage12's `TOOLS_BUILT` gains "Erase" and `COMMANDS_BUILT_LATER` "tool.erase".
+
 ## Choices you might notice
 - 13.00: the white outline at the bottom right of your picture is the old screen's hover outline; the new screen's shot has no pointer over the map, so it isn't there (the only spot the difference image shows besides antialiasing).
 - 13.01: the Icon Tool stamps at each hex's own spot, as the old screen does with the left panel's "Stamp at the hex center" ticked (its start-up value); the box itself comes with the Icons section in Stage 14.
@@ -46,3 +51,4 @@
 - 13.01: the pointer over the map follows the tool in the new screen now: a pencil for the Swatch Tool (Stage 12 left the arrow), a plus for the Icon Tool.
 - 13.04: the route style strip has no + and its chips no right-click menu yet (Edit style..., Rename..., Delete): those come with Route Palettes in Stage 15, as the Swatch strip's editing does.
 - 13.04: the lit route's outline is drawn with round ends and joins at the route's width plus two of the marks' line widths, as the old screen's canvas line.
+- 13.05: Erase's row is chips, divider, keys line, then the box right after the keys line (they move left together, as the user's picture shows); the room left over is at the row's end. In a narrow window the keys line goes first, then the chips' end (the box is always whole, as S11-74 packs it). With a map of several Levels the Level control shares the toolbar: at 1,366 pixels the keys line has no room and the last chips are cut; at 1,600 everything shows but the keys line's end (its tooltip has it all).

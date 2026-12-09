@@ -19,7 +19,8 @@ import { SelectTool } from "./select.js";
 import { SwatchTool } from "./swatches.js";
 import { IconTool } from "./icontool.js";
 import { MoveTool } from "./movetool.js";
-import { RouteTool } from "./routetool.js";
+import { RouteTool, LIT } from "./routetool.js";
+import { EraseTool } from "./erasetool.js";
 import { ModKeys } from "./modkeys.js";
 import { Section, legendHex } from "./panels.js";
 import { iconsLoading } from "./uiicons.js";
@@ -104,7 +105,10 @@ map.onLeftDown = (e, x, y) => {
   else if (frame.tool === "stamp") iconTool.down(e, x, y);
   else if (frame.tool === "move") moveTool.down(e, x, y);
   else if (frame.tool === "path") routeTool.down(e, x, y);
+  else if (frame.tool === "erase") eraseTool.down(e, x, y);
 };
+// With Erase, Alt picks what to erase: Alt+click doesn't dive (10.09).
+map.altPicks = () => frame.tool === "erase";
 map.onShiftWheel = (dir) => {
   if (frame.tool === "paint") swatches.step(dir);
   else if (frame.tool === "stamp") iconTool.step(dir);
@@ -157,11 +161,22 @@ const routeTool = new RouteTool({
   frame, link, map, ask: (op, args) => ask(op, args), note: (t) => note(t), accent,
   themeId: () => (theme ? theme.id : ""),
 });
+const eraseTool = new EraseTool({
+  frame, link, map, mods, routeTool, ask: (op, args) => ask(op, args), note: (t) => note(t),
+});
+// The lit route (13.04): white with the Route Tool; the erase salmon with Erase and Alt.
+routeTool.lightColor = () => {
+  if (frame.tool === "path") return LIT;
+  if (frame.tool === "erase") return eraseTool.lightColor();
+  return null;
+};
 // The hover outline (hover inventory item 1): white with Select; the paint's color with
-// the Swatch Tool; the accent with the Icon Tool (the erase salmon with Shift held).
+// the Swatch Tool; the accent with the Icon Tool (the erase salmon with Shift held);
+// Erase's by the keys held (none with Alt alone: the route lights instead).
 hover.outlineColor = () => {
   if (frame.tool === "paint") return swatches.outlineColor() || HOVER_OUTLINE;
   if (frame.tool === "stamp") return iconTool.outlineColor();
+  if (frame.tool === "erase") return eraseTool.outlineColor();
   return HOVER_OUTLINE;
 };
 frame.on("tool", () => {
@@ -233,6 +248,7 @@ link.on("snapshot", (m) => {
   moveTool.setIdle(m.moveIdle);
   routeTool.chips.clear();
   routeTool.load(m.routeStrip);
+  eraseTool.load(m.eraseRow);
   images.load(m.images);
   map.load(m);
   routes.load(m.routes);
@@ -267,6 +283,7 @@ link.on("change", (m) => {
     if (m.theme) routeTool.chips.clear();
     routeTool.load(m.routeStrip);
   }
+  if (m.eraseRow) eraseTool.load(m.eraseRow);
   if (m.hints) frame.setHints(m.hints);
   if (m.images) {
     images.load(m.images);
@@ -336,6 +353,7 @@ commands.add("tool.paint", () => frame.setTool("paint"));
 commands.add("tool.stamp", () => frame.setTool("stamp"));
 commands.add("tool.move", () => frame.setTool("move"));
 commands.add("tool.path", () => frame.setTool("path"));
+commands.add("tool.erase", () => frame.setTool("erase"));
 commands.add("edit.undo", () => ask("undo"));
 commands.add("edit.redo", () => ask("redo"));
 commands.add("edit.clear_selection", () => clearSelection());
@@ -431,7 +449,7 @@ function clearPaint() {
 
 function clearSelection() {
   // Esc cancels a tool's gesture first (app.escape: a Move drag).
-  if (moveTool.cancel() || routeTool.cancel()) return null;
+  if (moveTool.cancel() || routeTool.cancel() || eraseTool.cancel()) return null;
   select.clear();
   return ask("selection.clear");
 }
@@ -524,7 +542,7 @@ const nextFrame = () => new Promise((r) => requestAnimationFrame(() => r()));
 
 window.hexplore = {
   link, guard, keys, commands, appWindow, messageBox, map, icons, routes, images, frame, hover,
-  select, overlays, swatches, iconTool, moveTool, routeTool, mods,
+  select, overlays, swatches, iconTool, moveTool, routeTool, eraseTool, mods,
   newMap, openMap, saveMap, quit, clearPaint,
   get mapInfo() { return mapInfo; },
   get lastNote() { return lastNote; },

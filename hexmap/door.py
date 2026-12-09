@@ -131,6 +131,9 @@ class Screen:
         self.route_draft = None
         self.sent_route_strip = None
         self.hit_cache = None
+        # Erase (13.05): its row as last sent, and an Alt gesture under way.
+        self.sent_erase_row = None
+        self.route_erase = None
         self.closing = False         # the page said goodbye (its window is closing)
 
     def permits(self, kind):

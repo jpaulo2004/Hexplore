@@ -3,7 +3,11 @@ hints, the strips' lines. No tkinter here: the old screen (ui/map_view.py, app.p
 strips) and the engine, which sends them to the new screen (13.01), read them from
 this one place."""
 
+import colorsys
 import sys
+
+from .colors import ERASE, HOVER
+from .model import ERASE_ALL, ERASE_ICONS, ERASE_INHERITED, ERASE_PAINT, ERASE_ROUTES
 
 IS_MAC = sys.platform == "darwin"   # as ui/theme.IS_MAC
 
@@ -105,3 +109,97 @@ def done_text(plan):
     lost = len(plan.overwritten)
     return f"{verb} {hexes_text(len(plan.moved))}" + (f" ({lost} overwritten)." if lost
                                                       else ".")
+
+
+# ------------------------------------------------------------ Erase (moved here in 13.05)
+# The Erase tool's modifier keys (7.09, 10.09): (Ctrl, Alt, Shift) -> what goes, the undo
+# label, and the hover outline color that shows it. Ctrl is Cmd and Alt is Option on
+# macOS. Ctrl alone and Shift with Alt change nothing; hand tags go only with
+# everything. Alt alone is routes only (ROUTES_ONLY): no hex outline, the route under the
+# pointer lit in the erase color instead (path_tool.RouteEraseGesture).
+ROUTES_ONLY = (ERASE_ROUTES,)
+ERASE_MODES = {
+    (False, False, False): ((ERASE_PAINT,), "Erase", ERASE),
+    (True, False, False): ((ERASE_PAINT,), "Erase", ERASE),
+    (False, False, True): ((ERASE_ICONS,), "Erase icons", "#ffb74d"),
+    (True, False, True): ((ERASE_ICONS,), "Erase icons", "#ffb74d"),
+    (False, True, False): (ROUTES_ONLY, "Delete route", ERASE),
+    (False, True, True): (ROUTES_ONLY, "Delete route", ERASE),
+    (True, True, False): ((ERASE_PAINT, ERASE_ICONS), "Erase paint and icons", "#ff5252"),
+    (True, True, True): ((ERASE_ALL, ERASE_ROUTES), "Erase everything", HOVER),
+}
+
+
+def erase_mode(ctrl, alt, shift, keep_inherited=True):
+    """Erase's (parts, undo label, hover color) for the keys held (map_view.erase_mode).
+    With "Make inherited icons permanent?" unticked (11.16), the icon keys take the
+    icons the hex inherits too (ERASE_INHERITED)."""
+    parts, label, color = ERASE_MODES[(bool(ctrl), bool(alt), bool(shift))]
+    if (ERASE_ICONS in parts or ERASE_ALL in parts) and not keep_inherited:
+        parts = parts + (ERASE_INHERITED,)
+    return parts, label, color
+
+
+# Erase's legend (erase_legend.py, 9.03, 10.09): the parts of a hex a click can take, the
+# routes, then one chip for everything only Ctrl+Shift+Alt takes. Hand tags go only with
+# everything; the tags a color, icon or route brings go with it.
+EVERYTHING_ELSE = "& everything else"
+CHIPS = ("Paint", "Icons", "Tags", "Routes", EVERYTHING_ELSE)
+TIPS = {"Paint": "Its hand paint, with the tags and icons its color brings",
+        "Icons": "Its own icons, with the tags they bring",
+        "Icons+": ("Its own icons, with the tags they bring, and the icons its tags, swatch "
+                   "and routes give it: those on this hex only (its tags, swatch and color "
+                   "stay)"),
+        "Tags": (f"The tags added to it by hand: only with {MULTI}+Shift+{ALT}. Tags a color, "
+                 "icon or route brings go with it (rule tags come back while a rule "
+                 "matches)"),
+        "Routes": (f"{ALT}: click a route to delete it whole, drag to erase the sections you "
+                   f"cross; hexes stay. {MULTI}+Shift+{ALT}: every route touching an erased "
+                   "hex, whole"),
+        EVERYTHING_ELSE: (f"Name and notes, fields, the attachment, Keep and Block, and portals "
+                          f"(from both ends): only with {MULTI}+Shift+{ALT}")}
+KEEP_TEXT = "Make inherited icons permanent?"   # 11.16
+KEEP_TIP = ("Ticked, Erase's icon keys leave the icons a hex gets from its tags, swatch and "
+            "routes; unticked, they take those off that hex too")
+KEYS = (f"Shift: icons  {ALT}: routes (click whole, drag sections)  {MULTI}+{ALT}: paint "
+        f"and icons  {MULTI}+Shift+{ALT}: everything")
+KEYS_TIP = "Hold these keys while you click to choose what Erase takes"
+
+
+DARK_TEXT, LIGHT_TEXT = "#15171c", "#f2efe6"
+
+
+def text_on(color):
+    """Dark or light text, whichever reads better on `color` (a lit chip)."""
+    r, g, b = (int(color[i:i + 2], 16) / 255.0 for i in (1, 3, 5))
+    return DARK_TEXT if colorsys.rgb_to_hls(r, g, b)[1] > 0.55 else LIGHT_TEXT
+
+
+def erased(parts):
+    """The chips the mode's `parts` light."""
+    if ERASE_ALL in parts:
+        return list(CHIPS)
+    return [name for name, p in (("Paint", ERASE_PAINT), ("Icons", ERASE_ICONS),
+                                 ("Routes", ERASE_ROUTES)) if p in parts]
+
+
+# The new screen's legend (13.05, the user's picture: "removing the tag thing"): four
+# chips, no Tags chip. What each key takes doesn't change: hand tags still go only with
+# Ctrl+Shift+Alt, which lights all four, and the Tags chip's words about tags move into
+# "& everything else"'s tooltip.
+LEGEND_CHIPS = ("Paint", "Icons", "Routes", EVERYTHING_ELSE)
+LEGEND_TIPS = {
+    "Paint": TIPS["Paint"],
+    "Icons": TIPS["Icons"],
+    "Icons+": TIPS["Icons+"],
+    "Routes": TIPS["Routes"],
+    EVERYTHING_ELSE: (f"The tags added to it by hand, name and notes, fields, the attachment, "
+                      f"Keep and Block, and portals (from both ends): only with "
+                      f"{MULTI}+Shift+{ALT}. Tags a color, icon or route brings go with it "
+                      "(rule tags come back while a rule matches)"),
+}
+
+
+def legend_lit(parts):
+    """The new screen's chips the mode's `parts` light."""
+    return [name for name in erased(parts) if name in LEGEND_CHIPS]

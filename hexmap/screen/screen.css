@@ -239,6 +239,15 @@ body.hx-dragging-icon, body.hx-dragging-icon * { cursor: cell !important; }
 .hx-row-sep { flex: none; align-self: stretch; width: 1px; margin: 2px 0 2px 6px;
   background: var(--hx-borders); }
 .hx-route-kinds { flex: none; display: flex; gap: 8px; }
+/* Erase's row (13.05): four chips, a divider, the keys line (it gives way first: it
+   shrinks a thousand times faster than the chips), and the box on one line. */
+.hx-erase-row { flex: 1; min-width: 0; display: flex; align-items: center; gap: 0; overflow: hidden; }
+.hx-erase-chips { flex: 0 1 auto; min-width: 0; display: flex; gap: 3px; overflow: hidden; }
+.hx-erase-chip { flex: none; padding: 1px 6px; font-size: 12px; line-height: 16px; white-space: nowrap;
+  color: var(--hx-muted); background: var(--hx-fields); border: 1px solid var(--hx-borders); }
+.hx-erase-sep { margin: 2px 8px; }
+.hx-erase-keys { flex: 0 1000 auto; min-width: 0; }
+.hx-erase-keep { flex: none; margin-left: 6px; white-space: nowrap; }
 .hx-move-text { flex: 1; min-width: 0; }
 /* While a Move drag is refused (it would land off the map) or duplicates. */
 .hx-map-host[data-tool="move"] .hx-map.hx-move-refused { cursor: not-allowed; }

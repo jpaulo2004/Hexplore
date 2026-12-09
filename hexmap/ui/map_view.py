@@ -7,8 +7,7 @@ from ..hexmath import grid_bounds, hex_line
 from ..render import Renderer, View
 from .hover import HoverCard
 from ..colors import ERASE, HOVER
-from ..model import (EDIT_ICONS, EDIT_PAINT, ERASE_ALL, ERASE_ICONS, ERASE_INHERITED,
-                     ERASE_PAINT, ERASE_ROUTES)
+from ..model import EDIT_ICONS, EDIT_PAINT, ERASE_ALL, ERASE_ICONS, ERASE_INHERITED
 from ..shortcuts import modifiers
 from .theme import IS_MAC
 from .move_tool import MoveGesture, can_start
@@ -18,27 +17,11 @@ from .image_handles import ImageHandles
 from . import theme
 
 # The tools' names, pointer shapes and hints live in tool_words (13.01: the engine
-# sends them to the new screen too).
-from ..tool_words import (ALT, EXPANDING_TOOLS, MULTI, TOOL_CURSORS, TOOL_HINTS,  # noqa: E402,F401
-                          TOOL_NAMES, TOOLS)
+# sends them to the new screen too), and Erase's modes with them (13.05).
+from ..tool_words import (ALT, ERASE_MODES, EXPANDING_TOOLS, MULTI,  # noqa: E402,F401
+                          ROUTES_ONLY, TOOL_CURSORS, TOOL_HINTS, TOOL_NAMES, TOOLS)
 STROKE_LABELS = {"paint": "Paint", "erase": "Erase", "stamp": "Stamp icon"}
 STROKE_KINDS = {"paint": EDIT_PAINT, "erase": EDIT_PAINT, "stamp": EDIT_ICONS}
-# The Erase tool's modifier keys (7.09, 10.09): (Ctrl, Alt, Shift) -> what goes, the undo
-# label, and the hover outline color that shows it. Ctrl is Cmd and Alt is Option on
-# macOS. Ctrl alone and Shift with Alt change nothing; hand tags go only with
-# everything. Alt alone is routes only (ROUTES_ONLY): no hex outline, the route under the
-# pointer lit in the erase color instead (path_tool.RouteEraseGesture).
-ROUTES_ONLY = (ERASE_ROUTES,)
-ERASE_MODES = {
-    (False, False, False): ((ERASE_PAINT,), "Erase", ERASE),
-    (True, False, False): ((ERASE_PAINT,), "Erase", ERASE),
-    (False, False, True): ((ERASE_ICONS,), "Erase icons", "#ffb74d"),
-    (True, False, True): ((ERASE_ICONS,), "Erase icons", "#ffb74d"),
-    (False, True, False): (ROUTES_ONLY, "Delete route", ERASE),
-    (False, True, True): (ROUTES_ONLY, "Delete route", ERASE),
-    (True, True, False): ((ERASE_PAINT, ERASE_ICONS), "Erase paint and icons", "#ff5252"),
-    (True, True, True): ((ERASE_ALL, ERASE_ROUTES), "Erase everything", HOVER),
-}
 
 MIN_SIZE, MAX_SIZE = 5.0, 160.0
 SHIFT = 0x1

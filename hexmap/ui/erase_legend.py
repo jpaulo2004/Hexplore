@@ -8,53 +8,17 @@ permanent?" (11.16), at the row's end: unticked, the icon keys also take the ico
 gets from its tags and swatch, on that hex only, and the lit Icons chip's tooltip says
 so."""
 
-import colorsys
 import tkinter as tk
 from tkinter import ttk
 
-from ..model import ERASE_ALL, ERASE_ICONS, ERASE_PAINT, ERASE_ROUTES
-from .map_view import ALT, MULTI
+from ..model import ERASE_ICONS, ERASE_ALL
 from .widgets import FitText, Tooltip
 from . import theme
 
-DARK_TEXT, LIGHT_TEXT = "#15171c", "#f2efe6"
-
-
-def text_on(color):
-    """Dark or light text, whichever reads better on `color` (a lit chip)."""
-    r, g, b = (int(color[i:i + 2], 16) / 255.0 for i in (1, 3, 5))
-    return DARK_TEXT if colorsys.rgb_to_hls(r, g, b)[1] > 0.55 else LIGHT_TEXT
-
-
-# The chips (9.03, 10.09): the parts of a hex a click can take, the routes, then one chip
-# for everything only Ctrl+Shift+Alt takes. Hand tags go only with everything; the tags
-# a color, icon or route brings go with it.
-EVERYTHING_ELSE = "& everything else"
-CHIPS = ("Paint", "Icons", "Tags", "Routes", EVERYTHING_ELSE)
-TIPS = {"Paint": "Its hand paint, with the tags and icons its color brings",
-        "Icons": "Its own icons, with the tags they bring",
-        "Icons+": ("Its own icons, with the tags they bring, and the icons its tags, swatch "
-                   "and routes give it: those on this hex only (its tags, swatch and color "
-                   "stay)"),
-        "Tags": (f"The tags added to it by hand: only with {MULTI}+Shift+{ALT}. Tags a color, "
-                 "icon or route brings go with it (rule tags come back while a rule "
-                 "matches)"),
-        "Routes": (f"{ALT}: click a route to delete it whole, drag to erase the sections you "
-                   f"cross; hexes stay. {MULTI}+Shift+{ALT}: every route touching an erased "
-                   "hex, whole"),
-        EVERYTHING_ELSE: (f"Name and notes, fields, the attachment, Keep and Block, and portals "
-                          f"(from both ends): only with {MULTI}+Shift+{ALT}")}
-KEEP_TEXT = "Make inherited icons permanent?"   # 11.16
-KEYS = (f"Shift: icons  {ALT}: routes (click whole, drag sections)  {MULTI}+{ALT}: paint "
-        f"and icons  {MULTI}+Shift+{ALT}: everything")
-
-
-def erased(parts):
-    """The chips the mode's `parts` light."""
-    if ERASE_ALL in parts:
-        return list(CHIPS)
-    return [name for name, p in (("Paint", ERASE_PAINT), ("Icons", ERASE_ICONS),
-                                 ("Routes", ERASE_ROUTES)) if p in parts]
+# The legend's words and chips live in tool_words (13.05: the engine sends them to the
+# new screen too).
+from ..tool_words import (ALT, CHIPS, DARK_TEXT, EVERYTHING_ELSE, KEEP_TEXT,  # noqa: F401
+                          KEEP_TIP, KEYS, KEYS_TIP, LIGHT_TEXT, MULTI, TIPS, erased, text_on)
 
 
 class EraseLegend(ttk.Frame):
@@ -83,13 +47,11 @@ class EraseLegend(ttk.Frame):
             chip.pack(side="left", padx=(0, px(3)))
             Tooltip(chip, self._icons_tip if name == "Icons" else TIPS[name])
             self.chips[name] = chip
-        Tooltip(self.keep_box, "Ticked, Erase's icon keys leave the icons a hex gets from its "
-                               "tags, swatch and routes; unticked, they take those off that "
-                               "hex too")
+        Tooltip(self.keep_box, KEEP_TIP)
         if keys_below:
             keys = ttk.Label(self, text=KEYS, style="Hint.TLabel")
             keys.pack(side="top", anchor="w", pady=(px(4), 0))
-            Tooltip(keys, "Hold these keys while you click to choose what Erase takes")
+            Tooltip(keys, KEYS_TIP)
         else:   # in the room Paint's one row leaves (9.03); the tooltip has it all
             ttk.Separator(row, orient="vertical").pack(side="left", fill="y", padx=px(8))
             keys = FitText(row, KEYS, app.fonts.small, theme.TOOLBAR)

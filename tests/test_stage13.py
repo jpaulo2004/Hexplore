@@ -970,5 +970,230 @@ class Step1304RouteToolTest(EngineCase, unittest.TestCase):
         self.assertEqual(c.request("route.at", self.xy(row[1]))["value"]["id"], pid)
 
 
+class Step1305EraseTest(EngineCase, unittest.TestCase):
+    """13.05: Erase's requests: its row (four chips, the modes by the keys held), each row
+    of the Erase table as one undo step, Make inherited icons permanent?, Alt's route
+    click and drag, refusals."""
+
+    SIZE = 40.0
+
+    def keys(self, combo):
+        return {"ctrl": "c" in combo, "alt": "a" in combo, "shift": "s" in combo}
+
+    def full_hex(self):
+        """A hex with paint (a swatch whose tag brings an icon), an icon of its own, a hand
+        tag, a name, and a route through it; and a hex beside it, the same."""
+        from hexmap.icons import Icon
+
+        def run(e):
+            d = e.doc
+            row = a_row(d, 4)
+            mountain = next(sw for sw in d.palette("pal_terrain").swatches if sw.name == "mountain")
+            mountain.icons = [Icon(shape="circle", name="cairn")]
+            for h in row[1:3]:
+                d.set_paint(h, mountain.fill, link=("pal_terrain", mountain.id))
+                d.assign_tag([h], "t_village")
+                d.place_icon([h], d.palette_icon("p_star"))
+                d.set_name([h], "Here")
+            pid = d.draw_path("through", row, "ps_road")
+            d.seal_history()
+            return row, pid
+        return self.on_engine(run)
+
+    def state(self, h):
+        def run(e):
+            d = e.doc
+            c = d.cells.get(h)
+            return {"paint": c.paint if c else None,
+                    "own": len(c.icons) if c else 0,
+                    "shown": [i.label() for i, _src in d.shown_icons(h)],
+                    "village": "t_village" in d.all_tags(h),
+                    "name": c.name if c else "",
+                    "routes": len(d.paths)}
+        return self.on_engine(run)
+
+    def erase(self, c, h, combo, more=()):
+        r = c.request("stroke.begin", {"h": list(h), "tool": "erase", "keys": self.keys(combo)})
+        for x in more:
+            c.request("stroke.hex", {"h": list(x)})
+        c.request("stroke.end")
+        return r
+
+    def undo_label(self):
+        return self.on_engine(lambda e: e.doc.next_undo().label if e.doc.next_undo() else None)
+
+    def test_the_row(self):
+        from hexmap.colors import ERASE, HOVER
+        from hexmap.tool_words import KEEP_TEXT, KEYS, TIPS
+        c = self.screen()
+        row = c.numbered[0]["eraseRow"]
+        self.assertEqual([n for n, _t in row["chips"]], ["Paint", "Icons", "Routes", "& everything else"])
+        tips = dict(row["chips"])
+        # The Tags chip's words about tags are in "& everything else"'s tooltip now.
+        self.assertIn("The tags added to it by hand", tips["& everything else"])
+        self.assertIn("Tags a color, icon or route brings go with it", tips["& everything else"])
+        self.assertIn("Name and notes, fields, the attachment",
+                      tips["& everything else"].replace("name and notes", "Name and notes"))
+        self.assertEqual((tips["Paint"], tips["Icons"], tips["Routes"]),
+                         (TIPS["Paint"], TIPS["Icons"], TIPS["Routes"]))
+        self.assertEqual((row["keys"], row["keepText"], row["keep"]), (KEYS, KEEP_TEXT, True))
+        m = row["modes"]
+        self.assertEqual({k: (v["lit"], v["label"], v["outline"]) for k, v in m.items()}, {
+            "000": (["Paint"], "Erase", ERASE), "100": (["Paint"], "Erase", ERASE),
+            "001": (["Icons"], "Erase icons", "#ffb74d"), "101": (["Icons"], "Erase icons", "#ffb74d"),
+            "010": (["Routes"], "Delete route", None), "011": (["Routes"], "Delete route", None),
+            "110": (["Paint", "Icons"], "Erase paint and icons", "#ff5252"),
+            "111": (["Paint", "Icons", "Routes", "& everything else"], "Erase everything", HOVER)})
+        self.assertTrue(m["010"]["routes"])
+        self.assertEqual((m["010"]["color"], m["010"]["ink"]), (ERASE, "#15171c"))
+        self.assertEqual(row["erase"], ERASE)
+
+    def test_each_row_of_the_table(self):
+        c = self.screen()
+        row, pid = self.full_hex()
+        a, b = row[1], row[2]
+        full = {"paint": self.state(a)["paint"], "own": 1, "shown": ["mountain", "cairn", "Star"],
+                "village": True, "name": "Here", "routes": 1}
+        self.assertEqual({k: v for k, v in self.state(a).items() if k != "shown"},
+                         {k: v for k, v in full.items() if k != "shown"})
+        # Nothing held (Ctrl alone the same): the paint, with what its color brings.
+        for combo in ("", "c"):
+            self.erase(c, a, combo)
+            got = self.state(a)
+            self.assertEqual((got["paint"], got["own"], got["village"], got["routes"]),
+                             (None, 1, True, 1), combo)
+            self.assertEqual(self.undo_label(), "Erase")
+            c.request("undo")
+        # Shift (Shift+Ctrl the same): its own icons; inherited ones stay (the box ticked).
+        for combo in ("s", "cs"):
+            self.erase(c, a, combo)
+            got = self.state(a)
+            self.assertEqual((got["own"], got["shown"], got["paint"] is not None), (0, ["mountain", "cairn"], True))
+            self.assertEqual(self.undo_label(), "Erase icons")
+            c.request("undo")
+        # Ctrl+Alt: paint and icons; the hand tag, name and route stay.
+        self.erase(c, a, "ca")
+        got = self.state(a)
+        self.assertEqual((got["paint"], got["own"], got["village"], got["name"], got["routes"]),
+                         (None, 0, True, "Here", 1))
+        self.assertEqual(self.undo_label(), "Erase paint and icons")
+        c.request("undo")
+        # Ctrl+Shift+Alt: everything, hand tags included, and the route touching it.
+        self.erase(c, a, "csa")
+        got = self.state(a)
+        self.assertEqual((got["paint"], got["own"], got["village"], got["name"], got["routes"]),
+                         (None, 0, False, "", 0))
+        self.assertEqual(self.undo_label(), "Erase everything")
+        c.request("undo")
+        self.assertEqual(self.state(a)["routes"], 1)
+        self.assertEqual(self.state(b)["name"], "Here")
+        # Alt alone isn't a stroke: it's the route gesture.
+        r = c.request("stroke.begin", {"h": list(a), "tool": "erase", "keys": self.keys("a")})
+        self.assertFalse(r["ok"])
+
+    def test_a_drag_is_one_undo_step(self):
+        c = self.screen()
+        row, _pid = self.full_hex()
+        undo = self.on_engine(lambda e: len(e.doc.history.undo_stack))
+        self.erase(c, row[1], "", more=[row[2], row[3]])
+        self.assertEqual(self.on_engine(lambda e: len(e.doc.history.undo_stack)), undo + 1)
+        self.assertEqual((self.state(row[1])["paint"], self.state(row[2])["paint"]), (None, None))
+        c.request("undo")
+        self.assertIsNotNone(self.state(row[2])["paint"])
+
+    def test_make_inherited_icons_permanent(self):
+        c = self.screen()
+        row, _pid = self.full_hex()
+        self.assertTrue(self.on_engine(lambda e: e.settings.get("keep_inherited_icons")))
+        c.request("erase_keep", {"on": False})
+        self.assertFalse(self.on_engine(lambda e: e.settings.get("keep_inherited_icons")))
+        got = [m["eraseRow"] for m in c.numbered if "eraseRow" in m][-1]
+        self.assertFalse(got["keep"])
+        self.assertTrue(got["modes"]["001"]["icons"])
+        # Unticked, Shift also takes the icons the hex inherits, on that hex only.
+        self.erase(c, row[1], "s")
+        self.assertEqual(self.state(row[1])["shown"], [])
+        self.assertEqual(self.state(row[2])["shown"], ["mountain", "cairn", "Star"])
+        self.assertTrue(self.state(row[1])["village"])
+        c.request("erase_keep", {"on": True})
+        self.assertTrue([m["eraseRow"] for m in c.numbered if "eraseRow" in m][-1]["keep"])
+
+    def test_alt_click_deletes_a_route_whole(self):
+        from hexmap.hexmath import hex_to_pixel
+        c = self.screen()
+        row, pid = self.full_hex()
+        x, y = hex_to_pixel(row[1][0], row[1][1], self.SIZE, self.doc.pointy)
+        x += self.SIZE * 0.5
+        # Away from it: nothing goes.
+        c.request("route.erase.begin", {"x": x, "y": y + self.SIZE * 3, "size": self.SIZE})
+        r = c.request("route.erase.end")
+        self.assertEqual(r["value"], {"note": "No route under the pointer", "ms": 2500})
+        c.request("route.erase.begin", {"x": x, "y": y + 2, "size": self.SIZE})
+        self.assertIsNone(c.request("route.erase.drag", {"x": x + 2, "y": y + 2}).get("value"))
+        r = c.request("route.erase.end")
+        self.assertEqual(r["value"], {"note": "Delete route: Road", "ms": 2500})
+        self.assertNotIn(pid, self.paths())
+        self.assertIsNotNone(self.state(row[1])["paint"], "hexes stay")
+        self.assertEqual(self.undo_label(), "Delete route")
+        c.request("undo")
+        self.assertIn(pid, self.paths())
+
+    def test_alt_drag_erases_the_sections_crossed(self):
+        from hexmap.hexmath import hex_to_pixel
+        c = self.screen()
+        row, pid = self.full_hex()
+        before = self.paths()[pid]
+        # Across the line between the 2nd and 3rd hexes: that section goes, the route
+        # splits in two.
+        ax, ay = hex_to_pixel(row[1][0], row[1][1], self.SIZE, self.doc.pointy)
+        bx, by = hex_to_pixel(row[2][0], row[2][1], self.SIZE, self.doc.pointy)
+        mx, my = (ax + bx) / 2, (ay + by) / 2
+        nx, ny = -(by - ay), (bx - ax)
+        d = (nx * nx + ny * ny) ** 0.5
+        nx, ny = nx / d, ny / d
+        c.request("route.erase.begin", {"x": mx + nx * 30, "y": my + ny * 30, "size": self.SIZE})
+        got = c.request("route.erase.drag", {"x": mx, "y": my})["value"]
+        self.assertTrue(got["dragging"])
+        self.assertEqual(len(got["strokes"]), 1)
+        flat, w, color = got["strokes"][0][:3]
+        self.assertEqual(color, "#ff8a80")
+        self.assertEqual([round(v) for v in flat], [round(ax), round(ay), round(bx), round(by)])
+        c.request("route.erase.drag", {"x": mx - nx * 30, "y": my - ny * 30})
+        r = c.request("route.erase.end")
+        self.assertEqual(r["value"], {"note": "Erase route sections", "ms": 2000})
+        paths = self.paths()
+        self.assertEqual(sorted(len(p[1]) for p in paths.values()), [2, 2])
+        self.assertEqual(self.undo_label(), "Erase route sections")
+        c.request("undo")
+        self.assertEqual(self.paths()[pid], before)
+        # Esc: nothing goes.
+        c.request("route.erase.begin", {"x": mx + nx * 30, "y": my + ny * 30, "size": self.SIZE})
+        c.request("route.erase.drag", {"x": mx - nx * 30, "y": my - ny * 30})
+        c.request("route.erase.cancel")
+        self.assertIsNone(c.request("route.erase.end").get("value"))
+        self.assertEqual(self.paths()[pid], before)
+
+    def paths(self):
+        return self.on_engine(lambda e: {i: (p.kind, list(p.points), p.style, p.name)
+                                         for i, p in e.doc.paths.items()})
+
+    def test_refused_where_the_mode_doesnt_allow_it(self):
+        from hexmap.modes import SHOWCASE
+        c = self.screen()
+        row, pid = self.full_hex()
+
+        def showcase(e):
+            for x in e.screens.values():
+                x.mode = SHOWCASE
+        self.on_engine(showcase)
+        r = self.erase(c, row[1], "")
+        self.assertFalse(r["ok"])
+        self.assertEqual(r.get("blocked"), "paint")
+        self.assertIsNotNone(self.state(row[1])["paint"])
+        r = c.request("route.erase.begin", {"x": 0, "y": 0, "size": self.SIZE})
+        self.assertEqual(r.get("blocked"), "paths")
+        self.assertIn(pid, self.paths())
+
+
 if __name__ == "__main__":
     unittest.main()
