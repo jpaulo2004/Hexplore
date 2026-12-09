@@ -23,6 +23,7 @@ import { RouteTool, LIT } from "./routetool.js";
 import { EraseTool } from "./erasetool.js";
 import { PortalTool } from "./portaltool.js";
 import { PreviewCard } from "./previewcard.js";
+import { HoverFreeze, COMMAND as FREEZE } from "./freeze.js";
 import { ModKeys } from "./modkeys.js";
 import { Section, legendHex } from "./panels.js";
 import { iconsLoading } from "./uiicons.js";
@@ -373,6 +374,10 @@ commands.add("tool.move", () => frame.setTool("move"));
 commands.add("tool.path", () => frame.setTool("path"));
 commands.add("tool.erase", () => frame.setTool("erase"));
 commands.add("tool.link", () => frame.setTool("link"));
+// Hold Space to freeze every hover effect (13.09): the key's press starts it, letting go
+// of it ends it.
+const freeze = new HoverFreeze({ keys, map, frame, card, tips: frame.tips, routeTool, hover });
+commands.add(FREEZE, () => freeze.start());
 commands.add("edit.undo", () => ask("undo"));
 commands.add("edit.redo", () => ask("redo"));
 commands.add("edit.clear_selection", () => clearSelection());
@@ -561,7 +566,8 @@ const nextFrame = () => new Promise((r) => requestAnimationFrame(() => r()));
 
 window.hexplore = {
   link, guard, keys, commands, appWindow, messageBox, map, icons, routes, images, frame, hover,
-  select, overlays, swatches, iconTool, moveTool, routeTool, eraseTool, portalTool, card, mods,
+  select, overlays, swatches, iconTool, moveTool, routeTool, eraseTool, portalTool, card, freeze,
+  mods,
   newMap, openMap, saveMap, quit, clearPaint,
   get mapInfo() { return mapInfo; },
   get lastNote() { return lastNote; },

@@ -1461,6 +1461,8 @@ class HexMapApp:
             "view.pan_up": lambda: mv.pan_by(0, step),
             "view.pan_down": lambda: mv.pan_by(0, -step),
             "view.hover": self.toggle_hover_window,
+            # Hold to freeze hover (13.09) is the new screen's: holding it does nothing here.
+            "view.freeze_hover": lambda: None,
             "view.auto_expand": self.toggle_auto_expand,
             "view.other_routes": lambda: self._toggle_var(self.other_routes_var,
                                                           self._on_other_levels),

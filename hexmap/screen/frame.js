@@ -368,8 +368,23 @@ export class Frame {
   }
 
   setHover(text) {
+    if (this.hoverFrozen) {   // Space held (13.09): kept until it is let go
+      this.frozenHover = text;
+      return;
+    }
     this.hoverText = text;
     this.statusLeft();
+  }
+
+  // Space held or let go (13.09): the status bar's hover text stays, then catches up.
+  freezeHover(on) {
+    if (on) {
+      this.hoverFrozen = true;
+      this.frozenHover = this.hoverText;
+      return;
+    }
+    this.hoverFrozen = false;
+    this.setHover(this.frozenHover === undefined ? this.hoverText : this.frozenHover);
   }
 
   // app.update_status_left: a message, the hover, or the tool's hint.

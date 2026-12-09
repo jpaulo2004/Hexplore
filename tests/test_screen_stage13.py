@@ -1181,6 +1181,218 @@ class Step1308RouteCardTest(ToolCase):
         self.assertTrue(any(close_colors(c, road, 10) for c in seen), (road, seen))
 
 
+class Step1309HoldSpaceTest(ToolCase):
+    """13.09: holding Space freezes every hover effect: the outline, the hover window and
+    the status bar keep their hex; map clicks do nothing; the lit route, the Portal Tool's
+    line and an open preview card stay; no new card or tooltip opens; controls and folds
+    still click; panning works; repeats are ignored; letting go, or the window losing
+    the focus, catches up; a space typed in a text box; a changed key works the same."""
+
+    tool_key = "1"
+    tool = "select"
+
+    def space(self, down, repeat=False, key=" ", code="Space", vk=32):
+        self.page.send("Input.dispatchKeyEvent", {
+            "type": "keyDown" if down else "keyUp", "key": key, "code": code,
+            "windowsVirtualKeyCode": vk, "autoRepeat": repeat,
+            **({"text": key} if down and key == " " else {})})
+
+    def frozen(self):
+        return self.page.eval("hexplore.freeze.on")
+
+    def test_the_map_and_the_hover_window_keep_their_hex(self):
+        p = self.page
+        a, b = self.mid_hexes(4)[0], self.mid_hexes(4)[3]
+        p.move(*self.center(a))
+        p.wait(f"hexplore.hover.content && hexplore.hover.content.h && hexplore.hover.content.h[0] === {a[0]} && hexplore.hover.content.h[1] === {a[1]}")
+        status = p.eval("document.querySelector('.hx-status-left').textContent")
+        sel = p.eval("hexplore.select.hexes ? [...hexplore.select.hexes] : null")
+        self.space(True)
+        p.wait("hexplore.freeze.on")
+        p.move(*self.center(b))
+        p.settle()
+        self.assertEqual(p.eval("hexplore.map.hovered"), list(a))
+        self.assertEqual(p.eval("hexplore.hover.content.h"), list(a))
+        self.assertEqual(p.eval("document.querySelector('.hx-status-left').textContent"), status)
+        # Off the map: still the hex.
+        p.move(5, 300, origin=(0, 0))
+        p.settle()
+        self.assertEqual(p.eval("hexplore.map.hovered"), list(a))
+        self.assertEqual(p.eval("hexplore.hover.content.h"), list(a))
+        # A click on the map does nothing.
+        p.click(*self.center(b))
+        p.settle()
+        self.assertEqual(p.eval("hexplore.select.hexes ? [...hexplore.select.hexes] : null"), sel)
+        # The hover window's fold rows can be clicked, and it keeps its hex.
+        fold = ".hx-hover-float .hx-hover-fold"
+        p.wait(f"!!document.querySelector('{fold}')")
+        before = p.eval("hexplore.frame.ctx.settings().hover_folds || []")
+        fx, fy, fw, fh = self.rect(fold)
+        p.move(fx + 20, fy + fh / 2, origin=(0, 0))
+        p.press(fx + 20, fy + fh / 2, origin=(0, 0))
+        p.release_mouse(fx + 20, fy + fh / 2, origin=(0, 0))
+        p.wait(f"JSON.stringify(hexplore.frame.ctx.settings().hover_folds || []) !== {json.dumps(json.dumps(before))}")
+        self.assertEqual(p.eval("hexplore.hover.content.h"), list(a))
+        # Panning still works; the outline stays on its hex.
+        ox = p.eval("hexplore.map.ox")
+        x, y = self.center(b)
+        p.press(x, y, button="right")
+        p.move(x + 30, y, buttons=2)
+        p.release_mouse(x + 30, y, button="right")
+        p.settle()
+        self.assertAlmostEqual(p.eval("hexplore.map.ox"), ox + 30, delta=1)
+        self.assertEqual(p.eval("hexplore.map.hovered"), list(a))
+        # Letting go: the hex under the pointer at once.
+        p.move(*self.center(b))
+        self.space(False)
+        p.wait("!hexplore.freeze.on")
+        p.wait(f"hexplore.map.hovered && hexplore.map.hovered[0] === {b[0]} && hexplore.map.hovered[1] === {b[1]}")
+        p.wait(f"hexplore.hover.content.h && hexplore.hover.content.h[0] === {b[0]}")
+
+    def test_repeats_blur_and_a_text_box(self):
+        p = self.page
+        self.space(True)
+        for _ in range(5):
+            self.space(True, repeat=True)
+        p.wait("hexplore.freeze.on")
+        self.assertTrue(p.eval("document.body.classList.contains('hx-frozen')"))
+        p.eval("window.dispatchEvent(new Event('blur')); true")
+        p.wait("!hexplore.freeze.on")
+        self.space(False)
+        # In a text box Space types a space and freezes nothing.
+        p.eval("(hexplore.messageBox('Rename route', 'Route name (empty: none):', [{label: 'OK', value: true, main: true}, {label: 'Cancel', value: null, cancel: true}], {entry: 'ab'}), 1)")
+        p.wait("document.activeElement && document.activeElement.classList.contains('hx-dialog-entry')")
+        p.eval("document.activeElement.setSelectionRange(2, 2); true")
+        self.space(True)
+        self.space(False)
+        p.wait("document.activeElement.value === 'ab '")
+        self.assertFalse(self.frozen())
+        p.key("Escape")
+        p.wait("!document.querySelector('.hx-dialog')")
+
+    def test_a_changed_key_works_the_same(self):
+        p = self.page
+
+        def change(e):
+            e.settings.set("shortcuts", {"view.freeze_hover": ["f"]})
+            for s in e.screens.values():
+                s.needs_snapshot = True
+        self.on_engine(change)
+        p.eval("hexplore.link.request('ping'); true")
+        p.wait("JSON.stringify(hexplore.keys.keys['view.freeze_hover']) === '[\"f\"]'")
+        self.space(True)
+        self.space(False)
+        self.assertFalse(self.frozen())
+        self.space(True, key="f", code="KeyF", vk=70)
+        p.wait("hexplore.freeze.on")
+        self.space(False, key="f", code="KeyF", vk=70)
+        p.wait("!hexplore.freeze.on")
+
+
+class Step1309HoldSpaceToolsTest(ToolCase):
+    """13.09 with the tools: the lit route, the Portal Tool's line and a preview card stay
+    while Space is held; no new card or tooltip opens; a card's folds still click."""
+
+    tool_key = "w"
+    tool = "path"
+
+    def space(self, down):
+        self.page.send("Input.dispatchKeyEvent", {
+            "type": "keyDown" if down else "keyUp", "key": " ", "code": "Space",
+            "windowsVirtualKeyCode": 32, **({"text": " "} if down else {})})
+
+    def test_the_lit_route_stays(self):
+        p = self.page
+        hexes = self.mid_hexes(4)
+        pid = self.on_engine(lambda e: e.doc.draw_path("through", hexes, "ps_road"))
+        p.settle()
+        (ax, ay), (bx, by) = self.center(hexes[1]), self.center(hexes[2])
+        p.move(ax + (bx - ax) * 0.3, ay + (by - ay) * 0.3)
+        p.wait(f"hexplore.routeTool.lit && hexplore.routeTool.lit.id === {json.dumps(pid)}")
+        self.space(True)
+        p.wait("hexplore.freeze.on")
+        p.move(ax, ay + 200)
+        p.settle()
+        time.sleep(0.2)
+        self.assertEqual(p.eval("hexplore.routeTool.lit && hexplore.routeTool.lit.id"), pid)
+        self.space(False)
+        p.wait("!hexplore.routeTool.lit")
+
+    def test_the_portal_line_stays_on_its_spot(self):
+        p = self.page
+        p.key("e")
+        p.wait("hexplore.frame.tool === 'link'")
+        a, b, c = self.mid_hexes(5)[0], self.mid_hexes(5)[2], self.mid_hexes(5)[4]
+        p.click(*self.center(a))
+        p.wait("!!hexplore.portalTool.data.start")
+        p.move(*self.center(b))
+        p.settle()
+        self.space(True)
+        p.wait("hexplore.freeze.on")
+        p.move(*self.center(c))
+        p.settle()
+        got = p.eval("hexplore.map.hoverPoint()")
+        self.assertAlmostEqual(got[0], self.center(b)[0], delta=1.5)
+        # Panned: the end stays on its spot of the map.
+        x, y = self.center(c)
+        p.press(x, y, button="right")
+        p.move(x + 40, y + 20, buttons=2)
+        p.release_mouse(x + 40, y + 20, button="right")
+        p.settle()
+        got = p.eval("hexplore.map.hoverPoint()")
+        self.assertAlmostEqual(got[0], self.center(b)[0], delta=1.5)
+        self.assertAlmostEqual(got[1], self.center(b)[1], delta=1.5)
+        # A click on the map makes no portal.
+        p.click(*self.center(c))
+        p.settle()
+        self.assertTrue(p.eval("!!hexplore.portalTool.data.start"))
+        self.space(False)
+        p.wait("!hexplore.freeze.on")
+        got = p.eval("hexplore.map.hoverPoint()")
+        self.assertEqual(got, p.eval("hexplore.map.pointer"))
+
+    def test_a_card_stays_and_nothing_new_opens(self):
+        p = self.page
+        p.key("2")
+        p.wait("hexplore.frame.tool === 'paint'")
+        sel = ".hx-tool-row[data-tool=paint] .hx-chip[data-kind=color][data-index='2']"
+        p.wait(f"!!document.querySelector(\"{sel}\")")
+        p.settle()
+        time.sleep(0.3)   # the row settles after the tool changes
+        x, y, w, h = self.rect(sel)
+        p.move(x + w / 2, y + h / 2, origin=(0, 0))
+        p.wait("hexplore.card.shown() !== null", timeout=3)
+        self.space(True)
+        p.wait("hexplore.freeze.on")
+        # Away from both: it stays; onto another chip: no new card; onto a button: no
+        # tooltip.
+        p.move(x + w / 2, y + 400, origin=(0, 0))
+        title = p.eval("hexplore.card.shown().title")
+        time.sleep(0.4)
+        self.assertEqual(p.eval("hexplore.card.shown().title"), title)
+        other = ".hx-tool-row[data-tool=paint] .hx-chip[data-kind=color][data-index='3']"
+        ox, oy, ow, oh = self.rect(other)
+        p.move(ox + ow / 2, oy + oh / 2, origin=(0, 0))
+        time.sleep(0.9)
+        self.assertEqual(p.eval("hexplore.card.shown().title"), title)
+        # Its folds can still be clicked.
+        fx, fy, fw, fh = self.rect(".hx-card .hx-card-fold")
+        for _ in range(2):
+            p.move(fx + 20, fy + fh / 2, origin=(0, 0))
+            p.press(fx + 20, fy + fh / 2, origin=(0, 0))
+            p.release_mouse(fx + 20, fy + fh / 2, origin=(0, 0))
+            p.settle()
+        self.assertFalse(p.eval("hexplore.card.shown().sections[0].folded"))
+        self.assertEqual(p.eval("hexplore.frame.ctx.settings().screen_card_folds"), [])
+        bx, by, bw, bh = self.rect(".hx-toolbar button[data-tool=select]")
+        p.move(bx + bw / 2, by + bh / 2, origin=(0, 0))
+        time.sleep(0.9)
+        self.assertIsNone(p.eval("hexplore.frame.tips.shown()"))
+        self.space(False)
+        p.wait("!hexplore.freeze.on")
+        p.wait("hexplore.card.shown() === null", timeout=2)
+
+
 class Step1302LandmarksTest(ToolCase):
     """13.02: the landmark palettes in the Icon Tool, their chips on a light hex, a
     landmark stamped and drawn, on pointy-top and flat-top maps."""
@@ -1259,6 +1471,42 @@ class Step1302FlatLandmarksTest(Step1302LandmarksTest):
 
     def test_the_three_palettes(self):
         """(The row is the same on flat-top maps.)"""
+
+
+class Step13RestartTest(ToolCase):
+    """The restart: quit and start again (a new engine on the same user_data), and the
+    new screen remembers what Stage 13 keeps: Erase's box, Two-way or One-way, the marker
+    new portals get, the route style picked, and the preview cards' folds."""
+
+    tool_key = "1"
+    tool = "select"
+
+    restart = s12.Step1217RestartTest.restart
+    request = s12.Step1217RestartTest.request
+
+    def test_what_the_new_screen_remembers(self):
+        p = self.page
+        self.request("erase_keep", {"on": False})
+        self.request("link_way", {"one_way": True})
+        self.request("link_marker", {"shape": "star", "color": "#ff0000", "random": False})
+        self.request("route_style", {"id": "ps_road"})
+        self.request("setting", {"key": "screen_card_folds", "value": ["icons"]})
+        p.wait("hexplore.portalTool.data.oneWay === true && hexplore.eraseTool.data.keep === false")
+
+        p = self.restart()
+        p.wait("!!hexplore.eraseTool.data && !!hexplore.portalTool.data && !!hexplore.routeTool.strip")
+        self.assertFalse(p.eval("hexplore.eraseTool.data.keep"))
+        self.assertEqual(p.eval("document.querySelector('.hx-erase-keep').getAttribute('aria-checked')"), "false")
+        self.assertTrue(p.eval("hexplore.portalTool.data.oneWay"))
+        self.assertEqual(p.eval("hexplore.portalTool.data.marker"), {"shape": "star", "color": "#ff0000", "random": False})
+        self.assertEqual(p.eval("hexplore.routeTool.strip.style"), "ps_road")
+        self.assertEqual(p.eval("hexplore.frame.ctx.settings().screen_card_folds"), ["icons"])
+        with open(os.path.join(os.environ["HEXMAP_USER_DATA"], "settings.json"), encoding="utf-8") as f:
+            raw = json.load(f)
+        for key, value in (("keep_inherited_icons", False), ("link_one_way", True),
+                           ("link_marker", {"shape": "star", "color": "#ff0000", "random": False}),
+                           ("path_style", "ps_road"), ("screen_card_folds", ["icons"])):
+            self.assertEqual(raw[key], value, key)
 
 
 if __name__ == "__main__":

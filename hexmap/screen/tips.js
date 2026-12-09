@@ -54,6 +54,7 @@ export class Tips {
   }
 
   enter(target) {
+    if (this.frozen) return;   // Space held (13.09): no new tooltip opens
     const el = target && target.closest ? target.closest("[data-tip]") : null;
     if (el === this.over) return;
     this.hide();

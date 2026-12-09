@@ -273,6 +273,7 @@ export class RouteTool {
   // The pointer moved, or the map under it, or the routes changed: the route under it
   // lights up. One request at a time; a move meanwhile asks again when it comes.
   hover() {
+    if (this.map.frozen) return;   // Space held (13.09): the light stays
     const color = this.gesture ? null : this.lightColor();
     const p = this.map.pointer;
     if (!color || !p || this.map.pan) {

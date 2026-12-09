@@ -1478,5 +1478,85 @@ class Step1308PreviewCardTest(EngineCase, unittest.TestCase):
         self.assertEqual(c.request("card.route", {"id": "nope"})["error"], "That route style isn't here.")
 
 
+class Step13BothScreensTest(EngineCase, unittest.TestCase):
+    """Every tool's work, done through the new screen's requests, saved and opened as the
+    old screen opens a map (storage.read_map, Document.load): nothing lost."""
+
+    def test_a_map_from_every_tool_opens_whole(self):
+        from hexmap import storage
+        from hexmap.hexmath import hex_to_pixel
+        from hexmap.model import Document, starter_library
+        c = self.screen()
+        row = a_row(self.doc, 8, skip=1)
+        size = 40.0
+
+        def xy(h):
+            x, y = hex_to_pixel(h[0], h[1], size, self.doc.pointy)
+            return {"x": x, "y": y}
+        fill = self.on_engine(lambda e: e.doc.palette(e.doc.active_palette).swatches[3].fill)
+        self.on_engine(lambda e: [e.doc.set_paint(h, fill) for h in row])
+        # The Icon Tool: a landmark stamped, a stroke, one placed freely.
+        c.request("icon_palette", {"id": "ipal_danger_and_mystery"})
+        c.request("stamp_icon", {"id": "p_landmark_rune_stone_2"})
+        c.request("stroke.begin", {"h": list(row[0]), "tool": "stamp"})
+        c.request("stroke.hex", {"h": list(row[1])})
+        c.request("stroke.end")
+        c.request("drop_icon", {"h": list(row[2]), "id": "p_star", "at": [0.2, -0.1]})
+        # Move: duplicate a hex.
+        c.request("move.begin", {"h": list(row[0])})
+        from hexmap.model import DUPLICATE
+        r = c.request("move.drop", {"delta": [row[5][0] - row[0][0], row[5][1] - row[0][1]],
+                                    "mode": DUPLICATE})
+        self.assertTrue(r["ok"], r)
+        # The Route Tool: a route, renamed.
+        c.request("route_kind", {"kind": "through"})
+        c.request("route.begin", dict(xy(row[2]), size=size))
+        c.request("route.drag", xy(row[4]))
+        pid = c.request("route.end")["value"]["id"]
+        c.request("route.rename", {"id": pid, "name": "Old road"})
+        # Erase: icons off one hex.
+        c.request("stroke.begin", {"h": list(row[1]), "tool": "erase", "keys": {"shift": True}})
+        c.request("stroke.end")
+        # The Portal Tool: a one-way portal with the default marker.
+        c.request("link_way", {"one_way": True})
+        c.request("portal.click", {"h": list(row[6])})
+        c.request("portal.click", {"h": list(row[7])})
+
+        def save_and_open(e):
+            path = os.path.join(tempfile.mkdtemp(), "every tool.hexmap")
+            storage.write_map(path, e.doc)
+            data, _notice = storage.read_map(path)
+            other = Document(starter_library())
+            other.load(data)
+            return storage.map_to_dict(e.doc), storage.map_to_dict(other), len(e.doc.paths)
+        mine, theirs, routes = self.on_engine(save_and_open)
+        self.assertEqual(theirs, mine)
+        self.assertEqual(routes, 1)
+        text = repr(mine)
+        for word in ("rune-stone-2", "Old road"):
+            self.assertIn(word, text)
+
+
+class Step1309ShortcutTest(EngineCase, unittest.TestCase):
+    """13.09: "Hold to freeze hover" is a command with Space in both layouts, for every
+    tool, changeable as any other; the screen gets its keys."""
+
+    def test_the_command(self):
+        from hexmap import shortcuts
+        cid = "view.freeze_hover"
+        self.assertIn(cid, shortcuts.COMMAND_IDS)
+        self.assertEqual((shortcuts.LABELS[cid], shortcuts.GROUP_OF[cid], shortcuts.DEFAULTS[cid]),
+                         ("Hold to freeze hover", "View", ("space",)))
+        self.assertNotIn(cid, shortcuts.TOOL_OF)
+        self.assertEqual(shortcuts.Shortcuts(None, shortcuts.SOUTHPAW).keys(cid), ["space"])
+        self.assertEqual(shortcuts.Shortcuts(None, shortcuts.ORTHODOX).lookup("space"), cid)
+        sc = shortcuts.Shortcuts({cid: ["f"]})
+        self.assertEqual(sc.keys(cid), ["f"])
+        c = self.screen()
+        table = c.numbered[0]["keys"]
+        self.assertEqual(table["keys"][cid], ["space"])
+        self.assertEqual(table["owner"]["|space"], cid)
+
+
 if __name__ == "__main__":
     unittest.main()

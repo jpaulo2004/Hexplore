@@ -49,6 +49,9 @@ COMMANDS = (
     ("view.hover_crossing", "Crossing routes in the hover window", "View", ()),
     ("view.hover_bordering", "Bordering routes in the hover window", "View", ()),
     ("view.hover_endpoints", "Endpoint routes in the hover window", "View", ()),
+    # 13.09: held, every hover effect stays as it is (the new screen); Space in both
+    # layouts (Space has no mirror place).
+    ("view.freeze_hover", "Hold to freeze hover", "View", ("space",)),
     ("view.auto_expand", "Auto-expand canvas", "View", ()),
     ("view.other_routes", "Routes from other Levels", "View", ()),     # 11.05, no key
     ("view.other_portals", "Portals from other Levels", "View", ()),

@@ -69,6 +69,7 @@ class Step902ShortcutsTest(unittest.TestCase):
         "mode.previous": "Shift+Tab", "find.focus": "Ctrl+f", "file.save": "Ctrl+s",
         "file.save_as": "Ctrl+Shift+s", "file.export": "Ctrl+e", "edit.undo": "Ctrl+z",
         "edit.redo": "Ctrl+y", "edit.clear_selection": "Escape",
+        "view.freeze_hover": "space",   # 13.09: Hold to freeze hover (no mirror place)
     }
     # The brief's Southpaw table, key by key.
     SOUTHPAW = dict(ORTHODOX, **{

@@ -56,6 +56,12 @@
 - Engine: `describe.icon_card` and `describe.route_card` (the hover window's words for a hex stamped with the icon, or crossed by a route in the style; tests check them against `hex_parts`), `card.icon`, `card.route` (with its picture: the route's strokes through five hexes zigzagging across two rows).
 - Screen: the Icon Tool's and the Route Tool's strip items use the card instead of a tooltip; `IconTool.cardPicture`, `RouteTool.cardPicture`.
 
+## 13.09
+- shortcuts.py: "view.freeze_hover", "Hold to freeze hover", View, Space (no mirror place, so Space in Southpaw too); the old screen's run_command does nothing with it, and its Edit > Shortcuts... lists it (tests/test_gui_stage13.py).
+- Screen: `freeze.js` (`HoverFreeze`): the command's key press starts it (repeats change nothing), letting go of that key (by the key alone) or the window losing the focus ends it. `map.freeze` (the hovered hex and the pointer's spot kept, the spot in map units so it stays put through pans and zooms; left clicks on the map ignored), `map.hoverPoint()` (the Portal Tool's line), `frame.freezeHover` (the status bar's hover text kept, caught up on letting go), the card's and the tooltips' `frozen`, `routeTool.hover` returns while frozen. Letting go: the map's hover, the hover window and the lit route catch up; the card closes unless the pointer is on it or its item.
+- Old tests changed: test_stage9 Step902ShortcutsTest.test_orthodox_defaults and test_southpaw_mirrors_every_default (their table of default keys gains Hold to freeze hover's Space, the same in both layouts).
+- Tests also: Step13RestartTest (what the new screen keeps from Stage 13) and Step13BothScreensTest (a map from every tool's requests opens whole as the old screen opens maps).
+
 ## Choices you might notice
 - 13.00: the white outline at the bottom right of your picture is the old screen's hover outline; the new screen's shot has no pointer over the map, so it isn't there (the only spot the difference image shows besides antialiasing).
 - 13.01: the Icon Tool stamps at each hex's own spot, as the old screen does with the left panel's "Stamp at the hex center" ticked (its start-up value); the box itself comes with the Icons section in Stage 14.
@@ -74,3 +80,5 @@
 - 13.07: a section with nothing in it (Air and Void, a swatch with no tags or icons) isn't shown, so the card has no empty headers.
 - 13.08: an icon's card: its name; the icon magnified on a hex the size of the swatch card's (a pattern or landmark on its hex's color, as in the strip; any other icon on an empty hex); Inherited Tags & Fields lists the tags it carries ("landmark > castle  [icon: castle (Where People Live)]") and their fields; Inherited Icons lists the icon itself, then what its tags bring, as the hover window lists a stamped hex.
 - 13.08: a route style's card: its name; a stretch of the route in its style through five empty hexes zigzagging across two rows (so a curved or wavy style shows its bends), 280 by 150 px; under the headers the tags the style carries ("[route: Lava flow]") and any icons they bring. The built-in styles carry no tags, so their cards are the name and the picture.
+- 13.09: while Space is held, a press anywhere but on the card doesn't close it (it closes when Space is let go and the pointer is on neither it nor its item); a tooltip already showing stays until the pointer presses or leaves the window.
+- 13.09: with a modifier held, Space is another key (Shift+Space and so on run nothing), as every key works in the shortcuts.

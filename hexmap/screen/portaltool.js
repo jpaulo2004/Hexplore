@@ -159,7 +159,7 @@ export class PortalTool {
       g.textBaseline = "bottom";
       g.fillText(s.from, x, y - map.size * 0.95);
     }
-    const p = map.pointer;
+    const p = map.hoverPoint();   // where it was while hover is frozen (13.09)
     if (p) {
       let [px, py] = p;
       const len = Math.hypot(px - x, py - y);

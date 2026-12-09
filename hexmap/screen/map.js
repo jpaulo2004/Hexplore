@@ -100,6 +100,8 @@ export class MapView {
     this.onLeftDown = null;  // fn(event, x, y): a left press, for the tool in use
     this.onShiftWheel = null;   // fn(+1 or -1): Shift+wheel, for the tool's strip
     this.hoverHeld = () => false;   // true while something else holds the pointer
+    this.frozen = false;            // Space held (13.09)
+    this.frozenAt = null;
     this.waits = [];         // fn() -> true while a layer waits for something to draw
     this.reportTimer = null;
     this.pan = null;         // a right- or middle-drag in progress
@@ -284,7 +286,7 @@ export class MapView {
   // The hex under the pointer, worked out again when the pointer or the map moves. A
   // change calls onHover; only the marks are drawn again (never the map).
   updateHover() {
-    if (this.hoverHeld()) return;
+    if (this.frozen || this.hoverHeld()) return;
     let h = null;
     if (this.pointer) {
       const got = this.hexAt(this.pointer[0], this.pointer[1]);
@@ -295,6 +297,29 @@ export class MapView {
     this.hovered = h;
     this.marksChanged();
     if (this.onHover) this.onHover(h);
+  }
+
+  // Hold Space (13.09): the hex hovered and the pointer's spot stay as they are (the
+  // spot kept on its place of the map as it pans and zooms); letting go catches up.
+  freeze(on) {
+    if (on) {
+      const p = this.pointer;
+      this.frozenAt = p ? [(p[0] - this.ox) / this.size, (p[1] - this.oy) / this.size] : null;
+      this.frozen = true;
+      return;
+    }
+    this.frozen = false;
+    this.frozenAt = null;
+    this.updateHover();
+    this.marksChanged();
+  }
+
+  // Where the pointer is for the marks that follow it (the Portal Tool's line): while
+  // hover is frozen, where it was.
+  hoverPoint() {
+    if (!this.frozen) return this.pointer;
+    const f = this.frozenAt;
+    return f ? [this.ox + f[0] * this.size, this.oy + f[1] * this.size] : null;
   }
 
   // Draw the marks again (the hover outline, the selection...), not the map.
@@ -375,6 +400,10 @@ export class MapView {
   setupInput() {
     const el = this.el;
     el.addEventListener("pointerdown", (e) => {
+      if (e.button === 0 && this.frozen) {   // hover frozen (13.09): clicks do nothing
+        e.preventDefault();
+        return;
+      }
       if (e.button === 0 && e.altKey && !(this.altPicks && this.altPicks())) {
         // Alt+click (Option+click on macOS): the next smaller Scale at that hex; not with
         // Erase, where Alt picks what to erase (map_view, 10.09).

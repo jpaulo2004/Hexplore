@@ -65,8 +65,9 @@ export class PreviewCard {
   }
 
   enter(item, source) {
-    if (this.frozen) return;
     this.onItem = true;
+    this.overItem = item;
+    if (this.frozen) return;   // Space held (13.09): no new card opens
     if (this.openFor === item) {
       clearTimeout(this.closeTimer);
       return;
@@ -77,8 +78,9 @@ export class PreviewCard {
   }
 
   leave(item) {
-    if (this.frozen) return;
     this.onItem = false;
+    if (this.overItem === item) this.overItem = null;
+    if (this.frozen) return;
     if (this.pending === item) {
       clearTimeout(this.timer);
       this.pending = null;
@@ -95,6 +97,7 @@ export class PreviewCard {
   }
 
   close() {
+    if (this.frozen) return;   // Space held (13.09): an open card stays
     clearTimeout(this.timer);
     clearTimeout(this.closeTimer);
     this.timer = null;
@@ -102,6 +105,12 @@ export class PreviewCard {
     this.openFor = null;
     this.onCard = false;
     this.el.classList.remove("hx-shown");
+  }
+
+  // Space let go: the card closes unless the pointer is on it or its item.
+  unfreeze() {
+    this.frozen = false;
+    if (this.openFor && !this.onCard && this.overItem !== this.openFor) this.close();
   }
 
   folds() {
