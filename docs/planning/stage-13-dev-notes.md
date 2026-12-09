@@ -52,6 +52,10 @@
 - Perf: card (a swatch's card opened) 3.4 ms median at 2,500 hexes.
 - Old tests changed: test_screen_stage12 Step1216SwatchToolTest.test_the_row_as_today (a chip's tooltip: now its preview card, and no tooltip).
 
+## 13.08
+- Engine: `describe.icon_card` and `describe.route_card` (the hover window's words for a hex stamped with the icon, or crossed by a route in the style; tests check them against `hex_parts`), `card.icon`, `card.route` (with its picture: the route's strokes through five hexes zigzagging across two rows).
+- Screen: the Icon Tool's and the Route Tool's strip items use the card instead of a tooltip; `IconTool.cardPicture`, `RouteTool.cardPicture`.
+
 ## Choices you might notice
 - 13.00: the white outline at the bottom right of your picture is the old screen's hover outline; the new screen's shot has no pointer over the map, so it isn't there (the only spot the difference image shows besides antialiasing).
 - 13.01: the Icon Tool stamps at each hex's own spot, as the old screen does with the left panel's "Stamp at the hex center" ticked (its start-up value); the box itself comes with the Icons section in Stage 14.
@@ -68,3 +72,5 @@
 - 13.07: the card lists the standard fields its tags give (Elevation, Obstructed View?), as the hover window shows for a painted hex; tags' own fields have no values until a hex gets them, so none show.
 - 13.07: the card closes on a press anywhere but on it, a wheel, or the window going, as a tooltip does; between the swatch and the card the pointer has 0.15 s to cross the gap.
 - 13.07: a section with nothing in it (Air and Void, a swatch with no tags or icons) isn't shown, so the card has no empty headers.
+- 13.08: an icon's card: its name; the icon magnified on a hex the size of the swatch card's (a pattern or landmark on its hex's color, as in the strip; any other icon on an empty hex); Inherited Tags & Fields lists the tags it carries ("landmark > castle  [icon: castle (Where People Live)]") and their fields; Inherited Icons lists the icon itself, then what its tags bring, as the hover window lists a stamped hex.
+- 13.08: a route style's card: its name; a stretch of the route in its style through five empty hexes zigzagging across two rows (so a curved or wavy style shows its bends), 280 by 150 px; under the headers the tags the style carries ("[route: Lava flow]") and any icons they bring. The built-in styles carry no tags, so their cards are the name and the picture.

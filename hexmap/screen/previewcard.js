@@ -14,7 +14,8 @@
 // remembered between sessions ("screen_card_folds", a setting of the new screen's own).
 //
 // One piece for every strip: `attach(item, source)`, where source is
-// {content: () => Promise<{title, sections: [{key, title, lines}]}>, picture: () => Node}.
+// {content: () => Promise<{title, sections: [{key, title, lines}]}>,
+//  picture: (content) => Node}.
 
 import { DELAY } from "./tips.js";
 import { uiIcon, setIcon } from "./uiicons.js";
@@ -119,7 +120,7 @@ export class PreviewCard {
     }
     if (this.pending !== item || !content) return;   // the pointer left meanwhile
     this.pending = null;
-    this.show(item, content, source.picture());
+    this.show(item, content, source.picture(content));
   }
 
   // Build the card and put it beside the item (as a tooltip is placed).

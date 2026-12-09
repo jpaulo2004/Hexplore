@@ -16,7 +16,7 @@
 // setLight), over the borders and under the routes. A hover changes only the light.
 
 import { uiIcon } from "./uiicons.js";
-import { StripRow, SLOT } from "./swatches.js";
+import { StripRow, SLOT, hexPath } from "./swatches.js";
 import { drawStrokes } from "./routes.js";
 import { follow } from "./floating.js";
 import { askText } from "./dialogs.js";
@@ -103,9 +103,33 @@ export class RouteTool {
     this.renderKinds();
   }
 
-  // The strip item's tooltip (10.07); the preview card takes its place (13.08).
+  // The preview card takes the place of the strip item's tooltip (10.07; 13.08).
   itemTip(el, st) {
-    this.frame.tips.add(el, st.text);
+    this.ctx.card.attach(el, {
+      content: () => this.ctx.link.request("card.route", { id: st.id }).then((r) => (r && r.ok ? r.value : null)),
+      picture: (content) => this.cardPicture(content.picture),
+    });
+  }
+
+  // The card's picture (13.08): a stretch of the route in its style through three
+  // empty hexes in a row; the engine works out its line.
+  cardPicture(pic) {
+    const dpr = window.devicePixelRatio || 1;
+    const c = document.createElement("canvas");
+    c.className = "hx-card-route";
+    c.width = Math.round(pic.w * dpr);
+    c.height = Math.round(pic.h * dpr);
+    c.style.width = `${pic.w}px`;
+    c.style.height = `${pic.h}px`;
+    const g = c.getContext("2d");
+    g.scale(dpr, dpr);
+    for (const [x, y] of pic.hexes) {
+      hexPath(g, x, y, pic.r - 1);
+      g.fillStyle = this.ctx.emptyColor();
+      g.fill();
+    }
+    drawStrokes(g, pic.strokes, 1 / dpr);
+    return c;
   }
 
   // Between hexes, then Through hexes, the next route's placement ticked.

@@ -1399,5 +1399,84 @@ class Step1307PreviewCardTest(EngineCase, unittest.TestCase):
         self.assertEqual(card["sections"][0]["lines"][0], "biome > forest  [color: my photo (Mine)]")
 
 
+class Step1308PreviewCardTest(EngineCase, unittest.TestCase):
+    """13.08: an icon's and a route style's preview cards say what a hex stamped with
+    the icon, or crossed by a route in the style, shows in the hover window; the route
+    card's picture is drawn in the style."""
+
+    def test_an_icon_card_says_what_a_stamped_hex_shows(self):
+        from hexmap import describe
+        from hexmap.icons import Icon
+
+        def run(e):
+            d = e.doc
+            pal = d.create_icon_palette("Mine icons", [Icon(shape="ring", name="Ring")])
+            ring = d.icon_palette(pal).icons[0]
+            d.set_palette_icon_tags(pal, ring.id, ["t_dungeon", "t_hazardous"])
+            out = []
+            ids = [ring.id, "p_star"] + [i.id for p in d.all_icon_palettes() if p.id.startswith("ipal_")
+                                         and "where" in p.id or "danger" in p.id for i in p.icons]
+            for iid in ids:
+                icon = d.palette_icon(iid)
+                h = a_row(d, 1, skip=1)[0]
+                d.place_icon([h], icon)
+                parts = describe.hex_parts(d, h, brief=False)
+                card = describe.icon_card(d, icon)
+                lines = {s["key"]: s["lines"] for s in card["sections"]}
+                icons = parts["icons"][0][len("Icons: "):].split(", ") if parts["icons"] else []
+                out.append((iid, card["title"], lines.get("tags", []), parts["tags"] + parts["fields"],
+                            lines.get("icons", []), icons))
+                d.undo()
+            return out
+        got = self.on_engine(run)
+        self.assertGreater(len(got), 20)
+        for iid, title, card_tags, hex_tags, card_icons, hex_icons in got:
+            self.assertEqual(card_tags, hex_tags, iid)
+            self.assertEqual(card_icons, hex_icons, iid)
+        castle = next(g for g in got if g[0] == "p_landmark_castle")
+        self.assertEqual((castle[1], castle[2], castle[4]),
+                         ("castle", ["landmark > castle  [icon: castle (Where People Live)]"], ["castle"]))
+
+    def test_a_route_card_says_what_a_crossed_hex_shows(self):
+        from hexmap import describe
+
+        def run(e):
+            d = e.doc
+            lava = d.create_path_style("Lava flow", tags=["t_hazardous", "t_village"])
+            out = []
+            for sid in (lava, "ps_river"):
+                row = a_row(d, 3, skip=1)
+                d.draw_path("through", row, sid)
+                parts = describe.hex_parts(d, row[1], brief=False)
+                card = describe.route_card(d, d.path_style(sid))
+                lines = {s["key"]: s["lines"] for s in card["sections"]}
+                icons = parts["icons"][0][len("Icons: "):].split(", ") if parts["icons"] else []
+                out.append((card["title"], lines.get("tags", []), parts["tags"] + parts["fields"],
+                            lines.get("icons", []), icons))
+                d.undo()
+            return out
+        lava, river = self.on_engine(run)
+        self.assertEqual(lava[0], "Lava flow")
+        self.assertEqual(lava[1], lava[2])
+        self.assertEqual(lava[3], lava[4])
+        self.assertIn("hazardous  [route: Lava flow]", lava[1])
+        self.assertEqual((river[0], river[1], river[3]), ("River", [], []))
+
+    def test_requests(self):
+        c = self.screen()
+        r = c.request("card.icon", {"id": "p_landmark_castle"})["value"]
+        self.assertEqual(r["title"], "castle")
+        self.assertEqual(c.request("card.icon", {"id": "nope"})["error"], "That icon isn't in its palette.")
+        r = c.request("card.route", {"id": "ps_road"})["value"]
+        pic = r["picture"]
+        self.assertEqual((pic["w"], pic["h"], len(pic["hexes"])), (280, 150, 5))
+        road = self.on_engine(lambda e: e.doc.path_style("ps_road"))
+        self.assertEqual(pic["strokes"][-1][2], road.color)
+        flat = pic["strokes"][-1][0]
+        self.assertLess(flat[0], pic["hexes"][0][0])
+        self.assertGreater(flat[-2], pic["hexes"][-1][0])
+        self.assertEqual(c.request("card.route", {"id": "nope"})["error"], "That route style isn't here.")
+
+
 if __name__ == "__main__":
     unittest.main()

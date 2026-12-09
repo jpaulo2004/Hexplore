@@ -14,7 +14,7 @@
 // once per icon, size and theme, as the Swatch Tool's are.
 
 import { uiIcon } from "./uiicons.js";
-import { SLOT, BIG, StripRow, hexPath, chipIcons } from "./swatches.js";
+import { SLOT, BIG, StripRow, hexPath, chipIcons, CARD_HEX_R, CARD_PIC_W, CARD_PIC_H } from "./swatches.js";
 import { follow } from "./floating.js";
 
 const THUMB = 0.48;        // the thumb hexagon's radius, of the chip (s * 0.48)
@@ -92,9 +92,36 @@ export class IconTool {
     this.stripRow.arrows();
   }
 
-  // The strip item's tooltip (9.06); the preview card takes its place (13.07).
+  // The preview card takes the place of the strip item's tooltip (9.06; 13.08).
   itemTip(el, it) {
-    this.frame.tips.add(el, it.text);
+    this.ctx.card.attach(el, {
+      content: () => this.ctx.link.request("card.icon", { id: it.id }).then((r) => (r && r.ok ? r.value : null)),
+      picture: () => this.cardPicture(it),
+    });
+  }
+
+  // The card's picture (13.08): the icon magnified on a hex, as on the map: a pattern
+  // or landmark on its hex's color, any other icon on an empty hex.
+  cardPicture(it) {
+    const dpr = window.devicePixelRatio || 1;
+    const w = CARD_PIC_W, h = CARD_PIC_H, r = CARD_HEX_R;
+    const c = document.createElement("canvas");
+    c.className = "hx-card-hex";
+    c.width = Math.round(w * dpr);
+    c.height = Math.round(h * dpr);
+    c.style.width = `${w}px`;
+    c.style.height = `${h}px`;
+    const g = c.getContext("2d");
+    g.scale(dpr, dpr);
+    hexPath(g, w / 2, h / 2, r);
+    g.fillStyle = it.kind === "pattern" ? it.bg : this.ctx.emptyColor();
+    g.fill();
+    chipIcons(this.ctx.iconLayer, g, [it.kind === "pattern" ? [it.ref, it.color] : [it.ref]], w / 2, h / 2, r, dpr);
+    hexPath(g, w / 2, h / 2, r);
+    g.strokeStyle = "#15171c";
+    g.lineWidth = 2;
+    g.stroke();
+    return c;
   }
 
   // The thumb: the icon-thumb hexagon, the chip, and the dot when it keeps its position.

@@ -852,6 +852,44 @@ def op_card_swatch(engine, screen, args):
     return describe.swatch_card(doc, pal.id, sw)
 
 
+# The route style card's picture (13.08): five hexes zigzagging across two rows, the
+# route through them (so a curved or wavy style shows its shape).
+CARD_ROUTE_W, CARD_ROUTE_H, CARD_ROUTE_R, CARD_ROUTE_N = 280, 150, 40, 5
+
+
+def op_card_icon(engine, screen, args):
+    """A palette icon's preview card (describe.icon_card); the screen draws the icon on
+    its hex from the strip's item."""
+    from . import describe
+    icon = engine.doc.palette_icon(args.get("id"))
+    if icon is None:
+        raise ToolError("That icon isn't in its palette.")
+    return describe.icon_card(engine.doc, icon)
+
+
+def op_card_route(engine, screen, args):
+    """A route style's preview card (describe.route_card), with its picture: a stretch of
+    the route in its style (its shape, border, wave and dashes, as the map draws a route)
+    through five hexes zigzagging across two rows, in the picture's pixels."""
+    from . import describe
+    from .hexmath import SQRT3
+    style = engine.doc.path_style(args.get("id"))
+    if style is None:
+        raise ToolError("That route style isn't here.")
+    card = describe.route_card(engine.doc, style)
+    r, w, h, n = CARD_ROUTE_R, CARD_ROUTE_W, CARD_ROUTE_H, CARD_ROUTE_N
+    half = SQRT3 * r / 2   # neighbors down-right and up-right are this far across
+    x0 = w / 2 - half * (n - 1) / 2
+    y0 = h / 2 - 0.75 * r
+    hexes = [[round(x0 + i * half, 2), round(y0 + (i % 2) * 1.5 * r, 2)] for i in range(n)]
+    (ax, ay), (bx, by) = hexes[0], hexes[1]
+    (cx, cy), (dx, dy) = hexes[-2], hexes[-1]
+    pts = ([(ax - (bx - ax) * 0.5, ay - (by - ay) * 0.5)] + [tuple(c) for c in hexes]
+           + [(dx + (dx - cx) * 0.5, dy + (dy - cy) * 0.5)])
+    card["picture"] = {"w": w, "h": h, "r": r, "hexes": hexes, "strokes": _strokes(pts, style, r)}
+    return card
+
+
 STROKES = {
     # tool: (undo label, edit kind, one hex); Erase's label is its mode's
     "stamp": ("Stamp icon", EDIT_ICONS, stamp_hex),
@@ -891,6 +929,8 @@ def stroke_hex(engine, screen, h):
 
 OPS = {
     "card.swatch": op_card_swatch,
+    "card.icon": op_card_icon,
+    "card.route": op_card_route,
     "link_way": op_link_way,
     "portal.click": op_portal_click,
     "portal.cancel": op_portal_cancel,

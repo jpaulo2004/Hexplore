@@ -1118,6 +1118,69 @@ class Step1307PreviewCardTest(ToolCase):
         self.assertTrue(any(close_colors(c, "#c87828", 4) for c in colors), colors)
 
 
+class Step1308IconCardTest(ToolCase):
+    """13.08: the preview card on the Icon Tool's strip: a landmark on its hex, its tags
+    and icons; no tooltip."""
+
+    tool_key = "3"
+    tool = "stamp"
+
+    def test_a_landmark_card(self):
+        p = self.page
+        p.eval("hexplore.link.request('icon_palette', {id: 'ipal_where_people_live'}); true")
+        p.wait("hexplore.iconTool.strip && hexplore.iconTool.strip.active === 'ipal_where_people_live'")
+        p.settle()
+        sel = ".hx-tool-row[data-tool=stamp] .hx-icon-chip[data-icon=p_landmark_castle]"
+        p.eval(f"hexplore.iconTool.stripRow.show(+document.querySelector('{sel}').dataset.index); true")
+        p.settle()
+        x, y, w, h = self.rect(sel)
+        p.move(x + w / 2, y + h / 2, origin=(0, 0))
+        p.wait("hexplore.card.shown() !== null", timeout=3)
+        got = p.eval("hexplore.card.shown()")
+        self.assertEqual(got["title"], "castle")
+        self.assertEqual([(s["title"], s["lines"]) for s in got["sections"]],
+                         [("INHERITED TAGS & FIELDS", ["landmark > castle  [icon: castle (Where People Live)]"]),
+                          ("INHERITED ICONS", ["castle"])])
+        self.assertIsNone(p.eval("hexplore.frame.tips.shown()"))
+        self.assertIn("castle", p.eval("document.querySelector('.hx-status-left').textContent"))
+        # The landmark magnified on its light hex, in its own ink.
+        p.settle()
+        r = self.rect(".hx-card .hx-card-hex")
+        shot = png_pixels(p.screenshot(whole=True))
+        cx, cy = int(r[0] + r[2] / 2), int(r[1] + r[3] / 2)
+        colors = {pixel(shot, cx + dx, cy + dy) for dx in range(-80, 81, 2) for dy in range(-80, 81, 4)}
+        self.assertTrue(any(close_colors(c, "#dcd6c8", 4) for c in colors))
+        self.assertTrue(any(close_colors(c, "#1a1a1a", 12) for c in colors))
+
+
+class Step1308RouteCardTest(ToolCase):
+    """13.08: the preview card on the Route Tool's strip: a stretch of the route in its
+    style through three hexes; no tooltip."""
+
+    tool_key = "w"
+    tool = "path"
+
+    def test_a_route_style_card(self):
+        p = self.page
+        sel = ".hx-tool-row[data-tool=path] .hx-route-chip[data-style=ps_road]"
+        p.wait(f"!!document.querySelector('{sel}')")
+        p.eval(f"hexplore.routeTool.stripRow.show(+document.querySelector('{sel}').dataset.index); true")
+        p.settle()
+        x, y, w, h = self.rect(sel)
+        p.move(x + w / 2, y + h / 2, origin=(0, 0))
+        p.wait("hexplore.card.shown() !== null", timeout=3)
+        got = p.eval("hexplore.card.shown()")
+        self.assertEqual((got["title"], got["sections"]), ("Road", []))
+        self.assertIsNone(p.eval("hexplore.frame.tips.shown()"))
+        p.settle()
+        r = self.rect(".hx-card .hx-card-route")
+        self.assertEqual(r[2:], [280, 150])
+        road = self.on_engine(lambda e: e.doc.path_style("ps_road").color)
+        shot = png_pixels(p.screenshot(whole=True))
+        seen = {pixel(shot, int(r[0]) + dx, int(r[1]) + dy) for dx in range(10, 270, 3) for dy in range(10, 140, 3)}
+        self.assertTrue(any(close_colors(c, road, 10) for c in seen), (road, seen))
+
+
 class Step1302LandmarksTest(ToolCase):
     """13.02: the landmark palettes in the Icon Tool, their chips on a light hex, a
     landmark stamped and drawn, on pointy-top and flat-top maps."""

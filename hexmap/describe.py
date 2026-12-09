@@ -338,3 +338,35 @@ def swatch_card(doc, pal_id, sw):
     if pattern is not None:
         icons.append(f"{pattern[1].label()} (from {doc.tags[pattern[0]].name})")
     return _card(title, tags, icons)
+
+
+def _carried(doc, tids, source, word):
+    """The card's lines for tags something carries: each as its path with where it
+    comes from ("landmark > castle  [icon: castle (Where People Live)]"), then the
+    standard fields they give; and the icons they bring, each with its tag."""
+    tags = [f"{doc.path(t)}  [{word}: {source}]" for t in tids] + _tag_fields(doc, tids)
+    tag_icon, pattern = _best_icons(doc, tids)
+    icons = []
+    if tag_icon is not None:
+        icons.append(f"{tag_icon[1].label()} (from {doc.tags[tag_icon[0]].name})")
+    if pattern is not None:
+        icons.append(f"{pattern[1].label()} (from {doc.tags[pattern[0]].name})")
+    return tags, icons
+
+
+def icon_card(doc, icon):
+    """An icon's preview card (13.08), as the hover window describes a hex stamped with
+    it: its name; the tags it carries (8.10), from the icon, and their fields; under
+    Inherited Icons the icon itself, then what its tags bring."""
+    tids = [t for t in doc.carried_tags(icon) if t in doc.tags]
+    tags, icons = _carried(doc, tids, doc.palette_icon_label(icon.id), "icon")
+    return _card(icon.name or icon.label(), tags, [icon.label()] + icons)
+
+
+def route_card(doc, style):
+    """A route style's preview card (13.08), as the hover window describes a hex a route
+    in it crosses: its name; the tags it carries, from the route, and their fields; and
+    any icons they bring."""
+    tids = [t for t in style.tags if t in doc.tags]
+    tags, icons = _carried(doc, tids, style.name, STATE_WORDS["path"])
+    return _card(style.name, tags, icons)

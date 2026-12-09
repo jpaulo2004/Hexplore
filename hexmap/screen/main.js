@@ -159,7 +159,8 @@ const swatches = new SwatchTool({
   themeId: () => (theme ? theme.id : ""), note: (t) => note(t),
 });
 const iconTool = new IconTool({
-  frame, link, map, iconLayer: icons, ask: (op, args) => ask(op, args),
+  frame, link, map, iconLayer: icons, card, emptyColor: () => (theme && theme.empty) || "#262b35",
+  ask: (op, args) => ask(op, args),
   themeId: () => (theme ? theme.id : ""), note: (t) => note(t), mods, accent,
 });
 const moveTool = new MoveTool({
@@ -167,7 +168,8 @@ const moveTool = new MoveTool({
   emptyColor: () => (theme && theme.empty) || "#262b35",
 });
 const routeTool = new RouteTool({
-  frame, link, map, ask: (op, args) => ask(op, args), note: (t) => note(t), accent,
+  frame, link, map, card, emptyColor: () => (theme && theme.empty) || "#262b35",
+  ask: (op, args) => ask(op, args), note: (t) => note(t), accent,
   themeId: () => (theme ? theme.id : ""),
 });
 const eraseTool = new EraseTool({
