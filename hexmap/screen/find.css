@@ -1,2 +1,117 @@
-/* Find (Stage 14b, built by Gemini; 14.01 made this file): the Find section's and the
-   Find bar's styles, with colors from the theme (screen.css's --hx-... variables). */
+/* Find (Stage 14b): the Find section's and the Find bar's styles, with colors
+   from the current theme (--hx-... variables in screen.css). */
+
+.hx-find-section {
+  display: flex;
+  flex-direction: column;
+}
+
+.hx-find-label {
+  margin-bottom: 3px;
+}
+
+.hx-find-input {
+  width: 100%;
+  box-sizing: border-box;
+  margin-bottom: 8px;
+}
+
+.hx-find-list {
+  background: var(--hx-fields);
+  color: var(--hx-text);
+  border: 1px solid var(--hx-borders);
+  overflow-y: auto;
+  box-sizing: border-box;
+}
+
+.hx-find-tags-list {
+  height: 110px;
+  margin-bottom: 6px;
+}
+
+.hx-find-results-list {
+  height: 130px;
+}
+
+.hx-find-item {
+  padding: 1px 6px;
+  line-height: 16px;
+  min-height: 16px;
+  cursor: default;
+  white-space: pre;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.hx-find-item:hover {
+  background: var(--hx-button-hover);
+}
+
+.hx-find-item.hx-selected {
+  background: var(--hx-accent);
+  color: var(--hx-on-accent);
+}
+
+.hx-find-item.hx-selected.hx-muted {
+  color: var(--hx-on-accent);
+}
+
+.hx-find-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 6px;
+}
+
+.hx-find-clear {
+  margin-left: auto;
+}
+
+.hx-find-count {
+  min-height: 15px;
+  margin-bottom: 3px;
+}
+
+/* The Find bar floating over the map in Annotate and Showcase. */
+.hx-find-bar {
+  padding: 8px 12px 10px 12px;
+}
+
+.hx-find-bar-input {
+  margin-bottom: 6px;
+}
+
+.hx-find-bar-row {
+  display: flex;
+  align-items: center;
+}
+
+.hx-find-tags-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.hx-find-bar-row .hx-check {
+  margin-left: 8px;
+}
+
+.hx-find-bar-nav {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  margin-top: 6px;
+}
+
+.hx-find-bar-count {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.hx-find-bar-results {
+  max-height: 122px;
+  margin-top: 6px;
+}
