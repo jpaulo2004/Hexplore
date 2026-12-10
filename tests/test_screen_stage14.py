@@ -351,6 +351,7 @@ class Step1403LayersScalesTest(ScreenCase):
         p.click_element("[data-section='Layers'] .hx-button-row button")   # Add above
         p.wait("!!document.querySelector('.hx-dialog-entry')")
         self.assertEqual(p.eval("document.querySelector('.hx-dialog-entry').value"), "Sky")
+        p.wait("document.activeElement === document.querySelector('.hx-dialog-entry')")
         p.key("Return")
         p.wait("hexplore.layersSection.data.rows.length === 5")
         self.assertEqual(self.rows()[0].split()[0], "Sky")
@@ -408,6 +409,80 @@ class Step1403LayersScalesTest(ScreenCase):
         p.click_element("[data-section='Scales'] [data-tool='stash']")
         p.wait("hexplore.frame.stash.isStashed('section:Scales')")
         self.assertFalse(p.eval("document.querySelector(\"[data-section='Scales']\").offsetHeight > 0"))
+
+
+
+@unittest.skipIf(CHROME is None, NO_CHROME)
+class Step1404ViewGridRangeTest(ScreenCase):
+    """14.04: the View and Grid sections, and Overlays' Range."""
+
+    def prepare(self, engine):
+        self.hs = inventory_map(engine.doc)
+
+    def setUp(self):
+        super().setUp()
+        p = self.page
+        p.eval("(hexplore.frame.showLeft(true), hexplore.frame.stash.unstash('section:Overlays on selected hex'), true)")
+        p.settle()
+
+    def test_view_words_as_today(self):
+        size = self.page.eval("Math.round(hexplore.map.size)")
+        as_today(self.page, "section-view", "[data-section='View']", differs=dict(HEADER_LATER, **{
+            "26 px": "the hex size: the map fitted to the new screen's map area",
+            f"{size} px": "the same"}))
+
+    def test_grid_words_as_today(self):
+        as_today(self.page, "section-grid", "[data-section='Grid']", differs=dict(HEADER_LATER, **{
+            "Pointy top": "the orientation's radio buttons: the inventory didn't read them",
+            "Hexes with a point at the top: rows run straight across": "the same",
+            "Flat top": "the same",
+            "Hexes with a flat top: columns run straight down": "the same",
+            "Grow the map when a stroke reaches its edge": "with its key: the View menu's Auto-expand Canvas has one now"}))
+
+    def test_overlays_words_as_today(self):
+        as_today(self.page, "section-overlays-on-selected-hex", "[data-section='Overlays on selected hex']",
+                 differs=HEADER_LATER)
+
+    def test_view_in_step_with_the_keys(self):
+        p = self.page
+        p.key("c")
+        p.wait("hexplore.viewSection.labels.el.getAttribute('aria-checked') === 'true'")
+        p.eval("(() => { const s = hexplore.viewSection.mode; s.value = 'Offset'; s.dispatchEvent(new Event('change')); return true; })()")
+        self.assertEqual(p.eval("hexplore.map.coordMode"), "Offset")
+        before = p.eval("hexplore.map.size")
+        p.eval("(() => { const s = hexplore.viewSection.slider; s.value = String(Math.log(60)); s.dispatchEvent(new Event('input')); return true; })()")
+        p.settle()
+        self.assertAlmostEqual(p.eval("hexplore.map.size"), 60, delta=1)
+        self.assertNotEqual(before, 60)
+        self.assertEqual(p.eval("hexplore.viewSection.sizeLabel.textContent"), "60 px")
+        p.key("v")
+        p.wait("hexplore.viewSection.gaps.el.getAttribute('aria-checked') === 'false'")
+
+    def test_grid_changes(self):
+        p = self.page
+        p.eval("(() => { const b = hexplore.gridSection.spins.columns.box; b.value = '15'; b.dispatchEvent(new Event('change')); return true; })()")
+        p.wait("hexplore.gridSection.data.columns === 15")
+        self.assertEqual(self.on_engine(lambda e: e.doc.grid.columns), 15)
+        p.eval("(() => { const s = hexplore.gridSection.shape; s.value = 'Hexagon'; s.dispatchEvent(new Event('change')); return true; })()")
+        p.wait("hexplore.gridSection.data.shape === 'Hexagon'")
+        self.assertFalse(p.eval("hexplore.gridSection.spins.radius.box.disabled"))
+        self.assertTrue(p.eval("hexplore.gridSection.spins.columns.box.disabled"))
+        p.eval("(hexplore.gridSection.flat.el.click(), true)")   # Flat top
+        p.wait("hexplore.gridSection.data.pointy === false")
+        p.eval("(() => { const b = hexplore.gridSection.expand; b.value = '160'; b.dispatchEvent(new Event('change')); return true; })()")
+        p.wait("!hexplore.gridSection.note.classList.contains('hx-hidden')")
+
+    def test_range(self):
+        p = self.page
+        h = list(self.hs[40])
+        p.eval(f"hexplore.pieces.find.goToHex({h})")
+        p.wait("hexplore.select.sel.hexes.size === 1")
+        p.click_element("[data-overlay='range']")
+        p.wait("hexplore.select.rangeHexes.length > 0")
+        n = p.eval("hexplore.select.rangeHexes.length")
+        self.assertLessEqual(n, 18)
+        p.eval("(() => { const b = document.querySelector('.hx-range-radius'); b.value = '3'; b.dispatchEvent(new Event('change')); return true; })()")
+        p.wait(f"hexplore.select.rangeHexes.length > {n}")
 
 
 if __name__ == "__main__":

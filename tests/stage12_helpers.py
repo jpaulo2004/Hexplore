@@ -250,8 +250,8 @@ _WORDS_JS = r"""((root) => {
     const whole = leaf(el) && !["INPUT", "SELECT", "TEXTAREA"].includes(el.tagName);
     if (whole) own = el.textContent;
     else for (const n of el.childNodes) if (n.nodeType === 3) own += n.textContent;
-    if (el.tagName === "INPUT" && el.type !== "checkbox" && el.type !== "radio")
-      own = el.value;
+    if (el.tagName === "INPUT" && !["checkbox", "radio", "range"].includes(el.type))
+      own = el.value;   // a slider shows no text
     else if (el.tagName === "TEXTAREA") own = el.value;
     else if (el.tagName === "SELECT") own = el.selectedOptions[0] ? el.selectedOptions[0].text : "";
     if (norm(own)) out.push(norm(own));

@@ -392,8 +392,8 @@ export class MapView {
       this.ox += dw / 2;
       this.oy += dh / 2;
     }
-    // The view changed with the map's size: what follows it (the status bar's hex size)
-    // hears it too (14.03: the left panel's sections made the panel fold later).
+    // The view changed with the map's size: what follows it (the status bar's hex size,
+    // the View section) hears it too (14.04).
     this.viewChanged();
   }
 
@@ -1146,6 +1146,7 @@ export class MapView {
   setLabels(on) {
     this.showLabels = on;
     this.invalidateAll();
+    for (const fn of this.listeners.view) fn();   // the View section's box (14.04)
   }
 
   // View > Axial, Cube or Offset Coordinates: how the labels write them.
@@ -1153,6 +1154,7 @@ export class MapView {
     if (mode === this.coordMode) return;
     this.coordMode = mode;
     if (this.showLabels) this.invalidateAll();
+    for (const fn of this.listeners.view) fn();
   }
 
   // ------------------------------------------------------------ showing

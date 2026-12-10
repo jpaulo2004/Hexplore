@@ -295,5 +295,48 @@ class Step1403LayersScalesTest(EngineCase, unittest.TestCase):
         self.assertEqual(self.on_engine(lambda e: e.doc.scale_name(e.doc.bottom_scale)), "Local")
 
 
+
+class Step1404GridRangeTest(EngineCase, unittest.TestCase):
+    """14.04: the Grid section's requests and Overlays' Range, run by the engine."""
+
+    def setUp(self):
+        super().setUp()
+        self.hs = self.on_engine(lambda e: inventory_map(e.doc))
+        self.c = self.screen(hello=False)
+        self.snap = self.c.hello()
+
+    def test_the_grid_as_today(self):
+        g = self.snap["panels"]["grid"]
+        self.assertEqual((g["shape"], g["columns"], g["rows"]), ("Rectangle", 12, 9))
+        self.assertEqual(g["note"], "")
+        r = self.c.request("grid.set", {"columns": 14})
+        self.assertTrue(r["ok"])
+        self.assertEqual(self.on_engine(lambda e: e.doc.grid.columns), 14)
+        self.c.request("grid.set", {"shape": "Hexagon", "radius": 3})
+        self.assertEqual(self.on_engine(lambda e: (e.doc.grid.shape, e.doc.grid.radius)), ("Hexagon", 3))
+        self.c.request("grid.set", {"pointy": False})
+        self.assertFalse(self.on_engine(lambda e: e.doc.pointy))
+
+    def test_expand_maximum_and_its_note(self):
+        self.c.request("grid.expand_max", {"value": "160"})
+        g = self.on_engine(lambda e: __import__("hexmap.door_layers").door_layers.grid_of(e))
+        self.assertEqual(g["expandMax"], 160)
+        self.assertEqual(g["note"], "Maps above 100 \u00d7 100 (160 \u00d7 160 allowed) can get slow "
+                                    "to draw and edit.")
+        self.c.request("grid.expand_max", {"value": "999"})
+        self.assertEqual(self.on_engine(lambda e: e.settings.get("expand_maximum")), 250)
+
+    def test_range_by_steps_and_by_movement(self):
+        from hexmap.hexmath import hex_distance
+        h = self.hs[40]
+        r = self.c.request("range.reach", {"h": list(h), "radius": 2})
+        hexes = [tuple(x) for x in r["value"]["hexes"]]
+        self.assertTrue(hexes)
+        self.assertNotIn(tuple(h), hexes)
+        self.assertTrue(all(hex_distance(h, x) <= 2 for x in hexes))
+        r = self.c.request("range.reach", {"h": list(h), "radius": 2, "movement": True})
+        self.assertTrue(r["ok"])
+
+
 if __name__ == "__main__":
     unittest.main()

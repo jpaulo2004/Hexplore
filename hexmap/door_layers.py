@@ -1,15 +1,19 @@
-"""The left panel's Layers and Scales sections (14.03), worked out by the engine: what
-they show (the old screen's legacy_ui/layers_panel.py and scales_panel.py, with their
-words) and their requests, each one request and one undo step where it changes the map
-(Document's own steps, so the modes' refusals and undo work as today).
+"""The left panel's sections (14.03 Layers and Scales, 14.04 Grid and Overlays' Range),
+worked out by the engine: what they show (the old screen's legacy_ui/layers_panel.py,
+scales_panel.py and app.py's Grid, with their words) and their requests, each one request
+and one undo step where it changes the map (Document's own steps, so the modes' refusals
+and undo work as today).
 
 `panels_of(engine, screen)` is sent in the snapshot and again in a change when it looks
 different ("panels"); `OPS` is merged into door.OPS.
 """
 
 from .door_tools import ToolError as RequestError   # the door answers it as a refusal
-from .hexmath import MAX_ACROSS
-from .model import SURFACE, TagError
+from .hexmath import (FREEFORM, HARD_MAX_DIM, MAX_ACROSS, MAX_DIM, MAX_RADIUS, SHAPES,
+                      hex_range)
+from .looks import parse_hex
+from .model import SURFACE, GridSpec, TagError
+from .movement import reachable
 from .sheets import DEFAULT_ACROSS, FIT_ONE, FIT_SHARED, FITS
 
 # The suggested names of a new Scale, biggest first (scales_panel.SCALE_NAMES).
@@ -125,8 +129,23 @@ def scales_of(engine):
     }
 
 
+def grid_of(engine):
+    """The Grid section (14.04): the grid as it is, and Expand maximum with its note."""
+    doc = engine.doc
+    g = doc.grid
+    top = engine.expand_maximum()
+    return {
+        "shape": g.shape, "pointy": doc.pointy, "columns": g.columns, "rows": g.rows,
+        "radius": g.radius, "shapes": list(SHAPES), "maxRadius": MAX_RADIUS,
+        "top": max(top, g.columns, g.rows), "expandMax": top, "minExpand": MAX_DIM,
+        "hardMax": HARD_MAX_DIM,
+        "note": (f"Maps above 100 \u00d7 100 ({top} \u00d7 {top} allowed) can get slow to draw "
+                 "and edit.") if top > MAX_DIM else "",
+    }
+
+
 def panels_of(engine, screen):
-    return {"layers": layers_of(engine), "scales": scales_of(engine)}
+    return {"layers": layers_of(engine), "scales": scales_of(engine), "grid": grid_of(engine)}
 
 
 def snapshot_parts(engine, screen, msg):
@@ -364,7 +383,62 @@ def op_scale_around(engine, screen, args):
     engine.set_setting("show_around", bool(args.get("on")))
 
 
+# ------------------------------------------------------------------ the Grid requests
+def _whole(value, default, lo, hi):
+    try:
+        return max(lo, min(hi, int(str(value).strip())))
+    except ValueError:
+        return default
+
+
+def op_grid(engine, screen, args):
+    """Shape, Orientation, Columns, Rows or Radius changed (app._apply_grid): the grid
+    remade (not an undo step, as today); every screen's selection follows its hexes."""
+    doc = engine.doc
+    old = doc.grid
+    shape = args.get("shape") if args.get("shape") in SHAPES else old.shape
+    pointy = bool(args.get("pointy", doc.pointy))
+    top = max(engine.expand_maximum(), old.columns, old.rows)
+    w = _whole(args.get("columns", old.columns), 16, 1, top)
+    h = _whole(args.get("rows", old.rows), 11, 1, top)
+    r = _whole(args.get("radius", old.radius), 6, 1 if shape == "Triangle" else 0, MAX_RADIUS)
+    if shape == FREEFORM:   # keeps exactly the hexes the grid has now
+        cells = old.cells if old.shape == FREEFORM else frozenset(doc.grid_set)
+        spec = GridSpec(FREEFORM, pointy, old.columns, old.rows, old.radius, cells=cells)
+    else:   # a rectangle that grew left or up keeps its origin when resized
+        origin = old.origin if shape == "Rectangle" and old.shape == "Rectangle" else (0, 0)
+        spec = GridSpec(shape, pointy, w, h, r, origin=origin)
+    if spec == old:
+        return None
+    remap = doc.set_grid(spec)
+    for other in engine.screens.values():
+        if remap is not None:
+            other.selection.remap(remap)
+        other.selection.retain(doc.view_set)
+    return None
+
+
+def op_expand_max(engine, screen, args):
+    """Expand maximum (app._on_expand_max): the most columns and rows auto-expand grows
+    the map to."""
+    engine.set_setting("expand_maximum", _whole(args.get("value"), MAX_DIM, MAX_DIM, HARD_MAX_DIM))
+
+
+def op_range(engine, screen, args):
+    """Overlays on selected hex, Range (legacy_ui/render.draw_selection): the hexes within
+    `radius` steps of `h`, or those `radius` movement points reach (By movement)."""
+    doc = engine.doc
+    h = parse_hex(args["h"])
+    radius = _whole(args.get("radius"), 2, 1, 30)
+    area = reachable(doc, h, radius) if args.get("movement") else hex_range(h, radius)
+    cells = doc.view_set
+    return {"hexes": [list(x) for x in area if x != h and x in cells]}
+
+
 OPS = {
+    "grid.set": op_grid,
+    "grid.expand_max": op_expand_max,
+    "range.reach": op_range,
     "layers.eye": op_eye,
     "layers.opacity": op_opacity,
     "layers.suggest": op_suggest,

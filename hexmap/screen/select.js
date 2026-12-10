@@ -14,6 +14,7 @@ import { follow } from "./floating.js";
 import { IS_MAC } from "./keys.js";
 
 const NEIGH = "#4fd1c5";   // colors.NEIGH
+const RANGE = "#a78bfa";   // colors.RANGE
 const CLICK_SLOP = 4;      // px a press may move and still be a click
 
 export class Selection {
@@ -70,7 +71,11 @@ export class SelectTool {
     this.ctx = ctx;
     this.map = ctx.map;
     this.sel = new Selection();
-    this.overlays = { neighbors: false, line: false };
+    this.overlays = { neighbors: false, line: false, range: false };
+    // Range (14.04): the hexes the engine found around the anchor ("range.reach"), for
+    // `rangeKey` (the anchor, how far, how it counts).
+    this.rangeHexes = [];
+    this.rangeKey = null;
     this.box = null;     // [x0, y0, x1, y1] of a Shift+drag, in map pixels
     const map = this.map;
     // Under the hover outline: the overlays and the selection, then the box.
@@ -88,6 +93,11 @@ export class SelectTool {
   drawSelection(g) {
     const map = this.map, lw = map.lineWidth();
     const anchor = this.anchorShown();
+    if (anchor && this.overlays.range) {
+      for (const h of this.rangeHexes) {
+        if (map.has(h[0], h[1])) map.outline(g, h, RANGE, 0.84);
+      }
+    }
     if (anchor && this.overlays.neighbors) {
       for (const n of neighbors(anchor[0], anchor[1])) {
         if (map.has(n[0], n[1])) map.outline(g, n, NEIGH, 0.66);

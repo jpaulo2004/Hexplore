@@ -30,6 +30,7 @@ import { Floater, Spot, MARGIN } from "./floating.js";
 import * as find from "./find.js";
 import * as imageHandles from "./imagehandles.js";
 import { LayersSection, ScalesSection } from "./layers.js";
+import { ViewSection, GridSection } from "./viewgrid.js";
 import { iconsLoading } from "./uiicons.js";
 import { HOVER_OUTLINE } from "./colors.js";
 
@@ -102,6 +103,7 @@ const select = new SelectTool({
     selected = select.sel.hexes.size;
     statusRight();
     hover.refresh();   // the distance from the selected hex
+    if (select.overlays.range) refreshRange();
   },
 });
 // The marks, bottom first: the selection, the line from it, the hover outline, the box.
@@ -187,6 +189,9 @@ const layersSection = new LayersSection(Object.assign({}, panelCtx, {
   pickImage: (id) => pickImage(id), picked: () => pickedImage, imageBox,
   importBuilt: () => imageHandles.BUILT }));
 const scalesSection = new ScalesSection(panelCtx);
+// View and Grid (14.04).
+const viewSection = new ViewSection(Object.assign({}, panelCtx, { map }));
+const gridSection = new GridSection(Object.assign({}, panelCtx, { map }));
 // What the pieces hear of the engine: each snapshot and change.
 const pieceListeners = [];
 const tellPieces = (m, kind) => {
@@ -222,13 +227,75 @@ for (const [key, color, text] of [["neighbors", "#4fd1c5", "Neighbors"], ["line"
   row.append(legendHex(color), box.el);
   overlays.body.appendChild(row);
 }
+// Range (14.04): shades the hexes within reach of the selected hex, by steps or by the
+// movement points spent entering them; the engine finds them ("range.reach").
+const range = { radius: 2, movement: false };
+{
+  const row = document.createElement("div");
+  row.className = "hx-overlay-row";
+  const box = frame.checkbox("Range", () => {
+    select.overlays.range = !select.overlays.range;
+    box.set(select.overlays.range);
+    refreshRange();
+  });
+  box.el.dataset.overlay = "range";
+  frame.tips.add(box.el, "Shade the hexes within reach of the selected hex");
+  const reach = document.createElement("input");
+  reach.type = "number";
+  reach.className = "hx-entry hx-number hx-range-radius";
+  reach.min = "1";
+  reach.max = "30";
+  reach.value = String(range.radius);
+  reach.addEventListener("change", () => {
+    const v = Math.round(Number(reach.value));
+    range.radius = Number.isFinite(v) ? Math.max(1, Math.min(30, v)) : range.radius;
+    reach.value = String(range.radius);
+    refreshRange();
+  });
+  frame.tips.add(reach, "How far Range reaches");
+  row.append(legendHex("#a78bfa"), box.el, reach);
+  const how = document.createElement("select");
+  how.className = "hx-select hx-range-mode";
+  for (const v of ["Steps", "By movement"]) how.appendChild(new Option(v, v));
+  how.addEventListener("change", () => {
+    range.movement = how.value === "By movement";
+    refreshRange();
+  });
+  frame.tips.add(how, "Range counts steps, or the movement points spent entering hexes");
+  const row2 = document.createElement("div");
+  row2.className = "hx-overlay-row hx-range-row";
+  row2.appendChild(how);
+  overlays.body.append(row, row2);
+}
+// The hexes in Range again when the anchor, how far or how it counts change (and with the
+// map: refreshRange(true)).
+function refreshRange(force = false) {
+  const anchor = select.anchorShown();
+  if (!select.overlays.range || !anchor) {
+    select.rangeKey = null;
+    map.marksChanged();
+    return;
+  }
+  const key = JSON.stringify([anchor, range.radius, range.movement]);
+  if (!force && key === select.rangeKey) return;
+  select.rangeKey = key;
+  link.request("range.reach", { h: anchor, radius: range.radius, movement: range.movement }).then((r) => {
+    if (r && r.ok && select.rangeKey === key) {
+      select.rangeHexes = r.value.hexes;
+      map.marksChanged();
+    }
+  }).catch(() => {});
+}
 // The left panel's sections, for their folds and stashes.
 const sections = () => [overlays, layersSection.section, scalesSection.section,
-  ...(findSection ? [findSection] : [])];
+  viewSection.section, gridSection.section, ...(findSection ? [findSection] : [])];
 function loadPanels(p) {
-  if (!p) return;
-  layersSection.load(p.layers);
-  scalesSection.load(p.scales);
+  if (p) {
+    layersSection.load(p.layers);
+    scalesSection.load(p.scales);
+    gridSection.load(p.grid);
+  }
+  viewSection.refresh();
 }
 const icons = new IconLayer(map);
 // The preview card on the tools' strips (13.07): one piece, every strip.
@@ -303,6 +370,8 @@ function settingsChanged(old) {
   }
   if (["other_routes", "other_portals", "folded_descriptions"].some(differ)) layersSection.render();
   if (differ("folded_descriptions")) scalesSection.load(scalesSection.data);
+  if (["gaps", "images_other_scales"].some(differ)) viewSection.refresh();
+  if (differ("auto_expand") && gridSection.data) gridSection.load(gridSection.data);
   if (["hover_crossing", "hover_bordering", "hover_endpoints"].some(differ)) hover.refresh();
   if (differ("floating")) {
     for (const f of frame.floaters) {
@@ -409,6 +478,7 @@ link.on("change", (m) => {
   if (m.map) statusRight();
   if (m.looks || m.map) hover.refresh();   // the hex hovered may say something else now
   loadPanels(m.panels);
+  if (select.overlays.range && (m.looks || m.map)) refreshRange(true);   // costs may have changed
   tellPieces(m, "change");
 });
 
@@ -692,7 +762,7 @@ const nextFrame = () => new Promise((r) => requestAnimationFrame(() => r()));
 window.hexplore = {
   link, guard, keys, commands, appWindow, messageBox, map, icons, routes, images, frame, hover,
   select, overlays, swatches, iconTool, moveTool, routeTool, eraseTool, portalTool, card, freeze,
-  mods, pieces, layersSection, scalesSection,
+  mods, pieces, layersSection, scalesSection, viewSection, gridSection,
   newMap, openMap, saveMap, quit, clearPaint,
   get mapInfo() { return mapInfo; },
   get lastNote() { return lastNote; },

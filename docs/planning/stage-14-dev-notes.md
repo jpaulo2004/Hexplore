@@ -127,6 +127,39 @@ only in some methods keeps the others in place). 189 tests:
 - **Perf:** `levels` (perf12.py): switching the working Level from the list on 2,500 hexes
   with 20 Levels, median 183 ms (a new sheet: the map drawn again whole, as opening it).
 
+## 14.04 View, Grid and Overlays' Range
+
+- View (`hexmap/screen/viewgrid.js`): the Hex size slider zooms around the map's middle;
+  Labels, the coordinate style, Hex borders, Show images on other Scales and Fit grid to
+  window run the View menu's commands, and follow the keys (the map's "view" event now also
+  comes with labels and the coordinate style, and after a resize).
+- Grid: `grid.set` remakes the grid as `app._apply_grid` (not an undo step, as today; every
+  screen's selection follows its hexes); Shape and Orientation fit the grid to the window
+  after it, as today. `grid.expand_max` sets Expand maximum, with today's note.
+- Range: `range.reach` gives the hexes (by steps, or By movement with `movement.reachable`);
+  the screen rings them at 0.84 of a hex in Range's color under the neighbors and the
+  selection (legacy_ui/render.draw_selection), asking again when the anchor, how far or how
+  it counts change, and when the map changes. Range's box and values aren't kept between
+  starts (as today).
+
+## 14.05 plan (for whoever builds it)
+
+- The engine: `hexmap/door_tags.py` beside `door_layers.py` (its OPS merged into door.OPS,
+  its part in the snapshot and changes): the tag tree's rows (id, name, parent, depth,
+  scope, how many hexes use it), Tag priority's order, and the requests the old Tags
+  section and Hex details' buttons make (`TagPanel.new_tag`, `_manage` rename, edit, move,
+  delete; `Document.create_tag`, the priority moves), each one undo step, with today's
+  questions as `{"ask": ...}` answers (as `layers.delete`).
+- The screen: one piece, `hexmap/screen/tags.js`: the tree (as a checklist or as the
+  manager), the six buttons and the windows (Rename, Move, Delete's question, and the
+  New/Edit tag window of `dialogs.TagDialog`, about 590 lines of Tk: Name, Saved in,
+  Parent, the tick for the hexes, Fields with the field window, and the Advanced fold:
+  color, photo, icon, movement cost, elevation, Obstructed View with their notes). Every
+  open checklist reloads from the engine's part, so a change shows at once everywhere.
+  The icon's Set... opens the icon editor (Stage 15): until then that button isn't there.
+- Word tests: section-tags, section-tag-priority and tag-window-new, -child, -rename,
+  -edit, -move, -delete.
+
 ## Choices you might notice
 
 - **14.00:** the old screen is named "LEGACY Hexplore" in its window title.
@@ -141,3 +174,6 @@ only in some methods keeps the others in place). 189 tests:
 - **14.03:** a wrong value in the Scale window (no name, a size out of range, an even size
   with shared rows) opens the window again with today's reason under it, where the old
   window kept itself open.
+- **14.04:** the Grid section's number boxes send what was typed when you press Enter or
+  leave the box (Tk's arrows are the browser's, in the box); the Hex size slider shows its
+  size in px beside it as today.
