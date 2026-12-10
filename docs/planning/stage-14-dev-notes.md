@@ -113,6 +113,20 @@ only in some methods keeps the others in place). 189 tests:
 - Erase's row at 1,280 pixels with three Levels is pixel for pixel the row with one Level
   (`Step1402LevelsBarTest.test_eraser_row_with_several_levels_as_with_one`).
 
+## 14.03 Layers and Scales
+
+- The engine works out both sections (`hexmap/door_layers.py`: the rows, the descriptions,
+  the tooltips that name keys) and runs their requests (`layers.*`, `scales.*`), each
+  through the Document's own steps, so undo and the modes' refusals (EDIT_LEVELS) are
+  as today. The snapshot and changes carry `panels` when they look different.
+- The screen's pieces: `hexmap/screen/layers.js`; `Description` (the folding "i", the
+  setting `folded_descriptions`, now sent to the screen) and `dragReorder` in `panels.js`.
+- The questions (a new Level's name, Delete, the Scale window) are the screen's windows,
+  with the engine's words; a Scale window with a wrong value opens again with today's
+  reason under it.
+- **Perf:** `levels` (perf12.py): switching the working Level from the list on 2,500 hexes
+  with 20 Levels, median 183 ms (a new sheet: the map drawn again whole, as opening it).
+
 ## Choices you might notice
 
 - **14.00:** the old screen is named "LEGACY Hexplore" in its window title.
@@ -120,3 +134,10 @@ only in some methods keeps the others in place). 189 tests:
   floats over the map as the old screen's Levels and Scales bar, in Paint too, centered
   74 px above the map's bottom; its stash button (a "Levels" button in the tray) works in
   every mode, where the old screen had it in Annotate and Showcase only.
+- **14.03:** the Layers section's **Add image...** row shows once image layers' piece
+  (Gemini) is built; the sections' headers say "Click to fold or unfold it" and have no
+  pop-out button until 14.11 (dragging and popping out); the Layers rows and the Scales
+  list have today's tooltips (the word tests list them under `differs`).
+- **14.03:** a wrong value in the Scale window (no name, a size out of range, an even size
+  with shared rows) opens the window again with today's reason under it, where the old
+  window kept itself open.

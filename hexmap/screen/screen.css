@@ -300,3 +300,35 @@ body.hx-dragging-icon, body.hx-dragging-icon * { cursor: cell !important; }
 /* While a Move drag is refused (it would land off the map) or duplicates. */
 .hx-map-host[data-tool="move"] .hx-map.hx-move-refused { cursor: not-allowed; }
 .hx-map-host[data-tool="move"] .hx-map.hx-move-duplicate { cursor: copy; }
+
+/* The Layers and Scales sections (14.03). */
+.hx-layer-list { position: relative; background: var(--hx-fields); border: 1px solid var(--hx-borders);
+  margin: 2px 0 0; max-height: 220px; overflow-y: auto; }
+.hx-layer-row { display: flex; align-items: center; gap: 4px; padding: 2px 6px 2px 2px;
+  cursor: default; font-size: 13px; line-height: 20px; white-space: pre; user-select: none; }
+.hx-layer-row.hx-picked { background: var(--hx-button-hover); }
+.hx-layer-row.hx-working { color: var(--hx-accent); font-weight: 700; }
+.hx-layer-row.hx-empty { color: var(--hx-muted); }
+.hx-layer-row.hx-image.hx-picked { color: var(--hx-accent); }
+.hx-layer-eye { background: none; border: 0; padding: 0 2px; display: flex; cursor: pointer; }
+.hx-layer-name { flex: 1; overflow: hidden; text-overflow: ellipsis; }
+.hx-layer-pct { flex: none; min-width: 40px; text-align: right; cursor: ew-resize; }
+.hx-scale-row { padding-left: 8px; cursor: pointer; }
+.hx-drop-line { position: absolute; left: 0; right: 0; height: 2px; background: var(--hx-accent);
+  pointer-events: none; }
+.hx-layer-box { margin-top: 4px; }
+.hx-button-row { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 6px; }
+.hx-description { display: flex; align-items: flex-start; gap: 4px; margin: 6px 0 2px;
+  color: var(--hx-muted); font-size: 12px; line-height: 15px; }
+.hx-description-i { flex: none; margin-top: 1px; }
+.hx-description-text { min-width: 0; }
+.hx-description.hx-folded .hx-description-text { white-space: nowrap; overflow: hidden;
+  text-overflow: ellipsis; cursor: pointer; }
+.hx-advanced-bar { display: flex; align-items: center; gap: 3px; margin-top: 8px; cursor: pointer;
+  color: var(--hx-muted); font-size: 12px; }
+.hx-scale-window { display: grid; grid-template-columns: auto 1fr; gap: 6px 10px; align-items: center;
+  margin-top: 6px; }
+.hx-scale-window .hx-scale-size, .hx-scale-window .hx-scale-fits, .hx-scale-window .hx-warn {
+  grid-column: 1 / 3; }
+.hx-scale-fits { display: flex; flex-direction: column; }
+.hx-warn { color: var(--hx-warning); font-size: 12px; }

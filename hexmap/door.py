@@ -43,7 +43,7 @@ from .modes import PAINT, allows, blocked_message
 from .photos import AIR, VOID
 from .sheets import sheet_key
 from .visibility import THE_DM, sight_for
-from . import door_find, door_images, door_tools
+from . import door_find, door_images, door_layers, door_tools
 
 LOG_KEEP = 2000            # numbered messages kept per screen for catching up
 CLOSE_WAIT = 0.8           # seconds after a page's goodbye before its window counts as closed
@@ -59,7 +59,8 @@ SHADING_SETTINGS = ("elevation_shading", "shadow_light", "shadow_width", "tree_s
 # The frame's (12.10): the left panel's width (shared with the old screen) and whether
 # it is folded (the new screen's own: its left panel holds other things), the floating
 # panels' places, the stashed panels and the left panel's sections' order (shared).
-FRAME_SETTINGS = ("left_width", "screen_left_collapsed", "floating", "stashed", "section_order")
+FRAME_SETTINGS = ("left_width", "screen_left_collapsed", "floating", "stashed", "section_order",
+                  "folded_descriptions")
 # The hover window's (12.14), shared with the old screen: shown or not, where it floats,
 # docked or not, its folded folds, the kinds of route its Routes fold lists, and the
 # left panel's folded sections (the docked window folds as one).
@@ -612,6 +613,7 @@ class Engine:
         if paint != screen.sent_paint:
             screen.sent_paint = msg["paint"] = paint
         door_tools.update_parts(self, screen, changes, msg, "theme" in msg)
+        door_layers.update_parts(self, screen, msg)
         new_icons = screen.icons.take_new()
         if new_icons:
             msg["icons"] = new_icons
@@ -996,6 +998,7 @@ class Engine:
         msg["strip"] = screen.sent_strip = self.strip_of(screen)
         msg["paint"] = screen.sent_paint = self.paint_of(screen)
         door_tools.snapshot_parts(self, screen, msg)
+        door_layers.snapshot_parts(self, screen, msg)
         screen.sent_hints = msg["hints"]
         msg["icons"].update(screen.icons.take_new())   # the chips' icons too
         screen.fit_to = screen.land = None   # one-shot: this snapshot carries them
@@ -1415,6 +1418,8 @@ SETTING_CHECKS = {
         isinstance(k, str) and len(k) < 100 for k in v),
     "section_order": lambda v: isinstance(v, list) and len(v) < 100 and all(
         isinstance(k, str) and len(k) < 100 for k in v),
+    "folded_descriptions": lambda v: isinstance(v, list) and len(v) < 200 and all(
+        isinstance(k, str) and len(k) < 100 for k in v),
     "hover_visible": lambda v: isinstance(v, bool),
     "hover_position": lambda v: v is None or _is_spot(v),
     "hover_docked": lambda v: isinstance(v, bool),
@@ -1633,6 +1638,7 @@ OPS = {
     "scale.show": op_scale_show,
     "ping": op_ping,
     **door_tools.OPS,
+    **door_layers.OPS,   # the left panel's Layers and Scales (14.03)
     # Gemini's pieces (Stage 14b): Find, and image layers' handles and crop mode.
     **door_find.OPS,
     **door_images.OPS,

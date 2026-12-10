@@ -24,6 +24,8 @@ event to the frame drawn, `hexplore.perf` in hexmap/screen/perf.js):
   (13.07);
 - landmarkpan: a pan step zoomed in with a landmark on every hex (13.02; the landmarks
   are put on the map just before it, so run it last).
+- levels: the working Level switched by a click on its row in the Layers list, on the
+  map with 20 Levels, to its map drawn (14.03; the Levels are added before the row)
 A row the screen can't measure yet prints "-".
 """
 
@@ -44,7 +46,8 @@ from chrome import CHROME, Browser  # noqa: E402
 CLASSIC_LOOKS = {"t_ocean": "#3d6fb0", "t_grassland": "#9cc35b", "t_forest": "#3e8a45",
                  "t_desert": "#e0c27a", "t_mountain": "#8c7b6b", "t_swamp": "#6b7a45"}
 ROWS = ("start", "open", "pan", "zoom", "hover", "paint", "stroke", "palette", "strip",
-        "stamp", "stampstroke", "iconpalette", "routehover", "routepoint", "card", "landmarkpan")
+        "stamp", "stampstroke", "iconpalette", "routehover", "routepoint", "card", "landmarkpan",
+        "levels")
 ROUTE_ROWS = ("routehover", "routepoint")
 
 
@@ -108,6 +111,19 @@ def routes_gone(engine, ids):
     def run(e):
         for pid in ids:
             e.doc.delete_path(pid)
+    engine.call(run)
+
+
+def twenty_levels(engine):
+    """19 Levels more (14.03's row), each with paint on every tenth hex."""
+    def run(e):
+        doc = e.doc
+        order = list(doc.view_order)
+        for i in range(19):
+            doc.add_level(f"Level {i + 2}", len(doc.levels))
+            for h in order[i::10]:
+                doc.set_paint(h, "#%02x6040" % (40 + 10 * i))
+        doc.show_level(doc.levels[0].id)
     engine.call(run)
 
 
@@ -192,6 +208,10 @@ def main():
                 page.settle(120)
             if row == "landmarkpan":
                 landmarks_everywhere(engine)
+                page.settle(120)
+            if row == "levels":
+                twenty_levels(engine)
+                page.wait("hexplore.layersSection.data.rows.length >= 20", timeout=120)
                 page.settle(120)
             got = page.eval(f"hexplore.perf && hexplore.perf.has('{row}') ? "
                             f"hexplore.perf.run('{row}') : null", timeout=300)

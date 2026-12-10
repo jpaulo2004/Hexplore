@@ -287,5 +287,128 @@ class Step1402LevelsBarTest(ScreenCase):
         self.assertEqual(differ, 0)
 
 
+
+# What every section's header says today that the new one says from 14.11 on (dragging
+# sections, popping them out); the header's own fold tooltip says the rest.
+HEADER_LATER = {
+    "Click to fold or unfold it; drag it up or down to move it": "dragging sections: 14.11",
+    "Pop out: its own window, floating over the map or anywhere else; closing it puts it back here":
+        "popping out: 14.11",
+    "Click to fold or unfold it": "the header's tooltip until dragging comes (14.11)",
+}
+LAYER_ROW_TIPS = {
+    "A Level. Eye: show or hide it (the one you work on always shows). %: drag sideways or click "
+    "to set how strongly it shows. Click the name to work on it; double-click to rename it; drag "
+    "the row to move it.": "the rows' tooltips (today's TreeTooltip, not read by the inventory)",
+    "An image layer. Eye: show or hide it. %: drag sideways or click to set how strongly it shows. "
+    "Click the name to place it on the map; drag the row to move it among the Levels.":
+        "the rows' tooltips (today's TreeTooltip, not read by the inventory)",
+}
+
+
+@unittest.skipIf(CHROME is None, NO_CHROME)
+class Step1403LayersScalesTest(ScreenCase):
+    """14.03: the left panel's Layers and Scales sections."""
+
+    def prepare(self, engine):
+        self.hs = inventory_map(engine.doc)
+
+    def setUp(self):
+        super().setUp()
+        p = self.page
+        p.eval("(hexplore.frame.showLeft(true), true)")
+        p.settle()
+
+    def rows(self, sel="[data-section='Layers'] .hx-layer-row"):
+        return self.page.eval(f"[...document.querySelectorAll(\"{sel}\")].map(r => r.textContent)")
+
+    def test_layers_words_as_today(self):
+        differs = dict(HEADER_LATER, **LAYER_ROW_TIPS)
+        differs.update({"Add image...": "image layers' piece (Gemini): shows once it is built",
+                        "Import a picture as an image layer, to trace over": "the same"})
+        as_today(self.page, "section-layers", "[data-section='Layers']", differs=differs)
+
+    def test_scales_words_as_today(self):
+        differs = dict(HEADER_LATER)
+        differs["The Scales, biggest first: click one to see it"] = \
+            "the list's tooltip (today's, not read by the inventory)"
+        as_today(self.page, "section-scales", "[data-section='Scales']", differs=differs)
+
+    def test_working_on_a_level_and_its_eye(self):
+        p = self.page
+        caves = self.on_engine(lambda e: e.doc.levels[1].id)
+        p.click_element(f"[data-section='Layers'] .hx-layer-row[data-id='{caves}'] .hx-layer-name")
+        p.wait(f"hexplore.layersSection.data.work === '{caves}'")
+        self.assertEqual(self.on_engine(lambda e: e.doc.sheet.level), caves)
+        surface = self.on_engine(lambda e: e.doc.levels[0].id)
+        p.settle()   # the eyes drawn
+        p.click_element(f"[data-section='Layers'] .hx-layer-row[data-id='{surface}'] .hx-layer-eye")
+        p.wait("(hexplore.lastNote || '').startsWith('Surface ')")   # shown or hidden, as it was
+        self.assertRegex(p.eval("hexplore.lastNote"), r"^Surface (hidden\.|shown at \d+%\.)$")
+
+    def test_add_above_asks_a_name(self):
+        p = self.page
+        p.click_element("[data-section='Layers'] .hx-button-row button")   # Add above
+        p.wait("!!document.querySelector('.hx-dialog-entry')")
+        self.assertEqual(p.eval("document.querySelector('.hx-dialog-entry').value"), "Sky")
+        p.key("Return")
+        p.wait("hexplore.layersSection.data.rows.length === 5")
+        self.assertEqual(self.rows()[0].split()[0], "Sky")
+        p.key("Ctrl+z")   # one undo step
+        p.wait("hexplore.layersSection.data.rows.length === 4")
+
+    def test_delete_asks_first(self):
+        p = self.page
+        caves = self.on_engine(lambda e: e.doc.levels[1].id)
+        self.on_engine(lambda e: e.doc.show_level(caves))
+        p.wait(f"hexplore.layersSection.data.work === '{caves}'")
+        p.eval("(hexplore.layersSection.remove(), true)")
+        p.wait("!!document.querySelector('.hx-dialog')")
+        self.assertIn("Delete the Level \u201cCaves\u201d and its 20 hexes?",
+                      p.eval("document.querySelector('.hx-dialog-text').textContent"))
+        p.key("Escape")
+        p.wait("!document.querySelector('.hx-dialog')")
+        self.assertEqual(len(self.on_engine(lambda e: e.doc.levels)), 3)
+
+    def test_dragging_a_level(self):
+        p = self.page
+        p.map_relative = False
+        names = lambda: [t.split()[0] for t in self.rows()]   # noqa: E731
+        self.assertEqual(names(), ["Surface", "Reference", "Caves", "Deep"])
+        box = lambda i: p.eval(f"(() => {{ const r = document.querySelectorAll(\"[data-section='Layers'] .hx-layer-name\")[{i}].getBoundingClientRect(); return [r.left + 30, r.top + r.height / 2, r.height]; }})()")  # noqa: E731
+        x, y, h = box(3)
+        p.drag([(x, y), (x, y - 8), (x, y - h * 2.6)], step_wait=0.02)
+        p.wait("hexplore.layersSection.data.rows[1].name === 'Deep caves'")
+        self.assertEqual(names()[:2], ["Surface", "Deep"])
+
+    def test_picking_an_image_row(self):
+        p = self.page
+        image = self.on_engine(lambda e: e.doc.images[0].id)
+        p.click_element(f"[data-section='Layers'] .hx-layer-row[data-id='{image}'] .hx-layer-name")
+        self.assertEqual(p.eval("hexplore.pieces.images.picked()"), image)
+        self.assertTrue(p.eval(f"document.querySelector(\"[data-id='{image}']\").classList.contains('hx-picked')"))
+        self.assertFalse(p.eval("hexplore.layersSection.buttons.Delete.disabled"))
+
+    def test_scales_rows_and_advanced(self):
+        p = self.page
+        self.assertEqual(self.rows("[data-section='Scales'] .hx-layer-row")[0], "Region")
+        p.click_element("[data-section='Scales'] .hx-scale-row[data-scale='-1']")
+        p.wait("hexplore.scalesSection.data.shown === -1")
+        self.assertTrue(p.eval("hexplore.scalesSection.advanced.classList.contains('hx-hidden')"))
+        p.eval("(document.querySelector(\"[data-section='Scales'] .hx-advanced-bar\").click(), true)")
+        self.assertFalse(p.eval("hexplore.scalesSection.advanced.classList.contains('hx-hidden')"))
+
+    def test_folded_stashed_and_in_order(self):
+        p = self.page
+        order = p.eval("[...document.querySelectorAll('.hx-side-left [data-section]')].map(e => e.dataset.section)")
+        self.assertEqual([t for t in order if t in ("Layers", "Scales", "Overlays on selected hex")],
+                         ["Overlays on selected hex", "Layers", "Scales"])
+        p.click_element("[data-section='Layers'] .hx-section-title")
+        p.wait("(hexplore.settings.collapsed_sections || []).includes('Layers')")
+        p.click_element("[data-section='Scales'] [data-tool='stash']")
+        p.wait("hexplore.frame.stash.isStashed('section:Scales')")
+        self.assertFalse(p.eval("document.querySelector(\"[data-section='Scales']\").offsetHeight > 0"))
+
+
 if __name__ == "__main__":
     unittest.main()

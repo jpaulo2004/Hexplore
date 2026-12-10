@@ -277,3 +277,101 @@ export function legendHex(color, size = 16) {
   svg.appendChild(poly);
   return svg;
 }
+
+// A section's description (legacy_ui/widgets.Description, 9.07): a small "i" folds it to
+// one line and back, kept by `key` in "folded_descriptions" (shared with the old
+// screen); the longer part is in the text's tooltip (with the whole text while folded).
+// `set([text, more])` fills it; with no text it shows nothing.
+export class Description {
+  constructor(frame, key) {
+    this.frame = frame;
+    this.key = key;
+    this.text = "";
+    this.more = "";
+    const el = this.el = document.createElement("div");
+    el.className = "hx-description";
+    this.icon = document.createElement("button");
+    this.icon.type = "button";
+    this.icon.className = "hx-symbol hx-description-i";
+    this.icon.appendChild(uiIcon("info", { second: true }));
+    this.icon.addEventListener("click", () => this.toggle());
+    frame.tips.add(this.icon, () => (this.folded() ? "Show the whole description"
+      : "Fold the description to one line"));
+    this.label = document.createElement("div");
+    this.label.className = "hx-description-text";
+    this.label.addEventListener("click", () => this.folded() && this.toggle());
+    frame.tips.add(this.label, () => (this.folded()
+      ? [this.text, this.more].filter((t) => t).join("\n\n") : this.more));
+    el.append(this.icon, this.label);
+  }
+
+  folded() {
+    const keys = this.frame.settings().folded_descriptions;
+    return Array.isArray(keys) && keys.includes(this.key);
+  }
+
+  toggle() {
+    const keys = Array.isArray(this.frame.settings().folded_descriptions)
+      ? this.frame.settings().folded_descriptions.filter((k) => typeof k === "string") : [];
+    const i = keys.indexOf(this.key);
+    if (i >= 0) keys.splice(i, 1);
+    else keys.push(this.key);
+    this.frame.setSetting("folded_descriptions", keys);
+    this.apply();
+  }
+
+  set([text, more]) {
+    this.text = text || "";
+    this.more = more || "";
+    this.apply();
+  }
+
+  apply() {
+    this.el.classList.toggle("hx-hidden", !this.text);
+    this.el.classList.toggle("hx-folded", this.folded());
+    this.label.textContent = this.text;
+  }
+}
+
+// Dragging rows to a new place in a list (7.12): a press on a row that moves more than a
+// few pixels picks it up; a line shows where it would go; letting go calls
+// onDrop(id, index) with the index among the rows. `rows()` gives the row elements, in
+// order, each with `dataset.id`; `canDrag(id)` says whether one may move.
+export function dragReorder(list, { rows, onDrop, canDrag = () => true }) {
+  let drag = null;
+  const line = document.createElement("div");
+  line.className = "hx-drop-line hx-hidden";
+  list.appendChild(line);
+  const indexAt = (y) => {
+    const all = rows();
+    for (let i = 0; i < all.length; i++) {
+      const r = all[i].getBoundingClientRect();
+      if (y < r.top + r.height / 2) return i;
+    }
+    return all.length;
+  };
+  list.addEventListener("pointerdown", (e) => {
+    const row = e.target.closest("[data-id]");
+    if (!row || e.button !== 0 || e.target.closest("[data-part]")) return;
+    drag = { id: row.dataset.id, y: e.clientY, moving: false };
+    follow(e, (ev) => {
+      if (!drag) return;
+      if (!drag.moving && Math.abs(ev.clientY - drag.y) > 4 && canDrag(drag.id)) drag.moving = true;
+      if (!drag.moving) return;
+      const i = indexAt(ev.clientY), all = rows(), lr = list.getBoundingClientRect();
+      const y = i < all.length ? all[i].getBoundingClientRect().top : all[all.length - 1].getBoundingClientRect().bottom;
+      line.style.top = `${y - lr.top + list.scrollTop - 1}px`;
+      line.classList.remove("hx-hidden");
+      drag.index = i;
+    }, () => {
+      const d = drag;
+      drag = null;
+      line.classList.add("hx-hidden");
+      if (!d || !d.moving) return;
+      const from = rows().findIndex((r) => r.dataset.id === d.id);
+      const to = d.index > from ? d.index - 1 : d.index;   // its place once it is out
+      if (to !== from) onDrop(d.id, to);
+    });
+  });
+  return { dragging: () => !!(drag && drag.moving) };
+}

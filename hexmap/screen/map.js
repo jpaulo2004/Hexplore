@@ -392,7 +392,9 @@ export class MapView {
       this.ox += dw / 2;
       this.oy += dh / 2;
     }
-    this.askFrame();
+    // The view changed with the map's size: what follows it (the status bar's hex size)
+    // hears it too (14.03: the left panel's sections made the panel fold later).
+    this.viewChanged();
   }
 
   // A new display scale (the window moved to another monitor, or the system's

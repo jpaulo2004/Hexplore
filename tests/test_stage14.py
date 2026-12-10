@@ -200,5 +200,100 @@ class Step1402LevelsBarTest(unittest.TestCase):
         self.assertIn('app.stash.stash("levels")', old)
 
 
+
+from stage12_helpers import EngineCase, inventory_map  # noqa: E402
+
+
+class Step1403LayersScalesTest(EngineCase, unittest.TestCase):
+    """14.03: the Layers and Scales sections, worked out and run by the engine."""
+
+    def setUp(self):
+        super().setUp()
+        self.hs = self.on_engine(lambda e: inventory_map(e.doc))
+        self.c = self.screen(hello=False)
+        self.snap = self.c.hello()
+
+    def panels(self):
+        return self.on_engine(lambda e: __import__("hexmap.door_layers").door_layers.panels_of(e, None))
+
+    def ask(self, op, args=None):
+        return self.c.request(op, args)
+
+    def test_the_rows_and_words_as_today(self):
+        layers = self.panels()["layers"]
+        self.assertEqual([(r["name"], r["note"], r["pct"]) for r in layers["rows"]], [
+            ("Surface", "62 hexes", 100), ("Reference", "image", 100), ("Caves", "20 hexes", 40),
+            ("Deep caves", "empty", 50)])
+        self.assertTrue(layers["rows"][0]["working"])
+        self.assertEqual(layers["hint"][0], "Levels: sky islands above the Surface, caves below.")
+        self.assertIn("Z goes down, X up.", layers["hint"][1])
+        self.assertEqual(layers["stack"][0], "The bold Level is the one you work on: it always shows.")
+        scales = self.panels()["scales"]
+        self.assertEqual([r["text"] for r in scales["rows"]],
+                         ["Region", "Base    5 across    (base)", "Local    5 across"])
+        # The snapshot carries them.
+        self.assertEqual(self.snap["panels"]["scales"]["rows"][1]["text"], "Base    5 across    (base)")
+
+    def test_each_change_is_one_undo_step(self):
+        doc = self.doc
+        caves = self.on_engine(lambda e: e.doc.levels[1].id)
+        for op, args in (("layers.add", {"below": True, "name": "Mines"}),
+                         ("layers.rename", {"id": caves, "name": "Grottoes"}),
+                         ("layers.move", {"id": caves, "delta": 1}),
+                         ("layers.drop", {"id": caves, "index": 0})):
+            before = self.on_engine(lambda e: len(e.doc.history.undo_stack))
+            r = self.ask(op, args)
+            self.assertTrue(r["ok"], (op, r))
+            self.assertEqual(self.on_engine(lambda e: len(e.doc.history.undo_stack)), before + 1, op)
+        self.assertIn("Mines", [lv.name for lv in doc.levels])
+
+    def test_delete_asks_first_with_hexes(self):
+        caves = self.on_engine(lambda e: e.doc.levels[1].id)
+        r = self.ask("layers.delete", {"id": caves})
+        self.assertEqual(r["value"]["ask"]["text"],
+                         "Delete the Level \u201cCaves\u201d and its 20 hexes? You can undo this.")
+        self.assertIn(caves, [lv.id for lv in self.doc.levels])
+        self.assertTrue(self.ask("layers.delete", {"id": caves, "sure": True})["ok"])
+        self.assertNotIn(caves, [lv.id for lv in self.doc.levels])
+
+    def test_eye_and_opacity(self):
+        caves = self.on_engine(lambda e: e.doc.levels[1].id)
+        r = self.ask("layers.eye", {"id": caves})
+        self.assertEqual(r["value"]["note"], "Caves hidden.")
+        r = self.ask("layers.opacity", {"id": caves, "value": "65%"})
+        self.assertTrue(r["ok"])
+        self.assertEqual(self.on_engine(lambda e: e.doc.view_of(caves).opacity), 65)
+        r = self.ask("layers.opacity", {"id": caves, "value": "lots"})
+        self.assertEqual(r["error"], "Type a number from 0 to 100.")
+        work = self.on_engine(lambda e: e.doc.sheet.level)
+        self.assertEqual(self.ask("layers.eye", {"id": work})["value"]["note"],
+                         "Surface is the Level you work on, so it is always drawn.")
+
+    def test_refused_outside_paint(self):
+        self.on_engine(lambda e: setattr(self.c_screen(e), "mode", "annotate"))
+        levels = len(self.doc.levels)
+        r = self.ask("layers.add", {"below": False, "name": "Sky"})
+        self.assertFalse(r["ok"])
+        self.assertTrue(r.get("blocked"))
+        self.assertEqual(len(self.doc.levels), levels)
+
+    def c_screen(self, e):
+        return next(iter(e.screens.values()))
+
+    def test_scales(self):
+        r = self.ask("scales.add", {"larger": False})
+        w = r["value"]["window"]
+        self.assertEqual((w["title"], w["prompt"], w["name"]),
+                         ("New scale", "A Scale below Local, with smaller hexes:", "Town"))
+        self.assertTrue(self.ask("scales.add", {"larger": False, "name": "Town", "across": 3,
+                                                "fit": "one"})["ok"])
+        self.assertEqual(self.on_engine(lambda e: e.doc.scale_name(e.doc.bottom_scale)), "Town")
+        r = self.ask("scales.size", {"scale": self.on_engine(lambda e: e.doc.top_scale)})
+        self.assertIn("is the biggest Scale", r["value"]["tell"]["text"])
+        r = self.ask("scales.remove", {"end": "bottom"})
+        self.assertTrue(r["ok"])
+        self.assertEqual(self.on_engine(lambda e: e.doc.scale_name(e.doc.bottom_scale)), "Local")
+
+
 if __name__ == "__main__":
     unittest.main()

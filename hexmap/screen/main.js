@@ -29,6 +29,7 @@ import { Section, legendHex } from "./panels.js";
 import { Floater, Spot, MARGIN } from "./floating.js";
 import * as find from "./find.js";
 import * as imageHandles from "./imagehandles.js";
+import { LayersSection, ScalesSection } from "./layers.js";
 import { iconsLoading } from "./uiicons.js";
 import { HOVER_OUTLINE } from "./colors.js";
 
@@ -178,7 +179,14 @@ let findPiece = null, imagePiece = null;
 function pickImage(id) {
   pickedImage = id || null;
   if (imagePiece && imagePiece.pick) imagePiece.pick(pickedImage);
+  if (layersSection) layersSection.render();
 }
+// The left panel's Layers and Scales sections (14.03): their rows come from the engine.
+const panelCtx = { frame, ask: (op, args) => ask(op, args), commands, settings: () => settings };
+const layersSection = new LayersSection(Object.assign({}, panelCtx, {
+  pickImage: (id) => pickImage(id), picked: () => pickedImage, imageBox,
+  importBuilt: () => imageHandles.BUILT }));
+const scalesSection = new ScalesSection(panelCtx);
 // What the pieces hear of the engine: each snapshot and change.
 const pieceListeners = [];
 const tellPieces = (m, kind) => {
@@ -213,6 +221,14 @@ for (const [key, color, text] of [["neighbors", "#4fd1c5", "Neighbors"], ["line"
   frame.tips.add(box.el, OVERLAY_TIPS[key]);
   row.append(legendHex(color), box.el);
   overlays.body.appendChild(row);
+}
+// The left panel's sections, for their folds and stashes.
+const sections = () => [overlays, layersSection.section, scalesSection.section,
+  ...(findSection ? [findSection] : [])];
+function loadPanels(p) {
+  if (!p) return;
+  layersSection.load(p.layers);
+  scalesSection.load(p.scales);
 }
 const icons = new IconLayer(map);
 // The preview card on the tools' strips (13.07): one piece, every strip.
@@ -283,8 +299,10 @@ function settingsChanged(old) {
   if (differ("section_order")) frame.orderSections();
   if (["hover_docked", "hover_folds", "hover_position", "collapsed_sections", "stashed"].some(differ)) {
     hover.place();
-    overlays.place();
+    for (const sec of sections()) sec.place();
   }
+  if (["other_routes", "other_portals", "folded_descriptions"].some(differ)) layersSection.render();
+  if (differ("folded_descriptions")) scalesSection.load(scalesSection.data);
   if (["hover_crossing", "hover_bordering", "hover_endpoints"].some(differ)) hover.refresh();
   if (differ("floating")) {
     for (const f of frame.floaters) {
@@ -313,7 +331,7 @@ link.on("snapshot", (m) => {
     frame.orderSections();
     for (const f of frame.floaters) f.readSpot();   // the places kept (made before settings came)
     hover.start();
-    overlays.place();
+    for (const sec of sections()) sec.place();
   } else {
     settingsChanged(old);
   }
@@ -339,6 +357,7 @@ link.on("snapshot", (m) => {
   icons.others = m.others || [];
   routeTool.routesChanged();
   statusRight();
+  loadPanels(m.panels);
   tellPieces(m, "snapshot");
 });
 link.on("change", (m) => {
@@ -389,6 +408,7 @@ link.on("change", (m) => {
   map.change(m);
   if (m.map) statusRight();
   if (m.looks || m.map) hover.refresh();   // the hex hovered may say something else now
+  loadPanels(m.panels);
   tellPieces(m, "change");
 });
 
@@ -672,7 +692,7 @@ const nextFrame = () => new Promise((r) => requestAnimationFrame(() => r()));
 window.hexplore = {
   link, guard, keys, commands, appWindow, messageBox, map, icons, routes, images, frame, hover,
   select, overlays, swatches, iconTool, moveTool, routeTool, eraseTool, portalTool, card, freeze,
-  mods, pieces,
+  mods, pieces, layersSection, scalesSection,
   newMap, openMap, saveMap, quit, clearPaint,
   get mapInfo() { return mapInfo; },
   get lastNote() { return lastNote; },

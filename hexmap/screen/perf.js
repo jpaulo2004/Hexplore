@@ -31,6 +31,9 @@ export class Perf {
       // 13.07: a swatch's preview card, from the engine's answer asked to the card on
       // screen (its large hex drawn, laid out).
       card: () => this.views((v) => (v === "fitted" ? this.openCard() : Promise.resolve([]))),
+      // 14.03: the working Level switched from the Layers list (perf12.py gives the map
+      // 20 Levels before this row): from the click to the other Level's map drawn.
+      levels: () => this.levelSwitch(),
     };
   }
 
@@ -40,6 +43,25 @@ export class Perf {
 
   async run(row) {
     return this.rows[row]();
+  }
+
+  async levelSwitch() {
+    const h = this.screen, sec = h.layersSection;
+    const out = [];
+    const levels = () => sec.data.rows.filter((r) => !r.image);
+    for (let i = 0; i < 12; i++) {
+      const all = levels();
+      const row = all[(i * 7 + 3) % all.length];
+      if (row.id === sec.data.work) continue;
+      const t = performance.now();
+      sec.pick(row);
+      for (let k = 0; k < 4000 && sec.data.work !== row.id; k++) {
+        await new Promise((r) => setTimeout(r, 0));
+      }
+      await h.settle();
+      out.push(performance.now() - t);
+    }
+    return { list: out };
   }
 
   async setup(opts = {}) {

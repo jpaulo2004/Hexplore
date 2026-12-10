@@ -237,10 +237,12 @@ _WORDS_JS = r"""((root) => {
     return r.width > 0 && r.height > 0;
   };
   const items = [];
-  // A control with a tooltip and none inside it (a button, a check box with its label)
+  // A control (a button, a check box with its label) with a tooltip and none inside it
   // reads as one text and then its tooltip, as a Tk widget does; elsewhere an element's
   // own text comes first and its tooltip after it, and its children are read on their own.
-  const leaf = (el) => el.hxTip !== undefined && ![...el.querySelectorAll("*")].some((c) => c.hxTip !== undefined);
+  const control = (el) => el.tagName === "BUTTON" || ["button", "checkbox", "radio"].includes(el.getAttribute("role"));
+  const leaf = (el) => control(el) && el.hxTip !== undefined
+    && ![...el.querySelectorAll("*")].some((c) => c.hxTip !== undefined);
   const walk = (el) => {
     if (!shown(el)) return;
     const out = [];
