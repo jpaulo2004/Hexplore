@@ -43,7 +43,7 @@ from .modes import PAINT, allows, blocked_message
 from .photos import AIR, VOID
 from .sheets import sheet_key
 from .visibility import THE_DM, sight_for
-from . import door_tools
+from . import door_find, door_images, door_tools
 
 LOG_KEEP = 2000            # numbered messages kept per screen for catching up
 CLOSE_WAIT = 0.8           # seconds after a page's goodbye before its window counts as closed
@@ -58,8 +58,8 @@ SHADING_SETTINGS = ("elevation_shading", "shadow_light", "shadow_width", "tree_s
                     "tree_shading", "tree_light", "tree_width")
 # The frame's (12.10): the left panel's width (shared with the old screen) and whether
 # it is folded (the new screen's own: its left panel holds other things), the floating
-# panels' places and the stashed panels (shared).
-FRAME_SETTINGS = ("left_width", "screen_left_collapsed", "floating", "stashed")
+# panels' places, the stashed panels and the left panel's sections' order (shared).
+FRAME_SETTINGS = ("left_width", "screen_left_collapsed", "floating", "stashed", "section_order")
 # The hover window's (12.14), shared with the old screen: shown or not, where it floats,
 # docked or not, its folded folds, the kinds of route its Routes fold lists, and the
 # left panel's folded sections (the docked window folds as one).
@@ -1413,6 +1413,8 @@ SETTING_CHECKS = {
         isinstance(k, str) and len(k) < 100 and _is_spot(d) for k, d in v.items()),
     "stashed": lambda v: isinstance(v, list) and len(v) < 200 and all(
         isinstance(k, str) and len(k) < 100 for k in v),
+    "section_order": lambda v: isinstance(v, list) and len(v) < 100 and all(
+        isinstance(k, str) and len(k) < 100 for k in v),
     "hover_visible": lambda v: isinstance(v, bool),
     "hover_position": lambda v: v is None or _is_spot(v),
     "hover_docked": lambda v: isinstance(v, bool),
@@ -1631,5 +1633,8 @@ OPS = {
     "scale.show": op_scale_show,
     "ping": op_ping,
     **door_tools.OPS,
+    # Gemini's pieces (Stage 14b): Find, and image layers' handles and crop mode.
+    **door_find.OPS,
+    **door_images.OPS,
 }
 

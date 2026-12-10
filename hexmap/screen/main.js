@@ -26,6 +26,9 @@ import { PreviewCard } from "./previewcard.js";
 import { HoverFreeze, COMMAND as FREEZE } from "./freeze.js";
 import { ModKeys } from "./modkeys.js";
 import { Section, legendHex } from "./panels.js";
+import { Floater, Spot, MARGIN } from "./floating.js";
+import * as find from "./find.js";
+import * as imageHandles from "./imagehandles.js";
 import { iconsLoading } from "./uiicons.js";
 import { HOVER_OUTLINE } from "./colors.js";
 
@@ -103,6 +106,8 @@ const select = new SelectTool({
 // The marks, bottom first: the selection, the line from it, the hover outline, the box.
 map.marks.splice(1, 0, (g) => select.drawLine(g));
 map.onLeftDown = (e, x, y) => {
+  // The picked image's handles first (14.01, Gemini's piece): a press on one is theirs.
+  if (imagePiece && imagePiece.press && imagePiece.press(e, x, y)) return;
   if (frame.tool === "select") select.down(e, x, y);
   else if (frame.tool === "paint") swatches.down(e, x, y);
   else if (frame.tool === "stamp") iconTool.down(e, x, y);
@@ -132,6 +137,63 @@ map.onRightClick = (e, x, y) => {
 const mods = new ModKeys();
 mods.on(() => map.marksChanged());
 const accent = () => getComputedStyle(document.documentElement).getPropertyValue("--hx-accent").trim();
+
+// ------------------------------------------------------------ Gemini's pieces (14.01)
+// Find, and image layers' handles and crop mode, are Gemini's (Stage 14b): find.js and
+// imagehandles.js fill what is made here; what each gets is in
+// docs/planning/stage-14-gemini.md. Each piece shows once its module says BUILT (only
+// what works shows). Their modules start at the end of this file (startPieces).
+const FIND_WIDTH = 370;   // the old screen's column over the map (overlay_column.WIDTH)
+// The Find bar: a floating panel over the map, at the top right as today, shown in
+// Annotate and Showcase (14.09) while Find is open; `showFindBar` (tests too).
+const findBar = new Floater(frame, "find", "Find", {
+  width: FIND_WIDTH, place: new Spot(MARGIN, MARGIN, "right", "top"),
+  onClose: () => showFindBar(false), onStash: () => frame.stash.stash("find") });
+let findBarWanted = false;
+function showFindBar(on) {
+  findBarWanted = !!on;
+  if (findBarWanted && find.BUILT && !frame.stash.isStashed("find")) findBar.show();
+  else findBar.hide();
+}
+// The left panel's Find section: first in the default order and stashed at first
+// (panel_layout.py), as today. Made only once Find is built (tests can make it).
+let findSection = null;
+function makeFindSection() {
+  if (!findSection) {
+    findSection = new Section(frame, "Find", "find", {
+      settings: () => settings, setSetting: (k, v) => frame.setSetting(k, v) });
+    frame.stash.add("find", "Find", "find", () => findBar.hide(), () => showFindBar(findBarWanted));
+    findSection.place();
+    frame.orderSections();
+  }
+  return findSection;
+}
+if (find.BUILT) makeFindSection();
+// The box under the Layers section's list for the picked image's controls (14.03 puts
+// it in place), and the picked image (the Layers rows pick one, or none).
+const imageBox = document.createElement("div");
+imageBox.className = "hx-image-box";
+let pickedImage = null;
+let findPiece = null, imagePiece = null;
+function pickImage(id) {
+  pickedImage = id || null;
+  if (imagePiece && imagePiece.pick) imagePiece.pick(pickedImage);
+}
+// What the pieces hear of the engine: each snapshot and change.
+const pieceListeners = [];
+const tellPieces = (m, kind) => {
+  for (const fn of pieceListeners) {
+    try { fn(m, kind); } catch (err) { console.error(err); }
+  }
+};
+// Select a hex and center the map on it (the old screen's go_to_hex).
+function goToHex(h) {
+  return link.request("select", { how: "set", hexes: [h], anchor: h }).then((r) => {
+    if (r && r.ok && r.value) select.load(r.value);
+    map.centerOn(h[0], h[1]);
+    return r;
+  }).catch(() => {});
+}
 
 // The left panel's "Overlays on selected hex" (Neighbors and Line to cursor; Range comes
 // later), as the old screen's section (stashed at first, as there).
@@ -218,6 +280,7 @@ function settingsChanged(old) {
   const s = settings;
   const differ = (k) => JSON.stringify(old[k]) !== JSON.stringify(s[k]);
   if (["left_width", "screen_left_collapsed", "stashed"].some(differ)) frame.applyPanels();
+  if (differ("section_order")) frame.orderSections();
   if (["hover_docked", "hover_folds", "hover_position", "collapsed_sections", "stashed"].some(differ)) {
     hover.place();
     overlays.place();
@@ -247,6 +310,7 @@ link.on("snapshot", (m) => {
   select.load({ hexes: m.view.selection || [], anchor: m.view.anchor || null });
   if (snapshots === 1) {
     frame.applyPanels();
+    frame.orderSections();
     hover.start();
     overlays.place();
   } else {
@@ -274,6 +338,7 @@ link.on("snapshot", (m) => {
   icons.others = m.others || [];
   routeTool.routesChanged();
   statusRight();
+  tellPieces(m, "snapshot");
 });
 link.on("change", (m) => {
   if (m.map) {
@@ -323,6 +388,7 @@ link.on("change", (m) => {
   map.change(m);
   if (m.map) statusRight();
   if (m.looks || m.map) hover.refresh();   // the hex hovered may say something else now
+  tellPieces(m, "change");
 });
 
 // ------------------------------------------------------------ commands (app.run_command)
@@ -496,6 +562,9 @@ frame.menubar.add("File", [
   { label: "Open Map...", cid: "file.open", run: run("file.open") },
   { label: "Save", cid: "file.save", run: run("file.save") },
   { label: "Save As...", cid: "file.save_as", run: run("file.save_as") },
+  { sep: true, shown: () => imageHandles.BUILT },
+  { label: "Import Image...", cid: "file.import_image", shown: () => imageHandles.BUILT,
+    run: run("file.import_image") },
   { sep: true },
   { label: "Quit", run: () => quit() },
 ]);
@@ -507,6 +576,8 @@ frame.menubar.add("Edit", [
   { sep: true },
   { label: "Clear Paint", run: () => clearPaint() },
   { label: "Clear Selection", cid: "edit.clear_selection", run: run("edit.clear_selection") },
+  { sep: true, shown: () => find.BUILT },
+  { label: "Find...", cid: "find.focus", shown: () => find.BUILT, run: run("find.focus") },
 ]);
 frame.menubar.add("View", [
   { label: "Fit Grid to Window", cid: "view.fit", run: run("view.fit") },
@@ -558,6 +629,39 @@ function themeItems() {
   return out;
 }
 
+// Gemini's pieces start (14.01): each gets what docs/planning/stage-14-gemini.md lists.
+function startPieces() {
+  const shared = {
+    link, ask: (op, args) => ask(op, args), note: (t) => note(t), map, frame, tips: frame.tips,
+    settings: () => settings, setSetting: (k, v) => frame.setSetting(k, v),
+    theme: () => theme, mapInfo: () => mapInfo,
+    onChange: (fn) => pieceListeners.push(fn),
+  };
+  if (find.BUILT) {
+    findPiece = find.start(Object.assign({}, shared, {
+      section: makeFindSection(), bar: findBar,
+      setFind: (opts) => map.setFind(opts), goToHex: (h) => goToHex(h),
+      coordMode: () => map.coordMode, frozen: () => !!map.frozen,
+    }));
+    commands.add("find.focus", () => findPiece && findPiece.focus && findPiece.focus());
+  }
+  if (imageHandles.BUILT) {
+    imagePiece = imageHandles.start(Object.assign({}, shared, {
+      images, picked: () => pickedImage, box: imageBox,
+      mode: () => "paint",   // the modes come in 14.09
+    }));
+    commands.add("file.import_image", () => imagePiece && imagePiece.importImage && imagePiece.importImage());
+  }
+}
+startPieces();
+// For the tests (and 14.03, 14.09): the pieces' hook-ups.
+const pieces = {
+  find: { get built() { return find.BUILT; }, get piece() { return findPiece; },
+    makeSection: makeFindSection, showBar: showFindBar, bar: findBar, goToHex },
+  images: { get built() { return imageHandles.BUILT; }, get piece() { return imagePiece; },
+    pick: pickImage, picked: () => pickedImage, box: imageBox },
+};
+
 guard.start();
 appWindow.start();
 link.start();
@@ -567,7 +671,7 @@ const nextFrame = () => new Promise((r) => requestAnimationFrame(() => r()));
 window.hexplore = {
   link, guard, keys, commands, appWindow, messageBox, map, icons, routes, images, frame, hover,
   select, overlays, swatches, iconTool, moveTool, routeTool, eraseTool, portalTool, card, freeze,
-  mods,
+  mods, pieces,
   newMap, openMap, saveMap, quit, clearPaint,
   get mapInfo() { return mapInfo; },
   get lastNote() { return lastNote; },

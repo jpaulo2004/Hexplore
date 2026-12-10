@@ -226,6 +226,19 @@ export class Frame {
   }
 
   // The panel's width and fold from the settings.
+  // The left panel's sections in the order kept ("section_order", shared with the old
+  // screen: panel_layout.DEFAULT_SECTION_ORDER at first); one it doesn't name goes last,
+  // in the order made (14.01; 14.11 drags them).
+  orderSections() {
+    const order = Array.isArray(this.settings().section_order) ? this.settings().section_order : [];
+    const els = [...this.left.body.querySelectorAll(":scope > [data-section]")];
+    const rank = (el) => {
+      const i = order.indexOf(el.dataset.section);
+      return i < 0 ? order.length + els.indexOf(el) : i;
+    };
+    for (const el of [...els].sort((a, b) => rank(a) - rank(b))) this.left.body.appendChild(el);
+  }
+
   applyPanels() {
     const s = this.settings();
     this.left.setWidth(this.savedWidth("left"));

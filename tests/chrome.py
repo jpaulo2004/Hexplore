@@ -173,20 +173,10 @@ class Browser:
         else:
             args += [f"--app={app_url}", "--window-position=0,0"]
         self.proc = subprocess.Popen(args, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE)
-        url = None
-        end = time.monotonic() + 30
-        while time.monotonic() < end:
-            line = self.proc.stderr.readline().decode("utf-8", "replace")
-            if not line and self.proc.poll() is not None:
-                break
-            m = re.search(r"DevTools listening on (ws://\S+)", line)
-            if m:
-                url = m.group(1)
-                break
+        url = self._devtools_url()
         if url is None:
             self.close()
             raise RuntimeError("Chrome didn't start")
-        threading.Thread(target=self._drain, daemon=True).start()
         self.conn = websocket.connect(url)
         self._ids = iter(range(1, 1 << 30))
         self._waiting = {}
@@ -194,10 +184,40 @@ class Browser:
         self._lock = threading.Lock()
         threading.Thread(target=self._read, daemon=True).start()
 
-    def _drain(self):
-        try:
-            for _line in self.proc.stderr:
+    def _devtools_url(self, wait=60):
+        """The address of the browser's DevTools, from the line it prints on its error
+        output or, where it prints nothing there (Chrome and Edge on Windows, 14.01), the
+        file `DevToolsActivePort` it writes in its profile (the port, then the path)."""
+        lines = queue.Queue()
+        threading.Thread(target=self._drain, args=(lines,), daemon=True).start()
+        port_file = os.path.join(self.profile, "DevToolsActivePort")
+        end = time.monotonic() + wait
+        while time.monotonic() < end:
+            try:
+                line = lines.get(timeout=0.1)
+            except queue.Empty:
+                line = ""
+            m = re.search(r"DevTools listening on (ws://\S+)", line)
+            if m:
+                return m.group(1)
+            try:
+                with open(port_file, encoding="utf-8") as f:
+                    port, path = (f.read().split("\n") + [""])[:2]
+                if port.strip().isdigit() and path.strip():
+                    return f"ws://127.0.0.1:{port.strip()}{path.strip()}"
+            except OSError:
                 pass
+            if self.proc.poll() is not None and lines.empty():
+                return None
+        return None
+
+    def _drain(self, lines=None):
+        """Reads the browser's error output to its end (so it never blocks on a full
+        pipe), handing each line to `lines` while someone waits for the address."""
+        try:
+            for raw in self.proc.stderr:
+                if lines is not None:
+                    lines.put(raw.decode("utf-8", "replace"))
         except (OSError, ValueError):
             pass
 
@@ -264,6 +284,10 @@ class Browser:
                 self.proc.wait(10)
             except subprocess.TimeoutExpired:
                 self.proc.kill()
+        try:
+            self.proc.stderr.close()
+        except (OSError, ValueError):
+            pass
         shutil.rmtree(self.profile, ignore_errors=True)
 
 

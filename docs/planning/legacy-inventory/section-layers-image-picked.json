@@ -1,0 +1,274 @@
+{
+ "piece": "section-layers-image-picked",
+ "note": "",
+ "words": [
+  {
+   "text": "Click to fold or unfold it; drag it up or down to move it",
+   "kind": "tooltip"
+  },
+  {
+   "text": "LAYERS",
+   "kind": "label"
+  },
+  {
+   "text": "Click to fold or unfold it; drag it up or down to move it",
+   "kind": "tooltip"
+  },
+  {
+   "text": "Pop out: its own window, floating over the map or anywhere else; closing it puts it back here",
+   "kind": "tooltip"
+  },
+  {
+   "text": "Stash: hide it, with a button at the top of the left panel to bring it back",
+   "kind": "tooltip"
+  },
+  {
+   "text": "Fold the description to one line",
+   "kind": "tooltip"
+  },
+  {
+   "text": "Levels: sky islands above the Surface, caves below.",
+   "kind": "label"
+  },
+  {
+   "text": "Each Level has its own hexes on the same grid. Z goes down, X up. Drag a Level to move it.",
+   "kind": "tooltip"
+  },
+  {
+   "text": "Surface    62 hexes",
+   "kind": "list",
+   "map": true
+  },
+  {
+   "text": "100%",
+   "kind": "list",
+   "map": true
+  },
+  {
+   "text": "Reference    image",
+   "kind": "list"
+  },
+  {
+   "text": "100%",
+   "kind": "list",
+   "map": true
+  },
+  {
+   "text": "Caves    20 hexes",
+   "kind": "list",
+   "map": true
+  },
+  {
+   "text": "40%",
+   "kind": "list",
+   "map": true
+  },
+  {
+   "text": "Deep caves    empty",
+   "kind": "list"
+  },
+  {
+   "text": "50%",
+   "kind": "list",
+   "map": true
+  },
+  {
+   "text": "Routes from other Levels",
+   "kind": "check box"
+  },
+  {
+   "text": "Show the routes of the other Levels on this one, as faded as those Levels' colors",
+   "kind": "tooltip"
+  },
+  {
+   "text": "Portals from other Levels",
+   "kind": "check box"
+  },
+  {
+   "text": "Show the portal markers of the other Levels on this one, as faded as those Levels' colors",
+   "kind": "tooltip"
+  },
+  {
+   "text": "Add above",
+   "kind": "button"
+  },
+  {
+   "text": "A new Level over the one you work on",
+   "kind": "tooltip"
+  },
+  {
+   "text": "Add below",
+   "kind": "button"
+  },
+  {
+   "text": "A new Level under the one you work on",
+   "kind": "tooltip"
+  },
+  {
+   "text": "Rename...",
+   "kind": "button"
+  },
+  {
+   "text": "Rename the Level or image picked",
+   "kind": "tooltip"
+  },
+  {
+   "text": "Move up",
+   "kind": "button"
+  },
+  {
+   "text": "Move the Level or image picked up the stack",
+   "kind": "tooltip"
+  },
+  {
+   "text": "Move down",
+   "kind": "button"
+  },
+  {
+   "text": "Move the Level or image picked down the stack",
+   "kind": "tooltip"
+  },
+  {
+   "text": "Delete",
+   "kind": "button"
+  },
+  {
+   "text": "Delete the Level or image picked",
+   "kind": "tooltip"
+  },
+  {
+   "text": "Add image...",
+   "kind": "button"
+  },
+  {
+   "text": "Import a picture as an image layer, to trace over",
+   "kind": "tooltip"
+  },
+  {
+   "text": "X",
+   "kind": "label"
+  },
+  {
+   "text": "1.25",
+   "kind": "field",
+   "map": true
+  },
+  {
+   "text": "The image's center, across (in hexes)",
+   "kind": "tooltip"
+  },
+  {
+   "text": "Y",
+   "kind": "label"
+  },
+  {
+   "text": "2",
+   "kind": "field",
+   "map": true
+  },
+  {
+   "text": "The image's center, down (in hexes)",
+   "kind": "tooltip"
+  },
+  {
+   "text": "Width",
+   "kind": "label"
+  },
+  {
+   "text": "1.5",
+   "kind": "field",
+   "map": true
+  },
+  {
+   "text": "The image's width (in hexes)",
+   "kind": "tooltip"
+  },
+  {
+   "text": "Height",
+   "kind": "label"
+  },
+  {
+   "text": "3",
+   "kind": "field",
+   "map": true
+  },
+  {
+   "text": "The image's height (in hexes)",
+   "kind": "tooltip"
+  },
+  {
+   "text": "Rotation",
+   "kind": "label"
+  },
+  {
+   "text": "0",
+   "kind": "field",
+   "map": true
+  },
+  {
+   "text": "The image's turn, in degrees clockwise",
+   "kind": "tooltip"
+  },
+  {
+   "text": "Lock",
+   "kind": "check box"
+  },
+  {
+   "text": "Lock the image so the tools work over it",
+   "kind": "tooltip"
+  },
+  {
+   "text": "Crop",
+   "kind": "button"
+  },
+  {
+   "text": "Crop the picture on the map: drag the black bars, or the frame inside it. Enter, Crop again or a click outside the picture keeps the crop; Esc goes back. A double-click on the picture does it too.",
+   "kind": "tooltip"
+  },
+  {
+   "text": "Reset crop",
+   "kind": "button"
+  },
+  {
+   "text": "Show the whole picture again",
+   "kind": "tooltip"
+  },
+  {
+   "text": "Fold the description to one line",
+   "kind": "tooltip"
+  },
+  {
+   "text": "Center and size in base Scale hexes, rotation in degrees.",
+   "kind": "label"
+  },
+  {
+   "text": "On the map: drag the picture to move it, a corner to resize it (Shift keeps its shape), the round knob to turn it (Shift: 15° steps); double-click it to crop it.",
+   "kind": "tooltip"
+  },
+  {
+   "text": "Fold the description to one line",
+   "kind": "tooltip"
+  },
+  {
+   "text": "The bold Level is the one you work on: it always shows.",
+   "kind": "label"
+  },
+  {
+   "text": "Click an eye to show or hide another Level; drag a % sideways, or click it, to set how strongly a Level draws. G hides the other Levels or brings them back.",
+   "kind": "tooltip"
+  },
+  {
+   "text": "Fold the description to one line",
+   "kind": "tooltip"
+  },
+  {
+   "text": "Images sit among the Levels but have no hexes.",
+   "kind": "label"
+  },
+  {
+   "text": "So an image is never the Level you work on. Click one to pick it.",
+   "kind": "tooltip"
+  }
+ ],
+ "menus": {}
+}

@@ -43,7 +43,10 @@ def visible_strings():
                     docs.add(id(n.body[0].value))
             for n in ast.walk(tree):
                 if isinstance(n, ast.Constant) and isinstance(n.value, str) and id(n) not in docs:
-                    out.append((os.path.relpath(path, ROOT), n.lineno, n.value))
+                    # The file with "/" between folders on every system (14.01: on
+                    # Windows relpath gives backslashes, and OLD_DATA names them with "/").
+                    out.append((os.path.relpath(path, ROOT).replace(os.sep, "/"), n.lineno,
+                                n.value))
     return out
 
 

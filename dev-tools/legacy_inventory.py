@@ -417,6 +417,13 @@ class Inventory:
         for title, sec in app.sections.items():
             self.scroll_to(sec.frame)   # each section on its own, in view
             self.save("section-" + slug(title), sec.frame)
+        # The picked image's controls under the Layers list (the place boxes, Lock, Crop).
+        app.layers_panel.pick_image(app.doc.images[0].id)
+        pump(root, 0.5)
+        self.scroll_to(app.sections["Layers"].frame)
+        self.save("section-layers-image-picked", app.sections["Layers"].frame)
+        app.layers_panel.pick_image(None)
+        pump(root, 0.3)
         self.save("right-panel", app.right.frame if hasattr(app.right, "frame")
                   else app.right.inner)
         self.save("hex-details-one-hex", app.details)

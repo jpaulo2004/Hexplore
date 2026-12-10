@@ -453,12 +453,18 @@ class Step1202WindowTest(EngineCase, unittest.TestCase):
         self.assertEqual(found, "/usr/bin/chromium")
         self.assertIsNone(aw.find_browser("linux", which=lambda n: None, exists=lambda p: True))
         mac = aw.find_browser("darwin", exists=lambda p: "Microsoft Edge" in p)
-        self.assertTrue(mac.endswith("Microsoft Edge.app/Contents/MacOS/Microsoft Edge"))
+        # The paths are joined with the system's separator (backslashes on Windows, 14.01).
+        self.assertTrue(mac.replace(os.sep, "/").endswith(
+            "Microsoft Edge.app/Contents/MacOS/Microsoft Edge"))
+        kept = os.environ.get("PROGRAMFILES(X86)")   # a real one on Windows: put it back
         os.environ["PROGRAMFILES(X86)"] = "C:\\PF86"
         try:
             win = aw.find_browser("win32", exists=lambda p: p.endswith("msedge.exe"))
         finally:
-            os.environ.pop("PROGRAMFILES(X86)", None)
+            if kept is None:
+                os.environ.pop("PROGRAMFILES(X86)", None)
+            else:
+                os.environ["PROGRAMFILES(X86)"] = kept
         self.assertTrue(win.endswith("msedge.exe"))   # Edge first on Windows
 
     def test_the_command_opens_an_app_window_at_the_size_kept(self):

@@ -23,6 +23,8 @@ const WHEEL_STEP = 1.12;
 const GLIDE_MS = 110;
 const PHOTO_MIN_SIZE = 6;     // below this hex radius a photo shows as its average color
 const AROUND_AMOUNT = 0.45;   // the big hexes around a dive, dimmer (marks.AROUND_AMOUNT)
+const DIM_AMOUNT = 0.72;      // Find's "Dim others": how far toward the background (marks.DIM_AMOUNT)
+const FIND = "#ff7ad9";       // Find's highlight (colors.FIND)
 const TILE_BASE = 2.5;        // a tiled photo's tile height at scale 1, in hex radii
 const FIT_MARGIN = 36, FIT_MARGIN_AROUND = 90;
 const DARKNESS = 0.45;        // a shadow band: black at this much (shadows.DARKNESS)
@@ -43,10 +45,12 @@ const AHEAD_BUDGET_MS = 8;    // and at most this long at a time
 //   litRoute     the lit route's outline (Stage 13)
 //   routes       routes (12.07): over the borders
 //   icons        icons, patterns first as shown_icons orders them (12.05): over routes
-// Over these, on canvases of their own: the marks (Find's highlight, the selection,
-// the hover outline, the tools' lines; `marks`), then the coordinate labels.
+//   findDim      Find's "Dim others" (14.01): every hex but the ones found, faded
+// Over these, on canvases of their own: the picked image's frame and handles (14.01,
+// `handles`), the marks (Find's highlight, the selection, the hover outline, the tools'
+// lines; `marks`), then the coordinate labels.
 export const LAYERS = ["paint", "shadows", "images", "markers", "borders", "otherRoutes",
-  "litRoute", "routes", "icons"];
+  "litRoute", "routes", "icons", "findDim"];
 // A tile keeps what lies under the lit route on its canvas and what lies over it (routes
 // and icons) on a second one (13.04): a frame shows the first, then the lit route's
 // outline (`light`), then the second, so lighting a route up never draws the map again.
@@ -59,9 +63,10 @@ export class MapView {
     this.el = document.createElement("div");
     this.el.className = "hx-map";
     this.base = canvas("hx-map-base");
+    this.handlesCanvas = canvas("hx-map-handles");
     this.marksCanvas = canvas("hx-map-marks");
     this.labelsCanvas = canvas("hx-map-labels");
-    this.el.append(this.base, this.marksCanvas, this.labelsCanvas);
+    this.el.append(this.base, this.handlesCanvas, this.marksCanvas, this.labelsCanvas);
     host.appendChild(this.el);
     this.pictures = new Pictures(() => this.invalidateAll());
     this.layers = {};        // layer name -> fn(ctx, region) (the steps add theirs)
@@ -92,6 +97,13 @@ export class MapView {
     this.cssH = 0;
     this.dpr = window.devicePixelRatio || 1;
     this.marks = [];         // fn(ctx) drawers for the marks canvas (12.14, 12.15)
+    // The picked image's frame and handles (14.01: Gemini's imagehandles.js adds its
+    // drawer): fn(ctx) drawers for their canvas, over the tiles and under the marks,
+    // drawn with the marks (so on hover and with the view, never with the map).
+    this.handles = [];
+    // Find (14.01: Gemini's find.js sets it with setFind): the hexes found, by key,
+    // whether the others are dimmed, and whether the found ones are outlined.
+    this.find = { keys: new Set(), hexes: [], dim: false, outline: false };
     this.marksAsked = false;
     this.light = null;       // the lit route (13.04), see setLight
     this.pointer = null;     // where the pointer is on the map (CSS px), or null
@@ -368,7 +380,7 @@ export class MapView {
     this.cssW = w;
     this.cssH = h;
     this.dpr = window.devicePixelRatio || 1;
-    for (const c of [this.base, this.marksCanvas, this.labelsCanvas]) {
+    for (const c of [this.base, this.handlesCanvas, this.marksCanvas, this.labelsCanvas]) {
       c.width = Math.round(w * this.dpr);
       c.height = Math.round(h * this.dpr);
       c.style.width = `${w}px`;
@@ -725,7 +737,8 @@ export class MapView {
         return;
       }
       const fn = name === "paint" ? this.drawPaint : name === "borders" ? this.drawBorders
-        : name === "shadows" ? this.drawShadows : this.layers[name];
+        : name === "shadows" ? this.drawShadows : name === "findDim" ? this.drawFindDim
+        : this.layers[name];
       if (fn) fn.call(this, ctx, r);
     });
     ctx.restore();
@@ -1039,6 +1052,50 @@ export class MapView {
     this.worldTransform(ctx);
   }
 
+  // ------------------------------------------------------------ Find (14.01)
+  // What Find shows on the map (the old screen's find_hexes, dim_others and
+  // find_outline): `hexes` ([q, r] on this sheet), `dim` fades every other hex toward
+  // the background (drawn into the tiles, so the map is drawn again once, here, and
+  // never on hover), `outline` rings each found hex on the marks canvas.
+  setFind({ hexes = [], dim = false, outline = false } = {}) {
+    const keys = new Set(hexes.map(([q, r]) => hexKey(q, r)));
+    const old = this.find;
+    const same = keys.size === old.keys.size && [...keys].every((k) => old.keys.has(k));
+    this.find = { keys, hexes: hexes.map(([q, r]) => [q, r]), dim: !!dim, outline: !!outline };
+    if ((old.dim && old.keys.size) || (this.find.dim && keys.size)) {
+      if (!same || old.dim !== this.find.dim) this.invalidateAll();
+    }
+    this.marksChanged();
+  }
+
+  drawFindDim(ctx, r) {
+    const f = this.find;
+    if (!f.dim || !f.keys.size) return;
+    const size = this.size, pointy = this.pointy;
+    ctx.save();
+    ctx.globalAlpha = DIM_AMOUNT;
+    ctx.fillStyle = this.colors.bg;
+    ctx.beginPath();
+    for (const h of r.hexes) {
+      if (f.keys.has(hexKey(h[0], h[1]))) continue;
+      const [x, y] = hexToPixel(h[0], h[1], size, pointy);
+      this.hexPath(ctx, x, y, size);
+    }
+    ctx.fill();
+    ctx.restore();
+  }
+
+  drawFindOutline(ctx) {
+    const f = this.find;
+    if (!f.outline || !f.hexes.length) return;
+    const lw = this.lineWidth(), pad = this.size * 2;
+    for (const h of f.hexes) {
+      const [x, y] = this.centerOf(h[0], h[1]);
+      if (x < -pad || y < -pad || x > this.cssW + pad || y > this.cssH + pad) continue;
+      this.outline(ctx, h, FIND, 0.80, lw);
+    }
+  }
+
   // ------------------------------------------------------------ labels
   labelText(q, r) {
     if (this.coordMode === "Cube") return `${q},${r},${-q - r}`;
@@ -1142,11 +1199,17 @@ export class MapView {
   }
 
   drawMarks() {
-    const c = this.marksCanvas, ctx = c.getContext("2d");
-    ctx.setTransform(1, 0, 0, 1, 0, 0);
-    ctx.clearRect(0, 0, c.width, c.height);
-    ctx.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
-    for (const fn of this.marks) fn(ctx);
+    for (const [c, fns] of [[this.handlesCanvas, this.handles], [this.marksCanvas, null]]) {
+      const ctx = c.getContext("2d");
+      ctx.setTransform(1, 0, 0, 1, 0, 0);
+      ctx.clearRect(0, 0, c.width, c.height);
+      ctx.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
+      if (fns) for (const fn of fns) fn(ctx);
+      else {
+        this.drawFindOutline(ctx);   // Find's highlight, under the selection (as today)
+        for (const fn of this.marks) fn(ctx);
+      }
+    }
   }
 }
 

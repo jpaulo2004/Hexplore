@@ -59,6 +59,49 @@ only in some methods keeps the others in place). 189 tests:
   they read the old screen's `render.py` and `shading_panel.py` too; now only the engine's
   files (`export.py`, `looks.py`).
 
+### Tests changed (14.01)
+
+- `test_screen_stage12` Step1209BordersOnTopTest.test_the_order_is_written_in_one_place:
+  `LAYERS` ends with `findDim` (Find's "Dim others").
+- `test_screen_stage12` Step1210FrameTest.test_only_what_works: the menu items checked for
+  a command are those shown (a Gemini piece's item shows once it is built).
+- `test_screen_stage12` Step1212OrthodoxTest.test_unbuilt_commands_do_nothing_and_keep_their_keys:
+  `Ctrl+F` is left to `test_screen_find` once Find is built.
+- `test_stage12` Step1202WindowTest.test_the_browser_for_each_system and `test_stage11`'s
+  `visible_strings`: Windows paths (below).
+
+## 14.01 The setup for Gemini
+
+- **Gemini's files and hook-ups:** `docs/planning/stage-14-gemini.md` (and `AGENTS.md`).
+  Each piece shows once its module says `BUILT = true` (only what works shows).
+- **The map's hook-ups:** `map.setFind` (a `findDim` layer at the top of `LAYERS`, drawn
+  into the tiles, and Find's pink ring on the marks canvas, under the selection), and a
+  handles canvas between the tiles and the marks (`map.handles`, drawn with the marks).
+- **The left panel's sections** now follow the setting `section_order` (shared with the
+  old screen; the engine sends it to the screen now), so Find is first wherever it is made.
+- **The picked image's inventory piece** (`section-layers-image-picked`) was added to the
+  inventory for image layers' word test.
+
+### The tests on Windows (not run on Windows here; Gemini's first run on p1 shows it)
+
+- **Headless Chrome didn't start** (Codex's run): `tests/chrome.py` read the DevTools
+  address only from the line Chrome prints on its error output, which Chrome and Edge on
+  Windows don't print there. It now also reads the file Chrome writes in its profile,
+  `DevToolsActivePort` (the port and the path), whichever comes first, waiting up to 60 s
+  (Edge's first start is slow). The browser is still `app_window.find_browser`'s (Edge
+  first on Windows), or `HEXPLORE_CHROME`.
+- **`test_stage12` Step1202WindowTest.test_the_browser_for_each_system:** the macOS path is
+  joined with the system's separator, so on Windows it has backslashes; the test now
+  compares with "/" in their place. It also puts back a real `PROGRAMFILES(X86)` it sets
+  for a moment (on Windows the variable exists; the test removed it for the rest of the
+  run).
+- **`test_stage11`'s "ocean" scanner** (eight strings on Windows): `visible_strings` named
+  files with `os.path.relpath`, which gives backslashes on Windows, so `model.py` and
+  `library_update.py` (where the old names are kept on purpose, `OLD_DATA`) didn't match
+  "hexmap/model.py": their eight old names were reported. The cause is Windows itself;
+  the paths now use "/".
+- The real-keys test (`XKeys`, X11 only) is skipped on Windows, as before.
+
 ## Choices you might notice
 
 - **14.00:** the old screen is named "LEGACY Hexplore" in its window title.

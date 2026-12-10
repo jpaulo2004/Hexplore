@@ -128,5 +128,60 @@ class Step1400FreezeTest(unittest.TestCase):
                                           "heading", "field", "list", "tooltip"), piece)
 
 
+
+class Step1401GeminiSetupTest(unittest.TestCase):
+    """14.01: Gemini's files, its requests merged into the engine's, AGENTS.md and the
+    setup notes naming every file and hook-up."""
+
+    FIND = ["hexmap/door_find.py", "hexmap/screen/find.js", "hexmap/screen/find.css",
+            "tests/test_find_stage14.py", "tests/test_screen_find.py"]
+    IMAGES = ["hexmap/door_images.py", "hexmap/screen/imagehandles.js",
+              "hexmap/screen/imagehandles.css", "hexmap/screen/images.js",
+              "tests/test_images_stage14.py", "tests/test_screen_images.py"]
+    HOOKUPS = ["ctx.section", "ctx.bar", "focus()", "ctx.setFind", "ctx.goToHex",
+               "ctx.coordMode()", "ctx.frozen()", "ctx.onChange", "importImage()", "pick(id)",
+               "ctx.picked()", "press(e, x, y)", "ctx.map.handles", "ctx.box", "ctx.mode()",
+               "modeChanged(mode)", "ctx.images", "hexplore.pieces.find.showBar",
+               "hexplore.pieces.images.pick", "file.import_image", "find.focus"]
+
+    def test_the_files_are_there(self):
+        for path in self.FIND + self.IMAGES:
+            self.assertTrue(os.path.isfile(os.path.join(ROOT, *path.split("/"))), path)
+        for name in ("find.js", "imagehandles.js"):
+            self.assertIn("export const BUILT = false", read("hexmap", "screen", name))
+        html = read("hexmap", "screen", "index.html")
+        self.assertIn('href="find.css"', html)
+        self.assertIn('href="imagehandles.css"', html)
+
+    def test_their_requests_are_the_engines(self):
+        from hexmap import door, door_find, door_images, door_tools
+        for ops in (door_find.OPS, door_images.OPS, door_tools.OPS):
+            for name, fn in ops.items():
+                self.assertIs(door.OPS[name], fn)
+
+    def test_agents_md_and_the_setup_notes(self):
+        agents = read("AGENTS.md")
+        notes = read("docs", "planning", "stage-14-gemini.md")
+        for path in self.FIND + self.IMAGES:
+            self.assertIn(path, agents)
+            self.assertIn(path.split("/")[-1], notes)
+        for hook in self.HOOKUPS:
+            self.assertIn(hook, notes)
+        for text in ("docs/planning/standing-rules.md", "330095434+jpaulo2004@users.noreply.github.com",
+                     "py -m unittest discover tests", "HEXPLORE_CHROME", "as_today",
+                     "docs/planning/legacy-inventory/", "hexmap/legacy_ui/", "Southpaw"):
+            self.assertIn(text, agents)
+        self.assertTrue(read("docs", "planning", "standing-rules.md").startswith("> **A copy**"))
+        self.assertIn("## 0. Who follows what", read("docs", "planning", "standing-rules.md"))
+
+    def test_section_order_reaches_the_screen(self):
+        # The screen orders the left panel's sections by it (shared with the old screen).
+        from hexmap import door
+        self.assertIn("section_order", door.SCREEN_SETTINGS)
+        self.assertIn("section_order", door.SCREEN_SETTABLE)
+        self.assertTrue(door.SETTING_CHECKS["section_order"](["Find", "View"]))
+        self.assertFalse(door.SETTING_CHECKS["section_order"]("Find"))
+
+
 if __name__ == "__main__":
     unittest.main()

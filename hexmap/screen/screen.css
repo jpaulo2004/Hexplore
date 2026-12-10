@@ -181,7 +181,7 @@ button:hover > .hx-icon.hx-two .hx-s1 { display: none; }
 .hx-card .hx-card-fold { min-height: 24px; }
 .hx-card-lines { padding: 0 0 4px 14px; font-size: 12px; white-space: pre-wrap; overflow-wrap: anywhere; }
 .hx-map canvas { position: absolute; left: 0; top: 0; }
-.hx-map-marks, .hx-map-labels { pointer-events: none; }
+.hx-map-handles, .hx-map-marks, .hx-map-labels { pointer-events: none; }
 .hx-map.hx-panning { cursor: move; }
 
 /* ------------------------------------------------------------ the hover window (12.14) */

@@ -1111,7 +1111,7 @@ class Step1209BordersOnTopTest(ScreenCase):
     def test_the_order_is_written_in_one_place(self):
         self.assertEqual(self.page.eval("import('./map.js').then(m => m.LAYERS)"),
                          ["paint", "shadows", "images", "markers", "borders", "otherRoutes",
-                          "litRoute", "routes", "icons"])
+                          "litRoute", "routes", "icons", "findDim"])   # findDim: 14.01
 
     def test_borders_over_shadows(self):
         """A shadowed side keeps its full border (Stage 11's bands ran over the gap)."""
@@ -1384,8 +1384,10 @@ class Step1210FrameTest(FrameCase):
             "Auto-expand Canvas", "-", "Theme"])
         # Nothing greyed out for later: every item can be used.
         self.assertTrue(all(v[3] for v in view if not isinstance(v, str)))
-        # Every command a menu item names is one the screen has.
+        # Every command a menu item shown names is one the screen has (14.01: a Gemini
+        # piece's item shows, with its command, once the piece is built).
         cids = p.eval("""(() => { const out = []; const walk = (items) => { for (const it of items) {
+            if (it.shown && !it.shown()) continue;
             if (it.cid) out.push(it.cid); if (it.items) walk(typeof it.items === 'function' ? it.items() : it.items); } };
             for (const m of hexplore.frame.menubar.menus) walk(m.items); return out; })()""")
         for cid in cids:
@@ -2032,6 +2034,8 @@ class Step1212OrthodoxTest(ShortcutsCase):
                           ("Ctrl+f", "find.focus"), ("Ctrl+e", "file.export")):
             if cid in COMMANDS_BUILT_LATER:
                 continue   # built in Stage 13: tested there
+            if cid == "find.focus" and p.eval("hexplore.pieces.find.built"):
+                continue   # Find is built (Stage 14b): tested in test_screen_find
             self.assertEqual(self.press(spec), (cid, False), spec)
         self.assertEqual(p.eval("hexplore.frame.tool"), "select")
         self.assertFalse(p.eval("hexplore.frame.menubar.isOpen()"))
