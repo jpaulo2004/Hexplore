@@ -1,3 +1,50 @@
-/* Image layers' handles and crop mode (Stage 14b, built by Gemini; 14.01 made this
-   file): the picked image's controls under the Layers list, with colors from the theme
-   (screen.css's --hx-... variables). */
+/* Image layers' handles and crop mode (Stage 14b): the picked image's controls
+   under the Layers list, with colors from the theme (screen.css's --hx-... variables). */
+
+.hx-image-box { margin-top: 6px; }
+
+.hx-image-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 10px;
+}
+
+.hx-image-pair {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.hx-image-label {
+  min-width: 52px;
+  color: var(--hx-text);
+}
+
+.hx-image-label.hx-muted {
+  color: var(--hx-muted);
+}
+
+.hx-image-num {
+  width: 64px;
+}
+
+.hx-image-num:disabled {
+  background: var(--hx-panels);
+  color: var(--hx-disabled);
+}
+
+.hx-check.hx-disabled,
+.hx-check:disabled {
+  color: var(--hx-disabled);
+}
+
+.hx-button.hx-pressed {
+  background: var(--hx-accent);
+  color: var(--hx-on-accent);
+  border-color: var(--hx-accent);
+}
+
+.hx-button.hx-pressed:hover {
+  background: var(--hx-accent-hover);
+}

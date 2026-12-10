@@ -11,6 +11,7 @@ export class ImageLayer {
   constructor(map) {
     this.map = map;
     this.entries = [];
+    this.hiddenId = null;   // hidden from baked tiles during drag preview or crop mode
     map.layers.images = (ctx, r) => this.draw(ctx, r);
   }
 
@@ -55,6 +56,7 @@ export class ImageLayer {
     if (wpx < 1 || hpx < 1) return;
     const belowBase = map.sheet && map.sheet[1] > 0;
     for (const e of this.entries) {
+      if (e.id === this.hiddenId) continue;
       const b = this.box(e);
       if (b[2] < region[0] || b[0] > region[2] || b[3] < region[1] || b[1] > region[3]) continue;
       const img = map.pictures.get(e.pic);
@@ -137,5 +139,56 @@ export class ImageLayer {
       this._mask = new OffscreenCanvas(Math.max(w, 256), Math.max(h, 256));
     }
     return this._mask;
+  }
+
+  // Live preview of a moved, resized or turned image on the handles canvas (CSS px).
+  drawPreview(ctx, e, place) {
+    const img = this.map.pictures.get(e.pic);
+    if (!img) return;
+    const f = e.f * this.map.size;
+    const [x, y, w, h, rot] = place;
+    const cx = x * f + this.map.ox, cy = y * f + this.map.oy;
+    const pw = w * f, ph = h * f;
+    const [sx, sy, sw, sh] = this.source(e, img);
+    ctx.save();
+    ctx.globalAlpha = e.op;
+    ctx.translate(cx, cy);
+    ctx.rotate(rot * Math.PI / 180);
+    ctx.imageSmoothingQuality = "high";
+    ctx.drawImage(img, sx, sy, sw, sh, -pw / 2, -ph / 2, pw, ph);
+    ctx.restore();
+  }
+
+  // Crop mode preview on the handles canvas: whole picture, cut-away dimmed.
+  drawCropPreview(ctx, e, wholePlace, crop, cutAway = 0.35) {
+    const img = this.map.pictures.get(e.pic);
+    if (!img) return;
+    const f = e.f * this.map.size;
+    const [fx, fy, fw, fh, rot] = wholePlace;
+    const cx = fx * f + this.map.ox, cy = fy * f + this.map.oy;
+    const pw = fw * f, ph = fh * f;
+    const [left, top, right, bottom] = crop;
+    const cl = -pw / 2 + left * pw, ct = -ph / 2 + top * ph;
+    const cw = (1 - left - right) * pw, ch = (1 - top - bottom) * ph;
+    ctx.save();
+    ctx.translate(cx, cy);
+    ctx.rotate(rot * Math.PI / 180);
+    ctx.imageSmoothingQuality = "high";
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(-pw / 2, -ph / 2, pw, ph);
+    ctx.rect(cl, ct, cw, ch);
+    ctx.clip("evenodd");
+    ctx.globalAlpha = e.op * cutAway;
+    ctx.drawImage(img, -pw / 2, -ph / 2, pw, ph);
+    ctx.restore();
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(cl, ct, cw, ch);
+    ctx.clip();
+    ctx.globalAlpha = e.op;
+    ctx.drawImage(img, -pw / 2, -ph / 2, pw, ph);
+    ctx.restore();
+    ctx.restore();
   }
 }
