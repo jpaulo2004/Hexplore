@@ -81,7 +81,9 @@ export class Spot {
 // stash and tooltips); `key` names its place in the settings; `title` is in its header.
 // Options: width (px; else its content's), place (a Spot until dragged), onClose,
 // onStash (default: stash it under its key, with `symbol` on its button; false: no stash
-// button), gripLast (the grip at the far right, as the hover window's), and save(spot) /
+// button), gripLast (the grip at the far right, as the hover window's), sideGrip (no
+// header across the top: a slim grip at the left, with the header's buttons under it, as
+// the Levels and Scales bar's, 14.02), and save(spot) /
 // spot() for
 // a panel that keeps its place under its own setting (the hover window's
 // "hover_position").
@@ -110,7 +112,11 @@ export class Floater {
     grip.appendChild(uiIcon("grip-row"));
     this.tools = document.createElement("span");
     this.tools.className = "hx-float-tools";
-    if (opts.gripLast) head.append(name, this.tools, grip);   // the hover window's header
+    if (opts.sideGrip) {   // a column at the left: the grip's dots in a column, the buttons under
+      el.classList.add("hx-float-side");
+      grip.replaceChildren(uiIcon("grip-column"));
+      head.append(grip, this.tools);
+    } else if (opts.gripLast) head.append(name, this.tools, grip);   // the hover window's header
     else head.append(name, grip, this.tools);
     this.body = document.createElement("div");
     this.body.className = "hx-float-body";
@@ -127,6 +133,9 @@ export class Floater {
     frame.mapHost.appendChild(el);
     frame.floaters.push(this);
     this.readSpot();
+    // Placed again when its content changes size (a name gets longer, a font arrives), so
+    // a panel at the center or a right or bottom edge stays there.
+    new ResizeObserver(() => this.layout()).observe(el);
   }
 
   // Another header button, left of the others (an interface icon with a second look

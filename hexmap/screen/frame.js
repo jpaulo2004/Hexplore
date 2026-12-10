@@ -1,7 +1,7 @@
 // The main window's frame (12.10), as the old screen lays it out (legacy_ui/app.py _build_ui):
-// the menu bar; the toolbar row (the tools' buttons, the tool's options, the Level
-// control, Undo and Redo); the breadcrumb strip below the top Scale; the left panel with
-// its divider; the map; and the status bar (the hint, the hover or a message at the
+// the menu bar; the toolbar row (the tools' buttons, the tool's options, Undo and Redo);
+// the breadcrumb strip below the top Scale; the left panel with its divider; the map,
+// with the Levels and Scales bar floating over it (14.02); and the status bar (the hint, the hover or a message at the
 // left, the grid at the right). Everything is drawn in the theme's colors, with a
 // tooltip on every control. Only what works is here: the tools of Stage 12 (Select and
 // the Swatch Tool) and the menu items of 12.04 to 12.16. The menus are filled by
@@ -11,6 +11,7 @@ import { MenuBar } from "./menus.js";
 import { Tips } from "./tips.js";
 import { uiIcon, setIcon } from "./uiicons.js";
 import { SidePanel, Stash, PANEL_WIDTHS, MIN_PANEL_WIDTHS, MAX_PANEL_WIDTH, MIN_MAP_WIDTH } from "./panels.js";
+import { Floater, Spot } from "./floating.js";
 
 export const IS_MAC = /Mac/.test(navigator.platform);
 const MULTI = IS_MAC ? "Cmd" : "Ctrl";
@@ -72,6 +73,12 @@ export class Frame {
     this.buildStatus(host);
     this.syncTool();
     this.stash = new Stash(this);
+    this.levelFloat = new Floater(this, "levels", "Levels and Scales", {
+      sideGrip: true, place: new Spot(0, 74, "center", "bottom"),
+      onStash: () => this.stash.stash("levels") });
+    this.levelFloat.body.appendChild(this.levelsRow);
+    this.stash.add("levels", "Levels and Scales", "levels", () => this.refreshLevels(),
+      () => this.refreshLevels());
     new ResizeObserver(() => this.mapResized()).observe(this.mapHost);
   }
 
@@ -113,9 +120,12 @@ export class Frame {
     tips.add(hint, SELECT_HINT);
     this.addToolRow("select", hint);
     bar.appendChild(this.options);
-    // The Level control (as the old screen's floating one, in the row here): Up, the
-    // Level's name and place in the stack, Down, Show other Levels.
-    const lv = this.levelBar = el("div", "hx-levels hx-hidden");
+    // The Levels and Scales bar (14.02): floating over the map, as the old screen's
+    // (legacy_ui/level_control.py), so the tools' rows get the toolbar's room. Up, the
+    // Level's name and place in the stack, Down, Show other Levels; then, in Annotate and
+    // Showcase, the Scale's name with a hint and Back up. Dragged by its grip at the
+    // left, stashed ("levels"), its place kept ("floating"), centered at the bottom.
+    const lv = this.levelBar = el("div", "hx-levels");
     this.levelUp = button("Up", "hx-button hx-small");
     this.levelUp.addEventListener("click", () => this.ctx.commands.run("level.up"));
     tips.add(this.levelUp, tips.tip("level.up", "Level up"));
@@ -129,7 +139,17 @@ export class Frame {
     this.others = this.checkbox("Show other Levels", () => this.ctx.commands.run("level.ghost"));
     tips.add(this.others.el, tips.tip("level.ghost", "Show other Levels"));
     lv.append(this.levelUp, box, this.levelDown, this.others.el);
-    bar.appendChild(lv);
+    const sc = this.scaleBar = el("div", "hx-levels hx-scales");
+    const sbox = el("div", "hx-levels-name");
+    this.scaleName = el("div", "hx-strong");
+    this.scaleHint = el("div", "hx-muted hx-small-text");
+    sbox.append(this.scaleName, this.scaleHint);
+    this.scaleBack = button("Back up", "hx-button hx-small");
+    this.scaleBack.addEventListener("click", () => this.ctx.commands.run("scale.up"));
+    tips.add(this.scaleBack, tips.tip("scale.up", "Back up one Scale"));
+    sc.append(sbox, this.scaleBack);
+    this.levelsRow = el("div", "hx-levels-bar");
+    this.levelsRow.append(lv, sc);
     // Undo and Redo, at the far right.
     const right = el("div", "hx-bar-right");
     this.undoButton = button("Undo");
@@ -436,16 +456,38 @@ export class Frame {
     this.refreshCrumbs();
   }
 
-  // The Level control: shown when the map has more than one Level (LevelControl.refresh).
+  // The Levels and Scales bar (LevelControl.refresh): in every mode while the map has
+  // more than one Level (the user, 2026-12-09: "Every mode, Paint too"); in Annotate and
+  // Showcase also while it has more than one Scale, with the Scale part. In Paint the
+  // breadcrumb names the Scale.
   refreshLevels() {
     const s = this.snap;
-    const many = s && s.levels.length > 1;
+    const f = this.levelFloat;
+    if (!s || !f) return;
+    const paint = (this.mode || "paint") === "paint";
+    const many = s.levels.length > 1, scales = !paint && s.scales.length > 1;
+    if (!(many || scales) || this.stash.isStashed("levels")) {
+      f.hide();
+      return;
+    }
     this.levelBar.classList.toggle("hx-hidden", !many);
-    if (!many) return;
+    this.scaleBar.classList.toggle("hx-hidden", !scales);
     const i = s.levels.findIndex((l) => l.id === s.view.sheet[0]);
     this.levelName.textContent = i >= 0 ? s.levels[i].name : "";
     this.levelWhere.textContent = `Level ${i + 1} of ${s.levels.length}, top first`;
     this.levelUp.disabled = i <= 0;
     this.levelDown.disabled = i === s.levels.length - 1;
+    // The Scale: its name, where it is (the hex of the larger Scale it is inside), and
+    // what Alt+click does (level_control.refresh's words).
+    const k = s.view.sheet[1];
+    const name = (n) => (s.scales.find((x) => x.scale === n) || {}).name || "";
+    const crumb = s.crumbs.length ? s.crumbs[s.crumbs.length - 1] : null;
+    const inside = k > 0 && crumb && crumb.focus ? `In ${name(k - 1)} hex (${crumb.focus[0]}, ${crumb.focus[1]}). ` : "";
+    const bottom = s.scales.length ? s.scales[s.scales.length - 1].scale : 0;
+    this.scaleName.textContent = name(k);
+    this.scaleHint.textContent = inside + (k < bottom ? "Alt+click a hex to look closer" : "The smallest Scale");
+    this.scaleBack.disabled = k === (s.scales.length ? s.scales[0].scale : 0);
+    f.show();
   }
+
 }

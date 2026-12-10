@@ -183,5 +183,22 @@ class Step1401GeminiSetupTest(unittest.TestCase):
         self.assertFalse(door.SETTING_CHECKS["section_order"]("Find"))
 
 
+
+class Step1402LevelsBarTest(unittest.TestCase):
+    """14.02: the Levels and Scales bar keeps its place and stash in the settings both
+    screens share ("floating" and "stashed", key "levels", as the old screen's)."""
+
+    def test_its_settings_are_the_shared_ones(self):
+        from hexmap import door
+        for key in ("floating", "stashed"):
+            self.assertIn(key, door.SCREEN_SETTABLE)
+        self.assertTrue(door.SETTING_CHECKS["floating"](
+            {"levels": {"x": 0, "y": 224, "side": "center", "anchor": "bottom"}}))
+        self.assertTrue(door.SETTING_CHECKS["stashed"](["levels"]))
+        old = read("hexmap", "legacy_ui", "level_control.py")
+        self.assertIn('Floater(app, "levels", "Levels and Scales"', old)
+        self.assertIn('app.stash.stash("levels")', old)
+
+
 if __name__ == "__main__":
     unittest.main()

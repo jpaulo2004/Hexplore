@@ -214,7 +214,9 @@ def inventory_map(d):
     and of the word tests (`as_today`): `build_everything`'s, with a third Level, so the
     Levels and Scales bar has a Level in the middle. Returns build_everything's hexes."""
     hs = build_everything(d)
+    key = d.sheet.key
     d.add_level("Deep caves", len(d.levels))
+    d.show_sheet(key)   # back to the sheet it was on (adding a Level shows it)
     return hs
 
 
@@ -235,11 +237,17 @@ _WORDS_JS = r"""((root) => {
     return r.width > 0 && r.height > 0;
   };
   const items = [];
+  // A control with a tooltip and none inside it (a button, a check box with its label)
+  // reads as one text and then its tooltip, as a Tk widget does; elsewhere an element's
+  // own text comes first and its tooltip after it, and its children are read on their own.
+  const leaf = (el) => el.hxTip !== undefined && ![...el.querySelectorAll("*")].some((c) => c.hxTip !== undefined);
   const walk = (el) => {
     if (!shown(el)) return;
     const out = [];
     let own = "";
-    for (const n of el.childNodes) if (n.nodeType === 3) own += n.textContent;
+    const whole = leaf(el) && !["INPUT", "SELECT", "TEXTAREA"].includes(el.tagName);
+    if (whole) own = el.textContent;
+    else for (const n of el.childNodes) if (n.nodeType === 3) own += n.textContent;
     if (el.tagName === "INPUT" && el.type !== "checkbox" && el.type !== "radio")
       own = el.value;
     else if (el.tagName === "TEXTAREA") own = el.value;
@@ -248,7 +256,7 @@ _WORDS_JS = r"""((root) => {
     if (el.hxTip !== undefined) { const t = norm(tips.textOf(el)); if (t) out.push(t); }
     const r = el.getBoundingClientRect();
     if (out.length) items.push({ y0: r.top, y1: r.bottom, x: r.left, i: items.length, out });
-    if (el.tagName !== "SELECT") for (const c of el.children) walk(c);
+    if (el.tagName !== "SELECT" && !whole) for (const c of el.children) walk(c);
   };
   walk(root);
   items.sort((a, b) => a.y0 - b.y0 || a.x - b.x || a.i - b.i);

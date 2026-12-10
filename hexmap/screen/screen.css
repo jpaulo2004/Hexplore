@@ -97,10 +97,10 @@ button:hover > .hx-icon.hx-two .hx-s1 { display: none; }
   background: var(--hx-borders); }
 .hx-options { flex: 1; min-width: 0; display: flex; align-items: center; }
 .hx-tool-row { flex: 1; min-width: 0; display: flex; align-items: center; gap: 6px;
-  overflow-x: clip; }   /* a row too long for the room never runs under the Level control */
+  overflow-x: clip; }   /* a row too long for the room never runs under Undo and Redo */
 .hx-fit-text { color: var(--hx-muted); font-size: 12px; line-height: 15px; overflow: hidden;
   display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
-.hx-levels { flex: none; display: flex; align-items: center; gap: 0; margin: 0 6px; }
+.hx-levels { flex: none; display: flex; align-items: center; gap: 0; margin: 0 0 0 6px; padding: 5px 0; }
 .hx-levels-name { display: flex; flex-direction: column; align-items: center; margin: 0 10px;
   line-height: 15px; max-width: 180px; }
 .hx-levels-name > div { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 180px; }
@@ -155,6 +155,15 @@ button:hover > .hx-icon.hx-two .hx-s1 { display: none; }
 .hx-float-grip { margin: 0 6px; display: flex; }
 .hx-float-tools { display: flex; align-items: center; }
 .hx-float-body { flex: 1 1 auto; min-height: 0; overflow: auto; }
+/* A panel with its grip at the left (the Levels and Scales bar, 14.02). */
+.hx-float.hx-float-side { flex-direction: row; }
+.hx-float-side .hx-float-head { flex-direction: column; justify-content: center; padding: 2px 0;
+  min-height: 0; }
+.hx-float-side .hx-float-grip { margin: 0 2px; flex: 1; align-items: center; }
+.hx-float-side .hx-float-body { overflow: hidden; }
+/* The Levels and Scales bar: the Level part, then the Scale part (Annotate, Showcase). */
+.hx-levels-bar { display: flex; align-items: center; white-space: nowrap; }
+.hx-levels-bar > div { display: flex; align-items: center; }
 
 /* The status bar. */
 .hx-status { flex: none; display: flex; gap: 20px; padding: 4px 14px; background: var(--hx-toolbar);
@@ -253,7 +262,7 @@ body.hx-dragging-icon, body.hx-dragging-icon * { cursor: cell !important; }
 .hx-row-sep { flex: none; align-self: stretch; width: 1px; margin: 2px 0 2px 6px;
   background: var(--hx-borders); }
 .hx-route-kinds { flex: none; display: flex; gap: 8px; }
-/* In a narrow row (the Level control beside it), Between and Through stack, so both stay
+/* In a narrow row (a narrow window), Between and Through stack, so both stay
    whole (13.04). */
 .hx-route-row { container-type: inline-size; }
 @container (max-width: 460px) {

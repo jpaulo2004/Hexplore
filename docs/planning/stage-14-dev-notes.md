@@ -102,6 +102,21 @@ only in some methods keeps the others in place). 189 tests:
   the paths now use "/".
 - The real-keys test (`XKeys`, X11 only) is skipped on Windows, as before.
 
+## 14.02 The Levels and Scales bar
+
+- Built on `Floater` with a new `sideGrip` option (the grip at the left, the stash button
+  under it, as the old bar). Every floating panel now places itself again when its size
+  changes (a centered or right-hand panel stays there), and reads its kept place when the
+  first settings come (it was made before them).
+- The bar's words: `levels-and-scales-bar` (from Annotate); in Paint its Scale part is
+  hidden, listed in the word test's `differs`.
+- Erase's row at 1,280 pixels with three Levels is pixel for pixel the row with one Level
+  (`Step1402LevelsBarTest.test_eraser_row_with_several_levels_as_with_one`).
+
 ## Choices you might notice
 
 - **14.00:** the old screen is named "LEGACY Hexplore" in its window title.
+- **14.02:** the Level control left the toolbar row (Stage 12's 12.10 put it there) and
+  floats over the map as the old screen's Levels and Scales bar, in Paint too, centered
+  74 px above the map's bottom; its stash button (a "Levels" button in the tray) works in
+  every mode, where the old screen had it in Annotate and Showcase only.

@@ -311,6 +311,7 @@ link.on("snapshot", (m) => {
   if (snapshots === 1) {
     frame.applyPanels();
     frame.orderSections();
+    for (const f of frame.floaters) f.readSpot();   // the places kept (made before settings came)
     hover.start();
     overlays.place();
   } else {

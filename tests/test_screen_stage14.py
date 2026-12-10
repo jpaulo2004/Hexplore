@@ -178,5 +178,114 @@ class Step1401HookupsTest(ScreenCase):
         self.assertEqual(file[-2:], ["Save As...", "Quit"])
 
 
+
+LEVELS_BAR = ".hx-float[data-panel='levels']"
+# In Paint the breadcrumb names the Scale (the brief, 14.02: "in Paint the breadcrumb names
+# the Scale, as in Stages 12 and 13"), so the bar's Scale part shows in Annotate and
+# Showcase only (14.09); today's picture of the bar is from Annotate.
+SCALE_PART = {t: "the Scale part: Annotate and Showcase only (14.02)" for t in (
+    "Base", "Back up", "Back up one Scale (B)", "Alt+click a hex to look closer")}
+
+
+@unittest.skipIf(CHROME is None, NO_CHROME)
+class Step1402LevelsBarTest(ScreenCase):
+    """14.02: the Level control floats over the map, as the old screen's Levels and Scales
+    bar, whenever the map has more than one Level (Paint too)."""
+
+    size = (1280, 760)
+
+    def prepare(self, engine):
+        self.hs = inventory_map(engine.doc)
+
+    def bar(self):
+        return self.page.eval(f"""(() => {{ const e = document.querySelector("{LEVELS_BAR}");
+            const r = e.getBoundingClientRect(), m = hexplore.map.el.getBoundingClientRect();
+            return {{shown: e.classList.contains('hx-shown'), left: r.left - m.left,
+                     right: m.right - r.right, bottom: m.bottom - r.bottom,
+                     inBar: !!e.closest('.hx-toolbar'), inMap: !!e.closest('.hx-map-host')}}; }})()""")
+
+    def test_it_floats_at_the_bottom_of_the_map_in_paint(self):
+        b = self.bar()
+        self.assertTrue(b["shown"])
+        self.assertTrue(b["inMap"])
+        self.assertFalse(b["inBar"])
+        self.assertAlmostEqual(b["left"], b["right"], delta=1.5)   # centered
+        self.assertAlmostEqual(b["bottom"], 74, delta=1)
+        self.assertFalse(self.page.eval("!!document.querySelector('.hx-toolbar .hx-levels')"))
+
+    def test_its_words_as_today(self):
+        as_today(self.page, "levels-and-scales-bar", LEVELS_BAR, differs=SCALE_PART)
+
+    def test_the_keys_update_it(self):
+        p = self.page
+        p.key("z")
+        p.wait("hexplore.frame.levelName.textContent === 'Caves'")
+        self.assertEqual(p.eval("hexplore.frame.levelWhere.textContent"), "Level 2 of 3, top first")
+        self.assertFalse(p.eval("hexplore.frame.levelUp.disabled"))
+        p.key("z")
+        p.wait("hexplore.frame.levelDown.disabled")
+        p.click_element(f"{LEVELS_BAR} button.hx-button")   # Up
+        p.wait("hexplore.frame.levelName.textContent === 'Caves'")
+        p.key("g")
+        p.wait("hexplore.frame.others.el.classList.contains('hx-on') || "
+               "hexplore.frame.others.el.getAttribute('aria-checked') === 'true'")
+
+    def test_dragged_stashed_and_remembered(self):
+        p = self.page
+        p.settle()
+        grip = p.eval(f"""(() => {{ const r = document.querySelector("{LEVELS_BAR} .hx-float-grip")
+            .getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2]; }})()""")
+        p.map_relative = False
+        p.drag([grip, (grip[0] - 200, grip[1] - 150)], step_wait=0.02)
+        p.map_relative = True
+        p.wait("(hexplore.settings.floating || {}).levels !== undefined")
+        spot = self.on_engine(lambda e: e.settings.get("floating"))["levels"]
+        self.assertEqual(spot["anchor"], "bottom")
+        self.assertAlmostEqual(self.bar()["bottom"], 74 + 150, delta=2)
+        p.eval("(hexplore.frame.showLeft(true), true)")   # its tray at the panel's top
+        p.click_element(f"{LEVELS_BAR} [data-tool='stash']")
+        p.wait("hexplore.frame.stash.isStashed('levels')")
+        self.assertFalse(self.bar()["shown"])
+        p.settle()   # the tray's button has its symbol
+        p.click_element(".hx-stash-button[data-stash='levels']")
+        p.wait("!hexplore.frame.stash.isStashed('levels')")
+        self.assertTrue(self.bar()["shown"])
+        # Kept for the next start (the restart test checks it after a restart).
+        self.open_screen()
+        self.assertAlmostEqual(self.bar()["bottom"], 74 + 150, delta=2)
+
+    def test_hidden_with_one_level(self):
+        p = self.page
+        self.on_engine(lambda e: [e.doc.delete_level(lv.id) for lv in list(e.doc.levels)[1:]])
+        p.settle()
+        self.open_screen()
+        self.assertFalse(self.bar()["shown"])
+
+    def test_eraser_row_with_several_levels_as_with_one(self):
+        """At 1,280 pixels, Erase's row looks as it does on a map with one Level (the
+        user's picture of Erase's row): the same pixels, compared as a difference image."""
+        from chrome import png_pixels
+        p = self.page
+        p.key("q")
+        p.wait("hexplore.frame.tool === 'erase'")
+        p.settle()
+        box = p.eval("(() => { const r = document.querySelector('.hx-options').getBoundingClientRect();"
+                     " return [r.left, r.top, r.width, r.height]; })()")
+        several = png_pixels(p.screenshot(clip=box, whole=True))
+        self.on_engine(lambda e: [e.doc.delete_level(lv.id) for lv in list(e.doc.levels)[1:]])
+        self.open_screen()
+        p = self.page
+        p.key("q")
+        p.wait("hexplore.frame.tool === 'erase'")
+        p.settle()
+        box1 = p.eval("(() => { const r = document.querySelector('.hx-options').getBoundingClientRect();"
+                      " return [r.left, r.top, r.width, r.height]; })()")
+        self.assertEqual(box1, box)
+        one = png_pixels(p.screenshot(clip=box1, whole=True))
+        self.assertEqual(several[:2], one[:2])   # the same size
+        differ = sum(1 for a, b in zip(several[2], one[2]) if a != b)
+        self.assertEqual(differ, 0)
+
+
 if __name__ == "__main__":
     unittest.main()
