@@ -1,4 +1,4 @@
-// Move (13.03), as the old screen's (ui/move_tool.py, 8.14): press on a hex and drag it,
+// Move (13.03), as the old screen's (legacy_ui/move_tool.py, 8.14): press on a hex and drag it,
 // or the selection it is part of, to a new place. A ghost of the hexes follows the
 // pointer, snapped to the grid, outlined in the mode's color. The keys held on letting
 // go choose what the drop does: none moves, Shift swaps, Ctrl (Cmd on macOS)

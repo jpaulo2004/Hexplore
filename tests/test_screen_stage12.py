@@ -854,7 +854,7 @@ class Step1207RoutesPortalsImagesTest(ScreenCase):
         p.settle()
         look = self.looks()[h]
         self.assertEqual(len(look["m"]), 1)
-        from hexmap.render import MARKER_SPOTS
+        from hexmap.marks import MARKER_SPOTS
         sx, sy = MARKER_SPOTS[0]
         self.assertTrue(close_colors(p.pixel(*self.center(h, sx, sy)), "#aa44ff", 8))
         # The far end of a one-way portal: hollow, dark inside a rim in its color.

@@ -1,10 +1,10 @@
 """What the hover window and the status bar say about a hex, for the new screen (12.14):
-the old screen's words, built the same way (ui/app.py: hex_parts, hover_content,
+the old screen's words, built the same way (legacy_ui/app.py: hex_parts, hover_content,
 route_lines, portal_lines, tag_rows, link_text, link_line, update_status_left), with
 no tkinter, so the engine can say them. tests/test_stage12.py checks that both give
 the same for every hex of a map with everything on it.
 
-The route samples are ui/hover.route_sample's, at the design size (one CSS pixel is one
+The route samples are legacy_ui/hover.route_sample's, at the design size (one CSS pixel is one
 design pixel in the new screen).
 """
 
@@ -16,17 +16,17 @@ from .model import LINK_IN, LINK_OUT, format_field_value
 from .path_draw import MISSING_STYLE, dash, shaped, widths
 from .paths import STRAIGHT, PathStyle
 from .photos import SPECIAL_NAMES, PhotoFill, is_special
-from .render import LINK_MARK
+from .marks import LINK_MARK
 
-# The hover window's folds, in their order (ui/hover.SECTIONS) and the kinds of route
+# The hover window's folds, in their order (legacy_ui/hover.SECTIONS) and the kinds of route
 # its Routes fold lists, each switched on or off in View > Routes in the Hover Window
-# (ui/hover.ROUTE_KINDS).
+# (legacy_ui/hover.ROUTE_KINDS).
 SECTIONS = (("coords", "Coordinates"), ("routes", "Routes"), ("portals", "Portals"),
             ("tags", "Tags & Fields"), ("icons", "Icons"))
 ROUTE_KINDS = (("crossing", "Crossing"), ("bordering", "Bordering"), ("endpoints", "Endpoints"))
 STATE_WORDS = {"path": "route"}   # app.STATE_WORDS
 URL_RE = re.compile(r"^(?:[a-zA-Z][a-zA-Z0-9+.\-]*://|mailto:|www\.)")   # details.URL_RE
-SAMPLE_W, SAMPLE_SIZE, SAMPLE_MAX = 30, 24, 7   # ui/hover's
+SAMPLE_W, SAMPLE_SIZE, SAMPLE_MAX = 30, 24, 7   # legacy_ui/hover's
 
 
 def is_url(target):
@@ -141,7 +141,7 @@ def hex_parts(doc, h, brief=True):
 
 
 def route_sample(look):
-    """A route's style sample (ui/hover.route_sample at the design size): (points flat,
+    """A route's style sample (legacy_ui/hover.route_sample at the design size): (points flat,
     line width, border width or 0, dash pattern or None), from x 0 across, on y 0."""
     color, width, line, border, border_color = look
     st = PathStyle("ps_sample", "", color, width, line, STRAIGHT, border, border_color)
@@ -232,11 +232,11 @@ def for_screen(doc, h, kinds, anchor):
 # ------------------------------------------------------------ the Swatch Tool's strip
 SPECIAL_HINTS = {"air": "see-through: shows the Levels below, or the next one down faded",
                  "void": "a hole: the bare background, hiding the Levels below"}
-AIR_MARK, VOID_MARK = "#8fc1e3", "#6b7280"   # ui/swatch_strip's
+AIR_MARK, VOID_MARK = "#8fc1e3", "#6b7280"   # legacy_ui/swatch_strip's
 
 
 def swatch_text(doc, sw):
-    """A swatch for the status bar and its tooltip (ui/swatch_strip.swatch_text): its name,
+    """A swatch for the status bar and its tooltip (legacy_ui/swatch_strip.swatch_text): its name,
     color code (or "photo") and tags."""
     if is_special(sw.fill):
         return f"{sw.name}  ({SPECIAL_HINTS[sw.fill]})"

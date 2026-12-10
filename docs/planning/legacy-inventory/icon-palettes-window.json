@@ -1,0 +1,179 @@
+{
+ "piece": "icon-palettes-window",
+ "note": "",
+ "words": [
+  {
+   "text": "Icon palettes",
+   "kind": "label"
+  },
+  {
+   "text": "Shapes",
+   "kind": "label"
+  },
+  {
+   "text": "▸ Shapes  (built-in)",
+   "kind": "list"
+  },
+  {
+   "text": "   Arrows  (built-in)",
+   "kind": "list"
+  },
+  {
+   "text": "   Monochrome  (built-in)",
+   "kind": "list"
+  },
+  {
+   "text": "   Letters & Numbers  (built-in)",
+   "kind": "list"
+  },
+  {
+   "text": "   Symbols  (built-in)",
+   "kind": "list"
+  },
+  {
+   "text": "   Terrain Patterns  (built-in)",
+   "kind": "list"
+  },
+  {
+   "text": "   Underground Patterns  (built-in)",
+   "kind": "list"
+  },
+  {
+   "text": "   Where People Live  (built-in)",
+   "kind": "list"
+  },
+  {
+   "text": "   Wonders & Monuments  (built-in)",
+   "kind": "list"
+  },
+  {
+   "text": "   Danger & Mystery  (built-in)",
+   "kind": "list"
+  },
+  {
+   "text": "Icon palettes: click one to pick it",
+   "kind": "tooltip"
+  },
+  {
+   "text": "Built-in icon palettes can't be changed. Duplicate this one to make your own copy.",
+   "kind": "label"
+  },
+  {
+   "text": "Circle",
+   "kind": "label"
+  },
+  {
+   "text": "Use",
+   "kind": "button"
+  },
+  {
+   "text": "Use the one picked",
+   "kind": "tooltip"
+  },
+  {
+   "text": "New",
+   "kind": "button"
+  },
+  {
+   "text": "Make a new one",
+   "kind": "tooltip"
+  },
+  {
+   "text": "Duplicate",
+   "kind": "button"
+  },
+  {
+   "text": "Make a copy of the one picked",
+   "kind": "tooltip"
+  },
+  {
+   "text": "Rename",
+   "kind": "button"
+  },
+  {
+   "text": "Give the one picked a new name",
+   "kind": "tooltip"
+  },
+  {
+   "text": "New icon...",
+   "kind": "button"
+  },
+  {
+   "text": "Make a new icon",
+   "kind": "tooltip"
+  },
+  {
+   "text": "View...",
+   "kind": "button"
+  },
+  {
+   "text": "Look at the one picked",
+   "kind": "tooltip"
+  },
+  {
+   "text": "Remove",
+   "kind": "button"
+  },
+  {
+   "text": "Take the one picked away",
+   "kind": "tooltip"
+  },
+  {
+   "text": "Earlier",
+   "kind": "button"
+  },
+  {
+   "text": "Move it earlier in the list",
+   "kind": "tooltip"
+  },
+  {
+   "text": "Later",
+   "kind": "button"
+  },
+  {
+   "text": "Move it later in the list",
+   "kind": "tooltip"
+  },
+  {
+   "text": "Delete",
+   "kind": "button"
+  },
+  {
+   "text": "Delete the one picked",
+   "kind": "tooltip"
+  },
+  {
+   "text": "Up",
+   "kind": "button"
+  },
+  {
+   "text": "Move it up the list",
+   "kind": "tooltip"
+  },
+  {
+   "text": "Down",
+   "kind": "button"
+  },
+  {
+   "text": "Move it down the list",
+   "kind": "tooltip"
+  },
+  {
+   "text": "Keep in my icon palettes",
+   "kind": "button"
+  },
+  {
+   "text": "Keep this map's icon palette among your own, for every map",
+   "kind": "tooltip"
+  },
+  {
+   "text": "Close",
+   "kind": "button"
+  },
+  {
+   "text": "Close this window",
+   "kind": "tooltip"
+  }
+ ],
+ "menus": {}
+}

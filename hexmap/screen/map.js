@@ -22,7 +22,7 @@ export const MAX_SIZE = 160;
 const WHEEL_STEP = 1.12;
 const GLIDE_MS = 110;
 const PHOTO_MIN_SIZE = 6;     // below this hex radius a photo shows as its average color
-const AROUND_AMOUNT = 0.45;   // the big hexes around a dive, dimmer (render.AROUND_AMOUNT)
+const AROUND_AMOUNT = 0.45;   // the big hexes around a dive, dimmer (marks.AROUND_AMOUNT)
 const TILE_BASE = 2.5;        // a tiled photo's tile height at scale 1, in hex radii
 const FIT_MARGIN = 36, FIT_MARGIN_AROUND = 90;
 const DARKNESS = 0.45;        // a shadow band: black at this much (shadows.DARKNESS)
@@ -332,7 +332,7 @@ export class MapView {
     });
   }
 
-  // A hex's outline on the marks canvas, at `scale` of its size (render._poly).
+  // A hex's outline on the marks canvas, at `scale` of its size (legacy_ui/render._poly).
   outline(ctx, h, color, scale = 0.97, width = null) {
     const [cx, cy] = this.centerOf(h[0], h[1]);
     const pts = cornerOffsets(this.size * scale, this.pointy);
@@ -345,7 +345,7 @@ export class MapView {
     ctx.stroke();
   }
 
-  // The marks' line width (render.line_width).
+  // The marks' line width (legacy_ui/render.line_width).
   lineWidth() {
     return Math.max(1.5, Math.min(3.5, this.size / 11));
   }
@@ -756,7 +756,7 @@ export class MapView {
   }
 
   // The hexes whose centres are in a rectangle grown by `margin`, row by row (as
-  // render.hexes_in): the cost depends on the rectangle, not the map.
+  // legacy_ui/render.hexes_in): the cost depends on the rectangle, not the map.
   hexesIn(rect, margin = 0) {
     const ext = this.rowExtents();
     const size = this.size, step = 1.5 * size, across = SQRT3 * size;

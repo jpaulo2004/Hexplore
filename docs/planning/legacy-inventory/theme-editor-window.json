@@ -1,0 +1,128 @@
+{
+ "piece": "theme-editor-window",
+ "note": "",
+ "words": [
+  {
+   "text": "Fold the description to one line",
+   "kind": "tooltip"
+  },
+  {
+   "text": "The window's colors: twelve themes built in, then yours.",
+   "kind": "label"
+  },
+  {
+   "text": "Yours are kept for every map. Built-in themes can't change: Duplicate makes a copy, and Edit... on one offers a copy. A theme colors everything but your paint.",
+   "kind": "tooltip"
+  },
+  {
+   "text": "▸ Color No. 216-190-216  (built-in)",
+   "kind": "list",
+   "map": true
+  },
+  {
+   "text": "   Claude Classic  (built-in)",
+   "kind": "list"
+  },
+  {
+   "text": "   Pink as Hell (Dark)  (built-in)",
+   "kind": "list"
+  },
+  {
+   "text": "   Balaclavas Are Forever  (built-in)",
+   "kind": "list"
+  },
+  {
+   "text": "   Waterlogged Lab Coat (Dark)  (built-in)",
+   "kind": "list"
+  },
+  {
+   "text": "   The Value of Teamwork  (built-in)",
+   "kind": "list"
+  },
+  {
+   "text": "   Mann Co. Orange  (built-in)",
+   "kind": "list"
+  },
+  {
+   "text": "   Team Spirit  (built-in)",
+   "kind": "list"
+  },
+  {
+   "text": "   The Bitter Taste of Defeat and Lime  (built-in)",
+   "kind": "list"
+  },
+  {
+   "text": "   A Distinctive Lack of Hue (Dark)  (built-in)",
+   "kind": "list"
+  },
+  {
+   "text": "   Peculiarly Drab Tincture (Dark)  (built-in)",
+   "kind": "list"
+  },
+  {
+   "text": "   A Mann's Mint (Dark)  (built-in)",
+   "kind": "list"
+  },
+  {
+   "text": "Double-click a theme to use it",
+   "kind": "tooltip"
+  },
+  {
+   "text": "Use",
+   "kind": "button"
+  },
+  {
+   "text": "Use the chosen theme",
+   "kind": "tooltip"
+  },
+  {
+   "text": "New...",
+   "kind": "button"
+  },
+  {
+   "text": "Make a theme of your own, from the one in use",
+   "kind": "tooltip"
+  },
+  {
+   "text": "Duplicate",
+   "kind": "button"
+  },
+  {
+   "text": "Make an editable copy of the chosen theme",
+   "kind": "tooltip"
+  },
+  {
+   "text": "Rename...",
+   "kind": "button"
+  },
+  {
+   "text": "Rename the chosen theme",
+   "kind": "tooltip"
+  },
+  {
+   "text": "Edit...",
+   "kind": "button"
+  },
+  {
+   "text": "Edit the chosen theme's colors (a built-in one offers a copy)",
+   "kind": "tooltip"
+  },
+  {
+   "text": "Delete",
+   "kind": "button"
+  },
+  {
+   "text": "Delete the chosen theme",
+   "kind": "tooltip"
+  },
+  {
+   "text": "Close",
+   "kind": "button"
+  },
+  {
+   "text": "Close this window",
+   "kind": "tooltip"
+  }
+ ],
+ "menus": {}
+}

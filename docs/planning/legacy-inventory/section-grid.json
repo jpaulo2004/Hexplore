@@ -1,0 +1,111 @@
+{
+ "piece": "section-grid",
+ "note": "",
+ "words": [
+  {
+   "text": "Click to fold or unfold it; drag it up or down to move it",
+   "kind": "tooltip"
+  },
+  {
+   "text": "GRID",
+   "kind": "label"
+  },
+  {
+   "text": "Click to fold or unfold it; drag it up or down to move it",
+   "kind": "tooltip"
+  },
+  {
+   "text": "Pop out: its own window, floating over the map or anywhere else; closing it puts it back here",
+   "kind": "tooltip"
+  },
+  {
+   "text": "Stash: hide it, with a button at the top of the left panel to bring it back",
+   "kind": "tooltip"
+  },
+  {
+   "text": "Shape",
+   "kind": "label"
+  },
+  {
+   "text": "Rectangle",
+   "kind": "field"
+  },
+  {
+   "text": "The grid's outline: a rectangle, a hexagon, a triangle...",
+   "kind": "tooltip"
+  },
+  {
+   "text": "Orientation",
+   "kind": "label"
+  },
+  {
+   "text": "Columns",
+   "kind": "label"
+  },
+  {
+   "text": "12",
+   "kind": "field",
+   "map": true
+  },
+  {
+   "text": "The grid's columns: type a number, or click the arrows",
+   "kind": "tooltip"
+  },
+  {
+   "text": "Rows",
+   "kind": "label"
+  },
+  {
+   "text": "9",
+   "kind": "field",
+   "map": true
+  },
+  {
+   "text": "The grid's rows: type a number, or click the arrows",
+   "kind": "tooltip"
+  },
+  {
+   "text": "Radius",
+   "kind": "label"
+  },
+  {
+   "text": "6",
+   "kind": "field",
+   "map": true
+  },
+  {
+   "text": "The grid's radius: type a number, or click the arrows",
+   "kind": "tooltip"
+  },
+  {
+   "text": "Auto-expand when painting near the edge",
+   "kind": "check box"
+  },
+  {
+   "text": "Grow the map when a stroke reaches its edge",
+   "kind": "tooltip"
+  },
+  {
+   "text": "Expand maximum",
+   "kind": "label"
+  },
+  {
+   "text": "100",
+   "kind": "field",
+   "map": true
+  },
+  {
+   "text": "The most columns and rows auto-expand grows the map to",
+   "kind": "tooltip"
+  }
+ ],
+ "menus": {
+  "Rectangle": [
+   "Rectangle",
+   "Hexagon",
+   "Parallelogram",
+   "Triangle",
+   "Free-form"
+  ]
+ }
+}

@@ -1,0 +1,96 @@
+{
+ "piece": "portal-dialog-window",
+ "note": "",
+ "words": [
+  {
+   "text": "A portal from hex (8, 1) on Surface to:",
+   "kind": "label",
+   "map": true
+  },
+  {
+   "text": "Advanced view",
+   "kind": "check box"
+  },
+  {
+   "text": "“Advanced view”: tick to turn it on, untick to turn it off",
+   "kind": "tooltip"
+  },
+  {
+   "text": "Level",
+   "kind": "label"
+  },
+  {
+   "text": "Caves",
+   "kind": "field",
+   "map": true
+  },
+  {
+   "text": "Level: pick one from the list",
+   "kind": "tooltip"
+  },
+  {
+   "text": "Chosen: Caves (8, 1)",
+   "kind": "label",
+   "map": true
+  },
+  {
+   "text": "Fold the description to one line",
+   "kind": "tooltip"
+  },
+  {
+   "text": "Click a hex to choose it.",
+   "kind": "label"
+  },
+  {
+   "text": "Drag to move the map, scroll to zoom. The white outline is the hex the portal starts from.",
+   "kind": "tooltip"
+  },
+  {
+   "text": "One-way portal?",
+   "kind": "check box"
+  },
+  {
+   "text": "“One-way portal?”: tick to turn it on, untick to turn it off",
+   "kind": "tooltip"
+  },
+  {
+   "text": "From this hex to the chosen one",
+   "kind": "radio button"
+  },
+  {
+   "text": "Choose “From this hex to the chosen one”",
+   "kind": "tooltip"
+  },
+  {
+   "text": "From the chosen one to this hex",
+   "kind": "radio button"
+  },
+  {
+   "text": "Choose “From the chosen one to this hex”",
+   "kind": "tooltip"
+  },
+  {
+   "text": "Make portal",
+   "kind": "button"
+  },
+  {
+   "text": "Make portal",
+   "kind": "tooltip"
+  },
+  {
+   "text": "Cancel",
+   "kind": "button"
+  },
+  {
+   "text": "Close without changing anything",
+   "kind": "tooltip"
+  }
+ ],
+ "menus": {
+  "Caves": [
+   "Surface",
+   "Caves",
+   "Deep caves"
+  ]
+ }
+}

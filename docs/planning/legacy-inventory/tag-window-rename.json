@@ -1,0 +1,36 @@
+{
+ "piece": "tag-window-rename",
+ "note": "",
+ "words": [
+  {
+   "text": "New name:",
+   "kind": "label"
+  },
+  {
+   "text": "settlement",
+   "kind": "field",
+   "map": true
+  },
+  {
+   "text": "New name: type here",
+   "kind": "tooltip"
+  },
+  {
+   "text": "OK",
+   "kind": "button"
+  },
+  {
+   "text": "Keep the changes and close",
+   "kind": "tooltip"
+  },
+  {
+   "text": "Cancel",
+   "kind": "button"
+  },
+  {
+   "text": "Close without changing anything",
+   "kind": "tooltip"
+  }
+ ],
+ "menus": {}
+}

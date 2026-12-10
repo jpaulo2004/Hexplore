@@ -1,6 +1,6 @@
 // Routes on the map (12.07): the engine draws each route's line, joints and all
 // (route_joints.geometry), at the zoom the screen asks for, and the screen strokes what
-// it is sent, as render.draw_strokes does: only the units near what is being drawn.
+// it is sent, as legacy_ui/render.draw_strokes does: only the units near what is being drawn.
 // While a new zoom's lines are on their way, the last ones are scaled.
 
 const ASK_MS = 120;

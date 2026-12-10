@@ -1,0 +1,84 @@
+{
+ "piece": "find-bar",
+ "note": "",
+ "words": [
+  {
+   "text": "FIND",
+   "kind": "label"
+  },
+  {
+   "text": "Stash: hide it, with a button at the top of the left panel to bring it back",
+   "kind": "tooltip"
+  },
+  {
+   "text": "Close",
+   "kind": "tooltip"
+  },
+  {
+   "text": "type here",
+   "kind": "tooltip"
+  },
+  {
+   "text": "Tags",
+   "kind": "button"
+  },
+  {
+   "text": "Search by tags",
+   "kind": "tooltip"
+  },
+  {
+   "text": "Dim others",
+   "kind": "check box"
+  },
+  {
+   "text": "Dim the hexes not found",
+   "kind": "tooltip"
+  },
+  {
+   "text": "Highlight",
+   "kind": "check box"
+  },
+  {
+   "text": "Outline the hexes found on the map",
+   "kind": "tooltip"
+  },
+  {
+   "text": "Clear",
+   "kind": "button"
+  },
+  {
+   "text": "Clear the search",
+   "kind": "tooltip"
+  },
+  {
+   "text": "Type to search, or pick tags.",
+   "kind": "label"
+  },
+  {
+   "text": "Prev",
+   "kind": "button"
+  },
+  {
+   "text": "Go to the hex found before",
+   "kind": "tooltip"
+  },
+  {
+   "text": "Next",
+   "kind": "button"
+  },
+  {
+   "text": "Go to the next hex found",
+   "kind": "tooltip"
+  }
+ ],
+ "menus": {
+  "Tags": [
+   "settlement",
+   "settlement > city",
+   "biome",
+   "biome > water",
+   "biome > water > deep water",
+   "ruins"
+  ]
+ }
+}

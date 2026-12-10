@@ -1,4 +1,4 @@
-// The hover window (12.14), as the old screen's (ui/hover.py, app.hover_content): the
+// The hover window (12.14), as the old screen's (legacy_ui/hover.py, app.hover_content): the
 // hex under the pointer's name and notes, then its folds, Coordinates, Routes, Portals,
 // Tags & Fields and Icons (a folded one shows its title only; one with nothing in it
 // doesn't show), or "Hover over a hex". It floats over the map (12.10's floating panel:
@@ -30,7 +30,7 @@ function el(tag, cls, text) {
   return e;
 }
 
-// A route's style sample: one short stroke, its border under it (ui/hover.draw_sample).
+// A route's style sample: one short stroke, its border under it (legacy_ui/hover.draw_sample).
 function sample(r, height) {
   const ns = "http://www.w3.org/2000/svg";
   const svg = document.createElementNS(ns, "svg");

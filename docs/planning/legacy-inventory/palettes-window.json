@@ -1,0 +1,554 @@
+{
+ "piece": "palettes-window",
+ "note": "",
+ "words": [
+  {
+   "text": "Palettes",
+   "kind": "label"
+  },
+  {
+   "text": "Terrain & Biomes",
+   "kind": "label"
+  },
+  {
+   "text": "▸ Terrain & Biomes  (built-in)",
+   "kind": "list"
+  },
+  {
+   "text": "   Muted Terrain  (built-in)",
+   "kind": "list"
+  },
+  {
+   "text": "   Underground  (built-in)",
+   "kind": "list"
+  },
+  {
+   "text": "   Muted Underground  (built-in)",
+   "kind": "list"
+  },
+  {
+   "text": "   Basic  (built-in)",
+   "kind": "list"
+  },
+  {
+   "text": "   Political  (built-in)",
+   "kind": "list"
+  },
+  {
+   "text": "Palettes: click one to pick it",
+   "kind": "tooltip"
+  },
+  {
+   "text": "Built-in palettes can't be changed. Duplicate this one to make your own copy.",
+   "kind": "label"
+  },
+  {
+   "text": "Swatch",
+   "kind": "heading"
+  },
+  {
+   "text": "Kind",
+   "kind": "heading"
+  },
+  {
+   "text": "Tags",
+   "kind": "heading"
+  },
+  {
+   "text": "deep water",
+   "kind": "list",
+   "map": true
+  },
+  {
+   "text": "#2d4f86",
+   "kind": "list",
+   "map": true
+  },
+  {
+   "text": "deep water",
+   "kind": "list",
+   "map": true
+  },
+  {
+   "text": "shallow water",
+   "kind": "list",
+   "map": true
+  },
+  {
+   "text": "#3fa7c9",
+   "kind": "list",
+   "map": true
+  },
+  {
+   "text": "shallow water",
+   "kind": "list",
+   "map": true
+  },
+  {
+   "text": "coral reef",
+   "kind": "list",
+   "map": true
+  },
+  {
+   "text": "#4cc2a8",
+   "kind": "list",
+   "map": true
+  },
+  {
+   "text": "coral reef",
+   "kind": "list",
+   "map": true
+  },
+  {
+   "text": "beach",
+   "kind": "list",
+   "map": true
+  },
+  {
+   "text": "#e6d39a",
+   "kind": "list",
+   "map": true
+  },
+  {
+   "text": "beach",
+   "kind": "list",
+   "map": true
+  },
+  {
+   "text": "mudflats",
+   "kind": "list",
+   "map": true
+  },
+  {
+   "text": "#7a6a55",
+   "kind": "list",
+   "map": true
+  },
+  {
+   "text": "mudflats",
+   "kind": "list",
+   "map": true
+  },
+  {
+   "text": "meadow",
+   "kind": "list",
+   "map": true
+  },
+  {
+   "text": "#6fa64a",
+   "kind": "list",
+   "map": true
+  },
+  {
+   "text": "meadow",
+   "kind": "list",
+   "map": true
+  },
+  {
+   "text": "savanna",
+   "kind": "list",
+   "map": true
+  },
+  {
+   "text": "#c9b85a",
+   "kind": "list",
+   "map": true
+  },
+  {
+   "text": "savanna",
+   "kind": "list",
+   "map": true
+  },
+  {
+   "text": "farmland",
+   "kind": "list",
+   "map": true
+  },
+  {
+   "text": "#d6cf6e",
+   "kind": "list",
+   "map": true
+  },
+  {
+   "text": "farmland",
+   "kind": "list",
+   "map": true
+  },
+  {
+   "text": "forest",
+   "kind": "list",
+   "map": true
+  },
+  {
+   "text": "#3e8a45",
+   "kind": "list",
+   "map": true
+  },
+  {
+   "text": "forest",
+   "kind": "list",
+   "map": true
+  },
+  {
+   "text": "jungle",
+   "kind": "list",
+   "map": true
+  },
+  {
+   "text": "#2f6b3a",
+   "kind": "list",
+   "map": true
+  },
+  {
+   "text": "jungle",
+   "kind": "list",
+   "map": true
+  },
+  {
+   "text": "taiga",
+   "kind": "list",
+   "map": true
+  },
+  {
+   "text": "#2f5d52",
+   "kind": "list",
+   "map": true
+  },
+  {
+   "text": "taiga",
+   "kind": "list",
+   "map": true
+  },
+  {
+   "text": "swamp",
+   "kind": "list",
+   "map": true
+  },
+  {
+   "text": "#6b7a45",
+   "kind": "list",
+   "map": true
+  },
+  {
+   "text": "swamp",
+   "kind": "list",
+   "map": true
+  },
+  {
+   "text": "tundra",
+   "kind": "list",
+   "map": true
+  },
+  {
+   "text": "#c7d5db",
+   "kind": "list",
+   "map": true
+  },
+  {
+   "text": "tundra",
+   "kind": "list",
+   "map": true
+  },
+  {
+   "text": "glacier",
+   "kind": "list",
+   "map": true
+  },
+  {
+   "text": "#a3d3e6",
+   "kind": "list",
+   "map": true
+  },
+  {
+   "text": "glacier",
+   "kind": "list",
+   "map": true
+  },
+  {
+   "text": "desert",
+   "kind": "list",
+   "map": true
+  },
+  {
+   "text": "#e0c27a",
+   "kind": "list",
+   "map": true
+  },
+  {
+   "text": "desert",
+   "kind": "list",
+   "map": true
+  },
+  {
+   "text": "badlands",
+   "kind": "list",
+   "map": true
+  },
+  {
+   "text": "#b8643f",
+   "kind": "list",
+   "map": true
+  },
+  {
+   "text": "badlands",
+   "kind": "list",
+   "map": true
+  },
+  {
+   "text": "blighted land",
+   "kind": "list",
+   "map": true
+  },
+  {
+   "text": "#7a5a6e",
+   "kind": "list",
+   "map": true
+  },
+  {
+   "text": "blighted land, hazardous",
+   "kind": "list"
+  },
+  {
+   "text": "hills",
+   "kind": "list",
+   "map": true
+  },
+  {
+   "text": "#b5a26a",
+   "kind": "list",
+   "map": true
+  },
+  {
+   "text": "hills",
+   "kind": "list",
+   "map": true
+  },
+  {
+   "text": "mountain",
+   "kind": "list",
+   "map": true
+  },
+  {
+   "text": "#8c7b6b",
+   "kind": "list",
+   "map": true
+  },
+  {
+   "text": "mountain",
+   "kind": "list",
+   "map": true
+  },
+  {
+   "text": "high peaks",
+   "kind": "list",
+   "map": true
+  },
+  {
+   "text": "#5d5664",
+   "kind": "list",
+   "map": true
+  },
+  {
+   "text": "high peaks",
+   "kind": "list",
+   "map": true
+  },
+  {
+   "text": "chasm",
+   "kind": "list",
+   "map": true
+  },
+  {
+   "text": "#2b2424",
+   "kind": "list",
+   "map": true
+  },
+  {
+   "text": "chasm",
+   "kind": "list",
+   "map": true
+  },
+  {
+   "text": "Add color...",
+   "kind": "button"
+  },
+  {
+   "text": "Add a color swatch",
+   "kind": "tooltip"
+  },
+  {
+   "text": "Tags of the selected swatch",
+   "kind": "label"
+  },
+  {
+   "text": "settlement",
+   "kind": "list",
+   "map": true
+  },
+  {
+   "text": "dungeon",
+   "kind": "list",
+   "map": true
+  },
+  {
+   "text": "biome",
+   "kind": "list",
+   "map": true
+  },
+  {
+   "text": "underground",
+   "kind": "list",
+   "map": true
+  },
+  {
+   "text": "hazardous",
+   "kind": "list",
+   "map": true
+  },
+  {
+   "text": "faction",
+   "kind": "list",
+   "map": true
+  },
+  {
+   "text": "coast",
+   "kind": "list",
+   "map": true
+  },
+  {
+   "text": "landmark",
+   "kind": "list",
+   "map": true
+  },
+  {
+   "text": "ruins",
+   "kind": "list",
+   "map": true
+  },
+  {
+   "text": "Add photo...",
+   "kind": "button"
+  },
+  {
+   "text": "Add a photo swatch",
+   "kind": "tooltip"
+  },
+  {
+   "text": "View...",
+   "kind": "button"
+  },
+  {
+   "text": "Look at the one picked",
+   "kind": "tooltip"
+  },
+  {
+   "text": "Remove",
+   "kind": "button"
+  },
+  {
+   "text": "Take the one picked away",
+   "kind": "tooltip"
+  },
+  {
+   "text": "Up",
+   "kind": "button"
+  },
+  {
+   "text": "Move it up the list",
+   "kind": "tooltip"
+  },
+  {
+   "text": "Down",
+   "kind": "button"
+  },
+  {
+   "text": "Move it down the list",
+   "kind": "tooltip"
+  },
+  {
+   "text": "Use",
+   "kind": "button"
+  },
+  {
+   "text": "Use the one picked",
+   "kind": "tooltip"
+  },
+  {
+   "text": "New",
+   "kind": "button"
+  },
+  {
+   "text": "Make a new one",
+   "kind": "tooltip"
+  },
+  {
+   "text": "Duplicate",
+   "kind": "button"
+  },
+  {
+   "text": "Make a copy of the one picked",
+   "kind": "tooltip"
+  },
+  {
+   "text": "Rename",
+   "kind": "button"
+  },
+  {
+   "text": "Give the one picked a new name",
+   "kind": "tooltip"
+  },
+  {
+   "text": "Fold the description to one line",
+   "kind": "tooltip"
+  },
+  {
+   "text": "New tags are made in Hex details or the Tags section.",
+   "kind": "label"
+  },
+  {
+   "text": "Pick a swatch to see its tags.",
+   "kind": "label"
+  },
+  {
+   "text": "Delete",
+   "kind": "button"
+  },
+  {
+   "text": "Delete the one picked",
+   "kind": "tooltip"
+  },
+  {
+   "text": "Import...",
+   "kind": "button"
+  },
+  {
+   "text": "Read one from a file",
+   "kind": "tooltip"
+  },
+  {
+   "text": "Export...",
+   "kind": "button"
+  },
+  {
+   "text": "Write it to a file",
+   "kind": "tooltip"
+  },
+  {
+   "text": "Keep in my palettes",
+   "kind": "button"
+  },
+  {
+   "text": "Keep this map's palette among your own, for every map",
+   "kind": "tooltip"
+  },
+  {
+   "text": "Close",
+   "kind": "button"
+  },
+  {
+   "text": "Close this window",
+   "kind": "tooltip"
+  }
+ ],
+ "menus": {}
+}

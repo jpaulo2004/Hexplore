@@ -1,0 +1,88 @@
+{
+ "piece": "link-icon-to-tag-window",
+ "note": "",
+ "words": [
+  {
+   "text": "Tags “Star” (Shapes) carries:",
+   "kind": "label"
+  },
+  {
+   "text": "settlement",
+   "kind": "list",
+   "map": true
+  },
+  {
+   "text": "dungeon",
+   "kind": "list",
+   "map": true
+  },
+  {
+   "text": "biome",
+   "kind": "list",
+   "map": true
+  },
+  {
+   "text": "underground",
+   "kind": "list",
+   "map": true
+  },
+  {
+   "text": "hazardous",
+   "kind": "list",
+   "map": true
+  },
+  {
+   "text": "faction",
+   "kind": "list",
+   "map": true
+  },
+  {
+   "text": "coast",
+   "kind": "list",
+   "map": true
+  },
+  {
+   "text": "landmark",
+   "kind": "list",
+   "map": true
+  },
+  {
+   "text": "ruins",
+   "kind": "list",
+   "map": true
+  },
+  {
+   "text": "Fold the description to one line",
+   "kind": "tooltip"
+  },
+  {
+   "text": "New tags are made in Hex details or the Tags section.",
+   "kind": "label"
+  },
+  {
+   "text": "Fold the description to one line",
+   "kind": "tooltip"
+  },
+  {
+   "text": "Every hex with this icon has its tags, and follows when they change. “Shapes” is built in, so OK first makes an editable copy, “Shapes (copy)”, and gives its “Star” these tags.",
+   "kind": "label"
+  },
+  {
+   "text": "OK",
+   "kind": "button"
+  },
+  {
+   "text": "Keep the changes and close",
+   "kind": "tooltip"
+  },
+  {
+   "text": "Cancel",
+   "kind": "button"
+  },
+  {
+   "text": "Close without changing anything",
+   "kind": "tooltip"
+  }
+ ],
+ "menus": {}
+}

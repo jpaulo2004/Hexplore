@@ -1,0 +1,167 @@
+{
+ "piece": "annotate-toolbar-erase",
+ "note": "",
+ "words": [
+  {
+   "text": "Drag to move it",
+   "kind": "tooltip"
+  },
+  {
+   "text": "Select",
+   "kind": "radio button"
+  },
+  {
+   "text": "Select (1)",
+   "kind": "tooltip"
+  },
+  {
+   "text": "Swatches",
+   "kind": "radio button"
+  },
+  {
+   "text": "Swatch Tool (2)",
+   "kind": "tooltip"
+  },
+  {
+   "text": "Icons",
+   "kind": "radio button"
+  },
+  {
+   "text": "Icon Tool (3)",
+   "kind": "tooltip"
+  },
+  {
+   "text": "Move",
+   "kind": "radio button"
+  },
+  {
+   "text": "Move (4)",
+   "kind": "tooltip"
+  },
+  {
+   "text": "Erase",
+   "kind": "radio button"
+  },
+  {
+   "text": "Erase (Q)",
+   "kind": "tooltip"
+  },
+  {
+   "text": "Routes",
+   "kind": "radio button"
+  },
+  {
+   "text": "Route Tool (W)",
+   "kind": "tooltip"
+  },
+  {
+   "text": "Portals",
+   "kind": "radio button"
+  },
+  {
+   "text": "Portal Tool (E)",
+   "kind": "tooltip"
+  },
+  {
+   "text": "Undo",
+   "kind": "button"
+  },
+  {
+   "text": "Undo (Ctrl+Z)",
+   "kind": "tooltip"
+  },
+  {
+   "text": "Redo",
+   "kind": "button"
+  },
+  {
+   "text": "Redo (Ctrl+Y)",
+   "kind": "tooltip"
+  },
+  {
+   "text": "Details",
+   "kind": "check box"
+  },
+  {
+   "text": "Show or hide Hex details",
+   "kind": "tooltip"
+  },
+  {
+   "text": "Find",
+   "kind": "button"
+  },
+  {
+   "text": "Search the hexes (Ctrl+F)",
+   "kind": "tooltip"
+  },
+  {
+   "text": "–",
+   "kind": "button"
+  },
+  {
+   "text": "Fold the toolbar to one line",
+   "kind": "tooltip"
+  },
+  {
+   "text": "Paint",
+   "kind": "label"
+  },
+  {
+   "text": "Its hand paint, with the tags and icons its color brings",
+   "kind": "tooltip"
+  },
+  {
+   "text": "Icons",
+   "kind": "label"
+  },
+  {
+   "text": "Its own icons, with the tags they bring",
+   "kind": "tooltip"
+  },
+  {
+   "text": "Tags",
+   "kind": "label"
+  },
+  {
+   "text": "The tags added to it by hand: only with Ctrl+Shift+Alt. Tags a color, icon or route brings go with it (rule tags come back while a rule matches)",
+   "kind": "tooltip"
+  },
+  {
+   "text": "Routes",
+   "kind": "label"
+  },
+  {
+   "text": "Alt: click a route to delete it whole, drag to erase the sections you cross; hexes stay. Ctrl+Shift+Alt: every route touching an erased hex, whole",
+   "kind": "tooltip"
+  },
+  {
+   "text": "& everything else",
+   "kind": "label"
+  },
+  {
+   "text": "Name and notes, fields, the attachment, Keep and Block, and portals (from both ends): only with Ctrl+Shift+Alt",
+   "kind": "tooltip"
+  },
+  {
+   "text": "Make inherited icons permanent?",
+   "kind": "check box"
+  },
+  {
+   "text": "Ticked, Erase's icon keys leave the icons a hex gets from its tags, swatch and routes; unticked, they take those off that hex too",
+   "kind": "tooltip"
+  },
+  {
+   "text": "Shift: icons  Alt: routes (click whole, drag sections)  Ctrl+Alt: paint and icons  Ctrl+Shift+Alt: everything",
+   "kind": "label"
+  },
+  {
+   "text": "Hold these keys while you click to choose what Erase takes",
+   "kind": "tooltip"
+  },
+  {
+   "text": "Drag to make the toolbar wider (its strip shows more) or narrower",
+   "kind": "tooltip"
+  }
+ ],
+ "menus": {}
+}

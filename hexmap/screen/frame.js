@@ -1,4 +1,4 @@
-// The main window's frame (12.10), as the old screen lays it out (ui/app.py _build_ui):
+// The main window's frame (12.10), as the old screen lays it out (legacy_ui/app.py _build_ui):
 // the menu bar; the toolbar row (the tools' buttons, the tool's options, the Level
 // control, Undo and Redo); the breadcrumb strip below the top Scale; the left panel with
 // its divider; the map; and the status bar (the hint, the hover or a message at the

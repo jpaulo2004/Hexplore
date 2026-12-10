@@ -1,5 +1,5 @@
 """Themes (10.13): a named set of colors for every role the interface uses. No tkinter
-here: `ui/theme.py` applies a theme to the window.
+here: `legacy_ui/theme.py` applies a theme to the window.
 
 A theme gives some roles (a built-in gives every one it lists; one of the user's, made
 in the theme editor, gives at least the five main colors) and the rest are worked out
@@ -48,7 +48,7 @@ MAIN_ROLES = ("background", "panels", "text", "accent", "borders")
 MIN_TEXT_CONTRAST, MIN_MUTED_CONTRAST = 4.5, 3.0
 
 CLASSIC_ID = "claude-classic"
-CLASSIC_COLORS = {   # Stage 9's look, exactly (ui/theme.py and colors.py until 10.13)
+CLASSIC_COLORS = {   # Stage 9's look, exactly (legacy_ui/theme.py and colors.py until 10.13)
     "background": "#111318", "map": "#0d0f13", "panels": "#1a1d24", "toolbar": "#1a1d24",
     "fields": "#252a33", "buttons": "#2a303b", "button_hover": "#363d4b",
     "borders": "#2e3440", "text": "#e6e9ef", "muted": "#8b93a3", "disabled": "#555c69",

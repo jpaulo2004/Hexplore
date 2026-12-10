@@ -1,0 +1,256 @@
+{
+ "piece": "placeholder-names-window",
+ "note": "",
+ "words": [
+  {
+   "text": "Fold the description to one line",
+   "kind": "tooltip"
+  },
+  {
+   "text": "Unnamed hexes are called by this template.",
+   "kind": "label"
+  },
+  {
+   "text": "A name you type always wins, and placeholders are never stored as names.",
+   "kind": "tooltip"
+  },
+  {
+   "text": "Use for",
+   "kind": "label"
+  },
+  {
+   "text": "All maps (the default)",
+   "kind": "radio button"
+  },
+  {
+   "text": "Choose “All maps (the default)”",
+   "kind": "tooltip"
+  },
+  {
+   "text": "This map only",
+   "kind": "radio button"
+  },
+  {
+   "text": "Choose “This map only”",
+   "kind": "tooltip"
+  },
+  {
+   "text": "Template",
+   "kind": "label"
+  },
+  {
+   "text": "{biome:3} | {biome:2} | {swatch} | Hex",
+   "kind": "field",
+   "map": true
+  },
+  {
+   "text": "Template: type here",
+   "kind": "tooltip"
+  },
+  {
+   "text": "Fold the description to one line",
+   "kind": "tooltip"
+  },
+  {
+   "text": "{category:N} is the hex's tag at depth N in that category (the category itself is 1). Alternatives are separated by |; the first one whose placeholders all have a tag is used. {swatch} is the name of the swatch the hex is painted with (Air and Void too); a custom color or no paint has none. Write \\{ \\} \\| \\: or \\\\ for those characters as plain text, also inside a category name. One category per template.",
+   "kind": "label",
+   "map": true
+  },
+  {
+   "text": "Capitalization",
+   "kind": "label"
+  },
+  {
+   "text": "Title Case",
+   "kind": "radio button"
+  },
+  {
+   "text": "Choose “Title Case”",
+   "kind": "tooltip"
+  },
+  {
+   "text": "As typed",
+   "kind": "radio button"
+  },
+  {
+   "text": "Choose “As typed”",
+   "kind": "tooltip"
+  },
+  {
+   "text": "Live example",
+   "kind": "label"
+  },
+  {
+   "text": "The selected hex",
+   "kind": "label"
+  },
+  {
+   "text": "A test hex: tick its tags",
+   "kind": "label"
+  },
+  {
+   "text": "No hex selected",
+   "kind": "label"
+  },
+  {
+   "text": "Select a hex on the map to see it here.",
+   "kind": "label"
+  },
+  {
+   "text": "settlement",
+   "kind": "list",
+   "map": true
+  },
+  {
+   "text": "dungeon",
+   "kind": "list",
+   "map": true
+  },
+  {
+   "text": "biome",
+   "kind": "list",
+   "map": true
+  },
+  {
+   "text": "underground",
+   "kind": "list",
+   "map": true
+  },
+  {
+   "text": "hazardous",
+   "kind": "list",
+   "map": true
+  },
+  {
+   "text": "faction",
+   "kind": "list",
+   "map": true
+  },
+  {
+   "text": "coast",
+   "kind": "list",
+   "map": true
+  },
+  {
+   "text": "landmark",
+   "kind": "list",
+   "map": true
+  },
+  {
+   "text": "ruins",
+   "kind": "list",
+   "map": true
+  },
+  {
+   "text": "Fold the description to one line",
+   "kind": "tooltip"
+  },
+  {
+   "text": "New tags are made in Hex details or the Tags section.",
+   "kind": "label"
+  },
+  {
+   "text": "Hex",
+   "kind": "label"
+  },
+  {
+   "text": "Preview",
+   "kind": "label"
+  },
+  {
+   "text": "Hex",
+   "kind": "heading"
+  },
+  {
+   "text": "Tags",
+   "kind": "heading"
+  },
+  {
+   "text": "Placeholder",
+   "kind": "heading"
+  },
+  {
+   "text": "0, 0",
+   "kind": "list",
+   "map": true
+  },
+  {
+   "text": "deep water, ruins",
+   "kind": "list"
+  },
+  {
+   "text": "Deep Water",
+   "kind": "list"
+  },
+  {
+   "text": "8, 1",
+   "kind": "list",
+   "map": true
+  },
+  {
+   "text": "city",
+   "kind": "list",
+   "map": true
+  },
+  {
+   "text": "Ironhold (Château du Nord)  (typed name; placeholder Hex)",
+   "kind": "list"
+  },
+  {
+   "text": "-1, 5",
+   "kind": "list",
+   "map": true
+  },
+  {
+   "text": "no tags",
+   "kind": "list"
+  },
+  {
+   "text": "Air",
+   "kind": "list"
+  },
+  {
+   "text": "0, 5",
+   "kind": "list",
+   "map": true
+  },
+  {
+   "text": "no tags",
+   "kind": "list"
+  },
+  {
+   "text": "Void",
+   "kind": "list"
+  },
+  {
+   "text": "10, 0",
+   "kind": "list",
+   "map": true
+  },
+  {
+   "text": "no tags",
+   "kind": "list"
+  },
+  {
+   "text": "Hex",
+   "kind": "list"
+  },
+  {
+   "text": "Save",
+   "kind": "button"
+  },
+  {
+   "text": "Save it",
+   "kind": "tooltip"
+  },
+  {
+   "text": "Cancel",
+   "kind": "button"
+  },
+  {
+   "text": "Close without changing anything",
+   "kind": "tooltip"
+  }
+ ],
+ "menus": {}
+}

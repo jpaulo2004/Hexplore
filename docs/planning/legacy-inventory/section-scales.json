@@ -1,0 +1,110 @@
+{
+ "piece": "section-scales",
+ "note": "",
+ "words": [
+  {
+   "text": "Click to fold or unfold it; drag it up or down to move it",
+   "kind": "tooltip"
+  },
+  {
+   "text": "SCALES",
+   "kind": "label"
+  },
+  {
+   "text": "Click to fold or unfold it; drag it up or down to move it",
+   "kind": "tooltip"
+  },
+  {
+   "text": "Pop out: its own window, floating over the map or anywhere else; closing it puts it back here",
+   "kind": "tooltip"
+  },
+  {
+   "text": "Stash: hide it, with a button at the top of the left panel to bring it back",
+   "kind": "tooltip"
+  },
+  {
+   "text": "Region",
+   "kind": "list",
+   "map": true
+  },
+  {
+   "text": "Base    5 across    (base)",
+   "kind": "list",
+   "map": true
+  },
+  {
+   "text": "Local    5 across",
+   "kind": "list",
+   "map": true
+  },
+  {
+   "text": "Rename...",
+   "kind": "button"
+  },
+  {
+   "text": "Rename the Scale picked",
+   "kind": "tooltip"
+  },
+  {
+   "text": "Size...",
+   "kind": "button"
+  },
+  {
+   "text": "How many small hexes each big hex holds",
+   "kind": "tooltip"
+  },
+  {
+   "text": "Add larger",
+   "kind": "button"
+  },
+  {
+   "text": "A bigger Scale: each of its hexes holds several of these",
+   "kind": "tooltip"
+  },
+  {
+   "text": "Add smaller",
+   "kind": "button"
+  },
+  {
+   "text": "A smaller Scale: each hex here holds several of its hexes",
+   "kind": "tooltip"
+  },
+  {
+   "text": "Remove largest",
+   "kind": "button"
+  },
+  {
+   "text": "Remove the biggest Scale",
+   "kind": "tooltip"
+  },
+  {
+   "text": "Remove smallest",
+   "kind": "button"
+  },
+  {
+   "text": "Remove the smallest Scale",
+   "kind": "tooltip"
+  },
+  {
+   "text": "Fold the description to one line",
+   "kind": "tooltip"
+  },
+  {
+   "text": "Alt+click a hex to see it at the next smaller Scale.",
+   "kind": "label"
+  },
+  {
+   "text": "The base Scale holds the grid. It and the Scales above it are shown whole: click one here. B or A Scale higher in this list goes back up. Hexes show their big hex's paint and tags until you give them their own.",
+   "kind": "tooltip"
+  },
+  {
+   "text": "Advanced",
+   "kind": "label"
+  },
+  {
+   "text": "Options few will need: click to fold or unfold them",
+   "kind": "tooltip"
+  }
+ ],
+ "menus": {}
+}

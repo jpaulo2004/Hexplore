@@ -1,7 +1,7 @@
 """Render the system icons (9.17): every SVG in assets/ui-icons/svg becomes PNGs at
 100, 125, 150, 175, 200 and 250% in assets/ui-icons/png, named <id>@<percent>.png
 (and <id>--state2@<percent>.png for an icon's pointer-over, chosen or locked state).
-The app reads only the PNGs (hexmap/ui/icon_images.py), so it needs no SVG library.
+The app reads only the PNGs (legacy_ui/icon_images.py), so it needs no SVG library.
 
 To redesign an icon, replace its SVG with one of the same size and run this script:
 

@@ -1,0 +1,11 @@
+{
+ "piece": "stash-tray",
+ "note": "",
+ "words": [
+  {
+   "text": "Find (stashed): click to bring it back",
+   "kind": "tooltip"
+  }
+ ],
+ "menus": {}
+}

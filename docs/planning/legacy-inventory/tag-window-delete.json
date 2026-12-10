@@ -1,0 +1,20 @@
+{
+ "piece": "tag-window-delete",
+ "note": "",
+ "words": [
+  {
+   "text": "Delete the tag 'settlement' and its 4 child tags?\n\n1 hex in this map has it. It will be removed from it, along with its field values.\n\nIt will also be removed from your global library. Other maps keep their own copy.\n\nYou can undo this.",
+   "kind": "label",
+   "map": true
+  },
+  {
+   "text": "Yes",
+   "kind": "button"
+  },
+  {
+   "text": "No",
+   "kind": "button"
+  }
+ ],
+ "menus": {}
+}

@@ -1,0 +1,73 @@
+{
+ "piece": "section-overlays-on-selected-hex",
+ "note": "",
+ "words": [
+  {
+   "text": "Click to fold or unfold it; drag it up or down to move it",
+   "kind": "tooltip"
+  },
+  {
+   "text": "OVERLAYS ON SELECTED HEX",
+   "kind": "label"
+  },
+  {
+   "text": "Click to fold or unfold it; drag it up or down to move it",
+   "kind": "tooltip"
+  },
+  {
+   "text": "Pop out: its own window, floating over the map or anywhere else; closing it puts it back here",
+   "kind": "tooltip"
+  },
+  {
+   "text": "Stash: hide it, with a button at the top of the left panel to bring it back",
+   "kind": "tooltip"
+  },
+  {
+   "text": "Neighbors",
+   "kind": "check box"
+  },
+  {
+   "text": "Outline the six hexes around the selected hex",
+   "kind": "tooltip"
+  },
+  {
+   "text": "Line to cursor",
+   "kind": "check box"
+  },
+  {
+   "text": "Draw the hexes in a line from the selected hex to the pointer",
+   "kind": "tooltip"
+  },
+  {
+   "text": "Range",
+   "kind": "check box"
+  },
+  {
+   "text": "Shade the hexes within reach of the selected hex",
+   "kind": "tooltip"
+  },
+  {
+   "text": "2",
+   "kind": "field",
+   "map": true
+  },
+  {
+   "text": "How far Range reaches",
+   "kind": "tooltip"
+  },
+  {
+   "text": "Steps",
+   "kind": "field"
+  },
+  {
+   "text": "Range counts steps, or the movement points spent entering hexes",
+   "kind": "tooltip"
+  }
+ ],
+ "menus": {
+  "Steps": [
+   "Steps",
+   "By movement"
+  ]
+ }
+}

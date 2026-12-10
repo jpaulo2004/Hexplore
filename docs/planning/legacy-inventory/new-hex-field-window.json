@@ -1,0 +1,78 @@
+{
+ "piece": "new-hex-field-window",
+ "note": "",
+ "words": [
+  {
+   "text": "Name",
+   "kind": "label"
+  },
+  {
+   "text": "Name: type here",
+   "kind": "tooltip"
+  },
+  {
+   "text": "Type",
+   "kind": "label"
+  },
+  {
+   "text": "Text",
+   "kind": "field"
+  },
+  {
+   "text": "Type: pick one from the list",
+   "kind": "tooltip"
+  },
+  {
+   "text": "Apply to other hexes?",
+   "kind": "label"
+  },
+  {
+   "text": "No",
+   "kind": "radio button"
+  },
+  {
+   "text": "This hex only",
+   "kind": "tooltip"
+  },
+  {
+   "text": "All",
+   "kind": "radio button"
+  },
+  {
+   "text": "Every painted hex, now and later: not blank hexes, Air or Void",
+   "kind": "tooltip"
+  },
+  {
+   "text": "Some",
+   "kind": "radio button"
+  },
+  {
+   "text": "Every hex with one of the tags ticked (or a tag under one), now and later",
+   "kind": "tooltip"
+  },
+  {
+   "text": "OK",
+   "kind": "button"
+  },
+  {
+   "text": "Keep the changes and close",
+   "kind": "tooltip"
+  },
+  {
+   "text": "Cancel",
+   "kind": "button"
+  },
+  {
+   "text": "Close without changing anything",
+   "kind": "tooltip"
+  }
+ ],
+ "menus": {
+  "Text": [
+   "Text",
+   "Number",
+   "Yes/No",
+   "Pick from list"
+  ]
+ }
+}

@@ -1,0 +1,940 @@
+{
+ "piece": "section-tags",
+ "note": "",
+ "words": [
+  {
+   "text": "Click to fold or unfold it; drag it up or down to move it",
+   "kind": "tooltip"
+  },
+  {
+   "text": "TAGS",
+   "kind": "label"
+  },
+  {
+   "text": "Click to fold or unfold it; drag it up or down to move it",
+   "kind": "tooltip"
+  },
+  {
+   "text": "Pop out: its own window, floating over the map or anywhere else; closing it puts it back here",
+   "kind": "tooltip"
+  },
+  {
+   "text": "Stash: hide it, with a button at the top of the left panel to bring it back",
+   "kind": "tooltip"
+  },
+  {
+   "text": "Tag",
+   "kind": "heading"
+  },
+  {
+   "text": "Saved in",
+   "kind": "heading"
+  },
+  {
+   "text": "Hexes",
+   "kind": "heading"
+  },
+  {
+   "text": "settlement",
+   "kind": "list",
+   "map": true
+  },
+  {
+   "text": "Library",
+   "kind": "list"
+  },
+  {
+   "text": "1",
+   "kind": "list",
+   "map": true
+  },
+  {
+   "text": "village",
+   "kind": "list",
+   "map": true
+  },
+  {
+   "text": "Library",
+   "kind": "list"
+  },
+  {
+   "text": "town",
+   "kind": "list",
+   "map": true
+  },
+  {
+   "text": "Library",
+   "kind": "list"
+  },
+  {
+   "text": "city",
+   "kind": "list",
+   "map": true
+  },
+  {
+   "text": "Library",
+   "kind": "list"
+  },
+  {
+   "text": "1",
+   "kind": "list",
+   "map": true
+  },
+  {
+   "text": "capital",
+   "kind": "list",
+   "map": true
+  },
+  {
+   "text": "Library",
+   "kind": "list"
+  },
+  {
+   "text": "dungeon",
+   "kind": "list",
+   "map": true
+  },
+  {
+   "text": "Library",
+   "kind": "list"
+  },
+  {
+   "text": "biome",
+   "kind": "list",
+   "map": true
+  },
+  {
+   "text": "Library",
+   "kind": "list"
+  },
+  {
+   "text": "10",
+   "kind": "list",
+   "map": true
+  },
+  {
+   "text": "water",
+   "kind": "list",
+   "map": true
+  },
+  {
+   "text": "Library",
+   "kind": "list"
+  },
+  {
+   "text": "10",
+   "kind": "list",
+   "map": true
+  },
+  {
+   "text": "grassland",
+   "kind": "list",
+   "map": true
+  },
+  {
+   "text": "Library",
+   "kind": "list"
+  },
+  {
+   "text": "meadow",
+   "kind": "list",
+   "map": true
+  },
+  {
+   "text": "Library",
+   "kind": "list"
+  },
+  {
+   "text": "forest",
+   "kind": "list",
+   "map": true
+  },
+  {
+   "text": "Library",
+   "kind": "list"
+  },
+  {
+   "text": "jungle",
+   "kind": "list",
+   "map": true
+  },
+  {
+   "text": "Library",
+   "kind": "list"
+  },
+  {
+   "text": "hills",
+   "kind": "list",
+   "map": true
+  },
+  {
+   "text": "Library",
+   "kind": "list"
+  },
+  {
+   "text": "mountain",
+   "kind": "list",
+   "map": true
+  },
+  {
+   "text": "Library",
+   "kind": "list"
+  },
+  {
+   "text": "snow",
+   "kind": "list",
+   "map": true
+  },
+  {
+   "text": "Library",
+   "kind": "list"
+  },
+  {
+   "text": "desert",
+   "kind": "list",
+   "map": true
+  },
+  {
+   "text": "Library",
+   "kind": "list"
+  },
+  {
+   "text": "swamp",
+   "kind": "list",
+   "map": true
+  },
+  {
+   "text": "Library",
+   "kind": "list"
+  },
+  {
+   "text": "tundra",
+   "kind": "list",
+   "map": true
+  },
+  {
+   "text": "Library",
+   "kind": "list"
+  },
+  {
+   "text": "beach",
+   "kind": "list",
+   "map": true
+  },
+  {
+   "text": "Library",
+   "kind": "list"
+  },
+  {
+   "text": "lava",
+   "kind": "list",
+   "map": true
+  },
+  {
+   "text": "Library",
+   "kind": "list"
+  },
+  {
+   "text": "coral reef",
+   "kind": "list",
+   "map": true
+  },
+  {
+   "text": "Library",
+   "kind": "list"
+  },
+  {
+   "text": "mudflats",
+   "kind": "list",
+   "map": true
+  },
+  {
+   "text": "Library",
+   "kind": "list"
+  },
+  {
+   "text": "savanna",
+   "kind": "list",
+   "map": true
+  },
+  {
+   "text": "Library",
+   "kind": "list"
+  },
+  {
+   "text": "farmland",
+   "kind": "list",
+   "map": true
+  },
+  {
+   "text": "Library",
+   "kind": "list"
+  },
+  {
+   "text": "taiga",
+   "kind": "list",
+   "map": true
+  },
+  {
+   "text": "Library",
+   "kind": "list"
+  },
+  {
+   "text": "glacier",
+   "kind": "list",
+   "map": true
+  },
+  {
+   "text": "Library",
+   "kind": "list"
+  },
+  {
+   "text": "badlands",
+   "kind": "list",
+   "map": true
+  },
+  {
+   "text": "Library",
+   "kind": "list"
+  },
+  {
+   "text": "blighted land",
+   "kind": "list",
+   "map": true
+  },
+  {
+   "text": "Library",
+   "kind": "list"
+  },
+  {
+   "text": "high peaks",
+   "kind": "list",
+   "map": true
+  },
+  {
+   "text": "Library",
+   "kind": "list"
+  },
+  {
+   "text": "chasm",
+   "kind": "list",
+   "map": true
+  },
+  {
+   "text": "Library",
+   "kind": "list"
+  },
+  {
+   "text": "underground",
+   "kind": "list",
+   "map": true
+  },
+  {
+   "text": "Library",
+   "kind": "list"
+  },
+  {
+   "text": "cavern",
+   "kind": "list",
+   "map": true
+  },
+  {
+   "text": "Library",
+   "kind": "list"
+  },
+  {
+   "text": "upper ledge",
+   "kind": "list",
+   "map": true
+  },
+  {
+   "text": "Library",
+   "kind": "list"
+  },
+  {
+   "text": "rubble",
+   "kind": "list",
+   "map": true
+  },
+  {
+   "text": "Library",
+   "kind": "list"
+  },
+  {
+   "text": "old mine",
+   "kind": "list",
+   "map": true
+  },
+  {
+   "text": "Library",
+   "kind": "list"
+  },
+  {
+   "text": "stalagmite forest",
+   "kind": "list",
+   "map": true
+  },
+  {
+   "text": "Library",
+   "kind": "list"
+  },
+  {
+   "text": "fungal grove",
+   "kind": "list",
+   "map": true
+  },
+  {
+   "text": "Library",
+   "kind": "list"
+  },
+  {
+   "text": "crystal grotto",
+   "kind": "list",
+   "map": true
+  },
+  {
+   "text": "Library",
+   "kind": "list"
+  },
+  {
+   "text": "ice cave",
+   "kind": "list",
+   "map": true
+  },
+  {
+   "text": "Library",
+   "kind": "list"
+  },
+  {
+   "text": "salt cavern",
+   "kind": "list",
+   "map": true
+  },
+  {
+   "text": "Library",
+   "kind": "list"
+  },
+  {
+   "text": "flooded passage",
+   "kind": "list",
+   "map": true
+  },
+  {
+   "text": "Library",
+   "kind": "list"
+  },
+  {
+   "text": "mineral pools",
+   "kind": "list",
+   "map": true
+  },
+  {
+   "text": "Library",
+   "kind": "list"
+  },
+  {
+   "text": "foul air",
+   "kind": "list",
+   "map": true
+  },
+  {
+   "text": "Library",
+   "kind": "list"
+  },
+  {
+   "text": "webbed tunnels",
+   "kind": "list",
+   "map": true
+  },
+  {
+   "text": "Library",
+   "kind": "list"
+  },
+  {
+   "text": "solid rock",
+   "kind": "list",
+   "map": true
+  },
+  {
+   "text": "Library",
+   "kind": "list"
+  },
+  {
+   "text": "hazardous",
+   "kind": "list",
+   "map": true
+  },
+  {
+   "text": "Library",
+   "kind": "list"
+  },
+  {
+   "text": "faction",
+   "kind": "list",
+   "map": true
+  },
+  {
+   "text": "Library",
+   "kind": "list"
+  },
+  {
+   "text": "Church of Moradin",
+   "kind": "list",
+   "map": true
+  },
+  {
+   "text": "Library",
+   "kind": "list"
+  },
+  {
+   "text": "Cult of Kurtulmak",
+   "kind": "list",
+   "map": true
+  },
+  {
+   "text": "Library",
+   "kind": "list"
+  },
+  {
+   "text": "Primordial Conclave",
+   "kind": "list",
+   "map": true
+  },
+  {
+   "text": "Library",
+   "kind": "list"
+  },
+  {
+   "text": "coast",
+   "kind": "list",
+   "map": true
+  },
+  {
+   "text": "Library",
+   "kind": "list"
+  },
+  {
+   "text": "landmark",
+   "kind": "list",
+   "map": true
+  },
+  {
+   "text": "Library",
+   "kind": "list"
+  },
+  {
+   "text": "city",
+   "kind": "list",
+   "map": true
+  },
+  {
+   "text": "Library",
+   "kind": "list"
+  },
+  {
+   "text": "village",
+   "kind": "list",
+   "map": true
+  },
+  {
+   "text": "Library",
+   "kind": "list"
+  },
+  {
+   "text": "castle",
+   "kind": "list",
+   "map": true
+  },
+  {
+   "text": "Library",
+   "kind": "list"
+  },
+  {
+   "text": "frontier outpost",
+   "kind": "list",
+   "map": true
+  },
+  {
+   "text": "Library",
+   "kind": "list"
+  },
+  {
+   "text": "camp",
+   "kind": "list",
+   "map": true
+  },
+  {
+   "text": "Library",
+   "kind": "list"
+  },
+  {
+   "text": "igloo",
+   "kind": "list",
+   "map": true
+  },
+  {
+   "text": "Library",
+   "kind": "list"
+  },
+  {
+   "text": "inn",
+   "kind": "list",
+   "map": true
+  },
+  {
+   "text": "Library",
+   "kind": "list"
+  },
+  {
+   "text": "trading post",
+   "kind": "list",
+   "map": true
+  },
+  {
+   "text": "Library",
+   "kind": "list"
+  },
+  {
+   "text": "harbor",
+   "kind": "list",
+   "map": true
+  },
+  {
+   "text": "Library",
+   "kind": "list"
+  },
+  {
+   "text": "lighthouse",
+   "kind": "list",
+   "map": true
+  },
+  {
+   "text": "Library",
+   "kind": "list"
+  },
+  {
+   "text": "windmill",
+   "kind": "list",
+   "map": true
+  },
+  {
+   "text": "Library",
+   "kind": "list"
+  },
+  {
+   "text": "signpost",
+   "kind": "list",
+   "map": true
+  },
+  {
+   "text": "Library",
+   "kind": "list"
+  },
+  {
+   "text": "temple",
+   "kind": "list",
+   "map": true
+  },
+  {
+   "text": "Library",
+   "kind": "list"
+  },
+  {
+   "text": "ziggurat",
+   "kind": "list",
+   "map": true
+  },
+  {
+   "text": "Library",
+   "kind": "list"
+  },
+  {
+   "text": "pyramid",
+   "kind": "list",
+   "map": true
+  },
+  {
+   "text": "Library",
+   "kind": "list"
+  },
+  {
+   "text": "colossal statue",
+   "kind": "list",
+   "map": true
+  },
+  {
+   "text": "Library",
+   "kind": "list"
+  },
+  {
+   "text": "beacon",
+   "kind": "list",
+   "map": true
+  },
+  {
+   "text": "Library",
+   "kind": "list"
+  },
+  {
+   "text": "stone circle",
+   "kind": "list",
+   "map": true
+  },
+  {
+   "text": "Library",
+   "kind": "list"
+  },
+  {
+   "text": "volcano",
+   "kind": "list",
+   "map": true
+  },
+  {
+   "text": "Library",
+   "kind": "list"
+  },
+  {
+   "text": "waterfall",
+   "kind": "list",
+   "map": true
+  },
+  {
+   "text": "Library",
+   "kind": "list"
+  },
+  {
+   "text": "geyser",
+   "kind": "list",
+   "map": true
+  },
+  {
+   "text": "Library",
+   "kind": "list"
+  },
+  {
+   "text": "crater",
+   "kind": "list",
+   "map": true
+  },
+  {
+   "text": "Library",
+   "kind": "list"
+  },
+  {
+   "text": "whirlpool",
+   "kind": "list",
+   "map": true
+  },
+  {
+   "text": "Library",
+   "kind": "list"
+  },
+  {
+   "text": "oasis",
+   "kind": "list",
+   "map": true
+  },
+  {
+   "text": "Library",
+   "kind": "list"
+  },
+  {
+   "text": "blank signpost",
+   "kind": "list",
+   "map": true
+  },
+  {
+   "text": "Library",
+   "kind": "list"
+  },
+  {
+   "text": "evil tower",
+   "kind": "list",
+   "map": true
+  },
+  {
+   "text": "Library",
+   "kind": "list"
+  },
+  {
+   "text": "monster",
+   "kind": "list",
+   "map": true
+  },
+  {
+   "text": "Library",
+   "kind": "list"
+  },
+  {
+   "text": "battlefield",
+   "kind": "list",
+   "map": true
+  },
+  {
+   "text": "Library",
+   "kind": "list"
+  },
+  {
+   "text": "shipwreck",
+   "kind": "list",
+   "map": true
+  },
+  {
+   "text": "Library",
+   "kind": "list"
+  },
+  {
+   "text": "ruins",
+   "kind": "list",
+   "map": true
+  },
+  {
+   "text": "Library",
+   "kind": "list"
+  },
+  {
+   "text": "graveyard",
+   "kind": "list",
+   "map": true
+  },
+  {
+   "text": "Library",
+   "kind": "list"
+  },
+  {
+   "text": "dungeon",
+   "kind": "list",
+   "map": true
+  },
+  {
+   "text": "Library",
+   "kind": "list"
+  },
+  {
+   "text": "cave",
+   "kind": "list",
+   "map": true
+  },
+  {
+   "text": "Library",
+   "kind": "list"
+  },
+  {
+   "text": "crystal outcrop",
+   "kind": "list",
+   "map": true
+  },
+  {
+   "text": "Library",
+   "kind": "list"
+  },
+  {
+   "text": "rune stone 1",
+   "kind": "list",
+   "map": true
+  },
+  {
+   "text": "Library",
+   "kind": "list"
+  },
+  {
+   "text": "rune stone 2",
+   "kind": "list",
+   "map": true
+  },
+  {
+   "text": "Library",
+   "kind": "list"
+  },
+  {
+   "text": "rune stone 3",
+   "kind": "list",
+   "map": true
+  },
+  {
+   "text": "Library",
+   "kind": "list"
+  },
+  {
+   "text": "ruins",
+   "kind": "list",
+   "map": true
+  },
+  {
+   "text": "Map only",
+   "kind": "list"
+  },
+  {
+   "text": "11",
+   "kind": "list",
+   "map": true
+  },
+  {
+   "text": "+ Tag",
+   "kind": "button"
+  },
+  {
+   "text": "A new tag at the top of the tree",
+   "kind": "tooltip"
+  },
+  {
+   "text": "+ Child",
+   "kind": "button"
+  },
+  {
+   "text": "A new tag inside the one picked",
+   "kind": "tooltip"
+  },
+  {
+   "text": "Edit",
+   "kind": "button"
+  },
+  {
+   "text": "Change the tag picked",
+   "kind": "tooltip"
+  },
+  {
+   "text": "Delete",
+   "kind": "button"
+  },
+  {
+   "text": "Delete the tag picked",
+   "kind": "tooltip"
+  },
+  {
+   "text": "More",
+   "kind": "button"
+  },
+  {
+   "text": "More for the tag picked",
+   "kind": "tooltip"
+  },
+  {
+   "text": "Fold the description to one line",
+   "kind": "tooltip"
+  },
+  {
+   "text": "Blue: this map only. Grey: not in this map yet. Orange: from another computer.",
+   "kind": "label"
+  },
+  {
+   "text": "Grey: library tags not in this map yet. Orange: library tags from another computer.",
+   "kind": "tooltip"
+  }
+ ],
+ "menus": {
+  "More": [
+   "New top-level tag...",
+   "New child tag...",
+   "Edit tag...",
+   "Rename...",
+   "Move up",
+   "Move down",
+   "Change parent...",
+   "Add to this map",
+   "Remove from this map",
+   "Add to the global library",
+   "Delete..."
+  ]
+ }
+}

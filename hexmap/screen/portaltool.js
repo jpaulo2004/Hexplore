@@ -1,4 +1,4 @@
-// The Portal Tool (13.06), as the old screen's (ui/link_tool.py, 9.15): click a hex, then
+// The Portal Tool (13.06), as the old screen's (legacy_ui/link_tool.py, 9.15): click a hex, then
 // the hex it leads to, on this Level or another (Level down and up between the clicks,
 // Z and X: the first hex stays marked); a dashed line follows the pointer from the
 // first hex; Esc cancels. The engine makes the portal (one undo step) and says what

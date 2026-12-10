@@ -1,5 +1,5 @@
-// The side panels and the stash (12.10), as the old screen's (ui/widgets.SidePanel and
-// Divider, ui/stash.py).
+// The side panels and the stash (12.10), as the old screen's (legacy_ui/widgets.SidePanel and
+// Divider, legacy_ui/stash.py).
 //
 // A side panel has its content, a border, and a slim strip on the map's side with a
 // chevron that folds and unfolds it. Its width stays whatever it shows; the divider
@@ -193,7 +193,7 @@ export class Stash {
   }
 }
 
-// A titled block in the left panel (ui/widgets.Section): a click on its header folds it
+// A titled block in the left panel (legacy_ui/widgets.Section): a click on its header folds it
 // ("collapsed_sections", by title, shared with the old screen); its stash button puts it
 // away (stash key "section:<title>", as the old screen's).
 export class Section {

@@ -1,4 +1,4 @@
-// The Icon Tool (13.01), as the old screen's (ui/icon_strip.py, app.py's icons row,
+// The Icon Tool (13.01), as the old screen's (legacy_ui/icon_strip.py, app.py's icons row,
 // map_view's stamping): its options row has the icon palette picker (every built-in
 // and own icon palette), the strip of the palette's icons (scrolling; Shift+wheel picks
 // the next or previous icon) and the icon in use at the row's end. A click or drag

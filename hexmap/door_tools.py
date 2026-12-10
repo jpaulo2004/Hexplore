@@ -284,7 +284,7 @@ class RouteView:
 
 
 def _strokes(pts, style, size, ox=0.0, oy=0.0):
-    """A line through `pts` in a style, as the screen strokes routes (render.stroke_path:
+    """A line through `pts` in a style, as the screen strokes routes (legacy_ui/render.stroke_path:
     its border, then the line): [[flat, width, color, dash, ends, band]]."""
     pts = shaped(pts, style, size)
     if len(pts) < 2:
@@ -715,8 +715,8 @@ def marker_of(engine):
 
 
 def marker_ref(screen, shape, color, way=LINK_BOTH, scale=1.4):
-    """A marker as an icon the screen draws (render.marker_icon), by its look's id."""
-    from .render import marker_icon
+    """A marker as an icon the screen draws (marks.marker_icon), by its look's id."""
+    from .marks import marker_icon
     return screen.icons.ref(marker_icon(shape, color, way, scale=scale), True)
 
 
@@ -816,7 +816,7 @@ def op_marker_look(engine, screen, args):
     way = args.get("way") if args.get("way") in ("both", "out", "in") else LINK_BOTH
     ref = marker_ref(screen, shape, color, way, scale=1.2)
     from .looks import icon_def
-    from .render import marker_icon
+    from .marks import marker_icon
     return {"id": ref, "def": icon_def(marker_icon(shape, color, way, scale=1.2), True)}
 
 

@@ -1,7 +1,7 @@
 // The interface icons (12.10): each drawn from its SVG (assets/ui-icons/svg/<id>.svg,
 // served as icons/<id>.svg) at its size on screen, so it is sharp at any display
 // scale. The ids are the old screen's. The icons follow the theme as the old screen's
-// PNGs do (ui/recolor.py): every Claude Classic role color in an SVG is that role's
+// PNGs do (legacy_ui/recolor.py): every Claude Classic role color in an SVG is that role's
 // color in the theme (a CSS variable, so a theme change recolors them at once), the two
 // mixed colors are the same mixes of the theme's roles, and Air and Void keep theirs.
 //

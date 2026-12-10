@@ -1,5 +1,5 @@
 """The words the screens show for the tools (10.02): their names, the status bar's
-hints, the strips' lines. No tkinter here: the old screen (ui/map_view.py, app.py, the
+hints, the strips' lines. No tkinter here: the old screen (legacy_ui/map_view.py, app.py, the
 strips) and the engine, which sends them to the new screen (13.01), read them from
 this one place."""
 
@@ -9,7 +9,7 @@ import sys
 from .colors import ERASE, HOVER
 from .model import ERASE_ALL, ERASE_ICONS, ERASE_INHERITED, ERASE_PAINT, ERASE_ROUTES
 
-IS_MAC = sys.platform == "darwin"   # as ui/theme.IS_MAC
+IS_MAC = sys.platform == "darwin"   # as legacy_ui/theme.IS_MAC
 
 # The tools, left to right (8.07), as the toolbar names them. The Fill tool went:
 # Shift+click with the Swatch Tool fills instead. The Tag Stamp went in 10.01: tags go
@@ -72,7 +72,7 @@ def icon_text(doc, icon):
 
 # ---------------------------------------------------------------- Move (8.14, 13.03)
 # Each drop mode's name and the color of its ghost (Move's is the theme's accent: None);
-# a drop that would land off the map. ui/move_tool.py and the engine read them here.
+# a drop that would land off the map. legacy_ui/move_tool.py and the engine read them here.
 MOVE_MODE, SWAP_MODE, DUPLICATE_MODE = "move", "swap", "duplicate"   # model.MOVE, SWAP, DUPLICATE
 MOVE_NAMES = {MOVE_MODE: ("Move", None), SWAP_MODE: ("Swap", "#ffb74d"),
               DUPLICATE_MODE: ("Duplicate", "#81c784")}
@@ -238,7 +238,7 @@ def portal_made_text(a, b, made, one_way):
     return f"Portal between {a} and {b}."
 
 
-# The marker window (ui/dialogs.MarkerDialog, 7.18): for the marker new portals get (the
+# The marker window (legacy_ui/dialogs.MarkerDialog, 7.18): for the marker new portals get (the
 # Portal Tool's Marker chip, app.choose_default_marker) and one portal's (Hex details'
 # Marker...).
 MARKER_DEFAULT_TITLE = "Default portal marker"

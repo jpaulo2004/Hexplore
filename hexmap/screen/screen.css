@@ -5,7 +5,7 @@
   --hx-accent: #5b8cff; --hx-accent-hover: #7aa2ff; --hx-on-accent: #ffffff;
   --hx-warning: #ffb454; --hx-map-tag: #8fb3ff;
 }
-/* The fonts (12.10): the old screen's sizes (ui/theme.Fonts: 10 points, 13 on macOS, in
+/* The fonts (12.10): the old screen's sizes (legacy_ui/theme.Fonts: 10 points, 13 on macOS, in
    the system's own face), as near as the browser draws them. */
 html, body { margin: 0; height: 100%; overflow: hidden; background: var(--hx-background);
   color: var(--hx-text); }

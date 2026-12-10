@@ -207,3 +207,94 @@ def build_everything(d):
     d.show_sheet(sheet_key(surface[0], 0, None))
     d.add_larger_scale("Region")
     return hs
+
+
+def inventory_map(d):
+    """The map of the old screen's words and pictures (14.00, `dev-tools/legacy_inventory.py`)
+    and of the word tests (`as_today`): `build_everything`'s, with a third Level, so the
+    Levels and Scales bar has a Level in the middle. Returns build_everything's hexes."""
+    hs = build_everything(d)
+    d.add_level("Deep caves", len(d.levels))
+    return hs
+
+
+INVENTORY = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
+                         "docs", "planning", "legacy-inventory")
+
+# The texts an element of the new screen shows, in screen order (as the inventory tool
+# orders the old screen's: rows, top to bottom, then left to right in each row), each
+# control's tooltip (`frame.tips`) right after it. Hidden elements are left out.
+_WORDS_JS = r"""((root) => {
+  const tips = hexplore.frame.tips;
+  const norm = (t) => String(t || "").replace(/\s+/g, " ").trim();
+  const shown = (el) => {
+    if (el.closest("[hidden]")) return false;
+    const s = getComputedStyle(el);
+    if (s.display === "none" || s.visibility === "hidden") return false;
+    const r = el.getBoundingClientRect();
+    return r.width > 0 && r.height > 0;
+  };
+  const items = [];
+  const walk = (el) => {
+    if (!shown(el)) return;
+    const out = [];
+    let own = "";
+    for (const n of el.childNodes) if (n.nodeType === 3) own += n.textContent;
+    if (el.tagName === "INPUT" && el.type !== "checkbox" && el.type !== "radio")
+      own = el.value;
+    else if (el.tagName === "TEXTAREA") own = el.value;
+    else if (el.tagName === "SELECT") own = el.selectedOptions[0] ? el.selectedOptions[0].text : "";
+    if (norm(own)) out.push(norm(own));
+    if (el.hxTip !== undefined) { const t = norm(tips.textOf(el)); if (t) out.push(t); }
+    const r = el.getBoundingClientRect();
+    if (out.length) items.push({ y0: r.top, y1: r.bottom, x: r.left, i: items.length, out });
+    if (el.tagName !== "SELECT") for (const c of el.children) walk(c);
+  };
+  walk(root);
+  items.sort((a, b) => a.y0 - b.y0 || a.x - b.x || a.i - b.i);
+  const rows = [];
+  for (const it of items) {
+    const mid = (it.y0 + it.y1) / 2;
+    const row = rows[rows.length - 1];
+    if (row && row.y0 <= mid && mid <= row.y1) { row.items.push(it); row.y1 = Math.max(row.y1, it.y0 + 1); }
+    else rows.push({ y0: it.y0, y1: it.y1, items: [it] });
+  }
+  const words = [];
+  for (const row of rows) {
+    row.items.sort((a, b) => a.x - b.x || a.i - b.i);
+    for (const it of row.items) words.push(...it.out);
+  }
+  return words;
+})"""
+
+
+def old_words(piece):
+    """The old screen's texts for `piece`, from the inventory (tooltips included)."""
+    with open(os.path.join(INVENTORY, piece + ".json"), encoding="utf-8") as f:
+        data = json.load(f)
+    return [" ".join(w["text"].split()) for w in data["words"]]
+
+
+def new_words(page, root):
+    """The texts the new screen's element `root` (a CSS selector) shows, in screen order."""
+    return page.eval(f"{_WORDS_JS}(document.querySelector({json.dumps(root)}))")
+
+
+def as_today(page, piece, root, differs=None):
+    """The word test (14.00): the new screen's element `root` (a CSS selector) shows every
+    text of the old screen's `piece` (docs/planning/legacy-inventory/<piece>.json), in
+    the same order, tooltips included, and no text of its own beyond them. Texts from
+    the map must match the test map's (`inventory_map`), so the page shows that map.
+    `differs` maps each text left out, changed, added or moved on purpose to its reason
+    (a line of the brief): those are taken out of both lists before comparing. Returns
+    (old, new) as compared; raises AssertionError with both lists when they differ."""
+    differs = differs or {}
+    skip = {" ".join(k.split()) for k in differs}
+    old = [w for w in old_words(piece) if w not in skip]
+    new = [w for w in new_words(page, root) if w not in skip]
+    if old != new:
+        import difflib
+        diff = "\n".join(difflib.unified_diff(old, new, "old screen", "new screen",
+                                              lineterm="", n=2))
+        raise AssertionError(f"{piece}: the new screen's words differ from today's:\n{diff}")
+    return old, new

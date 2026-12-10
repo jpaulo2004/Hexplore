@@ -74,7 +74,7 @@ SCREEN_SETTINGS = ("gaps", "theme", "screen_window_size", "screen_window_zoomed"
 SCREEN_SETTABLE = ("gaps", "elevation_shading", "images_other_scales", "other_routes",
                    "other_portals", "auto_expand", "theme") + FRAME_SETTINGS + HOVER_SETTINGS \
     + CARD_SETTINGS
-AIR_STRENGTH = 1.0 - 0.72   # a Level seen through air (render.AIR_FADE)
+AIR_STRENGTH = 1.0 - 0.72   # a Level seen through air (marks.AIR_FADE)
 
 
 class RequestError(Exception):

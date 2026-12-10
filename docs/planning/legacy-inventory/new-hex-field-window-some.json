@@ -1,0 +1,140 @@
+{
+ "piece": "new-hex-field-window-some",
+ "note": "",
+ "words": [
+  {
+   "text": "Name",
+   "kind": "label"
+  },
+  {
+   "text": "Name: type here",
+   "kind": "tooltip"
+  },
+  {
+   "text": "Type",
+   "kind": "label"
+  },
+  {
+   "text": "Text",
+   "kind": "field"
+  },
+  {
+   "text": "Type: pick one from the list",
+   "kind": "tooltip"
+  },
+  {
+   "text": "Apply to 0 other hexes?",
+   "kind": "label",
+   "map": true
+  },
+  {
+   "text": "No",
+   "kind": "radio button"
+  },
+  {
+   "text": "This hex only",
+   "kind": "tooltip"
+  },
+  {
+   "text": "All",
+   "kind": "radio button"
+  },
+  {
+   "text": "Every painted hex, now and later: not blank hexes, Air or Void",
+   "kind": "tooltip"
+  },
+  {
+   "text": "Some",
+   "kind": "radio button"
+  },
+  {
+   "text": "Every hex with one of the tags ticked (or a tag under one), now and later",
+   "kind": "tooltip"
+  },
+  {
+   "text": "This Level",
+   "kind": "radio button"
+  },
+  {
+   "text": "Only hexes on Surface",
+   "kind": "tooltip"
+  },
+  {
+   "text": "Each Level",
+   "kind": "radio button"
+  },
+  {
+   "text": "Hexes on every Level",
+   "kind": "tooltip"
+  },
+  {
+   "text": "settlement",
+   "kind": "list",
+   "map": true
+  },
+  {
+   "text": "dungeon",
+   "kind": "list",
+   "map": true
+  },
+  {
+   "text": "biome",
+   "kind": "list",
+   "map": true
+  },
+  {
+   "text": "underground",
+   "kind": "list",
+   "map": true
+  },
+  {
+   "text": "hazardous",
+   "kind": "list",
+   "map": true
+  },
+  {
+   "text": "faction",
+   "kind": "list",
+   "map": true
+  },
+  {
+   "text": "coast",
+   "kind": "list",
+   "map": true
+  },
+  {
+   "text": "landmark",
+   "kind": "list",
+   "map": true
+  },
+  {
+   "text": "ruins",
+   "kind": "list",
+   "map": true
+  },
+  {
+   "text": "OK",
+   "kind": "button"
+  },
+  {
+   "text": "Keep the changes and close",
+   "kind": "tooltip"
+  },
+  {
+   "text": "Cancel",
+   "kind": "button"
+  },
+  {
+   "text": "Close without changing anything",
+   "kind": "tooltip"
+  }
+ ],
+ "menus": {
+  "Text": [
+   "Text",
+   "Number",
+   "Yes/No",
+   "Pick from list"
+  ]
+ }
+}

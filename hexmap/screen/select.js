@@ -1,4 +1,4 @@
-// Select (12.15), as the old screen's (ui/map_view.py, model.Selection): a click selects
+// Select (12.15), as the old screen's (legacy_ui/map_view.py, model.Selection): a click selects
 // a hex (or none, if it was the only one; off the map, none), Ctrl+click (Cmd on macOS)
 // adds or takes away one, Ctrl+drag adds every hex it passes over, Shift+drag a box, a
 // plain drag pans, Esc clears. The selection is drawn in today's yellow, the hex
@@ -83,7 +83,7 @@ export class SelectTool {
     return a && this.map.has(a[0], a[1]) ? a : null;
   }
 
-  // render.draw_selection: the neighbors around the anchor, the selected hexes, the
+  // legacy_ui/render.draw_selection: the neighbors around the anchor, the selected hexes, the
   // anchor thicker.
   drawSelection(g) {
     const map = this.map, lw = map.lineWidth();
@@ -100,7 +100,7 @@ export class SelectTool {
     if (anchor) map.outline(g, anchor, SELECT, 0.93, lw + 1.5);
   }
 
-  // render.draw_hover's line: from the anchor to the hex hovered, a dot on each hex.
+  // legacy_ui/render.draw_hover's line: from the anchor to the hex hovered, a dot on each hex.
   drawLine(g) {
     const map = this.map, anchor = this.anchorShown(), hov = map.hovered;
     if (!this.overlays.line || !anchor || !hov || (hov[0] === anchor[0] && hov[1] === anchor[1])) return;

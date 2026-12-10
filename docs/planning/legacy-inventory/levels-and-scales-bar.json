@@ -1,0 +1,62 @@
+{
+ "piece": "levels-and-scales-bar",
+ "note": "",
+ "words": [
+  {
+   "text": "Up",
+   "kind": "button"
+  },
+  {
+   "text": "Level up (X)",
+   "kind": "tooltip"
+  },
+  {
+   "text": "Surface",
+   "kind": "label",
+   "map": true
+  },
+  {
+   "text": "Down",
+   "kind": "button"
+  },
+  {
+   "text": "Level down (Z)",
+   "kind": "tooltip"
+  },
+  {
+   "text": "Show other Levels",
+   "kind": "check box"
+  },
+  {
+   "text": "Show other Levels (G)",
+   "kind": "tooltip"
+  },
+  {
+   "text": "Base",
+   "kind": "label",
+   "map": true
+  },
+  {
+   "text": "Back up",
+   "kind": "button"
+  },
+  {
+   "text": "Back up one Scale (B)",
+   "kind": "tooltip"
+  },
+  {
+   "text": "Stash: hide it, with a button at the top of the left panel to bring it back",
+   "kind": "tooltip"
+  },
+  {
+   "text": "Level 1 of 3, top first",
+   "kind": "label",
+   "map": true
+  },
+  {
+   "text": "Alt+click a hex to look closer",
+   "kind": "label"
+  }
+ ],
+ "menus": {}
+}

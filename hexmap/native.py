@@ -66,7 +66,7 @@ class Native:
 
     # ------------------------------------------------------------ the dialogs
     def ask_save_changes(self, name, colors):
-        """The old screen's question (ui/dialogs.SaveChangesDialog), in the theme's
+        """The old screen's question (legacy_ui/dialogs.SaveChangesDialog), in the theme's
         `colors`: "save", "discard" or None (cancel)."""
         return self.ask(lambda root: _save_changes(root, name, colors))
 

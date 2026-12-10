@@ -4,8 +4,13 @@
     py main.py                 (Windows)
     python3 main.py            (macOS / Linux)
     py main.py mymap.hexmap    open a map straight away
-    py main.py --new-screen [mymap.hexmap]
-                               the new screen (Stage 12 on), in an app window
+
+It opens the new screen (Stage 12 on; the default from 14.00), in an app window.
+`--new-screen` is still accepted and does nothing (Stage 13's launchers pass it).
+
+    py main.py --legacy [mymap.hexmap]
+                               the old screen (tkinter), frozen in Stage 14: for
+                               developers, as the specification ("as today")
 """
 
 import sys
@@ -14,7 +19,7 @@ import sys
 def _enable_windows_dpi_awareness():
     """Render crisply on high-DPI Windows displays instead of being bitmap-scaled,
     on every monitor (9.19: per-monitor v2, so the app draws itself at each monitor's
-    scale, see hexmap/ui/dpi.py), and give the app its own taskbar entry and icon."""
+    scale, see legacy_ui/dpi.py), and give the app its own taskbar entry and icon."""
     if not sys.platform.startswith("win"):
         return
     try:
@@ -48,15 +53,17 @@ def main():
     except ImportError:
         sys.exit("tkinter is missing. On Linux install it with, for example:\n"
                  "    sudo apt install python3-tk")
-    args = sys.argv[1:]
-    if "--new-screen" in args:
+    args = [a for a in sys.argv[1:] if a != "--new-screen"]   # the default now (14.00)
+    if "--legacy" not in args:
         # The new screen (12.02): the engine, its server, and an app window. The
         # system's own dialogs it needs (the Save question, Open and Save) are tkinter's.
-        args.remove("--new-screen")
         _enable_windows_dpi_awareness()
         from hexmap.newscreen import run
         sys.exit(run(args[0] if args else None))
-    from hexmap.ui.app import HexMapApp
+    # The old screen, frozen in 14.00 (hexmap/legacy_ui/): nothing is built or tested in
+    # it; developers open it to see how a piece looks and behaves "as today".
+    args.remove("--legacy")
+    from hexmap.legacy_ui.app import HexMapApp
 
     _enable_windows_dpi_awareness()
     root = tk.Tk()

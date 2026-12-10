@@ -1,0 +1,347 @@
+{
+ "piece": "icon-editor-window",
+ "note": "",
+ "words": [
+  {
+   "text": "Layers (top first)",
+   "kind": "label"
+  },
+  {
+   "text": "Star",
+   "kind": "list"
+  },
+  {
+   "text": "Layers (top first): click one to pick it",
+   "kind": "tooltip"
+  },
+  {
+   "text": "Add",
+   "kind": "button"
+  },
+  {
+   "text": "Add: opens a menu",
+   "kind": "tooltip"
+  },
+  {
+   "text": "Duplicate",
+   "kind": "button"
+  },
+  {
+   "text": "Make a copy of the one picked",
+   "kind": "tooltip"
+  },
+  {
+   "text": "Delete",
+   "kind": "button"
+  },
+  {
+   "text": "Delete the selected icon",
+   "kind": "tooltip"
+  },
+  {
+   "text": "Up",
+   "kind": "button"
+  },
+  {
+   "text": "Move it up the list",
+   "kind": "tooltip"
+  },
+  {
+   "text": "Down",
+   "kind": "button"
+  },
+  {
+   "text": "Move it down the list",
+   "kind": "tooltip"
+  },
+  {
+   "text": "Shape",
+   "kind": "label"
+  },
+  {
+   "text": "Star",
+   "kind": "field"
+  },
+  {
+   "text": "Shape: pick one from the list",
+   "kind": "tooltip"
+  },
+  {
+   "text": "Move X",
+   "kind": "label"
+  },
+  {
+   "text": "0.00",
+   "kind": "field",
+   "map": true
+  },
+  {
+   "text": "Move X: type a number, or click the arrows",
+   "kind": "tooltip"
+  },
+  {
+   "text": "Move Y",
+   "kind": "label"
+  },
+  {
+   "text": "0.00",
+   "kind": "field",
+   "map": true
+  },
+  {
+   "text": "Move Y: type a number, or click the arrows",
+   "kind": "tooltip"
+  },
+  {
+   "text": "Scale %",
+   "kind": "label"
+  },
+  {
+   "text": "100",
+   "kind": "field",
+   "map": true
+  },
+  {
+   "text": "Scale %: type a number, or click the arrows",
+   "kind": "tooltip"
+  },
+  {
+   "text": "Rotate °",
+   "kind": "label"
+  },
+  {
+   "text": "0.0",
+   "kind": "field",
+   "map": true
+  },
+  {
+   "text": "Rotate °: type a number, or click the arrows",
+   "kind": "tooltip"
+  },
+  {
+   "text": "Reflect",
+   "kind": "label"
+  },
+  {
+   "text": "Left-right",
+   "kind": "check box"
+  },
+  {
+   "text": "“Left-right”: tick to turn it on, untick to turn it off",
+   "kind": "tooltip"
+  },
+  {
+   "text": "Up-down",
+   "kind": "check box"
+  },
+  {
+   "text": "“Up-down”: tick to turn it on, untick to turn it off",
+   "kind": "tooltip"
+  },
+  {
+   "text": "Fill",
+   "kind": "label"
+  },
+  {
+   "text": "Choose...",
+   "kind": "button"
+  },
+  {
+   "text": "Pick a color",
+   "kind": "tooltip"
+  },
+  {
+   "text": "None",
+   "kind": "button"
+  },
+  {
+   "text": "No color",
+   "kind": "tooltip"
+  },
+  {
+   "text": "Outline",
+   "kind": "label"
+  },
+  {
+   "text": "Choose...",
+   "kind": "button"
+  },
+  {
+   "text": "Pick a color",
+   "kind": "tooltip"
+  },
+  {
+   "text": "None",
+   "kind": "button"
+  },
+  {
+   "text": "No color",
+   "kind": "tooltip"
+  },
+  {
+   "text": "Outline width",
+   "kind": "label"
+  },
+  {
+   "text": "1.0",
+   "kind": "field",
+   "map": true
+  },
+  {
+   "text": "Outline width: type a number, or click the arrows",
+   "kind": "tooltip"
+  },
+  {
+   "text": "Opacity",
+   "kind": "label"
+  },
+  {
+   "text": "100%: drag to change it",
+   "kind": "tooltip"
+  },
+  {
+   "text": "100%",
+   "kind": "label",
+   "map": true
+  },
+  {
+   "text": "Plain background",
+   "kind": "check box"
+  },
+  {
+   "text": "“Plain background”: tick to turn it on, untick to turn it off",
+   "kind": "tooltip"
+  },
+  {
+   "text": "Drop shadow",
+   "kind": "check box"
+  },
+  {
+   "text": "“Drop shadow”: tick to turn it on, untick to turn it off",
+   "kind": "tooltip"
+  },
+  {
+   "text": "Clip to hex",
+   "kind": "check box"
+  },
+  {
+   "text": "“Clip to hex”: tick to turn it on, untick to turn it off",
+   "kind": "tooltip"
+  },
+  {
+   "text": "Fold the description to one line",
+   "kind": "tooltip"
+  },
+  {
+   "text": "Drag an icon to move it, a corner to scale it, the knob to turn it.",
+   "kind": "label"
+  },
+  {
+   "text": "Hold Shift while turning to snap to 15°.",
+   "kind": "tooltip"
+  },
+  {
+   "text": "Apply edits to",
+   "kind": "label"
+  },
+  {
+   "text": "This hex only",
+   "kind": "radio button"
+  },
+  {
+   "text": "Choose “This hex only”",
+   "kind": "tooltip"
+  },
+  {
+   "text": "All copies (2 on this map)",
+   "kind": "radio button",
+   "map": true
+  },
+  {
+   "text": "Choose “All copies (2 on this map)”",
+   "kind": "tooltip"
+  },
+  {
+   "text": "All hexes with these tags:",
+   "kind": "radio button"
+  },
+  {
+   "text": "Choose “All hexes with these tags:”",
+   "kind": "tooltip"
+  },
+  {
+   "text": "Choose tags...",
+   "kind": "button"
+  },
+  {
+   "text": "Pick the tags",
+   "kind": "tooltip"
+  },
+  {
+   "text": "(none chosen)",
+   "kind": "label"
+  },
+  {
+   "text": "Save to icon palette...",
+   "kind": "button"
+  },
+  {
+   "text": "Save to icon palette (opens a window)",
+   "kind": "tooltip"
+  },
+  {
+   "text": "Unlink from copies",
+   "kind": "button"
+  },
+  {
+   "text": "Make this icon its own, apart from its copies",
+   "kind": "tooltip"
+  },
+  {
+   "text": "Save to icon palette (including position)...",
+   "kind": "button"
+  },
+  {
+   "text": "Save to icon palette (including position) (opens a window)",
+   "kind": "tooltip"
+  },
+  {
+   "text": "Close",
+   "kind": "button"
+  },
+  {
+   "text": "Close this window",
+   "kind": "tooltip"
+  }
+ ],
+ "menus": {
+  "Add": [
+   "Shapes",
+   "Arrows",
+   "Monochrome",
+   "Letters & Numbers",
+   "Symbols",
+   "Terrain Patterns",
+   "Underground Patterns",
+   "Where People Live",
+   "Wonders & Monuments",
+   "Danger & Mystery"
+  ],
+  "Star": [
+   "Circle",
+   "Square",
+   "Triangle",
+   "Diamond",
+   "Hexagon",
+   "Star",
+   "Cross",
+   "X",
+   "Ring",
+   "Crescent",
+   "Arrow",
+   "Double arrow",
+   "Line",
+   "Text"
+  ]
+ }
+}

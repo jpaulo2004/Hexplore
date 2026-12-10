@@ -41,8 +41,8 @@ from .sheets import sheet_key
 MISSING = object()
 EMPTY = "E"
 HOLE = "H"
-AIR_FADE = 0.72        # as render.AIR_FADE: a Level seen through air fades toward empty
-AROUND_AMOUNT = 0.45   # as render.AROUND_AMOUNT
+AIR_FADE = 0.72        # as marks.AIR_FADE: a Level seen through air fades toward empty
+AROUND_AMOUNT = 0.45   # as marks.AROUND_AMOUNT
 
 
 def key_parts(key):
@@ -313,7 +313,7 @@ class LookBuilder:
 
     def covers(self, h, own, around):
         """{below: share} of the image layers over hex h that don't show whole there
-        (render.Renderer.image_cover): each Level drawn above an image with a fill at
+        (legacy_ui/render.Renderer.image_cover): each Level drawn above an image with a fill at
         h (Void too) lets through what its opacity leaves; the hexes around a dive
         are dimmer."""
         out = {}
@@ -343,7 +343,7 @@ class LookBuilder:
         cell = self.doc.cells.get(h)
         if cell is None or not cell.links:
             return None
-        from .render import MARKER_SPOTS, marker_icon
+        from .marks import MARKER_SPOTS, marker_icon
         out = []
         for i, link in enumerate(cell.links):
             spot = MARKER_SPOTS[min(i, len(MARKER_SPOTS) - 1)]

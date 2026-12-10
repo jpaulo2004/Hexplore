@@ -1,0 +1,82 @@
+{
+ "piece": "section-tag-priority",
+ "note": "",
+ "words": [
+  {
+   "text": "Click to fold or unfold it; drag it up or down to move it",
+   "kind": "tooltip"
+  },
+  {
+   "text": "TAG PRIORITY",
+   "kind": "label"
+  },
+  {
+   "text": "Click to fold or unfold it; drag it up or down to move it",
+   "kind": "tooltip"
+  },
+  {
+   "text": "Pop out: its own window, floating over the map or anywhere else; closing it puts it back here",
+   "kind": "tooltip"
+  },
+  {
+   "text": "Stash: hide it, with a button at the top of the left panel to bring it back",
+   "kind": "tooltip"
+  },
+  {
+   "text": "Fold the description to one line",
+   "kind": "tooltip"
+  },
+  {
+   "text": "The highest tag here gives a hex its look.",
+   "kind": "label"
+  },
+  {
+   "text": "When a hex with no hand paint has several tags with a look (Advanced, in the tag editor), the highest one here is shown. Drag a row, or use Move up and Move down.",
+   "kind": "tooltip"
+  },
+  {
+   "text": "ruins",
+   "kind": "list",
+   "map": true
+  },
+  {
+   "text": "settlement > city",
+   "kind": "list"
+  },
+  {
+   "text": "settlement",
+   "kind": "list",
+   "map": true
+  },
+  {
+   "text": "biome > water > deep water",
+   "kind": "list"
+  },
+  {
+   "text": "biome > water",
+   "kind": "list"
+  },
+  {
+   "text": "biome",
+   "kind": "list",
+   "map": true
+  },
+  {
+   "text": "Move up",
+   "kind": "button"
+  },
+  {
+   "text": "Its color and icon win over the tags below it",
+   "kind": "tooltip"
+  },
+  {
+   "text": "Move down",
+   "kind": "button"
+  },
+  {
+   "text": "The tags above it win",
+   "kind": "tooltip"
+  }
+ ],
+ "menus": {}
+}

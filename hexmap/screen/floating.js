@@ -1,5 +1,5 @@
 // Floating panels (12.10): one piece for every panel that floats over the map (the hover
-// window first, 12.14; later stages' panels too), as the old screen's (ui/floating.py).
+// window first, 12.14; later stages' panels too), as the old screen's (legacy_ui/floating.py).
 //
 // A Spot is where a panel sits: its distance from the nearer side (left or right) and
 // the nearer edge (top or bottom) of the map, so it keeps to that corner when the window

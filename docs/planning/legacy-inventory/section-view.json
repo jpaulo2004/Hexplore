@@ -1,0 +1,86 @@
+{
+ "piece": "section-view",
+ "note": "",
+ "words": [
+  {
+   "text": "Click to fold or unfold it; drag it up or down to move it",
+   "kind": "tooltip"
+  },
+  {
+   "text": "VIEW",
+   "kind": "label"
+  },
+  {
+   "text": "Click to fold or unfold it; drag it up or down to move it",
+   "kind": "tooltip"
+  },
+  {
+   "text": "Pop out: its own window, floating over the map or anywhere else; closing it puts it back here",
+   "kind": "tooltip"
+  },
+  {
+   "text": "Stash: hide it, with a button at the top of the left panel to bring it back",
+   "kind": "tooltip"
+  },
+  {
+   "text": "Hex size",
+   "kind": "label"
+  },
+  {
+   "text": "Zoom: how big the hexes are on screen (the wheel zooms too)",
+   "kind": "tooltip"
+  },
+  {
+   "text": "26 px",
+   "kind": "label",
+   "map": true
+  },
+  {
+   "text": "Labels",
+   "kind": "check box"
+  },
+  {
+   "text": "Show coordinate labels on the hexes (C)",
+   "kind": "tooltip"
+  },
+  {
+   "text": "Axial",
+   "kind": "field"
+  },
+  {
+   "text": "How the labels write coordinates",
+   "kind": "tooltip"
+  },
+  {
+   "text": "Hex borders",
+   "kind": "check box"
+  },
+  {
+   "text": "Thin lines between the hexes; Paint, Annotate and Showcase each keep their own (V)",
+   "kind": "tooltip"
+  },
+  {
+   "text": "Show images on other Scales",
+   "kind": "check box"
+  },
+  {
+   "text": "Show image layers on every Scale, or only on the one they were added on",
+   "kind": "tooltip"
+  },
+  {
+   "text": "Fit grid to window",
+   "kind": "button"
+  },
+  {
+   "text": "Fit the whole grid in the window (F)",
+   "kind": "tooltip"
+  }
+ ],
+ "menus": {
+  "Axial": [
+   "Axial",
+   "Cube",
+   "Offset"
+  ]
+ }
+}

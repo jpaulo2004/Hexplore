@@ -1,0 +1,78 @@
+{
+ "piece": "section-icons",
+ "note": "",
+ "words": [
+  {
+   "text": "Click to fold or unfold it; drag it up or down to move it",
+   "kind": "tooltip"
+  },
+  {
+   "text": "ICONS",
+   "kind": "label"
+  },
+  {
+   "text": "Click to fold or unfold it; drag it up or down to move it",
+   "kind": "tooltip"
+  },
+  {
+   "text": "Pop out: its own window, floating over the map or anywhere else; closing it puts it back here",
+   "kind": "tooltip"
+  },
+  {
+   "text": "Stash: hide it, with a button at the top of the left panel to bring it back",
+   "kind": "tooltip"
+  },
+  {
+   "text": "Icon Tool (3):",
+   "kind": "label",
+   "map": true
+  },
+  {
+   "text": "Star",
+   "kind": "label"
+  },
+  {
+   "text": "Stamp at the hex center",
+   "kind": "check box"
+  },
+  {
+   "text": "Stamp icons at the hex's center, not where you click",
+   "kind": "tooltip"
+  },
+  {
+   "text": "Link icon to tag",
+   "kind": "button"
+  },
+  {
+   "text": "Give an icon tags: every hex with that icon gets them",
+   "kind": "tooltip"
+  },
+  {
+   "text": "Fold the description to one line",
+   "kind": "tooltip"
+  },
+  {
+   "text": "Pick icons in the Icon Tool's strip, or drag one onto the map.",
+   "kind": "label"
+  },
+  {
+   "text": "Make your own with the strip's + or in Edit > Icon Palettes.... Click or drag across hexes to stamp; Shift+click removes. An icon dragged from the strip goes exactly where you drop it. An icon's tags go to every hex with that icon.",
+   "kind": "tooltip"
+  }
+ ],
+ "menus": {
+  "Link icon to tag": [
+   "The Icon Tool's icon (Star)...",
+   "Shapes",
+   "Arrows",
+   "Monochrome",
+   "Letters & Numbers",
+   "Symbols",
+   "Terrain Patterns",
+   "Underground Patterns",
+   "Where People Live",
+   "Wonders & Monuments",
+   "Danger & Mystery"
+  ]
+ }
+}

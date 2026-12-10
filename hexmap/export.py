@@ -21,7 +21,7 @@ from .pattern_render import paste as pattern_paste
 from .patterns import PATTERNS
 from .photo_render import hex_box, photo_layer, render_tile
 from .photos import PhotoFill, fill_color, is_special
-from .render import (ICON_MIN_SIZE, LINK_MARK, MARKER_SPOTS, label_px, label_text,
+from .marks import (ICON_MIN_SIZE, LINK_MARK, MARKER_SPOTS, label_px, label_text,
                      marker_icon, pattern_color)
 from .colors import CANVAS_BG, CELL, blend, label_color_for
 from .export_area import MAX_PIXELS, MIN_HEX, export_area
@@ -332,7 +332,7 @@ def _draw_paths(draw, doc, size, pointy, offset):
 
 
 def _draw_strokes(draw, strokes, offset):
-    """route_joints strokes, moved by `offset` (render.draw_strokes's way)."""
+    """route_joints strokes, moved by `offset` (legacy_ui/render.draw_strokes's way)."""
     ox, oy = offset
     for st in strokes:
         pts = [(x + ox, y + oy) for x, y in st.pts]

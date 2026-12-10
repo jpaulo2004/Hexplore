@@ -1,4 +1,4 @@
-// The Swatch Tool (12.16), as the old screen's (ui/swatch_strip.py, app.py's colors
+// The Swatch Tool (12.16), as the old screen's (legacy_ui/swatch_strip.py, app.py's colors
 // row, map_view's strokes): its options row has the palette picker, the strip (Air and
 // Void, then the palette's swatches; it scrolls sideways when they don't all fit) and
 // the swatch in use. A click or drag paints, one undo step a stroke; Shift+click fills

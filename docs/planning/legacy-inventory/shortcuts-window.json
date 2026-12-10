@@ -1,0 +1,454 @@
+{
+ "piece": "shortcuts-window",
+ "note": "",
+ "words": [
+  {
+   "text": "Layout:",
+   "kind": "label"
+  },
+  {
+   "text": "Orthodox",
+   "kind": "radio button"
+  },
+  {
+   "text": "Orthodox: the keys under the left hand, for the mouse in the right hand",
+   "kind": "tooltip"
+  },
+  {
+   "text": "Southpaw",
+   "kind": "radio button"
+  },
+  {
+   "text": "Southpaw: every key at its mirror place on the right of the keyboard, for the mouse in the left hand",
+   "kind": "tooltip"
+  },
+  {
+   "text": "Fold the description to one line",
+   "kind": "tooltip"
+  },
+  {
+   "text": "Select a command, then Set a new key or Add another one.",
+   "kind": "label"
+  },
+  {
+   "text": "Set replaces the first key. A tool's own commands work only while that tool is active, and come first then.",
+   "kind": "tooltip"
+  },
+  {
+   "text": "Command",
+   "kind": "heading"
+  },
+  {
+   "text": "Shortcut",
+   "kind": "heading"
+  },
+  {
+   "text": "Also",
+   "kind": "heading"
+  },
+  {
+   "text": "Tools",
+   "kind": "list"
+  },
+  {
+   "text": "Select tool",
+   "kind": "list"
+  },
+  {
+   "text": "1",
+   "kind": "list",
+   "map": true
+  },
+  {
+   "text": "Swatch Tool",
+   "kind": "list"
+  },
+  {
+   "text": "2",
+   "kind": "list",
+   "map": true
+  },
+  {
+   "text": "Icon Tool",
+   "kind": "list"
+  },
+  {
+   "text": "3",
+   "kind": "list",
+   "map": true
+  },
+  {
+   "text": "Move tool",
+   "kind": "list"
+  },
+  {
+   "text": "4",
+   "kind": "list",
+   "map": true
+  },
+  {
+   "text": "Erase tool",
+   "kind": "list"
+  },
+  {
+   "text": "Q",
+   "kind": "list"
+  },
+  {
+   "text": "Route Tool",
+   "kind": "list"
+  },
+  {
+   "text": "W",
+   "kind": "list"
+  },
+  {
+   "text": "Portal Tool",
+   "kind": "list"
+  },
+  {
+   "text": "E",
+   "kind": "list"
+  },
+  {
+   "text": "View",
+   "kind": "list"
+  },
+  {
+   "text": "Fit grid to window",
+   "kind": "list"
+  },
+  {
+   "text": "F",
+   "kind": "list"
+  },
+  {
+   "text": "Zoom in",
+   "kind": "list"
+  },
+  {
+   "text": "Zoom out",
+   "kind": "list"
+  },
+  {
+   "text": "Coordinate labels",
+   "kind": "list"
+  },
+  {
+   "text": "C",
+   "kind": "list"
+  },
+  {
+   "text": "Hex borders",
+   "kind": "list"
+  },
+  {
+   "text": "V",
+   "kind": "list"
+  },
+  {
+   "text": "Pan left",
+   "kind": "list"
+  },
+  {
+   "text": "Alt+A",
+   "kind": "list"
+  },
+  {
+   "text": "Pan right",
+   "kind": "list"
+  },
+  {
+   "text": "Alt+D",
+   "kind": "list"
+  },
+  {
+   "text": "Pan up",
+   "kind": "list"
+  },
+  {
+   "text": "Alt+W",
+   "kind": "list"
+  },
+  {
+   "text": "Pan down",
+   "kind": "list"
+  },
+  {
+   "text": "Alt+S",
+   "kind": "list"
+  },
+  {
+   "text": "Hover window",
+   "kind": "list"
+  },
+  {
+   "text": "Crossing routes in the hover window",
+   "kind": "list"
+  },
+  {
+   "text": "Bordering routes in the hover window",
+   "kind": "list"
+  },
+  {
+   "text": "Endpoint routes in the hover window",
+   "kind": "list"
+  },
+  {
+   "text": "Hold to freeze hover",
+   "kind": "list"
+  },
+  {
+   "text": "Space",
+   "kind": "list"
+  },
+  {
+   "text": "Auto-expand canvas",
+   "kind": "list"
+  },
+  {
+   "text": "Routes from other Levels",
+   "kind": "list"
+  },
+  {
+   "text": "Portals from other Levels",
+   "kind": "list"
+  },
+  {
+   "text": "Levels and Scales",
+   "kind": "list"
+  },
+  {
+   "text": "Level down",
+   "kind": "list"
+  },
+  {
+   "text": "Z",
+   "kind": "list"
+  },
+  {
+   "text": "Level up",
+   "kind": "list"
+  },
+  {
+   "text": "X",
+   "kind": "list"
+  },
+  {
+   "text": "Show other Levels",
+   "kind": "list"
+  },
+  {
+   "text": "G",
+   "kind": "list"
+  },
+  {
+   "text": "Back up one Scale",
+   "kind": "list"
+  },
+  {
+   "text": "B",
+   "kind": "list"
+  },
+  {
+   "text": "Next smaller Scale at the selected hex",
+   "kind": "list"
+  },
+  {
+   "text": "Modes",
+   "kind": "list"
+  },
+  {
+   "text": "Paint mode",
+   "kind": "list"
+  },
+  {
+   "text": "F1",
+   "kind": "list",
+   "map": true
+  },
+  {
+   "text": "Annotate mode",
+   "kind": "list"
+  },
+  {
+   "text": "F2",
+   "kind": "list",
+   "map": true
+  },
+  {
+   "text": "Showcase mode",
+   "kind": "list"
+  },
+  {
+   "text": "F3",
+   "kind": "list",
+   "map": true
+  },
+  {
+   "text": "Next mode",
+   "kind": "list"
+  },
+  {
+   "text": "Tab",
+   "kind": "list"
+  },
+  {
+   "text": "Previous mode",
+   "kind": "list"
+  },
+  {
+   "text": "Shift+Tab",
+   "kind": "list"
+  },
+  {
+   "text": "Find",
+   "kind": "list"
+  },
+  {
+   "text": "Find hexes",
+   "kind": "list"
+  },
+  {
+   "text": "Ctrl+F",
+   "kind": "list"
+  },
+  {
+   "text": "File",
+   "kind": "list"
+  },
+  {
+   "text": "New map",
+   "kind": "list"
+  },
+  {
+   "text": "Open map",
+   "kind": "list"
+  },
+  {
+   "text": "Save",
+   "kind": "list"
+  },
+  {
+   "text": "Ctrl+S",
+   "kind": "list"
+  },
+  {
+   "text": "Save as",
+   "kind": "list"
+  },
+  {
+   "text": "Ctrl+Shift+S",
+   "kind": "list"
+  },
+  {
+   "text": "Export image",
+   "kind": "list"
+  },
+  {
+   "text": "Ctrl+E",
+   "kind": "list"
+  },
+  {
+   "text": "Edit",
+   "kind": "list"
+  },
+  {
+   "text": "Undo",
+   "kind": "list"
+  },
+  {
+   "text": "Ctrl+Z",
+   "kind": "list"
+  },
+  {
+   "text": "Redo",
+   "kind": "list"
+  },
+  {
+   "text": "Ctrl+Y",
+   "kind": "list"
+  },
+  {
+   "text": "Clear selection (leave Showcase)",
+   "kind": "list"
+  },
+  {
+   "text": "Esc",
+   "kind": "list"
+  },
+  {
+   "text": "Placeholder names...",
+   "kind": "list"
+  },
+  {
+   "text": "Auto-tag rules...",
+   "kind": "list"
+  },
+  {
+   "text": "Palettes...",
+   "kind": "list"
+  },
+  {
+   "text": "Icon palettes...",
+   "kind": "list"
+  },
+  {
+   "text": "Route palettes...",
+   "kind": "list"
+  },
+  {
+   "text": "Shortcuts...",
+   "kind": "list"
+  },
+  {
+   "text": "Set...",
+   "kind": "button"
+  },
+  {
+   "text": "Press a new key for it",
+   "kind": "tooltip"
+  },
+  {
+   "text": "Add...",
+   "kind": "button"
+  },
+  {
+   "text": "Add one",
+   "kind": "tooltip"
+  },
+  {
+   "text": "Clear",
+   "kind": "button"
+  },
+  {
+   "text": "Empty it",
+   "kind": "tooltip"
+  },
+  {
+   "text": "Reset",
+   "kind": "button"
+  },
+  {
+   "text": "Put back its default",
+   "kind": "tooltip"
+  },
+  {
+   "text": "Reset all to defaults",
+   "kind": "button"
+  },
+  {
+   "text": "Put every key back to its default in the layout in use",
+   "kind": "tooltip"
+  },
+  {
+   "text": "Close",
+   "kind": "button"
+  },
+  {
+   "text": "Close this window",
+   "kind": "tooltip"
+  }
+ ],
+ "menus": {}
+}

@@ -1,0 +1,61 @@
+{
+ "piece": "showcase-card",
+ "note": "",
+ "words": [
+  {
+   "text": "HEX DETAILS",
+   "kind": "label"
+  },
+  {
+   "text": "Stash: hide it, with a button at the top of the left panel to bring it back",
+   "kind": "tooltip"
+  },
+  {
+   "text": "Close",
+   "kind": "tooltip"
+  },
+  {
+   "text": "Ironhold (Château du Nord)",
+   "kind": "label"
+  },
+  {
+   "text": "axial 8,1   offset 8,1",
+   "kind": "label",
+   "map": true
+  },
+  {
+   "text": "settlement > city",
+   "kind": "label"
+  },
+  {
+   "text": "population: 1200",
+   "kind": "label",
+   "map": true
+  },
+  {
+   "text": "Attachment: https://example.com/ironhold",
+   "kind": "label"
+  },
+  {
+   "text": "Open",
+   "kind": "button"
+  },
+  {
+   "text": "Open it",
+   "kind": "tooltip"
+  },
+  {
+   "text": "Notes",
+   "kind": "label"
+  },
+  {
+   "text": "Line one\nLine two",
+   "kind": "field"
+  },
+  {
+   "text": "type here",
+   "kind": "tooltip"
+  }
+ ],
+ "menus": {}
+}

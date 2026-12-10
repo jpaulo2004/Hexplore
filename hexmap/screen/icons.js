@@ -2,7 +2,7 @@
 // them (Document.shown_icons: its tags' pattern, its swatch's icons, its tag icon, its
 // own), drawn from their shapes at the size on screen, so they are sharp at every zoom.
 // The shapes come ready from the engine in hex radii (looks.icon_def); the screen only
-// scales and colors them, as render.draw_icon does, with real transparency.
+// scales and colors them, as legacy_ui/render.draw_icon does, with real transparency.
 
 import { SQRT3, hexToPixel } from "./hexmath.js";
 import { LABEL_FONT } from "./map.js";
@@ -11,7 +11,7 @@ export const ICON_MIN_SIZE = 11;    // below this hex radius icons are too small
 const SHADOW_ALPHA = 0.55;          // a drop shadow: black at this share of the icon's opacity
 const SHADOW_OFFSET = [0.05, 0.07]; // in hex radii (icons.SHADOW_OFFSET)
 const LINK_MARK = "#ffd54f";        // a portal from before 7.18: Stage 6's yellow ring
-const MARKER_INSIDE = "#15171c";    // its dark inside (render.MARKER_INSIDE)
+const MARKER_INSIDE = "#15171c";    // its dark inside (marks.MARKER_INSIDE)
 const RING_SCALE = 0.4 * 0.45;      // its radius in hex radii (MARKER_SCALE x ICON_BASE)
 
 export class IconLayer {
@@ -25,7 +25,7 @@ export class IconLayer {
     map.layers.markers = (ctx, r) => this.drawMarkers(ctx, r);
   }
 
-  // Portal markers (12.07): each hex's, along its top (render._draw_hex_icons), faded
+  // Portal markers (12.07): each hex's, along its top (legacy_ui/render._draw_hex_icons), faded
   // with the working Level as its icons are; drawn as icons are, only as big as they.
   drawMarkers(ctx, r) {
     const map = this.map;
@@ -115,7 +115,7 @@ export class IconLayer {
     map.worldTransform(ctx);
   }
 
-  // Where pattern icons are cut, in hex radii (render._pattern_clip): inside the hex
+  // Where pattern icons are cut, in hex radii (legacy_ui/render._pattern_clip): inside the hex
   // borders when they show, else at the hex's edge.
   patternClip() {
     const map = this.map;
@@ -175,7 +175,7 @@ export class IconLayer {
     const opacity = d.a * alpha;
     if (opacity <= 0) return;
     // An icon drawn see-through is drawn whole first, then laid on at its opacity,
-    // so its outline doesn't show through its fill (render.draw_icon mixes each color
+    // so its outline doesn't show through its fill (legacy_ui/render.draw_icon mixes each color
     // with what is under it once).
     if (opacity < 1 && d.k !== "p") {
       this.drawGroup(ctx, d, id, x, y, size, opacity);

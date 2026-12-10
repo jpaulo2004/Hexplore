@@ -1,4 +1,4 @@
-// The Route Tool (13.04), as the old screen's (ui/path_tool.py, 10.06 to 10.08): its
+// The Route Tool (13.04), as the old screen's (legacy_ui/path_tool.py, 10.06 to 10.08): its
 // options row has the route palette picker, the strip of the palette's route styles (a
 // short line in each style, the picked one framed), a divider and the placement switch
 // (Between hexes: along the edges, corner to corner; Through hexes: centre to centre).

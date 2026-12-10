@@ -108,7 +108,7 @@ export function takeTyping(box) {
 
 // The old screen's questions and warnings, word for word.
 
-// "Save changes to <name>?" (ui/dialogs.SaveChangesDialog): "save", "discard" or null.
+// "Save changes to <name>?" (legacy_ui/dialogs.SaveChangesDialog): "save", "discard" or null.
 export function askSaveChanges(name) {
   return messageBox(`Save changes to ${name}?`, "Your changes will be lost if you don't save them.", [
     { label: "Save", value: "save", main: true },
@@ -117,7 +117,7 @@ export function askSaveChanges(name) {
   ]);
 }
 
-// A question before something big, with "Don't ask again" (ui/dialogs.ConfirmDialog):
+// A question before something big, with "Don't ask again" (legacy_ui/dialogs.ConfirmDialog):
 // null for Cancel, else {skip: ticked}.
 export async function confirmBox(title, text, yes) {
   const [value, ticked] = await messageBox(title, text, [
@@ -127,7 +127,7 @@ export async function confirmBox(title, text, yes) {
   return value ? { skip: ticked } : null;
 }
 
-// A question with a text box (ui/dialogs.StringDialog): its text, or null for Cancel.
+// A question with a text box (legacy_ui/dialogs.StringDialog): its text, or null for Cancel.
 export function askText(title, prompt, initial = "") {
   return messageBox(title, prompt, [
     { label: "OK", value: true, main: true },

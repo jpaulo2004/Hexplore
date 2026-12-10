@@ -1,0 +1,404 @@
+{
+ "piece": "hex-details-one-hex",
+ "note": "",
+ "words": [
+  {
+   "text": "Click to fold or unfold it; drag it up or down to move it",
+   "kind": "tooltip"
+  },
+  {
+   "text": "COORDINATES",
+   "kind": "label"
+  },
+  {
+   "text": "Click to fold or unfold it; drag it up or down to move it",
+   "kind": "tooltip"
+  },
+  {
+   "text": "Hex (8, 1)",
+   "kind": "label",
+   "map": true
+  },
+  {
+   "text": "More",
+   "kind": "button"
+  },
+  {
+   "text": "Show more about the hex, or less",
+   "kind": "tooltip"
+  },
+  {
+   "text": "Open in window",
+   "kind": "button"
+  },
+  {
+   "text": "Open this hex in a window of its own",
+   "kind": "tooltip"
+  },
+  {
+   "text": "Click to fold or unfold it; drag it up or down to move it",
+   "kind": "tooltip"
+  },
+  {
+   "text": "NAME",
+   "kind": "label"
+  },
+  {
+   "text": "Click to fold or unfold it; drag it up or down to move it",
+   "kind": "tooltip"
+  },
+  {
+   "text": "Ironhold (Château du Nord)",
+   "kind": "field"
+  },
+  {
+   "text": "A file or a web link that goes with this hex",
+   "kind": "tooltip"
+  },
+  {
+   "text": "Attachment (file or link)",
+   "kind": "label"
+  },
+  {
+   "text": "https://example.com/ironhold",
+   "kind": "field"
+  },
+  {
+   "text": "A file or a web link that goes with this hex",
+   "kind": "tooltip"
+  },
+  {
+   "text": "Browse...",
+   "kind": "button"
+  },
+  {
+   "text": "Pick a file to attach",
+   "kind": "tooltip"
+  },
+  {
+   "text": "Open",
+   "kind": "button"
+  },
+  {
+   "text": "Open the attachment",
+   "kind": "tooltip"
+  },
+  {
+   "text": "Clear",
+   "kind": "button"
+  },
+  {
+   "text": "Take the attachment off",
+   "kind": "tooltip"
+  },
+  {
+   "text": "Click to fold or unfold it; drag it up or down to move it",
+   "kind": "tooltip"
+  },
+  {
+   "text": "PORTALS",
+   "kind": "label"
+  },
+  {
+   "text": "Click to fold or unfold it; drag it up or down to move it",
+   "kind": "tooltip"
+  },
+  {
+   "text": "Portal...",
+   "kind": "button"
+  },
+  {
+   "text": "Make a portal from this hex to another one",
+   "kind": "tooltip"
+  },
+  {
+   "text": "Go",
+   "kind": "button"
+  },
+  {
+   "text": "Go to the hex at the portal's other end",
+   "kind": "tooltip"
+  },
+  {
+   "text": "Marker...",
+   "kind": "button"
+  },
+  {
+   "text": "The portal's mark on the map",
+   "kind": "tooltip"
+  },
+  {
+   "text": "Remove",
+   "kind": "button"
+  },
+  {
+   "text": "Take the portal picked away",
+   "kind": "tooltip"
+  },
+  {
+   "text": "Default marker...",
+   "kind": "button"
+  },
+  {
+   "text": "The mark new portals get",
+   "kind": "tooltip"
+  },
+  {
+   "text": "Fold the description to one line",
+   "kind": "tooltip"
+  },
+  {
+   "text": "A portal joins this hex to another, on this Level or another: stairs, a cave mouth, a magic gate.",
+   "kind": "label"
+  },
+  {
+   "text": "A field is a labeled box that a tag adds to every hex carrying it, so you can fill in, search and compare the same fact across hexes.\n\nExamples:\n* An \"Explored\" yes/no field on every biome hex lets a rule mark unexplored hexes so the party's progress shows on the map.\n* A \"Controlled by\" pick-from-a-list field holding your factions lets Find show every hex the Cult of Kurtulmak holds.",
+   "kind": "tooltip"
+  },
+  {
+   "text": "FIELDS",
+   "kind": "label"
+  },
+  {
+   "text": "A field is a labeled box that a tag adds to every hex carrying it, so you can fill in, search and compare the same fact across hexes.\n\nExamples:\n* An \"Explored\" yes/no field on every biome hex lets a rule mark unexplored hexes so the party's progress shows on the map.\n* A \"Controlled by\" pick-from-a-list field holding your factions lets Find show every hex the Cult of Kurtulmak holds.",
+   "kind": "tooltip"
+  },
+  {
+   "text": "settlement",
+   "kind": "label",
+   "map": true
+  },
+  {
+   "text": "population",
+   "kind": "label"
+  },
+  {
+   "text": "Click to fold or unfold it; drag it up or down to move it",
+   "kind": "tooltip"
+  },
+  {
+   "text": "NOTES",
+   "kind": "label"
+  },
+  {
+   "text": "Click to fold or unfold it; drag it up or down to move it",
+   "kind": "tooltip"
+  },
+  {
+   "text": "1200",
+   "kind": "field",
+   "map": true
+  },
+  {
+   "text": "population: type here",
+   "kind": "tooltip"
+  },
+  {
+   "text": "A field is a labeled box that a tag adds to every hex carrying it, so you can fill in, search and compare the same fact across hexes.\n\nExamples:\n* An \"Explored\" yes/no field on every biome hex lets a rule mark unexplored hexes so the party's progress shows on the map.\n* A \"Controlled by\" pick-from-a-list field holding your factions lets Find show every hex the Cult of Kurtulmak holds.",
+   "kind": "tooltip"
+  },
+  {
+   "text": "+ Field for this hex",
+   "kind": "button"
+  },
+  {
+   "text": "A new field for this hex, which can go on other hexes too",
+   "kind": "tooltip"
+  },
+  {
+   "text": "Click to fold or unfold it; drag it up or down to move it",
+   "kind": "tooltip"
+  },
+  {
+   "text": "Line one\nLine two",
+   "kind": "field"
+  },
+  {
+   "text": "type here",
+   "kind": "tooltip"
+  },
+  {
+   "text": "ICONS",
+   "kind": "label"
+  },
+  {
+   "text": "Click to fold or unfold it; drag it up or down to move it",
+   "kind": "tooltip"
+  },
+  {
+   "text": "Edit icons...",
+   "kind": "button"
+  },
+  {
+   "text": "Open the hex's icons in the icon editor",
+   "kind": "tooltip"
+  },
+  {
+   "text": "Up",
+   "kind": "button"
+  },
+  {
+   "text": "Draw it higher (over the others)",
+   "kind": "tooltip"
+  },
+  {
+   "text": "Down",
+   "kind": "button"
+  },
+  {
+   "text": "Draw it lower",
+   "kind": "tooltip"
+  },
+  {
+   "text": "Delete",
+   "kind": "button"
+  },
+  {
+   "text": "Delete the chosen icon from this hex",
+   "kind": "tooltip"
+  },
+  {
+   "text": "Fold the description to one line",
+   "kind": "tooltip"
+  },
+  {
+   "text": "No icons. Use the Icon Tool (3), drag one from its strip, or Edit icons.",
+   "kind": "label",
+   "map": true
+  },
+  {
+   "text": "Click to fold or unfold it; drag it up or down to move it",
+   "kind": "tooltip"
+  },
+  {
+   "text": "TAGS",
+   "kind": "label"
+  },
+  {
+   "text": "Click to fold or unfold it; drag it up or down to move it",
+   "kind": "tooltip"
+  },
+  {
+   "text": "settlement",
+   "kind": "list",
+   "map": true
+  },
+  {
+   "text": "village",
+   "kind": "list",
+   "map": true
+  },
+  {
+   "text": "town",
+   "kind": "list",
+   "map": true
+  },
+  {
+   "text": "city",
+   "kind": "list",
+   "map": true
+  },
+  {
+   "text": "capital",
+   "kind": "list",
+   "map": true
+  },
+  {
+   "text": "dungeon",
+   "kind": "list",
+   "map": true
+  },
+  {
+   "text": "biome",
+   "kind": "list",
+   "map": true
+  },
+  {
+   "text": "underground",
+   "kind": "list",
+   "map": true
+  },
+  {
+   "text": "hazardous",
+   "kind": "list",
+   "map": true
+  },
+  {
+   "text": "faction",
+   "kind": "list",
+   "map": true
+  },
+  {
+   "text": "coast",
+   "kind": "list",
+   "map": true
+  },
+  {
+   "text": "landmark",
+   "kind": "list",
+   "map": true
+  },
+  {
+   "text": "ruins",
+   "kind": "list",
+   "map": true
+  },
+  {
+   "text": "New...",
+   "kind": "button"
+  },
+  {
+   "text": "New top-level tag",
+   "kind": "tooltip"
+  },
+  {
+   "text": "Child...",
+   "kind": "button"
+  },
+  {
+   "text": "New child tag under the chosen tag",
+   "kind": "tooltip"
+  },
+  {
+   "text": "Rename...",
+   "kind": "button"
+  },
+  {
+   "text": "Rename the chosen tag",
+   "kind": "tooltip"
+  },
+  {
+   "text": "Edit...",
+   "kind": "button"
+  },
+  {
+   "text": "Edit the chosen tag (name, fields, Advanced)",
+   "kind": "tooltip"
+  },
+  {
+   "text": "Move...",
+   "kind": "button"
+  },
+  {
+   "text": "Change the chosen tag's parent",
+   "kind": "tooltip"
+  },
+  {
+   "text": "Delete...",
+   "kind": "button"
+  },
+  {
+   "text": "Delete the chosen tag",
+   "kind": "tooltip"
+  },
+  {
+   "text": "Use the big hex's paint and tags",
+   "kind": "button"
+  },
+  {
+   "text": "Copy the big hex's paint and tags onto this one",
+   "kind": "tooltip"
+  }
+ ],
+ "menus": {}
+}

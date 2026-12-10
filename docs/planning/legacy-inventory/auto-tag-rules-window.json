@@ -1,0 +1,451 @@
+{
+ "piece": "auto-tag-rules-window",
+ "note": "",
+ "words": [
+  {
+   "text": "THIS MAP'S RULES",
+   "kind": "label"
+  },
+  {
+   "text": "Rule",
+   "kind": "label"
+  },
+  {
+   "text": "Wet",
+   "kind": "field"
+  },
+  {
+   "text": "Rule: type here",
+   "kind": "tooltip"
+  },
+  {
+   "text": "On",
+   "kind": "check box"
+  },
+  {
+   "text": "“On”: tick to turn it on, untick to turn it off",
+   "kind": "tooltip"
+  },
+  {
+   "text": "Advanced mode?",
+   "kind": "check box"
+  },
+  {
+   "text": "“Advanced mode?”: tick to turn it on, untick to turn it off",
+   "kind": "tooltip"
+  },
+  {
+   "text": "Rule",
+   "kind": "heading"
+  },
+  {
+   "text": "On",
+   "kind": "heading"
+  },
+  {
+   "text": "Adds",
+   "kind": "heading"
+  },
+  {
+   "text": "Wet",
+   "kind": "list"
+  },
+  {
+   "text": "on",
+   "kind": "list"
+  },
+  {
+   "text": "ruins",
+   "kind": "list",
+   "map": true
+  },
+  {
+   "text": "WHEN",
+   "kind": "label"
+  },
+  {
+   "text": "Match",
+   "kind": "label"
+  },
+  {
+   "text": "This hex",
+   "kind": "field"
+  },
+  {
+   "text": "pick one from the list",
+   "kind": "tooltip"
+  },
+  {
+   "text": "+ Condition",
+   "kind": "button"
+  },
+  {
+   "text": "+ Condition",
+   "kind": "tooltip"
+  },
+  {
+   "text": "all of",
+   "kind": "field"
+  },
+  {
+   "text": "Match: pick one from the list",
+   "kind": "tooltip"
+  },
+  {
+   "text": "+ Group",
+   "kind": "button"
+  },
+  {
+   "text": "+ Group",
+   "kind": "tooltip"
+  },
+  {
+   "text": "has",
+   "kind": "field"
+  },
+  {
+   "text": "pick one from the list",
+   "kind": "tooltip"
+  },
+  {
+   "text": "these conditions",
+   "kind": "label"
+  },
+  {
+   "text": "biome > water",
+   "kind": "field"
+  },
+  {
+   "text": "pick one from the list",
+   "kind": "tooltip"
+  },
+  {
+   "text": "×",
+   "kind": "button"
+  },
+  {
+   "text": "×",
+   "kind": "tooltip"
+  },
+  {
+   "text": "New",
+   "kind": "button"
+  },
+  {
+   "text": "Make a new one",
+   "kind": "tooltip"
+  },
+  {
+   "text": "Duplicate",
+   "kind": "button"
+  },
+  {
+   "text": "Make a copy of the one picked",
+   "kind": "tooltip"
+  },
+  {
+   "text": "Delete",
+   "kind": "button"
+  },
+  {
+   "text": "Delete the one picked",
+   "kind": "tooltip"
+  },
+  {
+   "text": "Up",
+   "kind": "button"
+  },
+  {
+   "text": "Move it up the list",
+   "kind": "tooltip"
+  },
+  {
+   "text": "Down",
+   "kind": "button"
+  },
+  {
+   "text": "Move it down the list",
+   "kind": "tooltip"
+  },
+  {
+   "text": "RULE LIBRARY (ALL MAPS)",
+   "kind": "label"
+  },
+  {
+   "text": "Coast",
+   "kind": "list"
+  },
+  {
+   "text": "Open sea",
+   "kind": "list"
+  },
+  {
+   "text": "RULE LIBRARY (ALL MAPS): click one to pick it",
+   "kind": "tooltip"
+  },
+  {
+   "text": "THEN add tag",
+   "kind": "label"
+  },
+  {
+   "text": "Adds “ruins” to 10 hexes now. All rules checked 108 hexes in 1 ms.",
+   "kind": "label",
+   "map": true
+  },
+  {
+   "text": "ruins",
+   "kind": "field",
+   "map": true
+  },
+  {
+   "text": "The tag this rule adds. New tags are made in Hex details or the Tags section.",
+   "kind": "tooltip"
+  },
+  {
+   "text": "Apply",
+   "kind": "button"
+  },
+  {
+   "text": "Use the changes now",
+   "kind": "tooltip"
+  },
+  {
+   "text": "Close",
+   "kind": "button"
+  },
+  {
+   "text": "Close this window",
+   "kind": "tooltip"
+  },
+  {
+   "text": "Add to map",
+   "kind": "button"
+  },
+  {
+   "text": "Copy the rule picked into this map",
+   "kind": "tooltip"
+  },
+  {
+   "text": "Save rule to library",
+   "kind": "button"
+  },
+  {
+   "text": "Keep the rule in your library, for every map",
+   "kind": "tooltip"
+  },
+  {
+   "text": "Remove",
+   "kind": "button"
+  },
+  {
+   "text": "Take the one picked away",
+   "kind": "tooltip"
+  }
+ ],
+ "menus": {
+  "all of": [
+   "all of",
+   "any of",
+   "none of",
+   "not all of"
+  ],
+  "This hex": [
+   "This hex",
+   "Neighbors",
+   "Field",
+   "Elevation"
+  ],
+  "has": [
+   "has",
+   "doesn't have"
+  ],
+  "biome > water": [
+   "settlement",
+   "settlement > village",
+   "settlement > town",
+   "settlement > city",
+   "settlement > capital",
+   "dungeon",
+   "biome",
+   "biome > water",
+   "biome > water > deep water",
+   "biome > water > shallow water",
+   "biome > grassland",
+   "biome > meadow",
+   "biome > forest",
+   "biome > jungle",
+   "biome > hills",
+   "biome > mountain",
+   "biome > snow",
+   "biome > desert",
+   "biome > swamp",
+   "biome > tundra",
+   "biome > beach",
+   "biome > lava",
+   "biome > coral reef",
+   "biome > mudflats",
+   "biome > savanna",
+   "biome > farmland",
+   "biome > taiga",
+   "biome > glacier",
+   "biome > badlands",
+   "biome > blighted land",
+   "biome > high peaks",
+   "biome > chasm",
+   "underground",
+   "underground > cavern",
+   "underground > upper ledge",
+   "underground > rubble",
+   "underground > old mine",
+   "underground > stalagmite forest",
+   "underground > fungal grove",
+   "underground > crystal grotto",
+   "underground > ice cave",
+   "underground > salt cavern",
+   "underground > flooded passage",
+   "underground > mineral pools",
+   "underground > foul air",
+   "underground > webbed tunnels",
+   "underground > solid rock",
+   "hazardous",
+   "faction",
+   "faction > Church of Moradin",
+   "faction > Cult of Kurtulmak",
+   "faction > Primordial Conclave",
+   "coast",
+   "landmark",
+   "landmark > city",
+   "landmark > village",
+   "landmark > castle",
+   "landmark > frontier outpost",
+   "landmark > camp",
+   "landmark > igloo",
+   "landmark > inn",
+   "landmark > trading post",
+   "landmark > harbor",
+   "landmark > lighthouse",
+   "landmark > windmill",
+   "landmark > signpost",
+   "landmark > temple",
+   "landmark > ziggurat",
+   "landmark > pyramid",
+   "landmark > colossal statue",
+   "landmark > beacon",
+   "landmark > stone circle",
+   "landmark > volcano",
+   "landmark > waterfall",
+   "landmark > geyser",
+   "landmark > crater",
+   "landmark > whirlpool",
+   "landmark > oasis",
+   "landmark > blank signpost",
+   "landmark > evil tower",
+   "landmark > monster",
+   "landmark > battlefield",
+   "landmark > shipwreck",
+   "landmark > ruins",
+   "landmark > graveyard",
+   "landmark > dungeon",
+   "landmark > cave",
+   "landmark > crystal outcrop",
+   "landmark > rune stone 1",
+   "landmark > rune stone 2",
+   "landmark > rune stone 3",
+   "ruins"
+  ],
+  "ruins": [
+   "settlement",
+   "settlement > village",
+   "settlement > town",
+   "settlement > city",
+   "settlement > capital",
+   "dungeon",
+   "biome",
+   "biome > water",
+   "biome > water > deep water",
+   "biome > water > shallow water",
+   "biome > grassland",
+   "biome > meadow",
+   "biome > forest",
+   "biome > jungle",
+   "biome > hills",
+   "biome > mountain",
+   "biome > snow",
+   "biome > desert",
+   "biome > swamp",
+   "biome > tundra",
+   "biome > beach",
+   "biome > lava",
+   "biome > coral reef",
+   "biome > mudflats",
+   "biome > savanna",
+   "biome > farmland",
+   "biome > taiga",
+   "biome > glacier",
+   "biome > badlands",
+   "biome > blighted land",
+   "biome > high peaks",
+   "biome > chasm",
+   "underground",
+   "underground > cavern",
+   "underground > upper ledge",
+   "underground > rubble",
+   "underground > old mine",
+   "underground > stalagmite forest",
+   "underground > fungal grove",
+   "underground > crystal grotto",
+   "underground > ice cave",
+   "underground > salt cavern",
+   "underground > flooded passage",
+   "underground > mineral pools",
+   "underground > foul air",
+   "underground > webbed tunnels",
+   "underground > solid rock",
+   "hazardous",
+   "faction",
+   "faction > Church of Moradin",
+   "faction > Cult of Kurtulmak",
+   "faction > Primordial Conclave",
+   "coast",
+   "landmark",
+   "landmark > city",
+   "landmark > village",
+   "landmark > castle",
+   "landmark > frontier outpost",
+   "landmark > camp",
+   "landmark > igloo",
+   "landmark > inn",
+   "landmark > trading post",
+   "landmark > harbor",
+   "landmark > lighthouse",
+   "landmark > windmill",
+   "landmark > signpost",
+   "landmark > temple",
+   "landmark > ziggurat",
+   "landmark > pyramid",
+   "landmark > colossal statue",
+   "landmark > beacon",
+   "landmark > stone circle",
+   "landmark > volcano",
+   "landmark > waterfall",
+   "landmark > geyser",
+   "landmark > crater",
+   "landmark > whirlpool",
+   "landmark > oasis",
+   "landmark > blank signpost",
+   "landmark > evil tower",
+   "landmark > monster",
+   "landmark > battlefield",
+   "landmark > shipwreck",
+   "landmark > ruins",
+   "landmark > graveyard",
+   "landmark > dungeon",
+   "landmark > cave",
+   "landmark > crystal outcrop",
+   "landmark > rune stone 1",
+   "landmark > rune stone 2",
+   "landmark > rune stone 3",
+   "ruins"
+  ]
+ }
+}

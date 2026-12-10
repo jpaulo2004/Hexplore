@@ -1,0 +1,234 @@
+{
+ "piece": "tag-window-new",
+ "note": "",
+ "words": [
+  {
+   "text": "Name",
+   "kind": "label"
+  },
+  {
+   "text": "Name: type here",
+   "kind": "tooltip"
+  },
+  {
+   "text": "Saved in",
+   "kind": "label"
+  },
+  {
+   "text": "Library (all maps)",
+   "kind": "radio button"
+  },
+  {
+   "text": "Choose “Library (all maps)”",
+   "kind": "tooltip"
+  },
+  {
+   "text": "This map only",
+   "kind": "radio button"
+  },
+  {
+   "text": "Choose “This map only”",
+   "kind": "tooltip"
+  },
+  {
+   "text": "Parent",
+   "kind": "label"
+  },
+  {
+   "text": "(top level)",
+   "kind": "field"
+  },
+  {
+   "text": "Parent: pick one from the list",
+   "kind": "tooltip"
+  },
+  {
+   "text": "Put it on this hex",
+   "kind": "check box"
+  },
+  {
+   "text": "“Put it on this hex”: tick to turn it on, untick to turn it off",
+   "kind": "tooltip"
+  },
+  {
+   "text": "Fields",
+   "kind": "label"
+  },
+  {
+   "text": "Name",
+   "kind": "heading"
+  },
+  {
+   "text": "Type",
+   "kind": "heading"
+  },
+  {
+   "text": "Options",
+   "kind": "heading"
+  },
+  {
+   "text": "Add",
+   "kind": "button"
+  },
+  {
+   "text": "Add one",
+   "kind": "tooltip"
+  },
+  {
+   "text": "Edit",
+   "kind": "button"
+  },
+  {
+   "text": "Change the one picked",
+   "kind": "tooltip"
+  },
+  {
+   "text": "Remove",
+   "kind": "button"
+  },
+  {
+   "text": "Take the one picked away",
+   "kind": "tooltip"
+  },
+  {
+   "text": "Up",
+   "kind": "button"
+  },
+  {
+   "text": "Move it up the list",
+   "kind": "tooltip"
+  },
+  {
+   "text": "Down",
+   "kind": "button"
+  },
+  {
+   "text": "Move it down the list",
+   "kind": "tooltip"
+  },
+  {
+   "text": "Click to fold or unfold it; drag it up or down to move it",
+   "kind": "tooltip"
+  },
+  {
+   "text": "ADVANCED: OFF",
+   "kind": "label"
+  },
+  {
+   "text": "Click to fold or unfold it; drag it up or down to move it",
+   "kind": "tooltip"
+  },
+  {
+   "text": "Create tag",
+   "kind": "button"
+  },
+  {
+   "text": "Create tag",
+   "kind": "tooltip"
+  },
+  {
+   "text": "Cancel",
+   "kind": "button"
+  },
+  {
+   "text": "Close without changing anything",
+   "kind": "tooltip"
+  }
+ ],
+ "menus": {
+  "(top level)": [
+   "(top level)",
+   "settlement",
+   "settlement > village",
+   "settlement > town",
+   "settlement > city",
+   "settlement > capital",
+   "dungeon",
+   "biome",
+   "biome > water",
+   "biome > water > deep water",
+   "biome > water > shallow water",
+   "biome > grassland",
+   "biome > meadow",
+   "biome > forest",
+   "biome > jungle",
+   "biome > hills",
+   "biome > mountain",
+   "biome > snow",
+   "biome > desert",
+   "biome > swamp",
+   "biome > tundra",
+   "biome > beach",
+   "biome > lava",
+   "biome > coral reef",
+   "biome > mudflats",
+   "biome > savanna",
+   "biome > farmland",
+   "biome > taiga",
+   "biome > glacier",
+   "biome > badlands",
+   "biome > blighted land",
+   "biome > high peaks",
+   "biome > chasm",
+   "underground",
+   "underground > cavern",
+   "underground > upper ledge",
+   "underground > rubble",
+   "underground > old mine",
+   "underground > stalagmite forest",
+   "underground > fungal grove",
+   "underground > crystal grotto",
+   "underground > ice cave",
+   "underground > salt cavern",
+   "underground > flooded passage",
+   "underground > mineral pools",
+   "underground > foul air",
+   "underground > webbed tunnels",
+   "underground > solid rock",
+   "hazardous",
+   "faction",
+   "faction > Church of Moradin",
+   "faction > Cult of Kurtulmak",
+   "faction > Primordial Conclave",
+   "coast",
+   "landmark",
+   "landmark > city",
+   "landmark > village",
+   "landmark > castle",
+   "landmark > frontier outpost",
+   "landmark > camp",
+   "landmark > igloo",
+   "landmark > inn",
+   "landmark > trading post",
+   "landmark > harbor",
+   "landmark > lighthouse",
+   "landmark > windmill",
+   "landmark > signpost",
+   "landmark > temple",
+   "landmark > ziggurat",
+   "landmark > pyramid",
+   "landmark > colossal statue",
+   "landmark > beacon",
+   "landmark > stone circle",
+   "landmark > volcano",
+   "landmark > waterfall",
+   "landmark > geyser",
+   "landmark > crater",
+   "landmark > whirlpool",
+   "landmark > oasis",
+   "landmark > blank signpost",
+   "landmark > evil tower",
+   "landmark > monster",
+   "landmark > battlefield",
+   "landmark > shipwreck",
+   "landmark > ruins",
+   "landmark > graveyard",
+   "landmark > dungeon",
+   "landmark > cave",
+   "landmark > crystal outcrop",
+   "landmark > rune stone 1",
+   "landmark > rune stone 2",
+   "landmark > rune stone 3"
+  ]
+ }
+}

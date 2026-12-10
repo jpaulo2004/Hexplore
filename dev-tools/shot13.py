@@ -326,7 +326,7 @@ def old_erase_row(width):
     from PIL import Image
     tmp = tempfile.mkdtemp(prefix="shot13-old-")
     os.environ["HEXMAP_USER_DATA"] = os.path.join(tmp, "user_data")
-    from hexmap.ui import app as app_module
+    from hexmap.legacy_ui import app as app_module
     root = tk.Tk()
     root.geometry(f"{width}x800+0+0")
     app = app_module.HexMapApp(root)

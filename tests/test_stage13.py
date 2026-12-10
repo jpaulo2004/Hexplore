@@ -200,13 +200,13 @@ class Step1300BandEndsTest(unittest.TestCase):
                                        2 / math.sin(math.radians(60)), places=6)
 
     def test_every_caller_passes_bands_straight_to_band_shapes(self):
-        """The old screen's renderer, Showcase and export, the Elevation Shading
-        window's preview and the new screen's looks get the ends by themselves: each
-        hands `shadows.bands`' answer to `band_shapes` as it is."""
+        """Export and the new screen's looks get the ends by themselves: each hands
+        `shadows.bands`' answer to `band_shapes` as it is. (14.00: the old screen's
+        renderer and Elevation Shading window, frozen, are no longer checked.)"""
         import os
         import re
         root = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "hexmap")
-        for name in ("render.py", "export.py", "looks.py", os.path.join("ui", "shading_panel.py")):
+        for name in ("export.py", "looks.py"):
             with open(os.path.join(root, name), encoding="utf-8") as f:
                 text = f.read()
             self.assertTrue(re.search(r"banded = (self\._bands\[h\] = )?shadows\.bands\(", text), name)
@@ -240,16 +240,6 @@ class Step1301IconToolTest(EngineCase, unittest.TestCase):
         self.assertEqual(first["text"], want)
         del doc
 
-    def test_the_hints_are_the_old_screens(self):
-        from hexmap.ui.map_view import TOOL_HINTS
-        c = self.screen()
-        hints = c.numbered[0]["hints"]
-        for tool, words in TOOL_HINTS.items():
-            if tool == "link":
-                self.assertTrue(hints[tool].startswith(words))
-                self.assertIn("between the clicks: a portal across Levels.", hints[tool])
-            else:
-                self.assertEqual(hints[tool], words)
 
     def test_picking_a_palette_and_an_icon(self):
         c = self.screen()
@@ -488,12 +478,6 @@ class Step1303MoveTest(EngineCase, unittest.TestCase):
         self.assertFalse(r["ok"])
         self.assertEqual(r.get("blocked"), "move")
 
-    def test_the_words_are_the_old_screens(self):
-        from hexmap.ui import move_tool
-        c = self.screen()
-        self.assertEqual(c.numbered[0]["moveIdle"], move_tool.IDLE_TEXT)
-        self.assertEqual(move_tool.MODES["swap"][:2], ("Swap", "#ffb74d"))
-
 
 class Step1302LandmarksTest(unittest.TestCase):
     """13.02: the landmark icons: the three files whole, even-odd fills, the three
@@ -636,7 +620,7 @@ class Step1302LandmarksTest(unittest.TestCase):
         self.assertEqual(patterns.line_width(icon, 5.0), 1.0)   # never under a pixel
 
     def test_the_color_is_its_own(self):
-        from hexmap.render import pattern_color
+        from hexmap.marks import pattern_color
         from hexmap.model import Document, starter_library
         icon = Document(starter_library()).palette_icon("p_landmark_cave").placed_copy()
         self.assertEqual(pattern_color(icon, "#2e7d32"), "#1a1a1a")
@@ -694,31 +678,6 @@ class Step1302OldScreenTest(unittest.TestCase):
         # evil tower's door is cut into its outline, so the middle of the door is clear.
         cx, cy = pic.width // 2, pic.height // 2
         self.assertLess(pic.getpixel((cx, cy + 43))[3], 128)
-
-    def test_canvas_items_without_pillow(self):
-        try:
-            import tkinter as tk
-            root = tk.Tk()
-        except Exception as exc:   # no display
-            self.skipTest(f"needs a display: {exc}")
-        try:
-            from hexmap import pattern_draw
-            canvas = tk.Canvas(root, width=200, height=200)
-            saved = pattern_draw._pillow
-            pattern_draw._pillow = False
-            try:
-                items = pattern_draw.draw_pattern(canvas, self.landmark("p_landmark_cave"),
-                                                  100, 100, 80.0, True, "#1a1a1a", "#e0c27a", ())
-            finally:
-                pattern_draw._pillow = saved
-            self.assertTrue(items)
-            kinds = {canvas.type(i) for i in items}
-            self.assertEqual(kinds, {"line", "polygon"})   # the cave mouth is filled
-            widths = {round(float(canvas.itemcget(i, "width")), 6) for i in items
-                      if canvas.type(i) == "line"}
-            self.assertEqual(widths, {round(0.018 * 80.0, 6)})
-        finally:
-            root.destroy()
 
 
 def a_row(doc, n, skip=1):

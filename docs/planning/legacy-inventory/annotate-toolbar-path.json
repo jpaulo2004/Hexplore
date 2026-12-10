@@ -1,0 +1,146 @@
+{
+ "piece": "annotate-toolbar-path",
+ "note": "",
+ "words": [
+  {
+   "text": "Drag to move it",
+   "kind": "tooltip"
+  },
+  {
+   "text": "Select",
+   "kind": "radio button"
+  },
+  {
+   "text": "Select (1)",
+   "kind": "tooltip"
+  },
+  {
+   "text": "Swatches",
+   "kind": "radio button"
+  },
+  {
+   "text": "Swatch Tool (2)",
+   "kind": "tooltip"
+  },
+  {
+   "text": "Icons",
+   "kind": "radio button"
+  },
+  {
+   "text": "Icon Tool (3)",
+   "kind": "tooltip"
+  },
+  {
+   "text": "Move",
+   "kind": "radio button"
+  },
+  {
+   "text": "Move (4)",
+   "kind": "tooltip"
+  },
+  {
+   "text": "Erase",
+   "kind": "radio button"
+  },
+  {
+   "text": "Erase (Q)",
+   "kind": "tooltip"
+  },
+  {
+   "text": "Routes",
+   "kind": "radio button"
+  },
+  {
+   "text": "Route Tool (W)",
+   "kind": "tooltip"
+  },
+  {
+   "text": "Portals",
+   "kind": "radio button"
+  },
+  {
+   "text": "Portal Tool (E)",
+   "kind": "tooltip"
+  },
+  {
+   "text": "Undo",
+   "kind": "button"
+  },
+  {
+   "text": "Undo (Ctrl+Z)",
+   "kind": "tooltip"
+  },
+  {
+   "text": "Redo",
+   "kind": "button"
+  },
+  {
+   "text": "Redo (Ctrl+Y)",
+   "kind": "tooltip"
+  },
+  {
+   "text": "Details",
+   "kind": "check box"
+  },
+  {
+   "text": "Show or hide Hex details",
+   "kind": "tooltip"
+  },
+  {
+   "text": "Find",
+   "kind": "button"
+  },
+  {
+   "text": "Search the hexes (Ctrl+F)",
+   "kind": "tooltip"
+  },
+  {
+   "text": "–",
+   "kind": "button"
+  },
+  {
+   "text": "Fold the toolbar to one line",
+   "kind": "tooltip"
+  },
+  {
+   "text": "Overworld Routes",
+   "kind": "field"
+  },
+  {
+   "text": "The route palette the strip shows",
+   "kind": "tooltip"
+  },
+  {
+   "text": "Make a new route style",
+   "kind": "tooltip"
+  },
+  {
+   "text": "Between hexes",
+   "kind": "radio button"
+  },
+  {
+   "text": "The next route runs along the hexes' edges, corner to corner, and gives its tags to the hexes on both sides",
+   "kind": "tooltip"
+  },
+  {
+   "text": "Through hexes",
+   "kind": "radio button"
+  },
+  {
+   "text": "The next route runs through the hexes, center to center, and gives its tags to the hexes it crosses",
+   "kind": "tooltip"
+  },
+  {
+   "text": "Drag to make the toolbar wider (its strip shows more) or narrower",
+   "kind": "tooltip"
+  }
+ ],
+ "menus": {
+  "Overworld Routes": [
+   "Overworld Routes",
+   "Muted Overworld Routes",
+   "Underground Routes",
+   "Muted Underground Routes"
+  ]
+ }
+}

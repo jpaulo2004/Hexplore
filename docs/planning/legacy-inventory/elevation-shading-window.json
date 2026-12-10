@@ -1,0 +1,87 @@
+{
+ "piece": "elevation-shading-window",
+ "note": "",
+ "words": [
+  {
+   "text": "Show elevation shading",
+   "kind": "check box"
+  },
+  {
+   "text": "Drop shadows where the ground drops, on the map, in Showcase and in exports (View > Elevation Shading too)",
+   "kind": "tooltip"
+  },
+  {
+   "text": "Top",
+   "kind": "label"
+  },
+  {
+   "text": "Where the light comes from",
+   "kind": "tooltip"
+  },
+  {
+   "text": "Where the light comes from: click a side, a corner or the middle, or drag the sun there; A and D step it round",
+   "kind": "tooltip"
+  },
+  {
+   "text": "Shadow width",
+   "kind": "label"
+  },
+  {
+   "text": "How wide the shadows are",
+   "kind": "tooltip"
+  },
+  {
+   "text": "Meadow, forest, hills, mountain and high peaks, shaded as these settings shade the map",
+   "kind": "tooltip"
+  },
+  {
+   "text": "Grows with the drop",
+   "kind": "radio button"
+  },
+  {
+   "text": "Shadows widen where the ground drops further",
+   "kind": "tooltip"
+  },
+  {
+   "text": "Same everywhere",
+   "kind": "radio button"
+  },
+  {
+   "text": "Every shadow as wide",
+   "kind": "tooltip"
+  },
+  {
+   "text": "Obstructed View shading?",
+   "kind": "check box"
+  },
+  {
+   "text": "Hexes whose Obstructed View? is Yes (forests and the like) stand half a level higher, so they cast shadows",
+   "kind": "tooltip"
+  },
+  {
+   "text": "Same as elevation",
+   "kind": "radio button"
+  },
+  {
+   "text": "Shadows of Obstructed View? hexes take the light and width above",
+   "kind": "tooltip"
+  },
+  {
+   "text": "Unique",
+   "kind": "radio button"
+  },
+  {
+   "text": "Shadows of Obstructed View? hexes take a light and width of their own",
+   "kind": "tooltip"
+  },
+  {
+   "text": "Close",
+   "kind": "button"
+  },
+  {
+   "text": "Close this window: what you chose is kept",
+   "kind": "tooltip"
+  }
+ ],
+ "menus": {}
+}

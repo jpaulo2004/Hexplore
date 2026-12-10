@@ -1,0 +1,24 @@
+{
+ "piece": "help-window",
+ "note": "",
+ "words": [
+  {
+   "text": "Mouse\n  Left click: use the current tool\n  Left drag: paint / stamp icons / erase (pans with Select)\n  Ctrl+click: add or remove a hex from the selection\n  Ctrl+drag with Select: add every hex the drag passes over\n  Shift+drag: box-select (Ctrl+Shift+drag adds)\n  Double-click: open the hex in a details window\n  Alt+click: see the hex at the next smaller Scale (not with Erase)\n  Right or middle drag: pan\n  Mouse wheel: zoom around the cursor\n  Shift+click with the Swatch Tool: fill the connected area of the same color\n  Shift+wheel with the Swatch Tool: the previous (up) or next (down) swatch\n  Shift+wheel with the Icon Tool: the previous or next icon in its strip\n  Drag the hover window by its header\n  Shift+click with the Icon Tool: remove an icon\n  Drag an icon from the Icon Tool's strip onto the map: place it there\n  Move tool: drag a hex, or the selection, to a new place; when you let go,\n    nothing held moves it, Shift swaps it with the hexes there, Ctrl duplicates\n    it; Esc cancels\n  Route Tool: drag to draw a route in the style picked in its strip (the\n    route palette picked beside it), Between hexes (corner to corner along the\n    edges) or Through hexes (center to center); going back takes the last point\n    off; start on a route's end to extend it, end on another route's end to\n    join them; Shift+wheel: the previous or next style; Esc cancels; the route\n    under the pointer lights up (a quarter of a hex either side counts);\n    right-click a route: Rename..., Change style. Erase deletes routes\n  Portal Tool: click a hex, then another, for a portal between them, Two-way\n    or One-way (from the first to the second), with the marker in its options;\n    a line follows the pointer after the first click; change Level between\n    the clicks for a portal across Levels; Esc cancels\n  An image picked in Layers: drag it to move it, a corner to resize it (Shift\n    keeps its shape), the round knob to turn it (Shift: 15 degree steps); Esc\n    goes back to the Level\n  Crop mode (Crop in Layers, or double-click the picture): drag a black bar\n    to move that side or corner, inside the frame to slide it; Enter, Crop\n    or a click outside the picture keeps the crop, Esc goes back\n  View > Elevation Shading...: click a side, a corner or the middle of a\n    light picker, or drag its sun there; with the picker focused, A and D step\n    the light counterclockwise and clockwise\n  Erase: click erases paint (with the tags and icons its color brings);\n    Ctrl changes nothing\n    Shift+click: the hex's own icons (with the tags they bring)\n    Alt+click on a route: deletes the whole route; Alt+drag: erases the\n      sections of routes it crosses; hexes stay (the route lights up first)\n    Ctrl+Alt+click: paint and icons (name, notes and hand tags stay)\n    Ctrl+Shift+Alt+click: everything, leaving a blank hex (hand tags, name,\n      notes, fields, attachment, Keep and Block, portals), and every route\n      touching it, whole\n\nKeyboard: the Orthodox layout (change keys and layout in Edit > Shortcuts...)\n  Tools\n    1: Select tool\n    2: Swatch Tool\n    3: Icon Tool\n    4: Move tool\n    Q: Erase tool\n    W: Route Tool\n    E: Portal Tool\n  View\n    F: Fit grid to window\n    C: Coordinate labels\n    V: Hex borders\n    Alt+A: Pan left\n    Alt+D: Pan right\n    Alt+W: Pan up\n    Alt+S: Pan down\n    Space: Hold to freeze hover\n  Levels and Scales\n    Z: Level down\n    X: Level up\n    G: Show other Levels\n    B: Back up one Scale\n  Modes\n    F1: Paint mode\n    F2: Annotate mode\n    F3: Showcase mode\n    Tab: Next mode\n    Shift+Tab: Previous mode\n  Find\n    Ctrl+F: Find hexes\n  File\n    Ctrl+S: Save\n    Ctrl+Shift+S: Save as\n    Ctrl+E: Export image\n  Edit\n    Ctrl+Z: Undo\n    Ctrl+Y: Redo\n    Esc: Clear selection (leave Showcase)",
+   "kind": "field",
+   "map": true
+  },
+  {
+   "text": "type here",
+   "kind": "tooltip"
+  },
+  {
+   "text": "Close",
+   "kind": "button"
+  },
+  {
+   "text": "Close this window",
+   "kind": "tooltip"
+  }
+ ],
+ "menus": {}
+}

@@ -1,0 +1,296 @@
+{
+ "piece": "route-palettes-window",
+ "note": "",
+ "words": [
+  {
+   "text": "Fold the description to one line",
+   "kind": "tooltip"
+  },
+  {
+   "text": "The Route Tool's palettes: four built in, then yours.",
+   "kind": "label"
+  },
+  {
+   "text": "Yours are kept for every map; a map carries copies of the route palettes its routes use. Editing a style changes every route drawn with it. Built-in palettes can't change: Duplicate makes a copy, and editing one of their styles offers one.",
+   "kind": "tooltip"
+  },
+  {
+   "text": "Route palettes",
+   "kind": "label"
+  },
+  {
+   "text": "Overworld Routes",
+   "kind": "label"
+  },
+  {
+   "text": "▸ Overworld Routes  (built-in)",
+   "kind": "list"
+  },
+  {
+   "text": "   Muted Overworld Routes  (built-in)",
+   "kind": "list"
+  },
+  {
+   "text": "   Underground Routes  (built-in)",
+   "kind": "list"
+  },
+  {
+   "text": "   Muted Underground Routes  (built-in)",
+   "kind": "list"
+  },
+  {
+   "text": "Double-click a route palette to show it in the Route Tool's strip",
+   "kind": "tooltip"
+  },
+  {
+   "text": "Built-in route palettes can't be changed. Duplicate this one to make your own copy.",
+   "kind": "label"
+  },
+  {
+   "text": "Style",
+   "kind": "heading"
+  },
+  {
+   "text": "Look",
+   "kind": "heading"
+  },
+  {
+   "text": "Runs",
+   "kind": "heading"
+  },
+  {
+   "text": "Tags",
+   "kind": "heading"
+  },
+  {
+   "text": "Routes",
+   "kind": "heading"
+  },
+  {
+   "text": "River",
+   "kind": "list"
+  },
+  {
+   "text": "solid, gently curved, 16%",
+   "kind": "list",
+   "map": true
+  },
+  {
+   "text": "Between hexes",
+   "kind": "list"
+  },
+  {
+   "text": "1",
+   "kind": "list",
+   "map": true
+  },
+  {
+   "text": "Stream",
+   "kind": "list"
+  },
+  {
+   "text": "solid, gently curved, 8%",
+   "kind": "list",
+   "map": true
+  },
+  {
+   "text": "Between hexes",
+   "kind": "list"
+  },
+  {
+   "text": "Road",
+   "kind": "list"
+  },
+  {
+   "text": "solid, straight, 12%, border",
+   "kind": "list",
+   "map": true
+  },
+  {
+   "text": "Between hexes",
+   "kind": "list"
+  },
+  {
+   "text": "1",
+   "kind": "list",
+   "map": true
+  },
+  {
+   "text": "Trail",
+   "kind": "list"
+  },
+  {
+   "text": "dashed, straight, 6%",
+   "kind": "list",
+   "map": true
+  },
+  {
+   "text": "Between hexes",
+   "kind": "list"
+  },
+  {
+   "text": "Canal",
+   "kind": "list"
+  },
+  {
+   "text": "solid, straight, 10%",
+   "kind": "list",
+   "map": true
+  },
+  {
+   "text": "Between hexes",
+   "kind": "list"
+  },
+  {
+   "text": "Sea route",
+   "kind": "list"
+  },
+  {
+   "text": "dashed, gently curved, 5%",
+   "kind": "list",
+   "map": true
+  },
+  {
+   "text": "Through hexes",
+   "kind": "list"
+  },
+  {
+   "text": "Wall",
+   "kind": "list"
+  },
+  {
+   "text": "solid, straight, 18%, border",
+   "kind": "list",
+   "map": true
+  },
+  {
+   "text": "Between hexes",
+   "kind": "list"
+  },
+  {
+   "text": "Double-click a style to edit it",
+   "kind": "tooltip"
+  },
+  {
+   "text": "Use",
+   "kind": "button"
+  },
+  {
+   "text": "Show the chosen route palette in the Route Tool's strip",
+   "kind": "tooltip"
+  },
+  {
+   "text": "New...",
+   "kind": "button"
+  },
+  {
+   "text": "Make an empty route palette of your own",
+   "kind": "tooltip"
+  },
+  {
+   "text": "Duplicate",
+   "kind": "button"
+  },
+  {
+   "text": "Make an editable copy of the chosen palette",
+   "kind": "tooltip"
+  },
+  {
+   "text": "Rename...",
+   "kind": "button"
+  },
+  {
+   "text": "Rename the chosen palette",
+   "kind": "tooltip"
+  },
+  {
+   "text": "Up",
+   "kind": "button"
+  },
+  {
+   "text": "Move the chosen palette up the list",
+   "kind": "tooltip"
+  },
+  {
+   "text": "Down",
+   "kind": "button"
+  },
+  {
+   "text": "Move the chosen palette down the list",
+   "kind": "tooltip"
+  },
+  {
+   "text": "Delete",
+   "kind": "button"
+  },
+  {
+   "text": "Delete the chosen palette",
+   "kind": "tooltip"
+  },
+  {
+   "text": "Keep in my route palettes",
+   "kind": "button"
+  },
+  {
+   "text": "This palette came with the map: keep it among yours, for every map",
+   "kind": "tooltip"
+  },
+  {
+   "text": "New style...",
+   "kind": "button"
+  },
+  {
+   "text": "Make a new route style at the end of this palette",
+   "kind": "tooltip"
+  },
+  {
+   "text": "Edit...",
+   "kind": "button"
+  },
+  {
+   "text": "Edit the chosen style (a built-in one offers a copy)",
+   "kind": "tooltip"
+  },
+  {
+   "text": "Rename...",
+   "kind": "button"
+  },
+  {
+   "text": "Rename the chosen style",
+   "kind": "tooltip"
+  },
+  {
+   "text": "Remove",
+   "kind": "button"
+  },
+  {
+   "text": "Delete the chosen style",
+   "kind": "tooltip"
+  },
+  {
+   "text": "Up",
+   "kind": "button"
+  },
+  {
+   "text": "Move the chosen style left in the strip",
+   "kind": "tooltip"
+  },
+  {
+   "text": "Down",
+   "kind": "button"
+  },
+  {
+   "text": "Move the chosen style right in the strip",
+   "kind": "tooltip"
+  },
+  {
+   "text": "Close",
+   "kind": "button"
+  },
+  {
+   "text": "Close this window (Esc)",
+   "kind": "tooltip"
+  }
+ ],
+ "menus": {}
+}

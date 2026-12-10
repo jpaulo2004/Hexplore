@@ -1,0 +1,215 @@
+{
+ "piece": "export-window",
+ "note": "",
+ "words": [
+  {
+   "text": "Fold the description to one line",
+   "kind": "tooltip"
+  },
+  {
+   "text": "Exports Surface, the Base Scale, whole.",
+   "kind": "label"
+  },
+  {
+   "text": "Format",
+   "kind": "label"
+  },
+  {
+   "text": "PNG",
+   "kind": "radio button"
+  },
+  {
+   "text": "Choose “PNG”",
+   "kind": "tooltip"
+  },
+  {
+   "text": "JPEG",
+   "kind": "radio button"
+  },
+  {
+   "text": "Choose “JPEG”",
+   "kind": "tooltip"
+  },
+  {
+   "text": "Quality",
+   "kind": "label"
+  },
+  {
+   "text": "90",
+   "kind": "field",
+   "map": true
+  },
+  {
+   "text": "Quality: type a number, or click the arrows",
+   "kind": "tooltip"
+  },
+  {
+   "text": "Area",
+   "kind": "label"
+  },
+  {
+   "text": "The whole map",
+   "kind": "radio button"
+  },
+  {
+   "text": "Choose “The whole map”",
+   "kind": "tooltip"
+  },
+  {
+   "text": "The visible area",
+   "kind": "radio button"
+  },
+  {
+   "text": "Choose “The visible area”",
+   "kind": "tooltip"
+  },
+  {
+   "text": "Levels",
+   "kind": "label"
+  },
+  {
+   "text": "As shown",
+   "kind": "radio button"
+  },
+  {
+   "text": "Choose “As shown”",
+   "kind": "tooltip"
+  },
+  {
+   "text": "This Level only",
+   "kind": "radio button"
+  },
+  {
+   "text": "Choose “This Level only”",
+   "kind": "tooltip"
+  },
+  {
+   "text": "Show",
+   "kind": "label"
+  },
+  {
+   "text": "Hex borders",
+   "kind": "check box"
+  },
+  {
+   "text": "“Hex borders”: tick to turn it on, untick to turn it off",
+   "kind": "tooltip"
+  },
+  {
+   "text": "Coordinate labels",
+   "kind": "check box"
+  },
+  {
+   "text": "“Coordinate labels”: tick to turn it on, untick to turn it off",
+   "kind": "tooltip"
+  },
+  {
+   "text": "Icons",
+   "kind": "check box"
+  },
+  {
+   "text": "“Icons”: tick to turn it on, untick to turn it off",
+   "kind": "tooltip"
+  },
+  {
+   "text": "Portal markers",
+   "kind": "check box"
+  },
+  {
+   "text": "“Portal markers”: tick to turn it on, untick to turn it off",
+   "kind": "tooltip"
+  },
+  {
+   "text": "Elevation shading",
+   "kind": "check box"
+  },
+  {
+   "text": "“Elevation shading”: tick to turn it on, untick to turn it off",
+   "kind": "tooltip"
+  },
+  {
+   "text": "Routes from other Levels",
+   "kind": "check box"
+  },
+  {
+   "text": "“Routes from other Levels”: tick to turn it on, untick to turn it off",
+   "kind": "tooltip"
+  },
+  {
+   "text": "Portals from other Levels",
+   "kind": "check box"
+  },
+  {
+   "text": "“Portals from other Levels”: tick to turn it on, untick to turn it off",
+   "kind": "tooltip"
+  },
+  {
+   "text": "Image size",
+   "kind": "label"
+  },
+  {
+   "text": "Hex size",
+   "kind": "radio button"
+  },
+  {
+   "text": "Choose “Hex size”",
+   "kind": "tooltip"
+  },
+  {
+   "text": "30",
+   "kind": "field",
+   "map": true
+  },
+  {
+   "text": "px: type a number, or click the arrows",
+   "kind": "tooltip"
+  },
+  {
+   "text": "px",
+   "kind": "label"
+  },
+  {
+   "text": "Image width",
+   "kind": "radio button"
+  },
+  {
+   "text": "Choose “Image width”",
+   "kind": "tooltip"
+  },
+  {
+   "text": "2000",
+   "kind": "field",
+   "map": true
+  },
+  {
+   "text": "px: type a number, or click the arrows",
+   "kind": "tooltip"
+  },
+  {
+   "text": "px",
+   "kind": "label"
+  },
+  {
+   "text": "The image will be 697 × 468 pixels.",
+   "kind": "label",
+   "map": true
+  },
+  {
+   "text": "Export...",
+   "kind": "button"
+  },
+  {
+   "text": "Write it to a file",
+   "kind": "tooltip"
+  },
+  {
+   "text": "Cancel",
+   "kind": "button"
+  },
+  {
+   "text": "Close without changing anything",
+   "kind": "tooltip"
+  }
+ ],
+ "menus": {}
+}

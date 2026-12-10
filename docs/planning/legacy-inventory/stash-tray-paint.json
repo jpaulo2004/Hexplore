@@ -1,0 +1,11 @@
+{
+ "piece": "stash-tray-paint",
+ "note": "",
+ "words": [
+  {
+   "text": "Grid (stashed): click to bring it back",
+   "kind": "tooltip"
+  }
+ ],
+ "menus": {}
+}

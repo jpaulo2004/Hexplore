@@ -1,5 +1,5 @@
-// Tooltips (12.10): on every control, as the old screen's (ui/widgets.Tooltip and
-// ui/tips.py): shown when the pointer rests on the control for 0.6 s, under it, in the
+// Tooltips (12.10): on every control, as the old screen's (legacy_ui/widgets.Tooltip and
+// legacy_ui/tips.py): shown when the pointer rests on the control for 0.6 s, under it, in the
 // theme's field color with a border, kept inside the window (flipped above the control
 // near the bottom, moved in from the sides, wrapped when wider than the window), and
 // gone when the pointer leaves or presses. A text may be a function, worked out when it

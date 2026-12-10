@@ -1,0 +1,90 @@
+{
+ "piece": "section-find",
+ "note": "",
+ "words": [
+  {
+   "text": "Click to fold or unfold it; drag it up or down to move it",
+   "kind": "tooltip"
+  },
+  {
+   "text": "FIND",
+   "kind": "label"
+  },
+  {
+   "text": "Click to fold or unfold it; drag it up or down to move it",
+   "kind": "tooltip"
+  },
+  {
+   "text": "Pop out: its own window, floating over the map or anywhere else; closing it puts it back here",
+   "kind": "tooltip"
+  },
+  {
+   "text": "Stash: hide it, with a button at the top of the left panel to bring it back",
+   "kind": "tooltip"
+  },
+  {
+   "text": "Search names, tags, notes and field values",
+   "kind": "label"
+  },
+  {
+   "text": "Type to search the hexes (Ctrl+F)",
+   "kind": "tooltip"
+  },
+  {
+   "text": "Hexes with any of these tags",
+   "kind": "label"
+  },
+  {
+   "text": "settlement",
+   "kind": "list",
+   "map": true
+  },
+  {
+   "text": "settlement > city",
+   "kind": "list"
+  },
+  {
+   "text": "biome",
+   "kind": "list",
+   "map": true
+  },
+  {
+   "text": "biome > water",
+   "kind": "list"
+  },
+  {
+   "text": "biome > water > deep water",
+   "kind": "list"
+  },
+  {
+   "text": "ruins",
+   "kind": "list",
+   "map": true
+  },
+  {
+   "text": "Dim others",
+   "kind": "check box"
+  },
+  {
+   "text": "Dim the hexes not found",
+   "kind": "tooltip"
+  },
+  {
+   "text": "Highlight",
+   "kind": "check box"
+  },
+  {
+   "text": "Outline the hexes found on the map",
+   "kind": "tooltip"
+  },
+  {
+   "text": "Clear",
+   "kind": "button"
+  },
+  {
+   "text": "Clear the search",
+   "kind": "tooltip"
+  }
+ ],
+ "menus": {}
+}

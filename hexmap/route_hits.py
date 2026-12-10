@@ -1,7 +1,7 @@
 """The Route Tool's geometry (9.13, 10.08, 10.09), without tkinter: where the pointer
 snaps (a hex, or its nearest corner), the steps of a fast drag, a route's end at a point,
 and which route (or which steps of routes) the pointer is on, within the click zone.
-Moved from ui/path_tool.py in 13.04, so the engine (door_tools) hit-tests and draws for
+Moved from legacy_ui/path_tool.py in 13.04, so the engine (door_tools) hit-tests and draws for
 the new screen with the old screen's own code.
 
 `view` is the old screen's MapView, or anything with the same few attributes: `size`
