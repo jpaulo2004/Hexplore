@@ -522,5 +522,70 @@ class Step1405TagsTest(EngineCase, unittest.TestCase):
         self.assertEqual((r["ok"], r["error"]), (False, "This feature needs Pillow."))
 
 
+class Step1406IconsTest(EngineCase, unittest.TestCase):
+    """14.06: the Icons section and Link icon to tag, worked out and run by the engine."""
+
+    def setUp(self):
+        super().setUp()
+        self.hs = self.on_engine(lambda e: inventory_map(e.doc))
+        self.c = self.screen(hello=False)
+        self.snap = self.c.hello()
+        self.ruins = self.on_engine(lambda e: next(t for t in e.doc.walk() if e.doc.tags[t].name == "ruins"))
+
+    def ask(self, op, args=None):
+        r = self.c.request(op, args or {})
+        self.assertTrue(r["ok"], (op, r))
+        return r.get("value")
+
+    def test_the_section_and_the_menu_as_today(self):
+        strip = self.snap["iconStrip"]
+        self.assertEqual(strip["stampText"], "Star")
+        self.assertEqual(strip["about"][0], "Pick icons in the Icon Tool's strip, or drag one onto the map.")
+        today = json.loads(read("docs", "planning", "legacy-inventory", "section-icons.json"))["menus"]
+        m = self.ask("icons.link_menu")
+        self.assertEqual([m["stamp"]["label"]] + [p["name"] for p in m["palettes"]],
+                         today["Link icon to tag"])
+        self.assertTrue(m["defs"])   # the pictures' shapes come with it
+        self.assertEqual(m["palettes"][0]["items"][0]["label"][-3:], "...")
+
+    def test_the_window_as_today(self):
+        today = json.loads(read("docs", "planning", "legacy-inventory",
+                                "link-icon-to-tag-window.json"))["words"]
+        w = self.ask("icons.link_window", {"icon": self.snap["iconStrip"]["stamp"]})
+        self.assertEqual(w["head"], today[0]["text"])
+        self.assertEqual(w["note"], today[-5]["text"])
+        self.assertEqual((w["title"], w["tags"]), ("Link icon to tag", []))
+
+    def test_a_built_in_icon_is_copied_and_the_hexes_asked_about(self):
+        star = self.snap["iconStrip"]["stamp"]
+        got = self.ask("icons.link", {"icon": star, "tags": [self.ruins]})
+        self.assertEqual(got["question"]["text"], "Also add “ruins” to the 2 hexes that already have this "
+                         "icon?\n\nYes links them to this icon, so they get all its tags. You can undo this.")
+        self.assertFalse(self.on_engine(lambda e: any(p.name == "Shapes (copy)" for p in e.doc.icon_palettes)))
+        before = self.on_engine(lambda e: len(e.doc.history.undo_stack))
+        copy = self.ask("icons.link", {"icon": star, "tags": [self.ruins], "link": True})["icon"]
+        self.assertEqual(self.on_engine(lambda e: len(e.doc.history.undo_stack)), before + 2)   # as today
+        self.assertEqual(self.on_engine(lambda e: (e.doc.palette_of_icon(copy).name,
+                                                   e.doc.palette_icon(copy).carried_tags)),
+                         ("Shapes (copy)", [self.ruins]))
+        # The Icon Tool held the built-in star: it holds the copy's now.
+        self.assertEqual(self.on_engine(lambda e: e.screens[self.c.screen].stamp_icon), copy)
+        self.assertEqual(self.on_engine(lambda e: len(e.doc.unlinked_icons(copy))), 0)
+        # Ticking nothing on a built-in icon changes nothing.
+        self.assertIsNone(self.ask("icons.link", {"icon": star, "tags": []}))
+
+    def test_no_keeps_the_hexes_as_they_are(self):
+        star = self.snap["iconStrip"]["stamp"]
+        copy = self.ask("icons.link", {"icon": star, "tags": [self.ruins], "link": False})["icon"]
+        self.assertEqual(self.on_engine(lambda e: len(e.doc.unlinked_icons(copy))), 2)
+
+    def test_showcase_refuses_it(self):
+        from hexmap.modes import SHOWCASE
+        self.on_engine(lambda e: setattr(e.screens[self.c.screen], "mode", SHOWCASE))
+        r = self.c.request("icons.link_window", {"icon": self.snap["iconStrip"]["stamp"]})
+        self.assertFalse(r["ok"])
+        self.assertTrue(r["error"])
+
+
 if __name__ == "__main__":
     unittest.main()

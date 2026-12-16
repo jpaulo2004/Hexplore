@@ -77,25 +77,43 @@ def icon_strip_of(engine, screen):
     ("bg") with its marks in `color`."""
     doc = engine.doc
     pal = doc.icon_palette(doc.active_icon_palette)
-    items = []
-    for icon in (pal.icons if pal else ()):
-        shown = icon.copy()
-        shown.x = shown.y = 0.0
-        item = {"id": icon.id, "name": icon.name or icon.label(), "text": icon_text(doc, icon),
-                "keeps": bool(icon.keeps_position)}
-        if icon.shape == PATTERN:
-            shown.scale = 1.0
-            bg = patterns.swatch_color(icon.pattern)
-            item["kind"] = "pattern"
-            item["bg"] = bg
-            item["color"] = icon.fill or patterns.mark_color(bg, icon.side)
-        else:
-            shown.scale = min(shown.scale, 1.2)
-            item["kind"] = "icon"
-        item["ref"] = screen.icons.ref(shown, True)
-        items.append(item)
+    items = [icon_item(engine, screen, icon) for icon in (pal.icons if pal else ())]
+    stamp = doc.palette_icon(stamp_of(engine, screen))
+    text = (stamp.name or stamp.label()) if stamp is not None else "none"
+    if stamp is not None and stamp.keeps_position:
+        text += " (keeps its position)"
     return {"palettes": [[p.id, p.name] for p in doc.all_icon_palettes()],
-            "active": pal.id if pal else None, "items": items, "stamp": stamp_of(engine, screen)}
+            "active": pal.id if pal else None, "items": items, "stamp": stamp_of(engine, screen),
+            "stampText": text, "about": ICONS_ABOUT}
+
+
+# The Icons section's description (icon_panel.IconPanel, 14.06): [text, the longer part].
+ICONS_ABOUT = ["Pick icons in the Icon Tool's strip, or drag one onto the map.",
+               "Make your own with the strip's + or in Edit > Icon Palettes.... Click or drag "
+               "across hexes to stamp; Shift+click removes. An icon dragged from the strip goes "
+               "exactly where you drop it. An icon's tags go to every hex with that icon."]
+
+
+def icon_item(engine, screen, icon):
+    """A palette icon as a chip shows it (the strip, Link icon to tag's menu and window):
+    at the hex's centre, at most 1.2 times its size (icon_strip.draw_icon_thumb); a
+    pattern icon fills a hex of its swatch's color ("bg") with its marks in `color`."""
+    doc = engine.doc
+    shown = icon.copy()
+    shown.x = shown.y = 0.0
+    item = {"id": icon.id, "name": icon.name or icon.label(), "text": icon_text(doc, icon),
+            "keeps": bool(icon.keeps_position)}
+    if icon.shape == PATTERN:
+        shown.scale = 1.0
+        bg = patterns.swatch_color(icon.pattern)
+        item["kind"] = "pattern"
+        item["bg"] = bg
+        item["color"] = icon.fill or patterns.mark_color(bg, icon.side)
+    else:
+        shown.scale = min(shown.scale, 1.2)
+        item["kind"] = "icon"
+    item["ref"] = screen.icons.ref(shown, True)
+    return item
 
 
 def op_icon_palette(engine, screen, args):

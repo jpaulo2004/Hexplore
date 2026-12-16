@@ -762,7 +762,9 @@ export class TagTree {
     this.piece = piece;
     this.opts = opts;
     this.manager = !!opts.manager;
-    this.opened = null;   // tag ids whose branch is open; at first, the top level's
+    // The tag ids whose branch is open: at first the top level's in the manager (TagPanel),
+    // none in a checklist (TagChecklist.rebuild).
+    this.opened = this.manager ? null : new Set();
     this.chosen = null;
     const tree = this.el = el("div", "hx-tag-tree" + (this.manager ? " hx-tag-manager" : " hx-tag-checks"));
     if (this.manager) {
@@ -834,6 +836,7 @@ export class TagTree {
 
   // Open the branches above `tid`, so its row shows (TagChecklist.open_to).
   openTo(tid) {
+    this.shownRows();   // the first opened branches, if not yet
     const rows = this.piece.byId;
     let r = rows.get(tid);
     while (r && r.parent) {

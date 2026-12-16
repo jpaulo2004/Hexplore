@@ -170,6 +170,24 @@ only in some methods keeps the others in place). 189 tests:
   doesn't read), the windows' titles (in the title bar today) and the Advanced fold's
   tooltip.
 
+## 14.06 Icons, with Link icon to tag
+
+- The section (`hexmap/screen/iconsection.js`): the Icon Tool's icon and its keys come with
+  the Icon Tool's strip (`door_tools.icon_strip_of` now also gives `stampText` and the
+  description; its chips' item is `icon_item`, shared with the menu). **Stamp at the hex
+  center** is the Icon Tool's (`iconTool.center`): off, a stroke begins with where the press
+  was (`at`, in hex radii), and stamps that one hex, as today.
+- Link icon to tag (`hexmap/door_icons.py`): `icons.link_menu` (the Icon Tool's icon, then
+  each icon palette's icons, with their shapes for the pictures), `icons.link_window` (its
+  words; refused where the mode doesn't let icon palettes change, before it opens) and
+  `icons.link` (a built-in palette copied first as "Shapes (copy)", reused when there,
+  the Icon Tool moving to the copy's icon when it held the built-in one; today's question
+  about the hexes that already have the icon comes back as `{"question"}`, and Yes or No
+  goes with the answer). Menus can show a picture beside an item's name (`picture`).
+- The window's checklist is the tag piece's `TagPicker` with its buttons (14.05): a tag
+  made there starts ticked, and the line "New tags are made in Hex details or the Tags
+  section." is gone.
+
 ## Choices you might notice
 
 - **14.00:** the old screen is named "LEGACY Hexplore" in its window title.
@@ -197,3 +215,7 @@ only in some methods keeps the others in place). 189 tests:
   status bar (today's offers to install it; installing Pillow from the new screen isn't
   built yet).
 - **14.05:** the tag window scrolls when it is taller than the app window.
+
+- **14.06:** **Stamp at the hex center** starts ticked each time the app starts, as today
+  (it isn't kept). In Link icon to tag's menu, a palette with more icons than the window
+  can show scrolls.

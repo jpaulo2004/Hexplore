@@ -724,5 +724,99 @@ class Step1405TagsTest(ScreenCase):
         self.assertFalse(self.on_engine(lambda e: shrine in e.doc.tags))
 
 
+CHECKLIST_BUTTONS = {
+    t: "the tag piece's buttons beside every checklist (notes-after-stage-11 section 9)"
+    for t in ("New...", "New top-level tag", "Child...", "New child tag under the chosen tag",
+              "Rename...", "Rename the chosen tag", "Edit...",
+              "Edit the chosen tag (name, fields, Advanced)", "Move...",
+              "Change the chosen tag's parent", "Delete...", "Delete the chosen tag")}
+
+
+@unittest.skipIf(CHROME is None, NO_CHROME)
+class Step1406IconsTest(ScreenCase):
+    """14.06: the Icons section, Stamp at the hex center and Link icon to tag."""
+
+    def prepare(self, engine):
+        self.hs = inventory_map(engine.doc)
+
+    def setUp(self):
+        super().setUp()
+        p = self.page
+        p.eval("(hexplore.frame.showLeft(true), true)")
+        p.settle()
+
+    def button(self, text):
+        Step1405TagsTest.button(self, text)
+
+    def test_icons_words_as_today(self):
+        as_today(self.page, "section-icons", "[data-section='Icons']", differs=HEADER_LATER)
+
+    def test_the_menu_as_today(self):
+        p = self.page
+        with open(os.path.join(stage12_helpers.INVENTORY, "section-icons.json"), encoding="utf-8") as f:
+            today = json.load(f)["menus"]["Link icon to tag"]
+        p.eval("(document.querySelector('.hx-link-icon').scrollIntoView({block: 'center'}), true)")
+        p.settle()
+        p.click_element(".hx-link-icon")
+        p.wait("hexplore.frame.menubar.open.length > 0")
+        got = p.eval("hexplore.frame.menubar.open[0].rows.map(r => r.querySelector('.hx-menu-label').textContent)")
+        self.assertEqual(got, today)
+        self.assertEqual(p.eval("hexplore.frame.menubar.open[0].rows[0].querySelectorAll('.hx-menu-picture canvas').length"), 1)
+        p.key("Escape")
+
+    def test_the_window_as_today_and_a_new_tag_starts_ticked(self):
+        p = self.page
+        star = p.eval("hexplore.iconTool.strip.stamp")
+        p.eval(f"(window.__got = undefined, hexplore.iconsSection.linkIcon('{star}').then(v => {{ window.__got = v; }}), true)")
+        p.wait("!!document.querySelector('.hx-link-dialog .hx-tag-row')")
+        p.settle()
+        differs = dict(CHECKLIST_BUTTONS)
+        differs.update({
+            "Link icon to tag": "the window's title (in its title bar today)",
+            "New tags are made in Hex details or the Tags section.":
+                "the checklist's line goes, with nothing in its place (section 9)",
+            "Fold the description to one line": "one description now, where there were two"})
+        as_today(p, "link-icon-to-tag-window", ".hx-link-dialog", differs=differs)
+        # New... there: the tag starts ticked.
+        p.eval("([...document.querySelectorAll('.hx-link-dialog .hx-tag-buttons button')][0].click(), true)")
+        p.wait("!!document.querySelector('.hx-tag-dialog')")
+        p.eval("(document.querySelector('.hx-tag-name-box').value = 'star-marked', true)")
+        self.button("Create tag")
+        p.wait("(document.querySelector('.hx-shade:last-child .hx-dialog-title') || {}).textContent === \"This tag won't show on the map\"")
+        self.button("OK")
+        p.wait("document.querySelectorAll('.hx-shade').length === 1")
+        tid = p.eval("hexplore.tagPiece.rows().find(r => r.name === 'star-marked').id")
+        self.assertTrue(p.eval(f"!!document.querySelector(\".hx-link-dialog .hx-tag-row[data-id='{tid}'] [data-icon='check-on']\")"))
+        # OK: Shapes is built in, so a copy gets the tag; the hexes with a star are asked about.
+        self.button("OK")
+        p.wait("(document.querySelector('.hx-shade:last-child .hx-dialog-title') || {}).textContent === 'Icon tags'")
+        self.button("No")
+        p.wait("window.__got !== undefined")
+        copy = p.eval("window.__got.icon")
+        self.assertEqual(self.on_engine(lambda e: (e.doc.palette_of_icon(copy).name,
+                                                   e.doc.palette_icon(copy).carried_tags)),
+                         ("Shapes (copy)", [tid]))
+        p.wait(f"hexplore.iconTool.strip.stamp === '{copy}'")
+
+    def test_stamp_where_you_click(self):
+        p = self.page
+        p.eval("(document.querySelector(\"[data-section='Icons'] .hx-check\").scrollIntoView({block: 'center'}), true)")
+        p.settle()
+        p.click_element("[data-section='Icons'] .hx-check")
+        self.assertFalse(p.eval("hexplore.iconTool.center"))
+        self.assertEqual(p.eval("hexplore.iconsSection.center.el.getAttribute('aria-checked')"), "false")
+        p.eval("hexplore.frame.setTool('stamp')")
+        h = list(self.hs[20])
+        x, y = p.eval(f"hexplore.map.centerOf({h[0]}, {h[1]})")
+        size = p.eval("hexplore.map.size")
+        n = self.on_engine(lambda e: len(e.doc.cells[tuple(h)].icons))
+        p.click(x + size * 0.3, y + size * 0.2)
+        p.settle()
+        icons = self.on_engine(lambda e: [(round(i.x, 2), round(i.y, 2)) for i in e.doc.cells[tuple(h)].icons])
+        self.assertEqual(len(icons), n + 1)
+        self.assertAlmostEqual(icons[-1][0], 0.3, delta=0.05)
+        self.assertAlmostEqual(icons[-1][1], 0.2, delta=0.05)
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -43,7 +43,7 @@ from .modes import PAINT, allows, blocked_message
 from .photos import AIR, VOID
 from .sheets import sheet_key
 from .visibility import THE_DM, sight_for
-from . import door_find, door_images, door_layers, door_tags, door_tools
+from . import door_find, door_icons, door_images, door_layers, door_tags, door_tools
 
 LOG_KEEP = 2000            # numbered messages kept per screen for catching up
 CLOSE_WAIT = 0.8           # seconds after a page's goodbye before its window counts as closed
@@ -1642,6 +1642,7 @@ OPS = {
     **door_tools.OPS,
     **door_layers.OPS,   # the left panel's Layers and Scales (14.03)
     **door_tags.OPS,     # Tags, Tag priority and the tag windows (14.05)
+    **door_icons.OPS,    # the Icons section's Link icon to tag (14.06)
     # Gemini's pieces (Stage 14b): Find, and image layers' handles and crop mode.
     **door_find.OPS,
     **door_images.OPS,

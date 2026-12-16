@@ -32,6 +32,7 @@ import * as imageHandles from "./imagehandles.js";
 import { LayersSection, ScalesSection } from "./layers.js";
 import { ViewSection, GridSection } from "./viewgrid.js";
 import { TagPiece, TagsSection, PrioritySection } from "./tags.js";
+import { IconsSection } from "./iconsection.js";
 import { iconsLoading } from "./uiicons.js";
 import { HOVER_OUTLINE } from "./colors.js";
 
@@ -296,7 +297,8 @@ function refreshRange(force = false) {
 }
 // The left panel's sections, for their folds and stashes.
 const sections = () => [overlays, layersSection.section, scalesSection.section,
-  viewSection.section, gridSection.section, tagsSection.section, prioritySection.section,
+  viewSection.section, gridSection.section, iconsSection.section, tagsSection.section,
+  prioritySection.section,
   ...(findSection ? [findSection] : [])];
 function loadPanels(p) {
   if (p) {
@@ -318,6 +320,10 @@ const iconTool = new IconTool({
   ask: (op, args) => ask(op, args),
   themeId: () => (theme ? theme.id : ""), note: (t) => note(t), mods, accent,
 });
+// The left panel's Icons section (14.06): the Icon Tool's icon, Stamp at the hex center,
+// and Link icon to tag with the tag piece's checklist.
+const iconsSection = new IconsSection({ frame, settings: () => settings, ask: (op, args) => ask(op, args),
+  iconTool, iconLayer: icons, tagPiece, keyLabel: (cid) => keys.label(cid) });
 const moveTool = new MoveTool({
   frame, link, map, ask: (op, args) => ask(op, args), note: (t) => note(t), mods, accent,
   emptyColor: () => (theme && theme.empty) || "#262b35",
@@ -422,6 +428,7 @@ link.on("snapshot", (m) => {
   swatches.load(m.strip, m.paint || null);
   iconTool.chips.clear();
   iconTool.load(m.iconStrip);
+  iconsSection.load(m.iconStrip);
   frame.setHints(m.hints);
   moveTool.setIdle(m.moveIdle);
   routeTool.chips.clear();
@@ -461,6 +468,7 @@ link.on("change", (m) => {
     map.marksChanged();   // the hover outline's color
   }
   if (m.iconStrip) iconTool.load(m.iconStrip);
+  if (m.iconStrip || m.settings) iconsSection.load(iconTool.strip);   // its icon, its keys
   if (m.routeStrip) {
     if (m.theme) routeTool.chips.clear();
     routeTool.load(m.routeStrip);
@@ -774,7 +782,7 @@ window.hexplore = {
   link, guard, keys, commands, appWindow, messageBox, map, icons, routes, images, frame, hover,
   select, overlays, swatches, iconTool, moveTool, routeTool, eraseTool, portalTool, card, freeze,
   mods, pieces, layersSection, scalesSection, viewSection, gridSection, tagPiece, tagsSection,
-  prioritySection,
+  prioritySection, iconsSection,
   newMap, openMap, saveMap, quit, clearPaint,
   get mapInfo() { return mapInfo; },
   get lastNote() { return lastNote; },

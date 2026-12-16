@@ -5,7 +5,7 @@
 // moves between the menus; the arrows, Enter and Esc work in it, and keys go to the menu
 // while it is open, not to the map.
 //
-// An item is {label, cid, run, check, radio, enabled, items} or {sep: true} or
+// An item is {label, cid, run, check, radio, enabled, items, picture} or {sep: true} or
 // {heading: "Dark"}. `check` and `radio` are functions saying whether it is on;
 // `items` (an array or a function giving one) makes a submenu.
 
@@ -149,6 +149,11 @@ export class MenuBar {
       const arrow = document.createElement("span");
       arrow.className = "hx-menu-arrow";
       if (item.items) arrow.appendChild(svgMark("sub"));
+      // A picture to the left of its name (an icon in Link icon to tag's menu, 14.06).
+      if (item.picture) {
+        label.classList.add("hx-with-picture");
+        label.prepend(item.picture());
+      }
       row.append(mark, label, key, arrow);
       const index = level.rows.length;
       row.addEventListener("pointerenter", () => {
