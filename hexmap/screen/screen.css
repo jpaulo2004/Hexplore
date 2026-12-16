@@ -544,3 +544,20 @@ body.hx-dragging-icon, body.hx-dragging-icon * { cursor: cell !important; }
 .hx-annotate-only { display: none; }
 .hx-annotate-toolbar .hx-annotate-only { display: inline-flex; }
 .hx-annotate-toolbar .hx-current-icon { display: none; }
+
+/* A floating panel's corner to size it by (a pop-out's, 14.11). */
+.hx-float-corner { position: absolute; right: 0; bottom: 0; width: 14px; height: 14px; display: flex;
+  cursor: nwse-resize; touch-action: none; z-index: 1; }
+.hx-float-corner .hx-icon { width: 14px; height: 14px; }
+
+/* Pop-outs (14.11): a section out of the left panel shows whole, without its own header
+   (the pop-out's names it); Hex details keeps its own scrolling sides. */
+.hx-side-body { position: relative; }
+.hx-section.hx-out > .hx-section-head { display: none; }
+.hx-popout .hx-float-body { flex: 1; min-height: 0; overflow-y: auto; padding: 6px 14px 12px 14px; }
+.hx-popout[data-popout="details"] .hx-float-body { display: flex; flex-direction: column; overflow: hidden;
+  padding: 6px 6px 8px 14px; }
+body.hx-popout-window { display: flex; flex-direction: column; background: var(--hx-panels); }
+.hx-popout-body { flex: 1; min-height: 0; overflow-y: auto; padding: 8px 14px 12px 14px; }
+.hx-popout-body[data-popout="details"] { display: flex; flex-direction: column; overflow: hidden;
+  padding: 8px 6px 8px 14px; }

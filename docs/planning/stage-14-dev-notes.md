@@ -290,6 +290,46 @@ only in some methods keeps the others in place). 189 tests:
 - Word tests: the toolbar for each tool (Erase: its top row and corner; the row is Stage
   13's, checked in its own tests).
 
+## 14.11 Popping out, stashing and reordering panels
+
+- `hexmap/screen/popout.js` (`PopOut`): every left-panel section and Hex details leaves
+  its panel by the pop-out button in its header (`Section.popOut`, the right panel's
+  header). Floating, it is a `Floater` (dragged by its header, kept inside the map, sized
+  by its new corner: `resizable`, its size kept with its place as w and h; Hex details is
+  `tall`, down to the map's bottom until sized). As a separate window it is a window the
+  screen opens (`window.open`) with the page's styles and theme (kept in step), the
+  panel's own element moved in, and the main window's keys, modifier keys, tooltips and
+  menus (`guard.start(win)`, `ModKeys.watch`, `Tips.watch`, `MenuBar.watch`; drags follow
+  the press's own window). Its x, or the separate window's own close button, puts it
+  back where it was. "popouts" keeps the kind and the separate window's geometry
+  ("WxH+X+Y", as Tk's), the old screen's key, which the screen may now set; the screen
+  puts them back at the start (`restorePopouts`; one whose panel is stashed is
+  forgotten).
+- Pop-outs are Paint's: Annotate and Showcase hide them (a separate window closes, and
+  opens again back in Paint). A section stashed while out goes back into the panel
+  first; Hex details stashed while out stays out, hidden.
+- The app window starts Chrome with `--disable-popup-blocking`, so a separate window
+  kept from last time opens at the start too (`app_window.QUIET_FLAGS`, which the test
+  bench uses).
+- One piece for dragging to reorder (`panels.dragReorder`, now with `handle` and
+  `onClick`): the left panel's sections (by their headers; a click folds), Hex details'
+  sections (14.07's own code goes), the Levels and Tag priority. The sections' headers
+  now say "Click to fold or unfold it; drag it up or down to move it", as today's.
+- View > Reset Panel Layout as today: pop-outs back, the stashed panels back and the
+  default stashes again, the sections in the default order and unfolded, every floating
+  panel (Annotate's toolbar and the hover window too) at its default place and size, the
+  side panels' widths, and "The panels are back in their default places." The defaults
+  come from the engine (`layoutDefaults`, `panel_layout.py`).
+- Annotate's toolbar reads its fold and width once the settings come (it is made before
+  they do).
+
+### Tests changed (14.11)
+
+- `test_screen_stage12`: Reset Panel Layout now stashes the default stashes again
+  (`Step1210FloatingTest.test_keys_of_panels_this_screen_hasnt_are_kept`).
+- `test_screen_stage14`: the section headers' and the right panel's words are as today
+  (`HEADER_LATER` is empty now; it is kept by name).
+
 ## Choices you might notice
 
 - **14.00:** the old screen is named "LEGACY Hexplore" in its window title.
@@ -345,3 +385,9 @@ only in some methods keeps the others in place). 189 tests:
   yet either); its Find button shows once Find is built. Its rows are the toolbar's, so
   Select's hint and Move's line have their tooltip (the whole line when it is cut), the
   strips their arrows while they don't fit, and Erase's row is Stage 13's one line.
+- **14.11:** a pop-out that is a separate window is a window of the browser's: its
+  title bar is the system's, and its dialogs (a question, the tag windows) open over the
+  main window, as today's did. The docked hover window stays at the top of the left
+  panel, as in Stages 12 and 13: it doesn't pop out or move among the sections (it floats
+  with its own button). Annotate's floating Hex details doesn't pop out (pop-outs are
+  Paint's).

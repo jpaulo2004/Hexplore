@@ -907,5 +907,28 @@ class Step1410AnnotateToolbarTest(EngineCase, unittest.TestCase):
         self.assertFalse(self.c.request("setting", {"key": "annotate_details", "value": 0})["ok"])
 
 
+
+class Step1411PanelsTest(EngineCase, unittest.TestCase):
+    """14.11: the pop-outs kept under the old screen's key; the layout's defaults sent."""
+
+    def test_pop_outs_and_the_defaults(self):
+        c = self.screen(hello=False)
+        snap = c.hello()
+        from hexmap.panel_layout import DEFAULT_SECTION_ORDER, DEFAULT_STASHED_SECTIONS
+        self.assertEqual(snap["layoutDefaults"], {"sectionOrder": list(DEFAULT_SECTION_ORDER),
+                                                  "stashedSections": list(DEFAULT_STASHED_SECTIONS)})
+        ok = {"section:View": {"kind": "float", "geometry": None},
+              "details": {"kind": "window", "geometry": "640x480+20+30"}}
+        self.assertTrue(c.request("setting", {"key": "popouts", "value": ok})["ok"])
+        self.assertEqual(self.on_engine(lambda e: e.settings.get("popouts")), ok)
+        for bad in ({"x": {"kind": "docked"}}, {"x": {"kind": "float", "where": 1}},
+                    {"x": {"kind": "window", "geometry": 5}}, ["x"]):
+            self.assertFalse(c.request("setting", {"key": "popouts", "value": bad})["ok"], bad)
+        # A floating panel's size rides with its place, as the old screen keeps it.
+        place = {"popout:section:View": {"x": 12, "y": 12, "side": "left", "anchor": "top",
+                                         "w": 320, "h": 400}}
+        self.assertTrue(c.request("setting", {"key": "floating", "value": place})["ok"])
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -1696,11 +1696,14 @@ class Step1210FloatingTest(FrameCase):
         p.wait("(hexplore.settings.stashed || []).length === 2")
         self.assertEqual(self.setting("stashed"), ["section:Find", "test"])
         self.assertEqual(p.eval("[...document.querySelectorAll('[data-stash]')].map(b => b.dataset.stash)"), ["test"])
-        # Reset Panel Layout brings this screen's back and leaves the others.
+        # Reset Panel Layout brings this screen's back and leaves the others; since 14.11
+        # it stashes the left panel's default stashes again, as today.
         self.open_menu("View")
         self.menu_item("Reset Panel Layout")
         p.wait("__f.visible")
-        self.assertEqual(self.setting("stashed"), ["section:Find"])
+        defaults = [f"section:{t}" for t in p.eval("hexplore.frame.layoutDefaults.stashedSections")
+                    if t != "Find" and p.eval(f"hexplore.frame.stash.items.has('section:{t}')")]
+        self.assertEqual(self.setting("stashed"), ["section:Find"] + defaults)
 
 
 class Step1210LevelsTest(FrameCase):

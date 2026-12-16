@@ -38,33 +38,34 @@ export class Guard {
     this.seen = [];       // the last keys seen, for the tests (12.03)
   }
 
-  start() {
+  // A pop-out's separate window (14.11) is guarded the same way: start(win).
+  start(win = window) {
     const opts = { capture: true };
-    window.addEventListener("keydown", (e) => this.key(e), opts);
-    window.addEventListener("keyup", (e) => this.keyUp(e), opts);
-    window.addEventListener("keypress", (e) => {
+    win.addEventListener("keydown", (e) => this.key(e), opts);
+    win.addEventListener("keyup", (e) => this.keyUp(e), opts);
+    win.addEventListener("keypress", (e) => {
       if (!isTyping(e.target)) e.preventDefault();
     }, opts);
     // Zooming the page: Ctrl+wheel and pinching (which arrives as Ctrl+wheel).
-    window.addEventListener("wheel", (e) => {
+    win.addEventListener("wheel", (e) => {
       if (e.ctrlKey) e.preventDefault();
     }, { capture: true, passive: false });
     for (const t of ["gesturestart", "gesturechange"]) {
-      window.addEventListener(t, (e) => e.preventDefault(), opts);
+      win.addEventListener(t, (e) => e.preventDefault(), opts);
     }
     // The browser's right-click menu, dropping a file onto the page (which would open
     // it in the window), and the mouse's back and forward buttons.
-    window.addEventListener("contextmenu", (e) => e.preventDefault(), opts);
-    window.addEventListener("dragover", (e) => e.preventDefault(), opts);
-    window.addEventListener("drop", (e) => e.preventDefault(), opts);
-    window.addEventListener("mouseup", (e) => {
+    win.addEventListener("contextmenu", (e) => e.preventDefault(), opts);
+    win.addEventListener("dragover", (e) => e.preventDefault(), opts);
+    win.addEventListener("drop", (e) => e.preventDefault(), opts);
+    win.addEventListener("mouseup", (e) => {
       if (e.button === 3 || e.button === 4) e.preventDefault();
     }, opts);
-    window.addEventListener("auxclick", (e) => {
+    win.addEventListener("auxclick", (e) => {
       if (e.button !== 0) e.preventDefault();
     }, opts);
     // Text dragged out of the page or selected by accident.
-    document.addEventListener("selectstart", (e) => {
+    win.document.addEventListener("selectstart", (e) => {
       if (!isTyping(e.target)) e.preventDefault();
     }, opts);
   }

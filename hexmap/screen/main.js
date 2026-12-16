@@ -27,7 +27,8 @@ import { PortalTool } from "./portaltool.js";
 import { PreviewCard } from "./previewcard.js";
 import { HoverFreeze, COMMAND as FREEZE } from "./freeze.js";
 import { ModKeys } from "./modkeys.js";
-import { Section, legendHex } from "./panels.js";
+import { Section, legendHex, dragReorder } from "./panels.js";
+import { PopOut } from "./popout.js";
 import { Floater, Spot, MARGIN } from "./floating.js";
 import * as find from "./find.js";
 import * as imageHandles from "./imagehandles.js";
@@ -72,6 +73,19 @@ const frame = new Frame(app, {
     }).catch(() => {});
   },
 });
+// What a pop-out is given (14.11). Its separate window gets the main window's keys,
+// modifier keys, tooltips and menus.
+frame.popCtx = {
+  frame, settings: () => settings, setSetting: (k, v) => frame.setSetting(k, v),
+  note: (text) => frame.flash(text), all: () => [...frame.popouts.values()],
+  mode: () => frame.mode || "paint",
+  watch: (win) => {
+    guard.start(win);
+    mods.watch(win);
+    frame.tips.watch(win);
+    frame.menubar.watch(win);
+  },
+};
 commands.currentTool = () => frame.tool;
 dialogTips(frame.tips);   // the windows' buttons have tooltips, as today (14.05)
 const dialogOpen = () => !!document.querySelector(".hx-shade");
@@ -103,7 +117,10 @@ const hover = new HoverWindow({
   },
 });
 map.hoverHeld = () => !!document.querySelector(".hx-float.hx-dragging, .hx-divider.hx-dragging");
-frame.onReset = () => hover.reset();
+frame.onReset = () => {
+  hover.reset();
+  for (const sec of sections()) sec.place();
+};
 const select = new SelectTool({
   map, link,
   onChange: () => {
@@ -365,6 +382,7 @@ const modes = new ModeScreen({ frame, link, map, ask: (op, args) => ask(op, args
   placed: () => { if (annotateBar) annotateBar.sync(); },
   onMode: (mode) => {
     if (annotateBar) annotateBar.setMode(mode);
+    for (const p of frame.popouts.values()) p.refresh();   // pop-outs are Paint's (7.28)
     hover.place();
     for (const sec of sections()) sec.place();
     frame.stash.refresh();
@@ -373,7 +391,28 @@ const modes = new ModeScreen({ frame, link, map, ask: (op, args) => ask(op, args
 });
 frame.onMode = (mode) => modes.set(mode);
 frame.right.body.appendChild(details.el);
-frame.stash.add("details", "Hex details", "details", () => modes.place(), () => modes.place(),
+// Hex details pops out of the right panel (14.11): the panel goes while it is out. It
+// starts wide enough to show the notes at the side (8.06) and reaches down the map.
+const detailsPop = new PopOut(frame.popCtx, "details", "Hex details", {
+  content: details.el, tall: true, stashKey: "details",
+  undock: () => {
+    frame.detailsOut = true;
+    frame.placeRight();
+  },
+  dock: () => {
+    frame.right.body.appendChild(details.el);
+    frame.detailsOut = false;
+    frame.placeRight();
+    details.refresh();
+  },
+  width: () => Math.max(frame.right.width(), 600),
+});
+frame.popouts.set("details", detailsPop);
+const detailsStashed = () => {
+  modes.place();
+  detailsPop.refresh();   // stashed where it is, out or in
+};
+frame.stash.add("details", "Hex details", "details", detailsStashed, detailsStashed,
   ["paint", "annotate"]);
 function refreshDetails() {
   for (const f of detailsForms) f.refresh();
@@ -390,6 +429,42 @@ const sections = () => [overlays, layersSection.section, scalesSection.section,
   viewSection.section, gridSection.section, iconsSection.section, tagsSection.section,
   prioritySection.section,
   ...(findSection ? [findSection] : [])];
+// Dragging a section's header moves it up or down the left panel (7.26): the order kept
+// ("section_order") names every section, stashed and popped-out ones too.
+dragReorder(frame.left.body, {
+  rows: () => [...frame.left.body.querySelectorAll(":scope > [data-section]:not(.hx-hidden)")],
+  handle: ".hx-section-head",
+  onClick: (title) => {
+    const sec = sections().find((x) => x.title === title);
+    if (sec) sec.toggle();
+  },
+  onDrop: (title, to) => moveSection(title, to),
+});
+function moveSection(title, to) {
+  const shown = [...frame.left.body.querySelectorAll(":scope > [data-section]:not(.hx-hidden)")]
+    .map((e) => e.dataset.section).filter((t) => t !== title);
+  const saved = Array.isArray(settings.section_order) ? settings.section_order : [];
+  const order = [...saved, ...sections().map((x) => x.title).filter((t) => !saved.includes(t))]
+    .filter((t) => t !== title);
+  let at = order.length;
+  if (to < shown.length) at = order.indexOf(shown[to]);
+  else if (shown.length) at = order.indexOf(shown[shown.length - 1]) + 1;
+  order.splice(at, 0, title);
+  frame.setSetting("section_order", order);
+  frame.orderSections();
+}
+// The pop-outs kept, back at the start (app._restore_popouts): one whose panel is stashed
+// is forgotten.
+function restorePopouts() {
+  const pops = [...sections().map((x) => [x.key, () => x.popOut()]), ["details", () => detailsPop]];
+  for (const [key, get] of pops) {
+    const saved = (settings.popouts || {})[key];
+    const kind = saved && saved.kind;
+    if (kind !== "float" && kind !== "window") continue;
+    if (frame.stash.isStashed(key)) get().forget();
+    else get().pop(kind);
+  }
+}
 function loadPanels(p) {
   if (p) {
     layersSection.load(p.layers);
@@ -517,13 +592,16 @@ link.on("snapshot", (m) => {
   frame.mapInfo(m.map);
   annotateBar.sync();
   frame.snapshot(m);
+  if (m.layoutDefaults) frame.layoutDefaults = m.layoutDefaults;
   select.load({ hexes: m.view.selection || [], anchor: m.view.anchor || null });
   if (snapshots === 1) {
     frame.applyPanels();
     frame.orderSections();
     for (const f of frame.floaters) f.readSpot();   // the places kept (made before settings came)
+    annotateBar.load();
     hover.start();
     for (const sec of sections()) sec.place();
+    restorePopouts();
   } else {
     settingsChanged(old);
   }
@@ -942,6 +1020,7 @@ window.hexplore = {
   select, overlays, swatches, iconTool, moveTool, routeTool, eraseTool, portalTool, card, freeze,
   mods, pieces, layersSection, scalesSection, viewSection, gridSection, tagPiece, tagsSection,
   prioritySection, iconsSection, details, detailsForms, openDetailsWindow, modes, annotateBar,
+  detailsPop, sections,
   get detailsWindow() { return detailsWindow; },
   newMap, openMap, saveMap, quit, clearPaint,
   get mapInfo() { return mapInfo; },

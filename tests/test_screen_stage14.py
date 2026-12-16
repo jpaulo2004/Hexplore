@@ -10,6 +10,7 @@ from unittest import mock
 
 import helpers  # noqa: F401
 import stage12_helpers
+import test_screen_stage12 as s12
 from chrome import CHROME, NO_CHROME, ScreenCase
 from stage12_helpers import as_today, inventory_map, new_words, old_words
 
@@ -287,14 +288,9 @@ class Step1402LevelsBarTest(ScreenCase):
 
 
 
-# What every section's header says today that the new one says from 14.11 on (dragging
-# sections, popping them out); the header's own fold tooltip says the rest.
-HEADER_LATER = {
-    "Click to fold or unfold it; drag it up or down to move it": "dragging sections: 14.11",
-    "Pop out: its own window, floating over the map or anywhere else; closing it puts it back here":
-        "popping out: 14.11",
-    "Click to fold or unfold it": "the header's tooltip until dragging comes (14.11)",
-}
+# What every section's header said differently until 14.11 (dragging sections, popping
+# them out): nothing now, every header as today. Kept by name for the tests that use it.
+HEADER_LATER = {}
 LAYER_ROW_TIPS = {
     "A Level. Eye: show or hide it (the one you work on always shows). %: drag sideways or click "
     "to set how strongly it shows. Click the name to work on it; double-click to rename it; drag "
@@ -902,8 +898,6 @@ class Step1407DetailsTest(ScreenCase):
         p = self.page
         self.pick([self.h])
         differs = dict(LATER_1408, **NOTES_SIDE, **NAME_TIP)
-        differs["Pop out: its own window, floating over the map or anywhere else; closing it puts it back here"] = \
-            "popping out: 14.11"
         as_today(p, "right-panel", ".hx-side-right", differs=differs)
 
     def test_typing_a_name_is_one_undo_step(self):
@@ -1019,8 +1013,6 @@ class Step1408DetailsTest(ScreenCase):
         p = self.page
         self.pick([self.h])
         differs = dict(DETAILS_1408, **NOTES_SIDE, **NAME_TIP)
-        differs["Pop out: its own window, floating over the map or anywhere else; closing it puts it back here"] = \
-            "popping out: 14.11"
         as_today(p, "right-panel", ".hx-side-right", differs=differs)
 
     def test_the_window_words_as_today(self):
@@ -1204,7 +1196,7 @@ class Step1409ModesTest(ScreenCase):
         p.settle()
         differs = dict(DETAILS_1408, **NOTES_SIDE, **NAME_TIP)
         differs["Pop out: its own window, floating over the map or anywhere else; closing it puts it back here"] = \
-            "popping out: 14.11"
+            "Annotate's floating Hex details doesn't pop out: pop-outs are Paint's (7.28)"
         differs["Close"] = "the close button's tooltip: today's said Close too, after Stash"
         differs["The hex's icons, top first (the first is drawn on top); double-click to edit them"] = \
             "the icon editor (and the double-click that opens it) comes in Stage 15"
@@ -1425,6 +1417,220 @@ class Step1410AnnotateToolbarTest(ScreenCase):
         self.assertTrue(p.eval("hexplore.frame.menubar.invoke(['View', 'Reset Panel Layout'])"))
         p.wait("hexplore.link.waiting.size === 0")
         self.assertEqual(self.on_engine(lambda e: e.settings.get("annotate_toolbar")), {"collapsed": False})
+
+
+
+@unittest.skipIf(CHROME is None, NO_CHROME)
+class Step1411PanelsTest(ScreenCase):
+    """14.11: popping out, stashing and reordering panels, and View > Reset Panel Layout."""
+
+    right_panel = True
+
+    def prepare(self, engine):
+        self.hs = inventory_map(engine.doc)
+        engine.settings.set("screen_left_collapsed", False)
+
+    rect = Step1410AnnotateToolbarTest.rect
+    drag_page = Step1410AnnotateToolbarTest.drag_page
+    restart = s12.Step1217RestartTest.restart
+
+    def click(self, sel):
+        """Click it, scrolled into view first (the left panel scrolls)."""
+        self.page.eval(f"document.querySelector({json.dumps(sel)}).scrollIntoView({{block: 'nearest'}})")
+        self.page.settle()
+        self.page.click_element(sel)
+
+    def popouts(self):
+        self.page.wait("hexplore.link.waiting.size === 0")
+        return self.on_engine(lambda e: e.settings.get("popouts"))
+
+    def setting(self, key):
+        self.page.wait("hexplore.link.waiting.size === 0")
+        return self.on_engine(lambda e: e.settings.get(key))
+
+    def order(self):
+        return self.page.eval("[...document.querySelectorAll('.hx-side-left .hx-side-body > [data-section]:not(.hx-hidden)')]"
+                              ".map(e => e.dataset.section)")
+
+    def test_a_section_floats_over_the_map_and_comes_back(self):
+        p = self.page
+        before = self.order()
+        self.click(".hx-section[data-section='View'] [data-tool='popout']")
+        f = ".hx-popout[data-popout='section:View']"
+        p.wait(f"!!document.querySelector(\"{f}.hx-shown\")")
+        self.assertEqual(self.popouts(), {"section:View": {"kind": "float", "geometry": None}})
+        self.assertNotIn("View", self.order())
+        # Its own header goes; the pop-out's names it, as today's.
+        self.assertEqual(new_words(p, f)[:5], ["VIEW", "Make it a separate window (it can go anywhere, another monitor too)",
+                                               "Stash: hide it, with a button at the top of the left panel to bring it back",
+                                               "Close", "Hex size"])
+        # Dragged by its header, sized by its corner, both kept.
+        hx, hy, hw, hh = self.rect(f"{f} .hx-float-head")
+        self.drag_page((hx + 40, hy + hh / 2), (hx + 140, hy + hh / 2 + 50))
+        cx, cy, cw, ch = self.rect(f"{f} .hx-float-corner")
+        self.drag_page((cx + cw / 2, cy + ch / 2), (cx + cw / 2 + 60, cy + ch / 2 + 80))
+        w0, h0 = self.rect(f)[2:]
+        place = self.setting("floating")["popout:section:View"]
+        self.assertEqual((place["w"], place["h"]), (round(w0), round(h0)))
+        # Its x puts it back where it was.
+        p.click_element(f"{f} [data-tool='close']")
+        p.wait(f"!document.querySelector(\"{f}.hx-shown\")")
+        self.assertEqual(self.order(), before)
+        self.assertEqual(self.popouts(), {})
+        self.assertTrue(p.eval("!document.querySelector(\".hx-section[data-section='View']\").classList.contains('hx-out')"))
+
+    def test_a_section_as_a_separate_window(self):
+        p = self.page
+        self.click(".hx-section[data-section='Grid'] [data-tool='popout']")
+        f = ".hx-popout[data-popout='section:Grid']"
+        p.wait(f"!!document.querySelector(\"{f}.hx-shown\")")
+        p.click_element(f"{f} [data-tool='popout-window']")
+        pop = "hexplore.frame.popouts.get('section:Grid')"
+        p.wait(f"!!({pop}.win && {pop}.win.document.querySelector(\"[data-section='Grid'] .hx-section-body\"))")
+        self.assertFalse(p.eval(f"document.querySelector(\"{f}\").classList.contains('hx-shown')"))
+        self.assertEqual(p.eval(f"{pop}.win.document.title"), "Grid")
+        self.assertEqual(self.popouts()["section:Grid"]["kind"], "window")
+        # Its controls are the panel's: a change there is a request as from the panel.
+        self.assertIn("Shape", p.eval(f"{pop}.win.document.body.textContent"))
+        # Its tooltips show in its own window.
+        p.eval(f"hexplore.frame.tips.show({pop}.win.document.querySelector(\"[data-section='Grid'] button\"), 'x'); true")
+        self.assertTrue(p.eval(f"!!{pop}.win.document.querySelector('.hx-tip')"))
+        # Annotate hides it (its window closes), Paint brings it back.
+        p.key("F2")
+        p.wait(f"hexplore.modes.mode === 'annotate' && !{pop}.win")
+        self.assertEqual(p.eval(f"{pop}.kind"), "window")
+        p.key("F1")
+        p.wait(f"!!{pop}.win")
+        # Back as floating, then its own window's close button puts it back in the panel.
+        p.eval(f"{pop}.setKind('float')")
+        p.wait(f"!{pop}.win && !!document.querySelector(\"{f}.hx-shown\")")
+        p.eval(f"{pop}.setKind('window')")
+        p.wait(f"!!{pop}.win")
+        p.eval(f"{pop}.win.close()")
+        p.wait(f"{pop}.kind === null")
+        self.assertIn("Grid", self.order())
+        self.assertEqual(self.popouts(), {})
+
+    def test_stashed_while_out_and_pop_outs_are_paints(self):
+        p = self.page
+        self.click(".hx-section[data-section='Icons'] [data-tool='popout']")
+        f = ".hx-popout[data-popout='section:Icons']"
+        p.wait(f"!!document.querySelector(\"{f}.hx-shown\")")
+        p.key("F2")
+        p.wait(f"hexplore.modes.mode === 'annotate' && !document.querySelector(\"{f}.hx-shown\")")
+        p.key("F1")
+        p.wait(f"!!document.querySelector(\"{f}.hx-shown\")")
+        # Stashing it from its header: back in the panel, stashed there.
+        p.click_element(f"{f} [data-tool='stash']")
+        p.wait("hexplore.frame.stash.isStashed('section:Icons')")
+        self.assertFalse(p.eval(f"document.querySelector(\"{f}\").classList.contains('hx-shown')"))
+        self.assertEqual(self.popouts(), {})
+        p.eval("hexplore.frame.stash.unstash('section:Icons')")
+        p.wait("!hexplore.frame.stash.isStashed('section:Icons')")
+        self.assertIn("Icons", self.order())
+
+    def test_hex_details_pops_out_of_the_right_panel(self):
+        p = self.page
+        p.click_element(".hx-panel-head [data-tool='popout']")
+        f = ".hx-popout[data-popout='details']"
+        p.wait(f"!!document.querySelector(\"{f}.hx-shown\")")
+        self.assertTrue(p.eval("document.querySelector('.hx-side-right').classList.contains('hx-hidden')"))
+        # Tall: it reaches down to the map's bottom.
+        mx, my, mw, mh = self.rect(".hx-map-host")
+        x, y, w, h = self.rect(f)
+        self.assertAlmostEqual(y + h, my + mh - 12, delta=2)
+        self.assertGreaterEqual(w, 600)
+        # Stashed, it stays out but hidden; brought back, it shows out again.
+        p.click_element(f"{f} [data-tool='stash']")
+        p.wait(f"hexplore.frame.stash.isStashed('details') && !document.querySelector(\"{f}.hx-shown\")")
+        p.eval("hexplore.frame.stash.unstash('details')")
+        p.wait(f"!!document.querySelector(\"{f}.hx-shown\")")
+        # View > Right Panel means the panel: Hex details goes back into it.
+        self.assertFalse(p.eval("hexplore.frame.rightShown()"))
+        self.assertTrue(p.eval("hexplore.frame.menubar.invoke(['View', 'Right Panel'])"))
+        p.wait("!hexplore.frame.detailsOut")
+        self.assertFalse(p.eval("document.querySelector('.hx-side-right').classList.contains('hx-hidden')"))
+        self.assertTrue(p.eval("!!document.querySelector('.hx-side-right .hx-details')"))
+
+    def test_sections_dragged_up_or_down_and_folded_by_a_click(self):
+        p = self.page
+        order = self.order()
+        above = order[order.index("Grid") - 1]   # the section above it: Grid goes before it
+        p.click_element(".hx-section[data-section='Scales'] .hx-section-title")   # folded: both in view
+        p.eval("document.querySelector(\".hx-section[data-section='Grid']\").scrollIntoView({block: 'nearest'})")
+        p.settle()
+        p.eval("hexplore.frame.setSetting('collapsed_sections', []); true")
+        hx, hy, hw, hh = self.rect(".hx-section[data-section='Grid'] .hx-section-title")
+        top = self.rect(f".hx-section[data-section='{above}'] .hx-section-head")
+        self.drag_page((hx + 5, hy + hh / 2), (hx + 5, top[1] + 3))
+        want = [t for t in order if t != "Grid"]
+        want.insert(want.index(above), "Grid")
+        p.wait(f"JSON.stringify([...document.querySelectorAll('.hx-side-left .hx-side-body > [data-section]:not(.hx-hidden)')]"
+               f".map(e => e.dataset.section)) === {json.dumps(json.dumps(want, separators=(',', ':')))}")
+        saved = self.setting("section_order")
+        self.assertLess(saved.index("Grid"), saved.index(above))
+        self.assertNotIn("Grid", self.setting("collapsed_sections") or [])   # a drag doesn't fold
+        # A click without moving folds it.
+        self.click(".hx-section[data-section='Grid'] .hx-section-title")
+        p.wait("document.querySelector(\".hx-section[data-section='Grid'] .hx-section-body\").classList.contains('hx-hidden')")
+        self.assertIn("Grid", self.setting("collapsed_sections"))
+
+    def test_reset_panel_layout_puts_every_panel_back(self):
+        p = self.page
+        defaults = p.eval("hexplore.frame.layoutDefaults")
+        self.click(".hx-section[data-section='View'] [data-tool='popout']")
+        p.click_element(".hx-panel-head [data-tool='popout']")
+        p.wait("!!document.querySelector(\".hx-popout[data-popout='details'].hx-shown\")")
+        self.click(".hx-section[data-section='Scales'] .hx-section-title")   # folded
+        self.click(".hx-section[data-section='Grid'] [data-tool='stash']")
+        p.eval("hexplore.frame.setSetting('section_order', ['Icons', 'Tags', 'Layers']); "
+               "hexplore.frame.orderSections(); true")
+        self.assertTrue(p.eval("hexplore.frame.menubar.invoke(['View', 'Reset Panel Layout'])"))
+        p.wait("hexplore.link.waiting.size === 0")
+        self.assertEqual(self.setting("popouts"), {})
+        self.assertEqual(self.setting("section_order"), defaults["sectionOrder"])
+        self.assertEqual(self.setting("collapsed_sections"), [])
+        stashed = self.setting("stashed")
+        self.assertEqual(sorted(k for k in stashed if k.startswith("section:") and k != "section:Find"),
+                         sorted(f"section:{t}" for t in defaults["stashedSections"] if t != "Find"))
+        self.assertFalse(p.eval("hexplore.frame.detailsOut"))
+        self.assertFalse(p.eval("!!document.querySelector('.hx-popout.hx-shown')"))
+        shown = [t for t in defaults["sectionOrder"]
+                 if p.eval(f"!!document.querySelector(\".hx-side-body > .hx-section[data-section='{t}']:not(.hx-hidden)\")")]
+        self.assertEqual(self.order(), shown)
+        self.assertEqual(p.eval("hexplore.frame.flashText"), "The panels are back in their default places.")
+
+    def test_what_the_new_screen_remembers(self):
+        p = self.page
+        # The Level bar's place, the sections' order, folds and stashes, the right panel,
+        # a pop-out, the mode and Annotate's toolbar.
+        p.eval("hexplore.frame.setSetting('section_order', ['Icons', 'Layers', 'Scales', 'View', 'Grid', 'Tags']); "
+               "hexplore.frame.orderSections(); true")
+        self.click(".hx-section[data-section='Scales'] .hx-section-title")
+        self.click(".hx-section[data-section='Tags'] [data-tool='stash']")
+        self.click(".hx-section[data-section='View'] [data-tool='popout']")
+        p.wait("!!document.querySelector(\".hx-popout[data-popout='section:View'].hx-shown\")")
+        self.assertTrue(p.eval("hexplore.frame.menubar.invoke(['View', 'Right Panel'])"))   # folded
+        p.settle()   # the floating panels placed again in the wider map
+        lx, ly, lw, lh = self.rect(".hx-float[data-panel='levels'] .hx-float-grip")
+        self.drag_page((lx + lw / 2, ly + lh / 2), (lx + lw / 2 - 200, ly + lh / 2 - 100))
+        p.key("F2")
+        p.wait("hexplore.modes.mode === 'annotate'")
+        p.click_element(".hx-annotate-fold")
+        p.wait("hexplore.link.waiting.size === 0")
+        levels = self.setting("floating")["levels"]
+        p = self.restart()
+        p.wait("hexplore.ready() && hexplore.modes.mode === 'annotate'")
+        self.assertTrue(p.eval("document.querySelector('.hx-annotate-toolbar').classList.contains('hx-annotate-folded')"))
+        p.key("F1")
+        p.wait("hexplore.modes.mode === 'paint'")
+        p.wait("!!document.querySelector(\".hx-popout[data-popout='section:View'].hx-shown\")")
+        self.assertEqual(self.order()[:4], ["Icons", "Layers", "Scales", "Grid"])
+        self.assertTrue(p.eval("document.querySelector(\".hx-section[data-section='Scales'] .hx-section-body\")"
+                               ".classList.contains('hx-hidden')"))
+        self.assertTrue(p.eval("hexplore.frame.stash.isStashed('section:Tags')"))
+        self.assertTrue(p.eval("hexplore.frame.right.collapsed"))
+        self.assertEqual(self.setting("floating")["levels"], levels)
 
 
 if __name__ == "__main__":

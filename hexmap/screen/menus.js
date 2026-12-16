@@ -59,11 +59,22 @@ export class MenuBar {
     this.top = -1;              // the menu bar's open menu
     this.subTimer = null;
     this.ran = [];              // what the menus ran, for the tests
-    document.addEventListener("pointerdown", (e) => {
+    this.doc = document;        // where a menu opened by a button shows (watch)
+    this.watch(window);
+  }
+
+  // Every window with buttons that open menus: the main one, and a pop-out's (14.11). A
+  // menu opened by a button shows in the window the button was pressed in.
+  watch(win) {
+    const doc = win.document;
+    doc.addEventListener("pointerdown", (e) => {
+      this.doc = doc;
       if (this.isOpen() && !e.target.closest(".hx-menu, .hx-menubar")) this.close();
     }, true);
-    window.addEventListener("blur", () => this.close());
-    window.addEventListener("resize", () => this.close());
+    win.addEventListener("blur", () => {
+      if (win === window || this.doc === doc) this.close();
+    });
+    win.addEventListener("resize", () => this.close());
   }
 
   add(label, items) {
@@ -110,6 +121,10 @@ export class MenuBar {
   }
 
   popup(items, x, y, fromRow) {
+    // The menu bar's menus are the main window's; a button's opens where it was pressed,
+    // a submenu beside its menu.
+    const doc = fromRow ? fromRow.ownerDocument
+      : this.top >= 0 || !this.doc || !this.doc.defaultView || this.doc.defaultView.closed ? document : this.doc;
     const el = document.createElement("div");
     el.className = "hx-menu";
     el.setAttribute("role", "menu");
@@ -174,10 +189,10 @@ export class MenuBar {
       level.rows.push(row);
       level.items.push(item);
     }
-    document.body.appendChild(el);
+    doc.body.appendChild(el);
     // Kept inside the window: a submenu opens to the left when there is no room right.
     const w = el.offsetWidth, h = el.offsetHeight;
-    const W = window.innerWidth, H = window.innerHeight;
+    const W = doc.defaultView.innerWidth, H = doc.defaultView.innerHeight;
     if (fromRow && x + w > W) x = fromRow.getBoundingClientRect().left - w + 2;
     x = Math.max(0, Math.min(x, W - w));
     y = Math.max(0, Math.min(y, H - h));

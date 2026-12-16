@@ -13,9 +13,12 @@
 import { uiIcon } from "./uiicons.js";
 
 // Follow a drag begun by a press: `move(e)` for each step, `done(e)` once let go. The
-// window listens, so the drag goes on wherever the pointer goes.
+// window listens, so the drag goes on wherever the pointer goes; the press's own window,
+// so a drag in a pop-out that is a separate window (14.11) is followed there.
 export function follow(e, move, done) {
   const id = e.pointerId;
+  const window = e.view || (e.target && e.target.ownerDocument && e.target.ownerDocument.defaultView)
+    || globalThis.window;
   const onMove = (ev) => {
     if (ev.pointerId === id) move(ev);
   };
@@ -79,7 +82,9 @@ export class Spot {
 
 // A panel floating over the map. `frame` is the screen's frame (its map area, settings,
 // stash and tooltips); `key` names its place in the settings; `title` is in its header.
-// Options: width (px; else its content's), place (a Spot until dragged), onClose,
+// Options: width (px; else its content's), place (a Spot until dragged), resizable (a
+// corner to size it by; its size kept with its place as w and h), tall (it reaches down
+// to the map's bottom until sized by hand: a popped-out Hex details), onClose,
 // onStash (default: stash it under its key, with `symbol` on its button; false: no stash
 // button), gripLast (the grip at the far right, as the hover window's), sideGrip (no
 // header across the top: a slim grip at the left, with the header's buttons under it, as
@@ -99,6 +104,7 @@ export class Floater {
     this.visible = false;
     this.rect = [0, 0, 0, 0];
     this.drag = null;
+    this.size = null;        // [w, h] once a resizable panel has been sized by hand
     const el = this.el = document.createElement("div");
     el.className = "hx-float";
     el.dataset.panel = key;
@@ -130,6 +136,13 @@ export class Floater {
       this.stashButton = this.addTool("stash", stash, STASH_TIP);
     }
     head.addEventListener("pointerdown", (e) => this.press(e));
+    if (opts.resizable) {   // the corner to drag the size by (S7-128)
+      const c = this.corner = document.createElement("span");
+      c.className = "hx-float-corner";
+      c.appendChild(uiIcon("resize-corner"));
+      c.addEventListener("pointerdown", (e) => this.sizePress(e));
+      el.appendChild(c);
+    }
     frame.mapHost.appendChild(el);
     frame.floaters.push(this);
     this.readSpot();
@@ -156,6 +169,8 @@ export class Floater {
   readSpot() {
     const saved = this.opts.spot ? this.opts.spot() : (this.frame.settings().floating || {})[this.key];
     this.spot = saved && typeof saved === "object" ? Spot.from(saved, this.place) : null;
+    const w = saved ? Number(saved.w) : NaN, h = saved ? Number(saved.h) : NaN;
+    this.size = this.opts.resizable && w > 0 && h > 0 ? [w, h] : null;
   }
 
   show() {
@@ -179,8 +194,15 @@ export class Floater {
     if (!this.visible) return;
     const [cw, ch] = this.frame.mapSize();
     const el = this.el;
-    el.style.width = this.width ? `${Math.min(cw, this.width)}px` : "";
+    const width = this.size ? this.size[0] : this.width;
+    el.style.width = width ? `${Math.min(cw, width)}px` : "";
     el.style.maxHeight = `${Math.max(80, ch - 2 * MARGIN)}px`;
+    if (this.size) el.style.height = `${Math.min(ch, this.size[1])}px`;
+    else if (this.opts.tall) {   // from its place down to the map's bottom margin
+      const spot = this.current();
+      const top = spot.anchor === "top" ? spot.y : MARGIN;
+      el.style.height = `${Math.max(80, ch - top - MARGIN)}px`;
+    } else el.style.height = "";
     const w = Math.min(cw, el.offsetWidth), h = el.offsetHeight;
     const [left, top] = this.current().box(cw, ch, w, h);
     this.rect = [left, top, left + w, top + h];
@@ -223,9 +245,30 @@ export class Floater {
     if (this.onMoved) this.onMoved();
   }
 
-  // Back to its default place (not remembered until dragged again).
+  // Drag the corner: wider or narrower, taller or shorter (kept inside the map).
+  sizePress(e) {
+    if (e.button !== 0) return;
+    e.preventDefault();
+    e.stopPropagation();
+    this.raise();
+    const x0 = e.clientX, y0 = e.clientY;
+    const [left, top, right, bottom] = this.rect;
+    const least = this.minWidth || 120;
+    follow(e, (ev) => {
+      const [cw, ch] = this.frame.mapSize();
+      const w = Math.max(least, Math.min(cw - left, right - left + ev.clientX - x0));
+      const h = Math.max(80, Math.min(ch - top, bottom - top + ev.clientY - y0));
+      this.size = [Math.round(w), Math.round(h)];
+      // Its top left corner stays where it is while it is sized.
+      this.spot = Spot.at(left, top, w, h, cw, ch);
+      this.layout();
+    }, () => this.save());
+  }
+
+  // Back to its default place and size (not remembered until dragged again).
   reset() {
     this.spot = null;
+    this.size = null;
     this.layout();
   }
 
@@ -236,7 +279,8 @@ export class Floater {
       return;
     }
     const places = Object.assign({}, this.frame.settings().floating || {});
-    places[this.key] = this.spot.toDict();
+    places[this.key] = Object.assign(this.spot.toDict(),
+      this.size ? { w: this.size[0], h: this.size[1] } : {});
     this.frame.setSetting("floating", places);
   }
 }

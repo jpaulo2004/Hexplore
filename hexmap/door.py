@@ -65,7 +65,10 @@ FRAME_SETTINGS = ("left_width", "screen_left_collapsed", "floating", "stashed", 
                   "details_sections", "details_split", "details_more",
                   # The modes (14.09, 14.10), shared with the old screen: Annotate's Hex
                   # details shown or not, and Annotate's toolbar's place, fold and width.
-                  "annotate_details", "annotate_toolbar")
+                  "annotate_details", "annotate_toolbar",
+                  # The pop-outs' kinds and separate windows' places (14.11, the old
+                  # screen's key: {panel key: {"kind", "geometry"}}).
+                  "popouts")
 # The hover window's (12.14), shared with the old screen: shown or not, where it floats,
 # docked or not, its folded folds, the kinds of route its Routes fold lists, and the
 # left panel's folded sections (the docked window folds as one).
@@ -1433,6 +1436,11 @@ SETTING_CHECKS = {
     and 0.0 <= v <= 1.0,
     "details_more": lambda v: isinstance(v, bool),
     "annotate_details": lambda v: isinstance(v, bool),
+    "popouts": lambda v: isinstance(v, dict) and len(v) < 100 and all(
+        isinstance(k, str) and isinstance(p, dict) and set(p) <= {"kind", "geometry"}
+        and p.get("kind") in ("float", "window")
+        and (p.get("geometry") is None or isinstance(p.get("geometry"), str))
+        for k, p in v.items()),
     "annotate_toolbar": lambda v: v is None or (
         isinstance(v, dict) and set(v) <= {"x", "y", "collapsed", "width"}
         and all(isinstance(v.get(k, 0), (int, float)) and not isinstance(v.get(k, 0), bool)

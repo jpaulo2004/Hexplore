@@ -10,7 +10,8 @@
 import { MenuBar } from "./menus.js";
 import { Tips } from "./tips.js";
 import { uiIcon, setIcon } from "./uiicons.js";
-import { SidePanel, Stash, PANEL_WIDTHS, MIN_PANEL_WIDTHS, MAX_PANEL_WIDTH, MIN_MAP_WIDTH } from "./panels.js";
+import { SidePanel, Stash, PANEL_WIDTHS, MIN_PANEL_WIDTHS, MAX_PANEL_WIDTH, MIN_MAP_WIDTH, STASH_TIP } from "./panels.js";
+import { POPOUT_TIP } from "./popout.js";
 import { Floater, Spot } from "./floating.js";
 
 export const IS_MAC = /Mac/.test(navigator.platform);
@@ -56,6 +57,11 @@ export class Frame {
     this.ctx = ctx;
     this.tips = new Tips(ctx.keyLabel);
     this.floaters = [];
+    // The pop-outs (14.11), by their panel's key ("section:View", "details"), and what
+    // they are given (main.js sets it before the sections are made).
+    this.popouts = new Map();
+    this.popCtx = null;
+    this.detailsOut = false;   // Hex details popped out of the right panel
     this.tool = "select";
     this.flashText = null;
     this.flashTimer = null;
@@ -266,12 +272,17 @@ export class Frame {
     const head = el("div", "hx-panel-head");
     const title = el("span", "hx-panel-title", "HEX DETAILS");
     const tools = el("span", "hx-section-tools");
+    const pop = button("", "hx-symbol");
+    pop.dataset.tool = "popout";
+    pop.appendChild(uiIcon("popout", { second: true }));
+    pop.addEventListener("click", () => this.popouts.get("details").pop());
+    this.tips.add(pop, POPOUT_TIP);
     const stash = button("", "hx-symbol");
     stash.dataset.tool = "stash";
     stash.appendChild(uiIcon("stash", { second: true }));
     stash.addEventListener("click", () => this.stash.stash("details"));
-    this.tips.add(stash, "Stash: hide it, with a button at the top of the left panel to bring it back");
-    tools.appendChild(stash);
+    this.tips.add(stash, STASH_TIP);
+    tools.append(pop, stash);
     head.append(title, tools);
     this.right.top.appendChild(head);
     body.append(this.left.el, this.left.divider.el, center, this.right.divider.el, this.right.el);
@@ -322,20 +333,23 @@ export class Frame {
     if (this.toast) this.toast.classList.add("hx-hidden");
   }
 
-  // The right panel shows unless Hex details is stashed (app._place_right_panel).
+  // The right panel shows unless Hex details is stashed or popped out
+  // (app._place_right_panel).
   placeRight() {
-    const stashed = this.stash.isStashed("details");
-    this.right.el.classList.toggle("hx-hidden", stashed);
-    this.right.divider.el.classList.toggle("hx-hidden", stashed || this.right.collapsed);
+    const away = this.stash.isStashed("details") || this.detailsOut;
+    this.right.el.classList.toggle("hx-hidden", away);
+    this.right.divider.el.classList.toggle("hx-hidden", away || this.right.collapsed);
   }
 
-  // View > Right Panel (app._show_panel): showing it brings Hex details back too.
+  // View > Right Panel (app._show_panel): showing it brings Hex details back too, into
+  // the panel if it was popped out (the menu means the panel at the right).
   rightShown() {
-    return !this.right.collapsed && !this.stash.isStashed("details");
+    return !this.right.collapsed && !this.stash.isStashed("details") && !this.detailsOut;
   }
 
   showRight(show) {
     if (show) this.stash.unstash("details");
+    if (show && this.detailsOut) this.popouts.get("details").close();
     if (show === !this.right.collapsed) {
       this.placeRight();
       return;
@@ -408,13 +422,25 @@ export class Frame {
     this.panelsChanged();
   }
 
-  // View > Reset Panel Layout (app.reset_panel_layout), for what this screen has: the
-  // stashed panels back, every floating panel at its default place, the left panel
-  // at its default width.
+  // View > Reset Panel Layout (app.reset_panel_layout, 8.01), for what this screen has:
+  // pop-outs back in their panels; the stashed panels back, then the left panel's
+  // default stashes; its sections in the default order, open; every floating panel at
+  // its default place; the side panels at their default widths. Keys of panels this
+  // screen hasn't are left as they are.
   resetLayout() {
+    for (const p of this.popouts.values()) p.reset();
+    this.setSetting("popouts", {});
     for (const key of this.stash.stashed()) {
       if (this.stash.items.has(key)) this.stash.unstash(key);
     }
+    const defaults = this.layoutDefaults || { sectionOrder: [], stashedSections: [] };
+    for (const title of defaults.stashedSections) this.stash.stash(`section:${title}`, true);
+    this.setSetting("section_order", [...defaults.sectionOrder]);
+    this.orderSections();
+    const titles = new Set([...this.left.body.querySelectorAll("[data-section]")].map((e) => e.dataset.section));
+    titles.add("Hover");
+    const folds = Array.isArray(this.settings().collapsed_sections) ? this.settings().collapsed_sections : [];
+    this.setSetting("collapsed_sections", folds.filter((t) => !titles.has(t)));
     const places = Object.assign({}, this.settings().floating || {});
     for (const f of this.floaters) {
       f.reset();
@@ -426,7 +452,9 @@ export class Frame {
     this.setSetting("right_width", null);
     this.right.setWidth(this.savedWidth("right"));
     this.placeRight();
+    this.left.body.scrollTop = 0;
     if (this.onReset) this.onReset();
+    this.flash("The panels are back in their default places.");
   }
 
   // ------------------------------------------------------------ the map's area

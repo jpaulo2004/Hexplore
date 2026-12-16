@@ -11,7 +11,7 @@
 // Fields and Icons, the New hex field and Portal windows, and Open in window (14.08). The
 // icon editor (Edit icons...) comes in Stage 15.
 
-import { Description } from "./panels.js";
+import { Description, dragReorder } from "./panels.js";
 import { uiIcon, setIcon } from "./uiicons.js";
 import { messageBox, tellBox, takeTyping } from "./dialogs.js";
 import { follow, Floater, Spot } from "./floating.js";
@@ -23,7 +23,6 @@ const RENAMED = { Links: "Portals" };
 const NOTES = "Notes";
 const SPLIT_WIDTH = 560;   // wide enough for the notes at the side (8.06)
 const MIN_SIDE = 200;      // what dragging the divider leaves each side, at least
-const DRAG_SLOP = 4;
 const MIXED = "(mixed)";
 const HEAD_TIP = "Click to fold or unfold it; drag it up or down to move it";
 const TIPS = {
@@ -167,8 +166,18 @@ export class DetailsForm {
     this.buildIcons();
     this.buildTags(big);
     this.buildNotes();
-    this.dropLine = el("div", "hx-drop-line hx-hidden");
-    this.box.appendChild(this.dropLine);
+    // Its sections dragged up or down by their headers, a click folding one: the one
+    // piece for every list dragged to reorder (panels.dragReorder, 14.11). Notes stays
+    // on its own side, folding only.
+    dragReorder(this.box, {
+      rows: () => this.shownSections().map((x) => x.el),
+      handle: ".hx-details-head", onClick: (title) => this.toggle(title),
+      onDrop: (title, to) => this.moveTo(title, to),
+    });
+    dragReorder(this.notesSide, {
+      rows: () => [this.notesSection.el], handle: ".hx-details-head", canDrag: () => false,
+      onClick: (title) => this.toggle(title), onDrop: () => {},
+    });
     this.splitDrag();
     this.wide = null;
     new ResizeObserver(() => this.placeSides()).observe(root);
@@ -194,38 +203,8 @@ export class DetailsForm {
     this.frame.tips.add(label, HEAD_TIP);
     const body = el("div", "hx-section-body hx-details-body");
     sec.append(head, body);
-    head.addEventListener("pointerdown", (e) => this.pressHead(e, title, movable));
-    return { el: sec, head, body, chevron, title };
-  }
-
-  pressHead(e, title, movable) {
-    if (e.button !== 0 || e.target.closest("button")) return;
-    e.preventDefault();
-    const y0 = e.clientY;
-    let moving = false, index = null;
-    follow(e, (ev) => {
-      if (!movable) return;
-      if (!moving && Math.abs(ev.clientY - y0) > DRAG_SLOP) moving = true;
-      if (!moving) return;
-      const shown = this.shownSections();
-      index = shown.length;
-      for (let i = 0; i < shown.length; i++) {
-        const r = shown[i].el.getBoundingClientRect();
-        if (ev.clientY < r.top + r.height / 2) { index = i; break; }
-      }
-      const br = this.box.getBoundingClientRect();
-      const y = index < shown.length ? shown[index].el.getBoundingClientRect().top
-        : shown[shown.length - 1].el.getBoundingClientRect().bottom;
-      this.dropLine.style.top = `${y - br.top - 1}px`;
-      this.dropLine.classList.remove("hx-hidden");
-    }, () => {
-      this.dropLine.classList.add("hx-hidden");
-      if (!moving) {
-        this.toggle(title);
-        return;
-      }
-      if (index !== null) this.move(title, index);
-    });
+    sec.dataset.id = title;
+    return { el: sec, head, body, chevron, title, movable };
   }
 
   shownSections() {
@@ -233,13 +212,11 @@ export class DetailsForm {
       .sort((a, b) => a.el.compareDocumentPosition(b.el) & Node.DOCUMENT_POSITION_FOLLOWING ? -1 : 1);
   }
 
-  // A section dragged to `index` among those shown: the order every Hex details follows.
-  move(title, index) {
+  // A section dragged to `to` among those shown (counted without it): the order every
+  // Hex details follows.
+  moveTo(title, to) {
     const lay = detailsLayout(this.ctx.settings());
     const shown = this.shownSections().map((s) => s.title);
-    const from = shown.indexOf(title);
-    const to = index > from ? index - 1 : index;
-    if (to === from) return;
     const without = shown.filter((t) => t !== title);
     const before = without[to];   // the shown section it goes before (none: the end)
     const order = lay.order.filter((t) => t !== title);
@@ -268,7 +245,7 @@ export class DetailsForm {
     for (const title of lay.order) {
       const sec = this.sections.get(title);
       if (!sec) continue;
-      this.box.insertBefore(sec.el, this.dropLine);
+      this.box.appendChild(sec.el);
       sec.el.classList.toggle("hx-hidden", !(editing || title === "Coordinates"));
     }
     for (const sec of [...this.sections.values(), this.notesSection]) {

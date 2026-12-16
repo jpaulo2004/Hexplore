@@ -112,6 +112,16 @@ export class AnnotateToolbar {
     this.sync();
   }
 
+  // What was kept, once the settings have come (the toolbar is made before they do).
+  load() {
+    const saved = this.saved();
+    this.collapsed = !!saved.collapsed;
+    this.width = Number(saved.width) > 0 ? Number(saved.width) : null;
+    this.applyFold();
+    this.floater.readSpot();
+    if (this.shown) this.floater.layout();
+  }
+
   saved() {
     const s = this.ctx.settings().annotate_toolbar;
     return s && typeof s === "object" ? s : {};

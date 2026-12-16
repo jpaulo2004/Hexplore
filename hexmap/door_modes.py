@@ -9,6 +9,7 @@ the selected hex's details, read-only.
 from . import describe
 from .door_tools import ToolError as RequestError
 from .looks import parse_hex
+from .panel_layout import DEFAULT_SECTION_ORDER, DEFAULT_STASHED_SECTIONS
 from .modes import (EDIT_CLEAR, ORDER, PAINT, SHOWCASE, allows, blocked_message,
                     command_allowed, startup_mode)
 
@@ -34,6 +35,9 @@ def update_parts(engine, screen, msg):
 
 def snapshot_parts(engine, screen, msg):
     screen.sent_mode = msg["mode"] = screen.mode
+    # The left panel's default order and stashes, for View > Reset Panel Layout (14.11).
+    msg["layoutDefaults"] = {"sectionOrder": list(DEFAULT_SECTION_ORDER),
+                             "stashedSections": list(DEFAULT_STASHED_SECTIONS)}
     msg["modeRules"] = {
         "paintOnly": list(PAINT_ONLY),
         "showcaseOff": sorted(c for c, n in MODE_NAMES.items() if not command_allowed(SHOWCASE, n)),

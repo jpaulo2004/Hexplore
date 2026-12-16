@@ -15,6 +15,10 @@
 // doesn't have are kept as they are).
 
 import { uiIcon, setIcon } from "./uiicons.js";
+import { PopOut, POPOUT_TIP } from "./popout.js";
+
+export const STASH_TIP = "Stash: hide it, with a button at the top of the left panel to bring it back";
+export const SECTION_HEAD_TIP = "Click to fold or unfold it; drag it up or down to move it";
 import { follow } from "./floating.js";
 
 export const PANEL_WIDTHS = { left: 345, right: 305 };
@@ -245,24 +249,61 @@ export class Section {
     name.textContent = title.toUpperCase();
     const tools = document.createElement("span");
     tools.className = "hx-section-tools";
-    const stash = document.createElement("button");
-    stash.type = "button";
-    stash.className = "hx-symbol";
-    stash.dataset.tool = "stash";
-    stash.appendChild(uiIcon("stash", { second: true }));
-    stash.addEventListener("click", () => frame.stash.stash(this.key));
-    frame.tips.add(stash, "Stash: hide it, with a button at the top of the left panel to bring it back");
-    tools.appendChild(stash);
+    // The pop-out and stash buttons, as today's (_panel_tools, 14.11).
+    const button = (icon, run, tip) => {
+      const b = document.createElement("button");
+      b.type = "button";
+      b.className = "hx-symbol";
+      b.dataset.tool = icon;
+      b.appendChild(uiIcon(icon, { second: true }));
+      b.addEventListener("click", run);
+      frame.tips.add(b, tip);
+      return b;
+    };
+    tools.append(button("popout", () => this.popOut().pop(), POPOUT_TIP),
+      button("stash", () => frame.stash.stash(this.key), STASH_TIP));
     head.append(this.chevron, name, tools);
-    head.addEventListener("click", (e) => {
-      if (!e.target.closest("button")) this.toggle();
-    });
-    frame.tips.add(head, "Click to fold or unfold it");
+    // A click folds it; a drag moves it up or down the panel (main.js: one dragReorder
+    // for the panel, 7.26). The header and its title each say so, as today's.
+    frame.tips.add(head, SECTION_HEAD_TIP);
+    frame.tips.add(name, SECTION_HEAD_TIP);
+    el.dataset.id = title;
+    this.head = head;
     this.body = document.createElement("div");
     this.body.className = "hx-section-body";
     el.append(head, this.body);
     frame.left.body.appendChild(el);
-    frame.stash.add(this.key, title, symbol, () => this.place(), () => this.place(), ["paint"]);
+    this.pop = null;   // its PopOut, made when first needed
+    // Stashed or brought back, a popped-out section first goes back into the panel.
+    const back = () => {
+      if (this.pop && this.pop.kind) this.pop.close();
+      this.place();
+    };
+    frame.stash.add(this.key, title, symbol, back, back, ["paint"]);
+  }
+
+  // Its pop-out (14.11): it leaves the panel whole, without its own header.
+  popOut() {
+    if (!this.pop) {
+      const frame = this.frame;
+      this.pop = new PopOut(frame.popCtx, this.key, this.title, {
+        content: this.el,
+        undock: () => this.el.classList.add("hx-out"),
+        dock: () => {
+          this.el.classList.remove("hx-out");
+          frame.left.body.appendChild(this.el);
+          if (frame.orderSections) frame.orderSections();
+          this.place();
+        },
+        width: () => frame.left.width(),
+      });
+      frame.popouts.set(this.key, this.pop);
+    }
+    return this.pop;
+  }
+
+  out() {
+    return !!(this.pop && this.pop.kind);
   }
 
   folded() {
@@ -271,6 +312,7 @@ export class Section {
   }
 
   toggle() {
+    if (this.out()) return;   // out of the panel it shows whole
     const c = Array.isArray(this.ctx.settings().collapsed_sections)
       ? [...this.ctx.settings().collapsed_sections] : [];
     const i = c.indexOf(this.title);
@@ -281,8 +323,8 @@ export class Section {
   }
 
   place() {
-    this.el.classList.toggle("hx-hidden", this.frame.stash.isStashed(this.key));
-    const f = this.folded();
+    this.el.classList.toggle("hx-hidden", !this.out() && this.frame.stash.isStashed(this.key));
+    const f = this.folded() && !this.out();
     this.body.classList.toggle("hx-hidden", f);
     setIcon(this.chevron, f ? "chevron-right-10" : "chevron-down-10");
   }
@@ -365,11 +407,14 @@ export class Description {
   }
 }
 
-// Dragging rows to a new place in a list (7.12): a press on a row that moves more than a
-// few pixels picks it up; a line shows where it would go; letting go calls
-// onDrop(id, index) with the index among the rows. `rows()` gives the row elements, in
-// order, each with `dataset.id`; `canDrag(id)` says whether one may move.
-export function dragReorder(list, { rows, onDrop, canDrag = () => true }) {
+// Dragging rows to a new place in a list (7.12, 7.26): one piece for the left panel's
+// sections, Hex details' sections, the Levels and Tag priority. A press on a row that
+// moves more than a few pixels picks it up; a line shows where it would go; letting go
+// calls onDrop(id, index) with the index among the rows. `rows()` gives the row elements,
+// in order, each with `dataset.id`; `canDrag(id)` says whether one may move. With
+// `handle` (a CSS selector) only a press on that part of a row (a section's header)
+// picks it up, and a press that doesn't move is `onClick(id)` (it folds the section).
+export function dragReorder(list, { rows, onDrop, canDrag = () => true, handle = null, onClick = null }) {
   let drag = null;
   const line = document.createElement("div");
   line.className = "hx-drop-line hx-hidden";
@@ -383,8 +428,18 @@ export function dragReorder(list, { rows, onDrop, canDrag = () => true }) {
     return all.length;
   };
   list.addEventListener("pointerdown", (e) => {
-    const row = e.target.closest("[data-id]");
-    if (!row || e.button !== 0 || e.target.closest("[data-part]")) return;
+    if (e.button !== 0) return;
+    let row;
+    if (handle) {
+      const h = e.target.closest(handle);
+      if (!h || e.target.closest("button")) return;
+      row = h.closest("[data-id]");
+      if (!row || !rows().includes(row)) return;
+      e.preventDefault();   // no text selected by the drag
+    } else {
+      row = e.target.closest("[data-id]");
+      if (!row || e.target.closest("[data-part]")) return;
+    }
     drag = { id: row.dataset.id, y: e.clientY, moving: false };
     follow(e, (ev) => {
       if (!drag) return;
@@ -399,6 +454,7 @@ export function dragReorder(list, { rows, onDrop, canDrag = () => true }) {
       const d = drag;
       drag = null;
       line.classList.add("hx-hidden");
+      if (d && !d.moving && onClick) onClick(d.id);
       if (!d || !d.moving) return;
       const from = rows().findIndex((r) => r.dataset.id === d.id);
       const to = d.index > from ? d.index - 1 : d.index;   // its place once it is out
