@@ -170,12 +170,11 @@ class Step1401HookupsTest(ScreenCase):
         self.assertEqual(px, [0, 255, 0, 255])
         p.eval("hexplore.pieces.images.pick('img1')")
         self.assertEqual(p.eval("hexplore.pieces.images.picked()"), "img1")
-        # Only what works: no Find..., Import Image... or Ctrl+F while the pieces aren't built.
+        # Only what works: Find... and Import Image... show once their pieces are built.
         edit = [i[0] for i in p.eval("hexplore.frame.menubar.read(['Edit'])") if i != "-"]
         file = [i[0] for i in p.eval("hexplore.frame.menubar.read(['File'])") if i != "-"]
-        self.assertNotIn("Find...", edit)
-        self.assertNotIn("Import Image...", file)
-        self.assertEqual(file[-2:], ["Save As...", "Quit"])
+        self.assertEqual("Find..." in edit, p.eval("hexplore.pieces.find.built"))
+        self.assertEqual("Import Image..." in file, p.eval("hexplore.pieces.images.built"))
 
 
 

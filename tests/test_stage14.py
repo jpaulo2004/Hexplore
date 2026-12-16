@@ -147,8 +147,8 @@ class Step1401GeminiSetupTest(unittest.TestCase):
     def test_the_files_are_there(self):
         for path in self.FIND + self.IMAGES:
             self.assertTrue(os.path.isfile(os.path.join(ROOT, *path.split("/"))), path)
-        for name in ("find.js", "imagehandles.js"):
-            self.assertIn("export const BUILT = false", read("hexmap", "screen", name))
+        for name in ("find.js", "imagehandles.js"):   # false until the piece is built
+            self.assertRegex(read("hexmap", "screen", name), r"export const BUILT = (true|false);")
         html = read("hexmap", "screen", "index.html")
         self.assertIn('href="find.css"', html)
         self.assertIn('href="imagehandles.css"', html)

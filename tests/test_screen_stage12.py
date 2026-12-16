@@ -1778,10 +1778,13 @@ class Step1211FileEditTest(FrameCase):
         p = self.page
         names = p.eval("hexplore.frame.menubar.menus.map(m => m.label)")
         self.assertEqual(names, ["File", "Edit", "View"])
+        # Import Image... shows once image layers' piece is built (14.01, Stage 14b).
+        imports = [["Import Image...", "", None, True], "-"] if p.eval(
+            "hexplore.pieces.images.built") else []
         self.assertEqual(p.eval("hexplore.frame.menubar.read(['File'])"), [
             ["New Map", "", None, True], ["Open Map...", "", None, True],
             ["Save", "Ctrl+S", None, True], ["Save As...", "Ctrl+Shift+S", None, True], "-",
-            ["Quit", "", None, True]])
+            *imports, ["Quit", "", None, True]])
         self.assertEqual(p.eval("hexplore.frame.menubar.read(['Edit'])"), [
             ["Undo", "Ctrl+Z", None, False], ["Redo", "Ctrl+Y", None, False], "-",
             ["Clear Paint", "", None, True], ["Clear Selection", "Esc", None, True]])
