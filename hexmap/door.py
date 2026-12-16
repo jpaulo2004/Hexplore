@@ -61,7 +61,7 @@ SHADING_SETTINGS = ("elevation_shading", "shadow_light", "shadow_width", "tree_s
 # it is folded (the new screen's own: its left panel holds other things), the floating
 # panels' places, the stashed panels and the left panel's sections' order (shared).
 FRAME_SETTINGS = ("left_width", "screen_left_collapsed", "floating", "stashed", "section_order",
-                  "folded_descriptions", "right_width", "screen_right_collapsed",
+                  "folded_descriptions", "right_width", "right_collapsed",
                   "details_sections", "details_split", "details_more",
                   # The modes (14.09, 14.10), shared with the old screen: Annotate's Hex
                   # details shown or not, and Annotate's toolbar's place, fold and width.
@@ -279,6 +279,8 @@ class Engine:
             self._gone(job[1])
         elif kind == "check_window":
             self._check_window()
+        elif kind == "call_soon":   # work a module put off (door_tags.later)
+            job[1](self)
 
 
     def post(self, *job):
@@ -410,6 +412,10 @@ class Engine:
         except Exception:
             screen.conn = None
             screen.left_at = time.monotonic()
+
+    def send_change(self, screen, msg):
+        """A change message of a module's own, numbered as the others."""
+        self._numbered(screen, msg)
 
     def _numbered(self, screen, msg):
         screen.n += 1
@@ -624,7 +630,7 @@ class Engine:
             screen.sent_paint = msg["paint"] = paint
         door_tools.update_parts(self, screen, changes, msg, "theme" in msg)
         door_layers.update_parts(self, screen, msg)
-        door_tags.update_parts(self, screen, msg)
+        door_tags.update_parts(self, screen, msg, changes)
         door_modes.update_parts(self, screen, msg)
         new_icons = screen.icons.take_new()
         if new_icons:
@@ -1427,7 +1433,7 @@ SETTING_CHECKS = {
     "left_width": _is_width,
     "screen_left_collapsed": lambda v: isinstance(v, bool),
     "right_width": _is_width,
-    "screen_right_collapsed": lambda v: isinstance(v, bool),
+    "right_collapsed": lambda v: isinstance(v, bool),
     # Hex details' order and folds, its split and More (14.07), shared with the old screen.
     "details_sections": lambda v: isinstance(v, dict) and set(v) <= {"order", "folded"} and all(
         isinstance(x, list) and len(x) < 20 and all(isinstance(t, str) and len(t) < 40 for t in x)

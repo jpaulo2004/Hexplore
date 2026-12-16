@@ -673,7 +673,7 @@ class Step1407DetailsTest(EngineCase, unittest.TestCase):
     def test_the_settings_it_keeps(self):
         for key, value in (("details_sections", {"order": ["Tags", "Name"], "folded": ["Notes"]}),
                            ("details_split", 0.4), ("details_more", True),
-                           ("screen_right_collapsed", True), ("right_width", 420)):
+                           ("right_collapsed", True), ("right_width", 420)):
             r = self.c.request("setting", {"key": key, "value": value})
             self.assertTrue(r["ok"], (key, r))
         self.assertFalse(self.c.request("setting", {"key": "details_split", "value": 3})["ok"])
@@ -928,6 +928,32 @@ class Step1411PanelsTest(EngineCase, unittest.TestCase):
         place = {"popout:section:View": {"x": 12, "y": 12, "side": "left", "anchor": "top",
                                          "w": 320, "h": 400}}
         self.assertTrue(c.request("setting", {"key": "floating", "value": place})["ok"])
+
+
+
+class Step1412LauncherTest(unittest.TestCase):
+    """14.12: one launcher, naming Stage 14 and opening the new screen; a saved map names
+    Stage 14 too."""
+
+    ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+
+    def test_stage_14(self):
+        with open(os.path.join(self.ROOT, "launcher", "launcher.rc"), encoding="utf-8") as f:
+            rc = f.read()
+        for needed in ("FILEVERSION 14,0,0,0", '"FileDescription", "Hexplore launcher (Stage 14)"',
+                       '"ProductVersion", "Stage 14"'):
+            self.assertIn(needed, rc)
+        from hexmap import storage
+        self.assertEqual(storage.APP_NAME, "Hexplore (stage 14)")
+        self.assertFalse(os.path.exists(os.path.join(self.ROOT, "Click here to start (new screen).exe")))
+        try:
+            import pefile
+        except ImportError:
+            self.skipTest("needs pefile")
+        exe = os.path.join(self.ROOT, "Click here to start.exe")
+        if not os.path.exists(exe):
+            self.skipTest("the launcher isn't built here")
+        self.assertEqual(pefile.PE(exe).VS_FIXEDFILEINFO[0].FileVersionMS >> 16, 14)
 
 
 if __name__ == "__main__":

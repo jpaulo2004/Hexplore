@@ -193,8 +193,8 @@ only in some methods keeps the others in place). 189 tests:
 - The right panel (frame.js): Stage 12's `SidePanel` at the right, under its "HEX DETAILS"
   header with the stash button; View > Right Panel shows or hides it (showing it brings a
   stashed Hex details back, as today); it folds to its strip and its width is dragged and
-  kept (`right_width`, shared with the old screen; its fold is the new screen's own,
-  `screen_right_collapsed`, open at first as today).
+  kept (`right_width` and its fold `right_collapsed`, the old screen's keys (14.12: the fold
+  had a key of its own until then, `screen_right_collapsed`); open at first as today).
 - Hex details (`hexmap/screen/details.js`, `DetailsForm`; the engine's side
   `hexmap/door_details.py`): `details.of` gives what it shows for its hexes (the screen
   asks again when the selection, the map or the coordinate style changes, one request at a
@@ -330,6 +330,43 @@ only in some methods keeps the others in place). 189 tests:
 - `test_screen_stage14`: the section headers' and the right panel's words are as today
   (`HEADER_LATER` is empty now; it is kept by name).
 
+## 14.12 Speed, the launchers, hand back
+
+- `perf12.py` row `details100`: Hex details for a selection of 100 hexes. Find's row (a
+  search typed on 10,000 hexes) and the picked image's handle row wait for Gemini's pieces
+  on `main`; the director adds them with those pieces.
+- `Click here to start.exe` rebuilt from `launcher/` (Zig), naming Stage 14 in its version
+  information; it opens the new screen. `Click here to start (new screen).exe`, its
+  `launcher-new-screen.rc` and their lines in `build.md` and `launcher.c` are gone. It is
+  a 64-bit Windows program with the GUI subsystem (`0x8664 2`), and passes
+  `launcher/wine-test/run.sh` under Wine 9.0 (pythonw on PATH with a dropped map passed
+  along, the registry's Python, both message boxes, `Hexplore.log`).
+- Erase's row: its four chips stay whole; in a narrow window "Make inherited icons
+  permanent?" is cut short after the keys line gives way (the mode switch takes room).
+- `dev-tools/shot14.py` takes the stage's screenshots (`docs/stage14-screenshots/`).
+
+## Where the tokens went
+
+The explain-usage skill, run once the launcher was built. This chat continued from earlier
+ones that ran out of room: its numbers cover only the part since the last summary (the end
+of 14.09 to 14.12); 14.00 to most of 14.09 aren't counted, nor 10 earlier replies with no
+usage on record.
+
+| Where (as the skill splits it) | Share of usage |
+|---|---|
+| Instructions and context re-read on every request | 54.7% |
+| Commands (`Bash`: test runs, screenshots, perf, builds, git) | 32.3% |
+| Project docs (the brief, the progress note) | 6.3% |
+| Reading files | 2.4% |
+| Replies and reasoning | 1.6% |
+| The summary of the earlier part | 1.4% |
+| Writing files | 1.4% |
+| **Total** (315 requests; 113.6 M cache reads, 0.70 M cache writes, 0.21 M output tokens) | 100% |
+
+What cost the most: the whole-suite runs at every step (about ten minutes each, with the
+waiting for them, and the reruns of 14.09's after its fixes), then 14.11 (pop-outs, with
+its debugging in Chrome).
+
 ## Choices you might notice
 
 - **14.00:** the old screen is named "LEGACY Hexplore" in its window title.
@@ -391,3 +428,6 @@ only in some methods keeps the others in place). 189 tests:
   panel, as in Stages 12 and 13: it doesn't pop out or move among the sections (it floats
   with its own button). Annotate's floating Hex details doesn't pop out (pop-outs are
   Paint's).
+- **14.12:** Erase's row keeps its four chips whole; at 1,280 pixels "Make inherited icons
+  permanent?" shows as "Make inh...", since the mode switch
+  at the toolbar's left takes room.

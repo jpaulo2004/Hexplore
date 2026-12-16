@@ -551,7 +551,7 @@ map.on("view", statusRight);
 function settingsChanged(old) {
   const s = settings;
   const differ = (k) => JSON.stringify(old[k]) !== JSON.stringify(s[k]);
-  if (["left_width", "screen_left_collapsed", "stashed", "right_width", "screen_right_collapsed"].some(differ)) {
+  if (["left_width", "screen_left_collapsed", "stashed", "right_width", "right_collapsed"].some(differ)) {
     frame.applyPanels();
   }
   if (["details_sections", "details_split", "details_more"].some(differ)) {

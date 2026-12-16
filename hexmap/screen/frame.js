@@ -266,7 +266,7 @@ export class Frame {
     // The right panel (14.07): Hex details, under its header; it folds to its strip, its
     // width is dragged and kept, and Hex details stashes ("details").
     this.right = new SidePanel(this, "right", (collapsed) => {
-      this.setSetting("screen_right_collapsed", collapsed);
+      this.setSetting("right_collapsed", collapsed);
       this.panelsChanged();
     });
     const head = el("div", "hx-panel-head");
@@ -355,7 +355,7 @@ export class Frame {
       return;
     }
     this.right.setCollapsed(!show);
-    this.setSetting("screen_right_collapsed", !show);
+    this.setSetting("right_collapsed", !show);
     this.placeRight();
     this.panelsChanged();
   }
@@ -381,7 +381,7 @@ export class Frame {
       ? true : !!s.screen_left_collapsed;
     if (folded !== this.left.collapsed) this.left.setCollapsed(folded);
     this.right.setWidth(this.savedWidth("right"));
-    const rightFolded = !!s.screen_right_collapsed;   // open at first, as today
+    const rightFolded = !!s.right_collapsed;   // open at first, as today
     if (rightFolded !== this.right.collapsed) this.right.setCollapsed(rightFolded);
     this.placeRight();
     this.stash.refresh();

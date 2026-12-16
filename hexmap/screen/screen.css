@@ -274,12 +274,16 @@ body.hx-dragging-icon, body.hx-dragging-icon * { cursor: cell !important; }
 /* Erase's row (13.05): four chips, a divider, the keys line (it gives way first: it
    shrinks a thousand times faster than the chips), and the box on one line. */
 .hx-erase-row { flex: 1; min-width: 0; display: flex; align-items: center; gap: 0; overflow: hidden; }
-.hx-erase-chips { flex: 0 1 auto; min-width: 0; display: flex; gap: 3px; overflow: hidden; }
+/* The four chips stay whole (the user's picture); in a narrow window the keys line gives
+   way first, then "Make inherited icons permanent?" is cut short with "...": the mode
+   switch at the toolbar's left (14.09) takes room. */
+.hx-erase-chips { flex: none; display: flex; gap: 3px; }
 .hx-erase-chip { flex: none; padding: 1px 6px; font-size: 12px; line-height: 16px; white-space: nowrap;
   color: var(--hx-muted); background: var(--hx-fields); border: 1px solid var(--hx-borders); }
 .hx-erase-sep { margin: 2px 8px; }
 .hx-erase-keys { flex: 0 1000 auto; min-width: 0; }
-.hx-erase-keep { flex: none; margin-left: 6px; white-space: nowrap; }
+.hx-erase-keep { flex: 0 1 auto; min-width: 0; overflow: hidden; margin-left: 6px; white-space: nowrap; }
+.hx-erase-keep > :last-child { overflow: hidden; text-overflow: ellipsis; }
 /* The Portal Tool (13.06): Two-way / One-way, a divider, Marker and its chip (LinkBar). */
 .hx-portal-row { flex: 1; min-width: 0; display: flex; align-items: center; gap: 0; }
 .hx-portal-ways { flex: none; display: flex; gap: 8px; }

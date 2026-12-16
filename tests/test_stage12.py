@@ -323,9 +323,10 @@ class Step1217MessagesAtOnceTest(EngineCase, unittest.TestCase):
 
 
 class Step1217LauncherTest(unittest.TestCase):
-    """12.17: both launchers, built from one source, and what a saved map says it came
-    from. They name the stage they were built for (Stage 12 or later: test_stage13's
-    Step1310LaunchersTest checks which)."""
+    """12.17: the launcher and what a saved map says it came from. It names the stage it
+    was built for (Stage 12 or later: test_stage13's Step1310LaunchersTest and
+    test_stage14's Step1412LauncherTest check which). Since 14.12 there is one launcher,
+    opening the new screen: the new screen's own launcher is gone."""
 
     ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
     OLD = os.path.join(ROOT, "Click here to start.exe")
@@ -335,25 +336,22 @@ class Step1217LauncherTest(unittest.TestCase):
         with open(os.path.join(self.ROOT, "launcher", name), encoding="utf-8") as f:
             return f.read()
 
-    def test_one_source_with_the_new_screen_set_at_build_time(self):
+    def test_one_source_one_launcher(self):
         c = self.source("launcher.c")
-        self.assertIn('#define LOG_NAME L"Hexplore (new screen).log"', c)
-        self.assertIn('#define SCREEN_ARG L"--new-screen "', c)
         self.assertIn('#define LOG_NAME L"Hexplore.log"', c)
+        self.assertNotIn("--new-screen", c)
+        self.assertNotIn("NEW_SCREEN", c)
         rc = self.source("launcher.rc")
         n = int(re.search(r"FILEVERSION (\d+),0,0,0", rc).group(1))
         self.assertGreaterEqual(n, 12)
         for needed in (f"PRODUCTVERSION {n},0,0,0",
                        f'"FileDescription", "Hexplore launcher (Stage {n})"',
-                       f'"FileDescription", "Hexplore launcher (Stage {n}, new screen)"',
                        f'"FileVersion", "{n}.0 (Stage {n})"', f'"ProductVersion", "Stage {n}"'):
             self.assertIn(needed, rc)
-        self.assertNotIn("Stage 11", rc)
-        both = self.source("launcher-new-screen.rc")
-        self.assertIn("#define NEW_SCREEN", both)
-        self.assertIn('#include "launcher.rc"', both)
+        self.assertNotIn("new screen", rc)
+        self.assertFalse(os.path.exists(os.path.join(self.ROOT, "launcher", "launcher-new-screen.rc")))
         self.assertIn(f'version="{n}.0.0.0"', self.source("launcher.manifest"))
-        self.assertIn("launcher-new-screen.rc", self.source("build.md"))
+        self.assertNotIn("launcher-new-screen.rc", self.source("build.md"))
 
     def read(self, exe):
         try:
@@ -361,7 +359,7 @@ class Step1217LauncherTest(unittest.TestCase):
         except ImportError:
             self.skipTest("needs pefile")
         if not os.path.exists(exe):
-            self.skipTest("the launchers aren't built here")
+            self.skipTest("the launcher isn't built here")
         pe = pefile.PE(exe)
         strings = {}
         for info in getattr(pe, "FileInfo", []):
@@ -372,42 +370,33 @@ class Step1217LauncherTest(unittest.TestCase):
             data = f.read()
         return pe, strings, data
 
-    def test_both_are_64_bit_windows_programs_without_a_console(self):
-        for exe in (self.OLD, self.NEW):
-            pe, strings, _ = self.read(exe)
-            self.assertEqual(pe.FILE_HEADER.Machine, 0x8664, exe)          # x64
-            self.assertEqual(pe.OPTIONAL_HEADER.Subsystem, 2, exe)          # Windows GUI
-            n = pe.VS_FIXEDFILEINFO[0].FileVersionMS >> 16
-            self.assertGreaterEqual(n, 12)
-            self.assertEqual(strings.get("ProductVersion"), f"Stage {n}")
-            self.assertEqual(strings.get("OriginalFilename"), os.path.basename(exe))
+    def test_a_64_bit_windows_program_without_a_console(self):
+        pe, strings, _ = self.read(self.OLD)
+        self.assertEqual(pe.FILE_HEADER.Machine, 0x8664)          # x64
+        self.assertEqual(pe.OPTIONAL_HEADER.Subsystem, 2)          # Windows GUI
+        n = pe.VS_FIXEDFILEINFO[0].FileVersionMS >> 16
+        self.assertGreaterEqual(n, 12)
+        self.assertEqual(strings.get("ProductVersion"), f"Stage {n}")
+        self.assertEqual(strings.get("OriginalFilename"), os.path.basename(self.OLD))
+        self.assertFalse(os.path.exists(self.NEW))
 
-    def test_each_starts_its_own_screen_and_log(self):
-        _, old, old_data = self.read(self.OLD)
-        _, new, new_data = self.read(self.NEW)
-        self.assertRegex(old.get("FileDescription"), r"^Hexplore launcher \(Stage \d+\)$")
-        self.assertEqual(new.get("FileDescription"),
-                         old.get("FileDescription")[:-1] + ", new screen)")
+    def test_it_starts_the_new_screen_with_its_log(self):
+        _, strings, data = self.read(self.OLD)
+        self.assertRegex(strings.get("FileDescription"), r"^Hexplore launcher \(Stage \d+\)$")
         wide = lambda text: text.encode("utf-16-le")   # noqa: E731
-        self.assertNotIn(wide("--new-screen"), old_data)
-        self.assertIn(wide("Hexplore.log"), old_data)
-        self.assertIn(wide("--new-screen"), new_data)
-        self.assertIn(wide("Hexplore (new screen).log"), new_data)
+        self.assertNotIn(wide("--new-screen"), data)   # main.py with no switch: the new screen
+        self.assertIn(wide("Hexplore.log"), data)
 
-    def test_both_carry_the_same_icon(self):
+    def test_it_carries_the_icon(self):
         import pefile
-        icons = []
-        for exe in (self.OLD, self.NEW):
-            pe, _, _ = self.read(exe)
-            got = []
-            for e in pe.DIRECTORY_ENTRY_RESOURCE.entries:
-                if pefile.RESOURCE_TYPE.get(e.id) == "RT_ICON":
-                    for sub in e.directory.entries:
-                        d = sub.directory.entries[0].data.struct
-                        got.append(pe.get_data(d.OffsetToData, d.Size))
-            icons.append(got)
-        self.assertEqual(len(icons[0]), 7)
-        self.assertEqual(icons[0], icons[1])
+        pe, _, _ = self.read(self.OLD)
+        got = []
+        for e in pe.DIRECTORY_ENTRY_RESOURCE.entries:
+            if pefile.RESOURCE_TYPE.get(e.id) == "RT_ICON":
+                for sub in e.directory.entries:
+                    d = sub.directory.entries[0].data.struct
+                    got.append(pe.get_data(d.OffsetToData, d.Size))
+        self.assertEqual(len(got), 7)
 
     def test_a_saved_map_names_its_stage(self):
         from hexmap import storage

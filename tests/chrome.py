@@ -590,7 +590,7 @@ class ScreenCase(unittest.TestCase):
         self.prepare_user_data(os.environ["HEXMAP_USER_DATA"])
         self.engine = Engine(path=self.map_path).start()
         if not self.right_panel:
-            self.engine.call(lambda e: e.settings.set("screen_right_collapsed", True))
+            self.engine.call(lambda e: e.settings.set("right_collapsed", True))
         self.engine.call(self.prepare)
         self.door = Door(self.engine).start()
         self.page = None

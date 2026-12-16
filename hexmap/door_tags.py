@@ -8,6 +8,9 @@ Each change is one request and one undo step (the Document's own), with today's 
 as {"ask": {title, text}} answers until the screen sends `sure`.
 """
 
+import threading
+import time
+
 from . import deps
 from .door_tools import ToolError as RequestError
 from .looks import icon_def
@@ -56,7 +59,9 @@ def tags_of(engine, screen):
     priority (PriorityPanel.refresh); whether the screen's mode lets tags change, and the
     words it says when not (Hex details greys its tag buttons, 7.11)."""
     doc = engine.doc
-    counts = doc.tag_use_counts()
+    counts = getattr(engine, "tag_counts", None)
+    if counts is None:   # kept until the hexes' tags change (counting them takes a while)
+        counts = engine.tag_counts = doc.tag_use_counts()
     rows = []
     for tid in doc.walk():
         tag = doc.tags[tid]
@@ -87,10 +92,54 @@ def tags_of(engine, screen):
             "blocked": "" if library else blocked_message(screen.mode, EDIT_LIBRARY)}
 
 
-def update_parts(engine, screen, msg):
+# A change to hexes only (a stroke's next hex) sends the tree's counts once the hexes
+# have stopped changing for this long (14.12): counting every hex's tags takes about 6 ms
+# on 2,500 hexes and 22 ms on 10,000, which a stroke shouldn't wait for. A change to the
+# tags themselves (a request of the Tags section, Hex details...) sends them at once.
+LATER = 0.15
+
+
+def update_parts(engine, screen, msg, changes=()):
+    hexes = any(ch.cells or ch.paths or ch.images for _at, ch in changes)
+    tags = any(ch.tags or ch.priority or ch.library or ch.reset or ch.rules or ch.grid
+               or ch.levels or ch.sheet for _at, ch in changes)
+    if hexes or tags:
+        engine.tag_counts = None
+    if not tags and (hexes or getattr(engine, "tag_counts", None) is None):
+        # The hexes changed (now, or in this gesture's earlier steps: a stroke's end
+        # commits without hexes of its own): the counts follow once they stop.
+        later(engine)
+        return
     got = tags_of(engine, screen)
     if got != getattr(screen, "sent_tags", None):
         screen.sent_tags = msg["tags"] = got
+
+
+def later(engine):
+    engine.tags_due = time.monotonic() + LATER
+    if getattr(engine, "tags_timer", None) is None:
+        engine.tags_timer = threading.Timer(LATER, lambda: engine.post("call_soon", send_late))
+        engine.tags_timer.daemon = True
+        engine.tags_timer.start()
+
+
+def send_late(engine):
+    """On the engine's thread, once the hexes have stopped changing: the tree to every
+    screen that hasn't it."""
+    engine.tags_timer = None
+    wait = getattr(engine, "tags_due", 0) - time.monotonic()
+    if wait > 0.01:   # changed again meanwhile: once they stop
+        engine.tags_timer = threading.Timer(wait, lambda: engine.post("call_soon", send_late))
+        engine.tags_timer.daemon = True
+        engine.tags_timer.start()
+        return
+    for screen in list(engine.screens.values()):
+        if screen.conn is None or screen.needs_snapshot:
+            continue
+        got = tags_of(engine, screen)
+        if got != getattr(screen, "sent_tags", None):
+            screen.sent_tags = got
+            engine.send_change(screen, {"t": "change", "tags": got})
 
 
 def snapshot_parts(engine, screen, msg):

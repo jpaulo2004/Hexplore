@@ -1211,7 +1211,14 @@ export class MapView {
   }
 
   drawMarks() {
-    for (const [c, fns] of [[this.handlesCanvas, this.handles], [this.marksCanvas, null]]) {
+    // The handles' canvas is cleared only while something is (or was) drawn on it: an
+    // empty layer the size of the map made again every frame costs the browser as much
+    // to put on screen as the marks (14.12).
+    const handles = this.handles.length > 0;
+    const layers = handles || this.handlesDrawn ? [[this.handlesCanvas, this.handles], [this.marksCanvas, null]]
+      : [[this.marksCanvas, null]];
+    this.handlesDrawn = handles;
+    for (const [c, fns] of layers) {
       const ctx = c.getContext("2d");
       ctx.setTransform(1, 0, 0, 1, 0, 0);
       ctx.clearRect(0, 0, c.width, c.height);

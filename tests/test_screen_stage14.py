@@ -955,7 +955,7 @@ class Step1407DetailsTest(ScreenCase):
         self.assertTrue(p.eval("hexplore.frame.rightShown()"))
         p.eval("(hexplore.frame.showRight(false), true)")
         p.wait("hexplore.frame.right.collapsed")
-        self.assertTrue(p.eval("hexplore.settings.screen_right_collapsed"))
+        self.assertTrue(p.eval("hexplore.settings.right_collapsed"))
         p.eval("(hexplore.frame.showRight(true), true)")
         p.wait("!hexplore.frame.right.collapsed")
         p.click_element(".hx-panel-head [data-tool='stash']")
@@ -1493,8 +1493,11 @@ class Step1411PanelsTest(ScreenCase):
         # Its controls are the panel's: a change there is a request as from the panel.
         self.assertIn("Shape", p.eval(f"{pop}.win.document.body.textContent"))
         # Its tooltips show in its own window.
-        p.eval(f"hexplore.frame.tips.show({pop}.win.document.querySelector(\"[data-section='Grid'] button\"), 'x'); true")
-        self.assertTrue(p.eval(f"!!{pop}.win.document.querySelector('.hx-tip')"))
+        p.wait(f"[...{pop}.win.document.querySelectorAll(\"[data-section='Grid'] *\")]"
+               ".some((e) => hexplore.frame.tips.textOf(e) && e.offsetParent !== null)")
+        p.eval(f"hexplore.frame.tips.show([...{pop}.win.document.querySelectorAll(\"[data-section='Grid'] *\")]"
+               ".find((e) => hexplore.frame.tips.textOf(e) && e.offsetParent !== null)); true")
+        self.assertTrue(p.eval(f"!!{pop}.win.document.querySelector('.hx-tip.hx-shown')"))
         # Annotate hides it (its window closes), Paint brings it back.
         p.key("F2")
         p.wait(f"hexplore.modes.mode === 'annotate' && !{pop}.win")
