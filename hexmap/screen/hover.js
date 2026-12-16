@@ -199,8 +199,10 @@ export class HoverWindow {
     return this.frame.stash.isStashed("hover");
   }
 
+  // Docked in the left panel in Paint; Annotate and Showcase have no side panels, so it
+  // floats there (app._apply_hover_place, 14.09).
   docked() {
-    return !!this.settings().hover_docked;
+    return !!this.settings().hover_docked && (this.frame.mode || "paint") === "paint";
   }
 
   folded() {
@@ -338,3 +340,4 @@ export class HoverWindow {
     this.ctx.link.request("portal.go", { end }).then((r) => this.ctx.onGo(r)).catch(() => {});
   }
 }
+export { sample as routeSample };   // Showcase's card draws them too (14.09)

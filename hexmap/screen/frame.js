@@ -10,7 +10,8 @@
 import { MenuBar } from "./menus.js";
 import { Tips } from "./tips.js";
 import { uiIcon, setIcon } from "./uiicons.js";
-import { SidePanel, Stash, PANEL_WIDTHS, MIN_PANEL_WIDTHS, MAX_PANEL_WIDTH, MIN_MAP_WIDTH } from "./panels.js";
+import { SidePanel, Stash, PANEL_WIDTHS, MIN_PANEL_WIDTHS, MAX_PANEL_WIDTH, MIN_MAP_WIDTH, STASH_TIP } from "./panels.js";
+import { POPOUT_TIP } from "./popout.js";
 import { Floater, Spot } from "./floating.js";
 
 export const IS_MAC = /Mac/.test(navigator.platform);
@@ -18,6 +19,8 @@ const MULTI = IS_MAC ? "Cmd" : "Ctrl";
 
 // The tools built so far, in the old screen's order (map_view.TOOLS, TOOL_NAMES): Stage
 // 12's Select and the Swatch Tool, then Stage 13's.
+// The modes, in the order Tab goes through them (modes.ORDER, LABELS).
+export const MODES = [["paint", "Paint"], ["annotate", "Annotate"], ["showcase", "Showcase"]];
 export const TOOLS = [["select", "Select"], ["paint", "Swatches"], ["stamp", "Icons"],
   ["move", "Move"], ["erase", "Erase"], ["path", "Routes"], ["link", "Portals"]];
 export const TOOL_NAMES = { select: "Select", paint: "Swatch Tool", stamp: "Icon Tool",
@@ -54,6 +57,11 @@ export class Frame {
     this.ctx = ctx;
     this.tips = new Tips(ctx.keyLabel);
     this.floaters = [];
+    // The pop-outs (14.11), by their panel's key ("section:View", "details"), and what
+    // they are given (main.js sets it before the sections are made).
+    this.popouts = new Map();
+    this.popCtx = null;
+    this.detailsOut = false;   // Hex details popped out of the right panel
     this.tool = "select";
     this.flashText = null;
     this.flashTimer = null;
@@ -100,6 +108,20 @@ export class Frame {
     host.appendChild(bar);
     host.appendChild(el("div", "hx-rule"));
     const tips = this.tips;
+    // The modes (14.09): Paint | Annotate | Showcase (mode_widgets.ModeSwitch), then a line.
+    const modes = el("div", "hx-modes");
+    this.modeButtons = {};
+    for (const [key, label] of MODES) {
+      const b = button(label, "hx-button hx-mode-button");
+      b.dataset.mode = key;
+      b.setAttribute("role", "radio");
+      b.addEventListener("click", () => this.onMode && this.onMode(key));
+      tips.add(b, tips.tip(`mode.${key}`, `${label} mode`));
+      modes.appendChild(b);
+      this.modeButtons[key] = b;
+    }
+    bar.appendChild(modes);
+    bar.appendChild(el("div", "hx-bar-sep"));
     // The tools.
     const tools = el("div", "hx-tools");
     this.toolButtons = {};
@@ -241,8 +263,101 @@ export class Frame {
     center.appendChild(this.crumbs);
     this.mapHost = el("div", "hx-map-host");
     center.appendChild(this.mapHost);
-    body.append(this.left.el, this.left.divider.el, center);
+    // The right panel (14.07): Hex details, under its header; it folds to its strip, its
+    // width is dragged and kept, and Hex details stashes ("details").
+    this.right = new SidePanel(this, "right", (collapsed) => {
+      this.setSetting("right_collapsed", collapsed);
+      this.panelsChanged();
+    });
+    const head = el("div", "hx-panel-head");
+    const title = el("span", "hx-panel-title", "HEX DETAILS");
+    const tools = el("span", "hx-section-tools");
+    const pop = button("", "hx-symbol");
+    pop.dataset.tool = "popout";
+    pop.appendChild(uiIcon("popout", { second: true }));
+    pop.addEventListener("click", () => this.popouts.get("details").pop());
+    this.tips.add(pop, POPOUT_TIP);
+    const stash = button("", "hx-symbol");
+    stash.dataset.tool = "stash";
+    stash.appendChild(uiIcon("stash", { second: true }));
+    stash.addEventListener("click", () => this.stash.stash("details"));
+    this.tips.add(stash, STASH_TIP);
+    tools.append(pop, stash);
+    head.append(title, tools);
+    this.right.top.appendChild(head);
+    body.append(this.left.el, this.left.divider.el, center, this.right.divider.el, this.right.el);
     this.buildCrumbs();
+  }
+
+  // The Stashed tray over the map (stash.Stash's tray), made when first needed.
+  stashTray() {
+    if (!this.tray) {
+      this.tray = new Floater(this, "stash", "Stashed", { sideGrip: true, onStash: false,
+        place: new Spot(12, 96, "left", "top") });
+      this.tray.el.classList.add("hx-stash-tray");
+    }
+    return this.tray;
+  }
+
+  // ------------------------------------------------------------ the modes (14.09)
+  // Paint shows the toolbar, the side panels and the status bar; Annotate and Showcase
+  // give the window to the map (app._apply_layout), Showcase without the menu bar.
+  // Hiding them leaves their own state alone, so Paint gets them back as they were.
+  setMode(mode) {
+    this.mode = mode;
+    const host = this.toolbar.parentElement;
+    for (const [key] of MODES) host.classList.toggle(`hx-mode-${key}`, key === mode);
+    for (const [key, b] of Object.entries(this.modeButtons)) {
+      b.classList.toggle("hx-selected", key === mode);
+      b.setAttribute("aria-checked", key === mode ? "true" : "false");
+    }
+    if (this.levelFloat) this.refreshLevels();
+    this.refreshCrumbs();
+    this.stash.refresh();
+    if (mode === "paint") this.hideToast();
+    else if (this.flashText) this.showToast(this.flashText);
+  }
+
+  // A message where the status bar would show it (mode_widgets.Toast): Annotate and
+  // Showcase hide the status bar, so it shows over the map's bottom.
+  showToast(text) {
+    if (!this.toast) {
+      this.toast = el("div", "hx-toast hx-hidden");
+      this.mapHost.appendChild(this.toast);
+    }
+    this.toast.textContent = text;
+    this.toast.classList.remove("hx-hidden");
+  }
+
+  hideToast() {
+    if (this.toast) this.toast.classList.add("hx-hidden");
+  }
+
+  // The right panel shows unless Hex details is stashed or popped out
+  // (app._place_right_panel).
+  placeRight() {
+    const away = this.stash.isStashed("details") || this.detailsOut;
+    this.right.el.classList.toggle("hx-hidden", away);
+    this.right.divider.el.classList.toggle("hx-hidden", away || this.right.collapsed);
+  }
+
+  // View > Right Panel (app._show_panel): showing it brings Hex details back too, into
+  // the panel if it was popped out (the menu means the panel at the right).
+  rightShown() {
+    return !this.right.collapsed && !this.stash.isStashed("details") && !this.detailsOut;
+  }
+
+  showRight(show) {
+    if (show) this.stash.unstash("details");
+    if (show && this.detailsOut) this.popouts.get("details").close();
+    if (show === !this.right.collapsed) {
+      this.placeRight();
+      return;
+    }
+    this.right.setCollapsed(!show);
+    this.setSetting("right_collapsed", !show);
+    this.placeRight();
+    this.panelsChanged();
   }
 
   // The panel's width and fold from the settings.
@@ -265,6 +380,10 @@ export class Frame {
     const folded = s.screen_left_collapsed === undefined || s.screen_left_collapsed === null
       ? true : !!s.screen_left_collapsed;
     if (folded !== this.left.collapsed) this.left.setCollapsed(folded);
+    this.right.setWidth(this.savedWidth("right"));
+    const rightFolded = !!s.right_collapsed;   // open at first, as today
+    if (rightFolded !== this.right.collapsed) this.right.setCollapsed(rightFolded);
+    this.placeRight();
     this.stash.refresh();
   }
 
@@ -277,7 +396,12 @@ export class Frame {
   // The divider dragged: the panel widens or narrows, the map takes the rest and
   // keeps at least MIN_MAP_WIDTH.
   dragPanel(panel, want) {
-    const room = this.body.clientWidth - MIN_MAP_WIDTH - panel.divider.el.offsetWidth
+    // The room left by everything else in the body (the other panel and its divider too).
+    let others = 0;
+    for (const c of this.body.children) {
+      if (c !== panel.el && !c.classList.contains("hx-center")) others += c.offsetWidth;
+    }
+    const room = this.body.clientWidth - MIN_MAP_WIDTH - others
       - (panel.el.offsetWidth - panel.width());
     panel.setWidth(Math.max(MIN_PANEL_WIDTHS[panel.side], Math.min(room, want)));
   }
@@ -298,13 +422,25 @@ export class Frame {
     this.panelsChanged();
   }
 
-  // View > Reset Panel Layout (app.reset_panel_layout), for what this screen has: the
-  // stashed panels back, every floating panel at its default place, the left panel
-  // at its default width.
+  // View > Reset Panel Layout (app.reset_panel_layout, 8.01), for what this screen has:
+  // pop-outs back in their panels; the stashed panels back, then the left panel's
+  // default stashes; its sections in the default order, open; every floating panel at
+  // its default place; the side panels at their default widths. Keys of panels this
+  // screen hasn't are left as they are.
   resetLayout() {
+    for (const p of this.popouts.values()) p.reset();
+    this.setSetting("popouts", {});
     for (const key of this.stash.stashed()) {
       if (this.stash.items.has(key)) this.stash.unstash(key);
     }
+    const defaults = this.layoutDefaults || { sectionOrder: [], stashedSections: [] };
+    for (const title of defaults.stashedSections) this.stash.stash(`section:${title}`, true);
+    this.setSetting("section_order", [...defaults.sectionOrder]);
+    this.orderSections();
+    const titles = new Set([...this.left.body.querySelectorAll("[data-section]")].map((e) => e.dataset.section));
+    titles.add("Hover");
+    const folds = Array.isArray(this.settings().collapsed_sections) ? this.settings().collapsed_sections : [];
+    this.setSetting("collapsed_sections", folds.filter((t) => !titles.has(t)));
     const places = Object.assign({}, this.settings().floating || {});
     for (const f of this.floaters) {
       f.reset();
@@ -313,7 +449,12 @@ export class Frame {
     this.setSetting("floating", places);
     this.setSetting("left_width", null);
     this.left.setWidth(this.savedWidth("left"));
+    this.setSetting("right_width", null);
+    this.right.setWidth(this.savedWidth("right"));
+    this.placeRight();
+    this.left.body.scrollTop = 0;
     if (this.onReset) this.onReset();
+    this.flash("The panels are back in their default places.");
   }
 
   // ------------------------------------------------------------ the map's area
@@ -349,7 +490,8 @@ export class Frame {
     const s = this.snap;
     const top = s && s.scales && s.scales.length ? s.scales[0].scale : 0;
     const scale = s ? s.view.sheet[1] : 0;
-    const shown = s && scale !== top;
+    // In Annotate and Showcase the Levels and Scales bar names the Scale (14.02).
+    const shown = s && scale !== top && (this.mode || "paint") === "paint";
     this.crumbs.classList.toggle("hx-hidden", !shown);
     if (!shown) return;
     this.trail.replaceChildren();
@@ -395,9 +537,11 @@ export class Frame {
     this.flashTimer = setTimeout(() => {
       this.flashText = null;
       this.flashTimer = null;
+      this.hideToast();
       this.statusLeft();
     }, ms);
     this.statusLeft();
+    if ((this.mode || "paint") !== "paint") this.showToast(text);   // no status bar there
   }
 
   setHover(text) {

@@ -392,7 +392,9 @@ export class MapView {
       this.ox += dw / 2;
       this.oy += dh / 2;
     }
-    this.askFrame();
+    // The view changed with the map's size: what follows it (the status bar's hex size,
+    // the View section) hears it too (14.04).
+    this.viewChanged();
   }
 
   // A new display scale (the window moved to another monitor, or the system's
@@ -605,7 +607,7 @@ export class MapView {
       // A new zoom: the old tiles are kept to show scaled until the new ones are drawn.
       this.oldTiles = t && !this.dirtyAll ? t : null;
       this.tiles = { size: this.size, dpr: this.dpr, pointy: this.pointy, map: new Map(),
-        labelPx: this.showLabels ? this.labelPx() : 0 };
+        labelPx: this.showLabels && this.mode === "paint" ? this.labelPx() : 0 };   // Paint's (14.09)
       this.dirtyAll = false;
       this.dirtyRects = [];
       this.stats.worlds += 1;
@@ -1141,9 +1143,18 @@ export class MapView {
     ctx.restore();
   }
 
+  // The mode (14.09): its own hex borders (9.16); the labels show in Paint only, as today.
+  setMode(mode) {
+    if (mode === this.mode) return;
+    this.mode = mode;
+    this.applySettings(this.settings);
+    this.invalidateAll();
+  }
+
   setLabels(on) {
     this.showLabels = on;
     this.invalidateAll();
+    for (const fn of this.listeners.view) fn();   // the View section's box (14.04)
   }
 
   // View > Axial, Cube or Offset Coordinates: how the labels write them.
@@ -1151,6 +1162,7 @@ export class MapView {
     if (mode === this.coordMode) return;
     this.coordMode = mode;
     if (this.showLabels) this.invalidateAll();
+    for (const fn of this.listeners.view) fn();
   }
 
   // ------------------------------------------------------------ showing
@@ -1199,7 +1211,14 @@ export class MapView {
   }
 
   drawMarks() {
-    for (const [c, fns] of [[this.handlesCanvas, this.handles], [this.marksCanvas, null]]) {
+    // The handles' canvas is cleared only while something is (or was) drawn on it: an
+    // empty layer the size of the map made again every frame costs the browser as much
+    // to put on screen as the marks (14.12).
+    const handles = this.handles.length > 0;
+    const layers = handles || this.handlesDrawn ? [[this.handlesCanvas, this.handles], [this.marksCanvas, null]]
+      : [[this.marksCanvas, null]];
+    this.handlesDrawn = handles;
+    for (const [c, fns] of layers) {
       const ctx = c.getContext("2d");
       ctx.setTransform(1, 0, 0, 1, 0, 0);
       ctx.clearRect(0, 0, c.width, c.height);

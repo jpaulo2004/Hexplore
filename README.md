@@ -5,7 +5,7 @@ tabletop RPG hex crawls, and board or war game design. Paint hexes, tag them
 (`biome > water > deep water`, `settlement > city`), give them names, notes,
 custom fields, routes and portals, then search and highlight what you need.
 
-This build contains **thirteen stages**: foundation and tags, icons and the icon
+This build contains **fourteen stages**: foundation and tags, icons and the icon
 editor, palettes and photo fills, the Paint / Annotate / Showcase modes, Stage 5
 (customizable shortcuts, placeholder names, a map that grows as you paint, auto-tag
 rules, movement costs), Stage 6 (**Levels** and **Scales**), Stage 7 (colors that
@@ -39,8 +39,14 @@ the shadows, and swatch chips that show their icons. Stage 13 gives the new scre
 pointer lighting up, the Portal Tool with its marker window), **37 landmark icons** in
 three new icon palettes (in both screens), **preview cards** when the pointer rests on
 a strip's item, and **holding Space to freeze every hover effect**; drop shadow ends
-follow your picture. Stage 13's notes are in `HANDOFF_STAGE13.md` (earlier stages' in
-`HANDOFF_STAGE12.md` to `HANDOFF_STAGE5.md`), and the choices made before Stage 12 are
+follow your picture. Stage 14 makes **the new screen the one that opens**: its left
+panel's sections (Layers, Scales, View, Grid, Overlays' Range, Tags and Tag priority,
+Icons with Link icon to tag), **Hex details** in the right panel (with Open in window),
+the **Paint, Annotate and Showcase** modes with Annotate's floating toolbar, the Levels
+and Scales bar floating over the map, and panels that **pop out** (over the map or as a
+window of their own), stash and drag into a new order. The old screen is frozen and
+named LEGACY. Stage 14's notes are in `HANDOFF_STAGE14.md` (earlier stages' in
+`HANDOFF_STAGE13.md` to `HANDOFF_STAGE5.md`), and the choices made before Stage 12 are
 listed in `docs/planning/decisions-S1-S11.md`.
 
 ## Setup on Windows
@@ -48,18 +54,16 @@ listed in `docs/planning/decisions-S1-S11.md`.
 1. Install Python 3.9 or newer from [python.org](https://www.python.org/downloads/)
    (tick "Add python.exe to PATH"). The standard installer includes tkinter, which the
    app needs.
-2. **Double-click `Click here to start (new screen).exe`** in this folder to try the
-   new screen, or **`Click here to start.exe`** for the screen you know. Both start the
-   app with no console window, open the same maps and share your settings. Neither
-   program is signed, so the first time you start each one Windows may say it
-   **"protected your PC"**: choose **More info**, then **Run anyway**.
+2. **Double-click `Click here to start.exe`** in this folder. It starts the app (the new
+   screen) with no console window. It isn't signed, so the first time you start it
+   Windows may say it **"protected your PC"**: choose **More info**, then **Run anyway**.
+   Your Stage 13 folder still has the screen you knew, until Stage 15 ends.
    - It finds your Python by itself (the one on PATH, the `py` launcher, or the ones
      Windows has registered), skipping any older than 3.9 or without tkinter.
    - Drop a `.hexmap` file on it to open that map.
    - If the app stops while starting, it shows Python's message; the whole of it is
-     in `%TEMP%\Hexplore.log` (the new screen's: `%TEMP%\Hexplore (new screen).log`).
-     If no Python will do, it says how to get one.
-   - Their source is in `launcher/` (`launcher/build.md` says how to build them).
+     in `%TEMP%\Hexplore.log`. If no Python will do, it says how to get one.
+   - Its source is in `launcher/` (`launcher/build.md` says how to build it).
 3. With several monitors at different Windows scaling (100%, 150%...), the window
    draws itself again at a monitor's scale once you let go of it there, so it stays
    crisp and the same size on each.
@@ -78,96 +82,130 @@ The steps below still work, and are the way to start the app on macOS and Linux.
 2. Start the app:
 
    ```
-   py main.py --new-screen
    py main.py
    ```
 
-   The first opens the new screen, the second the screen you know. You can also open a
-   map straight away with `py main.py --new-screen mymap.hexmap` or
-   `py main.py mymap.hexmap`.
+   You can also open a map straight away with `py main.py mymap.hexmap`.
+   (`--new-screen` is still accepted and does nothing. For developers, `py main.py
+   --legacy` opens the frozen old screen, LEGACY Hexplore, as the specification of
+   "as today".)
 
 **macOS / Linux:** use `python3` instead of `py`. On Linux, if tkinter is
 missing, install it with your package manager (for example
 `sudo apt install python3-tk`).
 
-**Running the tests:** `py -m unittest discover tests`. On Linux without a
-screen, run them under Xvfb: `xvfb-run -a python3 -m unittest discover tests`. The new
-screen's tests run in Google Chrome without a window, from the same command; where
-Chrome isn't installed they are skipped and say so.
+**Running the tests:** `py -m unittest discover tests` (`python3` on macOS and Linux).
+No screen is needed: the new screen's tests run in Google Chrome, Chromium or Microsoft
+Edge without a window (where none is installed they are skipped and say so). One test
+presses real keys in an app window and runs only with an X display (`xvfb-run -a` on
+Linux); the old screen's tests (`tests/legacy_test_*.py`) no longer run.
 
 ## The new screen
 
 From Stage 12 Hexplore is two parts: an **engine** (the map, your tags, palettes and
-settings, and everything worked out from them) and a **screen** drawn with web tools.
-The screen you know (tkinter) stays the default until the new one has everything, in
-Stage 15; until then both open the same maps and share everything in `user_data/`, so
-a map or a setting saved in one opens in the other with nothing lost.
+settings, and everything worked out from them) and a **screen** drawn with web tools. From
+Stage 14 the new screen is the one that opens; the screen you knew (tkinter) is frozen and
+named **LEGACY**: nothing more is built in it, and it stays in the folder only as the
+specification of "as today" until Stage 15 ends (`py main.py --legacy` opens it, for
+developers; your Stage 13 folder has a working copy). Both read the same maps and
+`user_data/`, so a map saved in the new screen opens in the Stage 13 screen with nothing
+lost, and the panels' places are kept under the same settings.
 
-**Opening it:** double-click `Click here to start (new screen).exe`, or run
-`py main.py --new-screen` (`python3 main.py --new-screen` on macOS and Linux). It opens
-in a window of its own, with no tabs or address bar: on Windows, Microsoft Edge's app
-window (every Windows 11 has Edge; nothing to install); on macOS and Linux, Chrome,
-Edge or Chromium's, or your default browser if none of them is there. The window
-remembers its size and whether it was maximized. Every Hexplore key reaches the app:
-the browser's own keys (help, find, reload, full screen, zooming the page...) are off.
+**Opening it:** double-click `Click here to start.exe`, or run `py main.py` (`python3
+main.py` on macOS and Linux). It opens in a window of its own, with no tabs or address
+bar: on Windows, Microsoft Edge's app window (every Windows 11 has Edge; nothing to
+install); on macOS and Linux, Chrome, Edge or Chromium's, or your default browser if none
+of them is there. The window remembers its size and whether it was maximized. Every
+Hexplore key reaches the app: the browser's own keys (help, find, reload, full screen,
+zooming the page...) are off.
 
 **Closing it** with unsaved changes asks **Save / Don't Save / Cancel** in a small
 window of the system's own, just after the app window closes; Cancel opens the app
 window again where it was. When the window closes, the engine stops.
 
-**What it has so far (Stages 12 and 13):**
+**What it has (Stages 12 to 14):**
 - **The map, drawn in full** and smooth at every zoom: paint, photos, tag looks, Air and
   Void; every icon (shapes, text icons, the built-in icons, pattern icons and the icons
   hexes get from their tags and swatches); drop shadows and Obstructed View shading;
   routes with their joints; portal markers; image layers with their crops; the Level
   stack with real see-through, other Levels' faded routes and portals; hex borders
   and coordinate labels; panning, zooming (it glides) and Fit Grid to Window.
-- **Levels and Scales:** Level up and down (`X`, `Z`), Show other Levels (`G`), Back up
-  one Scale (`B`), `Alt`+click to see a hex at the next smaller Scale, the Level
-  control in the toolbar row and the breadcrumb above the map.
-- **The frame:** the menu bar (File, Edit, View), the toolbar row with **Select** and
-  **Swatches**, Undo, Redo and Clear paint, the status bar, the left panel (View > Left
-  Panel; it starts folded) with its divider, tooltips on every control, and panels that
-  float, dock and stash as today.
+- **The frame:** the menu bar (File, Edit, View, Mode), the toolbar row with the Paint |
+  Annotate | Showcase switch, the seven tools, Undo, Redo and Clear paint, the status
+  bar, the left and right panels with their dividers, tooltips on every control.
+- **The Levels and Scales bar** (Stage 14) floats over the map whenever the map has more
+  than one Level, in every mode: Up (`Z`), the Level's name, Down (`X`), Show other
+  Levels (`G`); in Annotate and Showcase it also names the Scale, with Back up (`B`).
+  Drag it by its grip; it stashes and remembers its place. `Alt`+click a hex to see it at
+  the next smaller Scale; the breadcrumb above the map names the Scale in Paint.
+- **The left panel's sections** (Stage 14), as in the screen you knew: **Layers** (the
+  Levels, top of the stack first, with each one's eye and opacity, Add above, Add below,
+  Rename..., Move up, Move down, Delete, and dragging a Level to a new place),
+  **Scales**, **View**, **Grid**, **Overlays on selected hex** (Neighbors, Line to cursor
+  and Range), **Tags** (the tag manager, with New..., Child..., Rename..., Edit...,
+  Move..., Delete... and their windows), **Tag priority** (drag to reorder) and **Icons**
+  (the Icon Tool's icon, Stamp at the hex center, and **Link icon to tag**). A tag made
+  in a tag checklist's window starts ticked there, and a change to the tags shows at once
+  in every checklist on screen.
+- **Hex details** (Stage 14) in the right panel (View > Right Panel), following the
+  selection, one hex or several: Coordinates (with More), Name and its attachment,
+  Portals (Portal..., Go, Marker..., Remove, Default marker...), Fields (standard fields
+  and the hex's own, New hex field with its "Some" list), Icons, Tags (the one tag
+  checklist with its six buttons) and Notes; typing is one undo step per box. Its
+  sections drag into a new order and fold, the same in every Hex details; **Open in
+  window** opens a larger one with a big notes box (a double-click on a hex with Select
+  opens it too).
+- **The modes** (Stage 14): **Paint** (`F1`), **Annotate** (`F2`) and **Showcase**
+  (`F3`); `Tab` and `Shift+Tab` go round them (Southpaw `F12`, `F11`, `F10`, `\`,
+  `Shift+\`). Annotate and Showcase give the window to the map: the side panels, the
+  toolbar and the status bar step aside, and float over the map instead: **Annotate's
+  toolbar** (every tool, Undo and Redo, Details; under it the tool's own row, the same
+  strips with their preview cards; drag it by its grip, fold it to one line with "–",
+  size it by its corner), **Hex details** (in Annotate), **Showcase's card** (in
+  Showcase, read-only), the Levels and Scales bar, the **Stashed** tray while something is
+  stashed, and the status bar's message at the bottom of the map. Showcase goes full
+  screen, only selects, and `Esc` leaves it. What each mode lets you change is the
+  engine's, with the screen you knew's words when it says no. The mode you were in comes
+  back the next time (Showcase leaves you in the mode you came from).
+- **Panels you can move** (Stage 14): every left-panel section and Hex details has a
+  **pop-out** button in its header: out of the panel it **floats over the map** (drag it
+  by its header, size it by its corner), and its own header's button makes it **a
+  separate window** that can go anywhere, another monitor too. Its x, or the separate
+  window's close button, puts it back where it was. Drag a section's header up or down
+  to move it in the panel (a click folds it), stash any panel, and **View > Reset Panel
+  Layout** puts everything back where it starts. All of it is remembered.
 - **File:** New Map, Open Map..., Save, Save As... (the system's own Open and Save
   windows) and Quit; **Edit:** Undo, Redo, Clear Paint, Clear Selection; **View:** the
-  map's switches, Left Panel, Hover Window, Routes in the Hover Window, Show Other
-  Levels, Reset Panel Layout, Auto-expand Canvas and Theme.
+  map's switches, Left Panel, Right Panel, Hover Window, Routes in the Hover Window, Show
+  Other Levels, Reset Panel Layout, Auto-expand Canvas and Theme.
 - **The hover window**, floating or docked, with its folds, and the hover outline.
-- **Select** (`1`) and the **Swatch Tool** (`2`), as today, with the Overlays section's
-  Neighbors and Line to cursor. Every swatch chip shows the icons a hex painted with it
-  gets (its tags' pattern, its own icons, its tag icon).
-- **Every tool** (Stage 13), as in the screen you know: the **Icon Tool** (`3`: stamp,
-  Shift+click to take an icon off, drag one from the strip to place it freely), **Move**
-  (`4`: move, Shift to swap, Ctrl to duplicate, with a ghost of the hexes), **Erase**
-  (`Q`: by the keys held, its row on one line with four chips, Paint, Icons, Routes and
-  & everything else), the **Route Tool** (`W`: draw, extend, join, Esc; right-click a
-  route to rename it or change its style; the route under the pointer lights up) and the
-  **Portal Tool** (`E`: two clicks, on one Level or two; its Marker chip opens the marker
-  window). See Erasing, Routes and Portals for what each does.
+- **Every tool** (Stages 12 and 13), as in the screen you knew: **Select** (`1`), the
+  **Swatch Tool** (`2`; every swatch chip shows the icons a hex painted with it gets),
+  the **Icon Tool** (`3`), **Move** (`4`), **Erase** (`Q`: its row on one line with four
+  chips, Paint, Icons, Routes and & everything else), the **Route Tool** (`W`) and the
+  **Portal Tool** (`E`, with its marker window). See Erasing, Routes and Portals for what
+  each does.
 - **Preview cards** (Stage 13): rest the pointer on a swatch, an icon or a route style
   in a tool's strip and a card opens beside it, in place of the tooltip: the item large
-  on a hex, with **Inherited Tags & Fields** and **Inherited Icons** under it, worded as
-  the hover window words a hex. Move the pointer onto the card to click its folds; they
-  stay as you leave them.
+  on a hex, with **Inherited Tags & Fields** and **Inherited Icons** under it. Move the
+  pointer onto the card to click its folds; they stay as you leave them.
 - **Hold Space to freeze every hover effect** (Stage 13): while Space is held, the hover
   outline, the lit route, the lines that follow the pointer, the hover window, the status
-  bar and an open card stay as they are, so the pointer can go to the hover window's or a
-  card's folds without the hex changing; clicks on the map do nothing, panning and
-  zooming still work. Let go and everything catches up. Edit > Shortcuts... in the
-  screen you know can give it another key ("Hold to freeze hover"); holding it does
-  nothing there.
+  bar and an open card stay as they are; clicks on the map do nothing, panning and
+  zooming still work. Let go and everything catches up.
 - **Themes:** the twelve dark themes and **eleven light ones** (see Themes).
 - Your keys, in the Orthodox or Southpaw layout, with the ones you changed in Edit >
-  Shortcuts... of the screen you know.
+  Shortcuts... of the screen you knew.
 
-**Still to come:** Stage 14 brings the left panel's sections (Layers, Scales, Tags,
-Icons with "Stamp at the hex center", Overlays' Range), Find, Hex details, image layers'
-handles and crops, and the modes (Annotate and Showcase); Stage 15 the editor and
-dialog windows (the palette windows with the strips' **+** and their items' right-click
-menus, the icon editor, Edit > Shortcuts..., the theme editor, Elevation Shading,
-Export, Help) and the switch-over. Until then, use the screen you know for these: keys
-for them do nothing in the new screen yet and stay theirs.
+**Still to come:** **Find** (the left panel's Find section, the Find bar of Annotate and
+Showcase, Edit > Find... and `Ctrl+F`) and **image layers' handles and crop mode**, with
+File > Import Image... and the Layers section's Add image..., are being built beside
+Stage 14 and join the app once they are checked; until then they don't show. Stage 15
+brings the editor and dialog windows (the palette windows with the strips' **+** and
+their items' right-click menus, the swatch editor, the icon editor, Route Palettes,
+Auto-tag Rules, Placeholder Names, Edit > Shortcuts..., the theme editor, Elevation
+Shading, Export, Help) and removes the old screen. Until then, your Stage 13 folder's
+screen has these; keys for them do nothing in the new screen yet and stay theirs.
 
 ## What starts on and off
 
@@ -1110,10 +1148,10 @@ or copy the whole folder.
 ## Project layout
 
 ```
-main.py               entry point (--new-screen for the new screen)
+main.py               entry point (the new screen; --legacy for the frozen old screen)
 Click here to start.exe  the Windows start-up program (built from launcher/)
-Click here to start (new screen).exe  the same, starting the new screen
-launcher/             their source (C, resources, build.md, a Wine test)
+launcher/             its source (C, resources, build.md, a Wine test)
+AGENTS.md             for AIs working on Hexplore from outside the user's project
 requirements.txt      Pillow (optional)
 hexmap/
   hexmath.py          hex math, including the shared-rows fit (no tkinter)
@@ -1141,7 +1179,7 @@ hexmap/
   icon_palettes.py    built-in icon palettes (no tkinter)
   images.py           image layers: where they lie, storing pictures (no tkinter)
   image_render.py     drawing image layers (Pillow)
-  panel_layout.py     the left panel's default order (no tkinter)
+  panel_layout.py     the left panel's default order and stashes (no tkinter)
   photos.py           photo fills, Air and Void (no tkinter)
   photo_render.py     cropping and tiling photos (Pillow)
   shortcuts.py        commands, default keys and your changes (no tkinter)
@@ -1156,11 +1194,19 @@ hexmap/
   visibility.py       what a person may see, decided in one place
   describe.py         the hover window's and the status bar's words, for the new screen
   session.py          user_data for the engine, loaded and saved as the old screen does
-  newscreen.py        starting the new screen (main.py --new-screen)
+  newscreen.py        starting the new screen (main.py)
   app_window.py       opening it in an app window (Edge, Chrome or Chromium)
   native.py           the system's own windows for it (Open, Save, the closing question)
   door_tools.py       the tools' requests (Stage 13): Icon Tool, Move, Routes, Erase,
                       Portals, the preview cards
+  door_layers.py      the Layers and Scales sections' requests (Stage 14)
+  door_tags.py        the Tags and Tag priority sections and the tag windows (Stage 14)
+  door_icons.py       the Icons section and Link icon to tag (Stage 14)
+  door_details.py     Hex details (Stage 14)
+  door_modes.py       the modes, Showcase's card and the layout's defaults (Stage 14)
+  door_find.py, door_images.py  Find and image layers' requests (Gemini's pieces)
+  marks.py            what the engine, export and the new screen share for marks:
+                      portal markers, coordinate labels, pattern colors (no tkinter)
   tool_words.py       the tools' words, for both screens (no tkinter)
   route_hits.py       the Route Tool's geometry: snapping, the route under the pointer
   landmark_data/      the landmark icons, as drawn (three files)
@@ -1168,11 +1214,15 @@ hexmap/
                       icons.js, routes.js, images.js, frame.js, menus.js, panels.js,
                       floating.js, hover.js, select.js, swatches.js, keys.js, theme.js,
                       icontool.js, movetool.js, routetool.js, erasetool.js,
-                      portaltool.js, markerwindow.js, previewcard.js, freeze.js...)
-  render.py           layered canvas drawing with caching and culling (the old screen)
+                      portaltool.js, markerwindow.js, previewcard.js, freeze.js,
+                      layers.js, viewgrid.js, tags.js, iconsection.js, details.js,
+                      modes.js, annotate.js, popout.js, and Gemini's find.js and
+                      imagehandles.js...)
   export_area.py      what an exported image covers and its size (no tkinter)
   export.py           PNG and JPEG export (Pillow)
-  ui/                 main window, panels, dialogs, map input, hover window, and:
+  legacy_ui/          the old screen, frozen (LEGACY Hexplore, py main.py --legacy):
+                      main window, panels, dialogs, map input, hover window,
+                      render.py (its canvas drawing), and:
     fullscreen.py       full screen for Showcase on Windows, macOS and Linux
     mode_widgets.py     the mode switch, the bottom message, the drag grip
     annotate_toolbar.py Annotate's floating toolbar
@@ -1215,10 +1265,15 @@ hexmap/
     place.py            centring windows
 assets/               palettes to import, and ui-icons/: the icon set (SVG sources,
                       PNGs at six scales, the app icon; see its README.md)
-dev-tools/            screenshots (shot.py; shot12.py and shot13.py for the new screen), timing
-                      scripts (perf6.py to perf11.py; perf12.py times the new screen in
-                      Chrome) and build_ui_icons.py (the PNGs from the SVGs)
+dev-tools/            screenshots (shot12.py to shot14.py for the new screen;
+                      legacy_shot.py for the old one), timing scripts (perf12.py times
+                      the new screen in Chrome; legacy_perf6.py to legacy_perf11.py the
+                      old one), legacy_inventory.py (the old screen's words and pictures,
+                      run once in Stage 14) and build_ui_icons.py (the PNGs from the SVGs)
 user_data/            global tag library and settings
-tests/                unit tests and GUI tests (one file per stage); chrome.py is the
-                      new screen's test bench (headless Chrome)
+tests/                unit tests (one file per stage) and the new screen's tests
+                      (test_screen_*.py; chrome.py is their bench, headless Chrome);
+                      legacy_test_*.py, the old screen's, no longer run
+docs/planning/        stage notes and hand-offs; legacy-inventory/ has the old screen's
+                      words and pictures, which the new screen's word tests compare with
 ```

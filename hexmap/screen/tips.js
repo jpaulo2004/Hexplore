@@ -20,10 +20,17 @@ export class Tips {
     this.over = null;      // the control the pointer is on
     this.timer = null;
     this.shownFor = null;
-    document.addEventListener("pointerover", (e) => this.enter(e.target), true);
-    document.addEventListener("pointerdown", () => this.hide(), true);
-    document.addEventListener("wheel", () => this.hide(), { capture: true, passive: true });
-    window.addEventListener("blur", () => this.hide());
+    this.watch(window);
+  }
+
+  // Every window with controls: the main one, and a pop-out's (14.11), where its
+  // tooltips show.
+  watch(win) {
+    const doc = win.document;
+    doc.addEventListener("pointerover", (e) => this.enter(e.target), true);
+    doc.addEventListener("pointerdown", () => this.hide(), true);
+    doc.addEventListener("wheel", () => this.hide(), { capture: true, passive: true });
+    win.addEventListener("blur", () => this.hide());
   }
 
   // Give `el` a tooltip (a later one replaces the earlier).
@@ -76,8 +83,12 @@ export class Tips {
     const text = this.textOf(el);
     if (!text) return;
     const tip = this.el;
+    // In the control's own window (a pop-out's may be another).
+    const doc = el.ownerDocument;
+    if (tip.ownerDocument !== doc || !tip.isConnected) doc.body.appendChild(tip);
     tip.textContent = text;
-    const W = window.innerWidth, H = window.innerHeight;
+    const view = doc.defaultView || window;
+    const W = view.innerWidth, H = view.innerHeight;
     tip.style.maxWidth = `${Math.min(WRAP, W - 24)}px`;
     tip.style.left = "0px";
     tip.style.top = "0px";

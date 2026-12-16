@@ -35,6 +35,9 @@ QUIET_FLAGS = (
     "--overscroll-history-navigation=0", "--disable-pinch", "--hide-crash-restore-bubble",
     "--disable-session-crashed-bubble", "--password-store=basic",
     "--metrics-recording-only", "--no-pings",
+    # A pop-out that is a separate window (14.11) opens one, also when the screen puts
+    # it back at start-up, before anything is clicked.
+    "--disable-popup-blocking",
 )
 
 

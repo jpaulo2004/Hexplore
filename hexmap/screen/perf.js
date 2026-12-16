@@ -31,6 +31,15 @@ export class Perf {
       // 13.07: a swatch's preview card, from the engine's answer asked to the card on
       // screen (its large hex drawn, laid out).
       card: () => this.views((v) => (v === "fitted" ? this.openCard() : Promise.resolve([]))),
+      // 14.03: the working Level switched from the Layers list (perf12.py gives the map
+      // 20 Levels before this row): from the click to the other Level's map drawn.
+      levels: () => this.levelSwitch(),
+      // 14.09: Paint, Annotate and Showcase in turn, from the request to the map drawn in
+      // the mode (its hex borders, labels and panels).
+      modes: () => this.modeSwitch(),
+      // 14.12: Hex details for a selection of 100 hexes, from the selection's request to
+      // the right panel's form drawn for them (its lines, tags, fields).
+      details100: () => this.detailsFor(100),
     };
   }
 
@@ -40,6 +49,61 @@ export class Perf {
 
   async run(row) {
     return this.rows[row]();
+  }
+
+  async levelSwitch() {
+    const h = this.screen, sec = h.layersSection;
+    const out = [];
+    const levels = () => sec.data.rows.filter((r) => !r.image);
+    for (let i = 0; i < 12; i++) {
+      const all = levels();
+      const row = all[(i * 7 + 3) % all.length];
+      if (row.id === sec.data.work) continue;
+      const t = performance.now();
+      sec.pick(row);
+      for (let k = 0; k < 4000 && sec.data.work !== row.id; k++) {
+        await new Promise((r) => setTimeout(r, 0));
+      }
+      await h.settle();
+      out.push(performance.now() - t);
+    }
+    return { list: out };
+  }
+
+  async detailsFor(n) {
+    const h = this.screen, form = h.details;
+    const out = [];
+    const all = h.map.hexes.map((x) => [x[0], x[1]]);
+    for (let i = 0; i < 8; i++) {
+      // Another 100 each time (every other time, the same ones again).
+      const start = ((i >> 1) * 131) % Math.max(1, all.length - n);
+      const hexes = all.slice(start, start + n);
+      await h.link.request("select", { how: "set", hexes: [], anchor: null }).then((r) => h.select.load(r.value));
+      await h.settle();
+      const t = performance.now();
+      const r = await h.link.request("select", { how: "set", hexes, anchor: hexes[hexes.length - 1] });
+      h.select.load(r.value);
+      for (let k = 0; k < 4000 && !(form.data && form.data.targets.length === hexes.length); k++) {
+        await new Promise((res) => setTimeout(res, 0));
+      }
+      await h.settle();
+      out.push(performance.now() - t);
+    }
+    return { list: out };
+  }
+
+  async modeSwitch() {
+    const h = this.screen;
+    const out = [];
+    const order = ["annotate", "showcase", "paint"];
+    for (let i = 0; i < 9; i++) {
+      const mode = order[i % order.length];
+      const t = performance.now();
+      await h.modes.set(mode);
+      await h.settle();
+      out.push(performance.now() - t);
+    }
+    return { list: out };
   }
 
   async setup(opts = {}) {

@@ -237,19 +237,32 @@ _WORDS_JS = r"""((root) => {
     return r.width > 0 && r.height > 0;
   };
   const items = [];
-  // A control with a tooltip and none inside it (a button, a check box with its label)
+  // A control (a button, a check box with its label) with a tooltip and none inside it
   // reads as one text and then its tooltip, as a Tk widget does; elsewhere an element's
   // own text comes first and its tooltip after it, and its children are read on their own.
-  const leaf = (el) => el.hxTip !== undefined && ![...el.querySelectorAll("*")].some((c) => c.hxTip !== undefined);
+  const control = (el) => el.tagName === "BUTTON" || ["button", "checkbox", "radio"].includes(el.getAttribute("role"));
+  const leaf = (el) => control(el) && el.hxTip !== undefined
+    && ![...el.querySelectorAll("*")].some((c) => c.hxTip !== undefined);
+  // A list (data-words="list": the tag tree, as Tk's Treeview) is one item, its rows'
+  // words in their order, scrolled into view or not.
+  const block = (el) => {
+    const saved = items.length;
+    for (const c of el.children) walk(c);
+    const inner = items.splice(saved).sort((a, b) => a.y0 - b.y0 || a.x - b.x || a.i - b.i);
+    const r = el.getBoundingClientRect();
+    const out = inner.flatMap((it) => it.out);
+    if (out.length) items.push({ y0: r.top, y1: r.top + 1, x: r.left, i: items.length, out });
+  };
   const walk = (el) => {
     if (!shown(el)) return;
+    if (el.dataset && el.dataset.words === "list") { block(el); return; }
     const out = [];
     let own = "";
     const whole = leaf(el) && !["INPUT", "SELECT", "TEXTAREA"].includes(el.tagName);
     if (whole) own = el.textContent;
     else for (const n of el.childNodes) if (n.nodeType === 3) own += n.textContent;
-    if (el.tagName === "INPUT" && el.type !== "checkbox" && el.type !== "radio")
-      own = el.value;
+    if (el.tagName === "INPUT" && !["checkbox", "radio", "range"].includes(el.type))
+      own = el.value;   // a slider shows no text
     else if (el.tagName === "TEXTAREA") own = el.value;
     else if (el.tagName === "SELECT") own = el.selectedOptions[0] ? el.selectedOptions[0].text : "";
     if (norm(own)) out.push(norm(own));

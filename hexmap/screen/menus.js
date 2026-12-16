@@ -5,7 +5,7 @@
 // moves between the menus; the arrows, Enter and Esc work in it, and keys go to the menu
 // while it is open, not to the map.
 //
-// An item is {label, cid, run, check, radio, enabled, items} or {sep: true} or
+// An item is {label, cid, run, check, radio, enabled, items, picture} or {sep: true} or
 // {heading: "Dark"}. `check` and `radio` are functions saying whether it is on;
 // `items` (an array or a function giving one) makes a submenu.
 
@@ -59,11 +59,22 @@ export class MenuBar {
     this.top = -1;              // the menu bar's open menu
     this.subTimer = null;
     this.ran = [];              // what the menus ran, for the tests
-    document.addEventListener("pointerdown", (e) => {
+    this.doc = document;        // where a menu opened by a button shows (watch)
+    this.watch(window);
+  }
+
+  // Every window with buttons that open menus: the main one, and a pop-out's (14.11). A
+  // menu opened by a button shows in the window the button was pressed in.
+  watch(win) {
+    const doc = win.document;
+    doc.addEventListener("pointerdown", (e) => {
+      this.doc = doc;
       if (this.isOpen() && !e.target.closest(".hx-menu, .hx-menubar")) this.close();
     }, true);
-    window.addEventListener("blur", () => this.close());
-    window.addEventListener("resize", () => this.close());
+    win.addEventListener("blur", () => {
+      if (win === window || this.doc === doc) this.close();
+    });
+    win.addEventListener("resize", () => this.close());
   }
 
   add(label, items) {
@@ -110,6 +121,10 @@ export class MenuBar {
   }
 
   popup(items, x, y, fromRow) {
+    // The menu bar's menus are the main window's; a button's opens where it was pressed,
+    // a submenu beside its menu.
+    const doc = fromRow ? fromRow.ownerDocument
+      : this.top >= 0 || !this.doc || !this.doc.defaultView || this.doc.defaultView.closed ? document : this.doc;
     const el = document.createElement("div");
     el.className = "hx-menu";
     el.setAttribute("role", "menu");
@@ -149,6 +164,11 @@ export class MenuBar {
       const arrow = document.createElement("span");
       arrow.className = "hx-menu-arrow";
       if (item.items) arrow.appendChild(svgMark("sub"));
+      // A picture to the left of its name (an icon in Link icon to tag's menu, 14.06).
+      if (item.picture) {
+        label.classList.add("hx-with-picture");
+        label.prepend(item.picture());
+      }
       row.append(mark, label, key, arrow);
       const index = level.rows.length;
       row.addEventListener("pointerenter", () => {
@@ -169,10 +189,10 @@ export class MenuBar {
       level.rows.push(row);
       level.items.push(item);
     }
-    document.body.appendChild(el);
+    doc.body.appendChild(el);
     // Kept inside the window: a submenu opens to the left when there is no room right.
     const w = el.offsetWidth, h = el.offsetHeight;
-    const W = window.innerWidth, H = window.innerHeight;
+    const W = doc.defaultView.innerWidth, H = doc.defaultView.innerHeight;
     if (fromRow && x + w > W) x = fromRow.getBoundingClientRect().left - w + 2;
     x = Math.max(0, Math.min(x, W - w));
     y = Math.max(0, Math.min(y, H - h));
@@ -262,6 +282,21 @@ export class MenuBar {
       default:
         break;
     }
+    return true;
+  }
+
+  // Run an item as a click on it does, for the tests: false when it isn't there or is off.
+  invoke(path) {
+    let list = this.menus.map((m) => ({ label: m.label, items: m.items }));
+    let found = null;
+    for (const name of path) {
+      found = list.find((it) => !it.sep && !it.heading && (!it.shown || it.shown())
+        && (typeof it.label === "function" ? it.label() : it.label) === name);
+      if (!found) return false;
+      if (found.items) list = itemsOf(found);
+    }
+    if (!found.run || (found.enabled && !found.enabled())) return false;
+    found.run();
     return true;
   }
 
