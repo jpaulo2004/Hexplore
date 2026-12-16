@@ -142,23 +142,33 @@ only in some methods keeps the others in place). 189 tests:
   it counts change, and when the map changes. Range's box and values aren't kept between
   starts (as today).
 
-## 14.05 plan (for whoever builds it)
+## 14.05 Tags and Tag priority, with the tag piece
 
-- The engine: `hexmap/door_tags.py` beside `door_layers.py` (its OPS merged into door.OPS,
-  its part in the snapshot and changes): the tag tree's rows (id, name, parent, depth,
-  scope, how many hexes use it), Tag priority's order, and the requests the old Tags
-  section and Hex details' buttons make (`TagPanel.new_tag`, `_manage` rename, edit, move,
-  delete; `Document.create_tag`, the priority moves), each one undo step, with today's
-  questions as `{"ask": ...}` answers (as `layers.delete`).
-- The screen: one piece, `hexmap/screen/tags.js`: the tree (as a checklist or as the
-  manager), the six buttons and the windows (Rename, Move, Delete's question, and the
-  New/Edit tag window of `dialogs.TagDialog`, about 590 lines of Tk: Name, Saved in,
-  Parent, the tick for the hexes, Fields with the field window, and the Advanced fold:
-  color, photo, icon, movement cost, elevation, Obstructed View with their notes). Every
-  open checklist reloads from the engine's part, so a change shows at once everywhere.
-  The icon's Set... opens the icon editor (Stage 15): until then that button isn't there.
-- Word tests: section-tags, section-tag-priority and tag-window-new, -child, -rename,
-  -edit, -move, -delete.
+- The engine: `hexmap/door_tags.py`. Its part `tags` (in the snapshot and in changes when it
+  looks different) is the tree (each tag's name, parent, depth, Saved in, hexes, color and
+  whether it is in this map), Tag priority, the sections' descriptions and whether the
+  screen's mode lets tags change. Its requests are what the old buttons do
+  (`TagPanel.new_tag`, edit, rename, change parent, delete, More's items, the priority
+  moves and drags), each one undo step, with today's questions as `{"ask"}` answers and the
+  library's refusals as `{"tell"}`. `tags.window`, `tags.notes` and `tags.field` give the
+  tag window's and the field window's words (TagDialog's lines that follow what is set, and
+  OK's checks), so the screen only draws them; `tags.photo` takes a photo from a file
+  (Pillow; the system's window comes from `Native.ask_photo_path`).
+- The screen: one piece, `hexmap/screen/tags.js`. `TagPiece` holds the part and runs the
+  buttons with their windows; `TagTree` is the tree, as the Tags section's manager or as a
+  checklist; `TagChecklist` has Hex details' six buttons beside it (New..., Child...,
+  Rename..., Edit..., Move..., Delete...), and `TagPicker` is the ticks-only kind for the
+  other windows (a tag made there starts ticked; a deleted one is unticked). Every tree on
+  screen redraws from the piece, so a change shows at once in each. 14.06 (Link icon to
+  tag), 14.07 (Hex details) and 14.08 (New hex field's Some list) put them in their windows.
+- `dialogs.messageBox` gained `before` (the window closes only once it says yes: the tag
+  window and the field window keep themselves open with the reason, as today), a button's
+  `tip` and `cls`; `dialogTips(frame.tips)` gives the buttons their tooltips.
+- Word tests: section-tags, section-tag-priority and tag-window-new, -child, -edit,
+  -rename, -move and -delete pass, the More menu too. Their differences: the sections'
+  headers (until 14.11), the rows' tooltips (today's TreeTooltip, which the inventory
+  doesn't read), the windows' titles (in the title bar today) and the Advanced fold's
+  tooltip.
 
 ## Choices you might notice
 
@@ -177,3 +187,13 @@ only in some methods keeps the others in place). 189 tests:
 - **14.04:** the Grid section's number boxes send what was typed when you press Enter or
   leave the box (Tk's arrows are the browser's, in the box); the Hex size slider shows its
   size in px beside it as today.
+- **14.05:** in the tag window, Photo's **Choose...** and **None** and Icon's **None** have
+  their own tooltips ("Use a picture from a file", "No photo", "No icon"), where today's
+  borrowed the color buttons' ("Pick a color", "No color"); the Advanced fold's tooltip is
+  "Click to fold or unfold it" (today's also says it drags, which it doesn't). Icon's
+  **Set...** isn't there until the icon editor comes (Stage 15); **None** is.
+- **14.05:** Color's **Choose...** opens the browser's color chooser. A photo needs Pillow
+  as today: without it, Photo's **Choose...** says "This feature needs Pillow." in the
+  status bar (today's offers to install it; installing Pillow from the new screen isn't
+  built yet).
+- **14.05:** the tag window scrolls when it is taller than the app window.

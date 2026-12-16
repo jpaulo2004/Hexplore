@@ -338,5 +338,189 @@ class Step1404GridRangeTest(EngineCase, unittest.TestCase):
         self.assertTrue(r["ok"])
 
 
+class Step1405TagsTest(EngineCase, unittest.TestCase):
+    """14.05: the Tags and Tag priority sections and the tag windows, worked out and run by
+    the engine (door_tags.py), each change one undo step."""
+
+    def setUp(self):
+        super().setUp()
+        self.hs = self.on_engine(lambda e: inventory_map(e.doc))
+        self.c = self.screen(hello=False)
+        self.snap = self.c.hello()
+        self.ids = {r["path"]: r["id"] for r in self.snap["tags"]["rows"]}
+
+    def ask(self, op, args=None):
+        r = self.c.request(op, args or {})
+        self.assertTrue(r["ok"], (op, r))
+        return r.get("value")
+
+    def steps(self):
+        return self.on_engine(lambda e: len(e.doc.history.undo_stack))
+
+    def one_step(self, op, args):
+        before = self.steps()
+        got = self.ask(op, args)
+        self.assertEqual(self.steps(), before + 1, op)
+        return got
+
+    def tags(self):
+        from hexmap import door_tags
+        return self.on_engine(lambda e: door_tags.tags_of(e, e.screens[self.c.screen]))
+
+    def test_the_tree_and_priority_as_today(self):
+        t = self.snap["tags"]
+        rows = t["rows"]
+        self.assertEqual([(r["name"], r["depth"], r["scope"], r["count"]) for r in rows[:5]], [
+            ("settlement", 0, "Library", 1), ("village", 1, "Library", 0), ("town", 1, "Library", 0),
+            ("city", 1, "Library", 1), ("capital", 1, "Library", 0)])
+        self.assertEqual(rows[1]["state"], "outside")   # not in this map yet: grey
+        self.assertEqual(rows[0]["state"], "")
+        self.assertEqual([p["path"] for p in t["priority"]], [
+            "ruins", "settlement > city", "settlement", "biome > water > deep water", "biome > water",
+            "biome"])
+        self.assertIsNone(t["priority"][0]["color"])   # ruins' color, with Advanced off
+        self.assertEqual(t["about"][0], "Blue: this map only. Grey: not in this map yet. Orange: "
+                                        "from another computer.")
+        self.assertEqual(t["priorityAbout"][0], "The highest tag here gives a hex its look.")
+        self.assertTrue(t["library"])
+        self.assertEqual(t["priorityEmpty"], "")
+
+    def test_new_and_child_with_the_tick_in_one_step(self):
+        h = list(self.hs[3])
+        w = self.ask("tags.window", {"parent": self.ids["settlement"], "hexes": 1})
+        self.assertEqual((w["title"], w["ok"], w["tick"]), ("New tag", "Create tag", "Put it on this hex"))
+        self.assertEqual(w["notes"]["inherited"], "Also inherits: population (settlement)")
+        self.assertEqual(self.ask("tags.window", {"hexes": 2})["tick"], "Put it on the 2 selected hexes")
+        self.assertIsNone(self.ask("tags.window", {})["tick"])
+        got = self.one_step("tags.create", {"name": "hamlet", "parent": self.ids["settlement"],
+                                            "scope": "library", "tick": True, "hexes": [h]})
+        tid = got["tag"]
+        self.assertEqual(self.on_engine(lambda e: (e.doc.path(tid), tid in e.doc.cells[tuple(h)].tags)),
+                         ("settlement > hamlet", True))
+        # Nothing on the map shows it: today's warning, with Give it a look...
+        self.assertEqual(got["quiet"]["title"], "This tag won't show on the map")
+        self.assertEqual(got["quiet"]["alt"], "Give it a look...")
+        self.assertIn("settlement > hamlet", [r["path"] for r in self.tags()["rows"]])
+        undo = self.c.request("undo")
+        self.assertTrue(undo["ok"])
+        self.assertFalse(self.on_engine(lambda e: tid in e.doc.tags))
+        # Don't ask again keeps the warning away.
+        self.ask("tags.skip_quiet")
+        self.assertNotIn("quiet", self.ask("tags.create", {"name": "hamlet"}))
+
+    def test_the_window_checks_as_today(self):
+        for args, why in (({"name": " "}, "A tag needs a name."),
+                          ({"name": "a > b"}, "Tag names can't contain '>'."),
+                          ({"name": "x", "cost": "-1"}, "The movement cost must be a number, 0 or more."),
+                          ({"name": "x", "elevation": "1.5"},
+                           "The elevation must be a whole number, like 2 or -1.")):
+            self.assertEqual(self.ask("tags.create", args), {"error": why})
+        local = self.ask("tags.create", {"name": "local", "scope": "map"})["tag"]
+        told = self.ask("tags.create", {"name": "x", "parent": local, "scope": "library"})
+        self.assertEqual(told["tell"], {"title": "Tag", "text": "Library tags can only be placed "
+                                                               "under other library tags."})
+        self.assertEqual(self.ask("tags.field", {"name": ""}), {"error": "A field needs a name."})
+        self.assertEqual(self.ask("tags.field", {"name": "kind", "type": "choice", "options": " \n"}),
+                         {"error": "Add at least one option to pick from."})
+        f = self.ask("tags.field", {"name": "kind", "type": "choice", "options": "a\nb\na"})["field"]
+        self.assertEqual((f["name"], f["type"], f["options"]), ("kind", "choice", ["a", "b"]))
+        again = self.ask("tags.field", {"name": "sort", "type": "text", "field": f})["field"]
+        self.assertEqual(again["id"], f["id"])
+
+    def test_edit_keeps_its_scope_and_its_icon(self):
+        sid = self.ids["settlement"]
+        w = self.ask("tags.window", {"tag": sid})
+        self.assertEqual((w["title"], w["ok"], w["scopeText"]), ("Edit tag", "OK", "Library (all maps)"))
+        self.assertEqual([(f["name"], f["type"]) for f in w["fields"]], [("population", "number")])
+        args = dict(tag=sid, name="settlement", parent=None, fields=w["fields"], advanced=True,
+                    color="#336699", cost="2", passable=1, elevation="3", obstructed=1,
+                    hasIcon=w["hasIcon"])
+        self.one_step("tags.update", args)
+        tag = self.on_engine(lambda e: e.doc.tags[sid])
+        self.assertEqual((tag.color, tag.advanced, tag.elevation, tag.obstructed),
+                         ("#336699", True, 3, True))
+        from hexmap.movement import TRAVEL
+        self.assertEqual(tag.movement[TRAVEL], {"cost": 2, "impassable": True})
+        n = self.ask("tags.notes", {"tag": sid, "parent": None, "advanced": True, "elevation": "3",
+                                    "obstructed": 1, "cost": "x"})
+        self.assertEqual(n["elevation"], "Comes to 3. A hex has the highest elevation among its tags.")
+        self.assertTrue(n["obstructed"].startswith("Comes to Yes."))
+        self.assertEqual(n["movement"], "The cost must be a number, 0 or more (for example 3, or 0.5 "
+                                        "for a road).")
+        # A child's window says what it inherits.
+        city = self.ids["settlement > city"]
+        n = self.ask("tags.notes", {"parent": sid, "advanced": False})
+        self.assertEqual(n["color"], "No color of its own; inherits #336699 from settlement")
+        self.assertEqual(n["elevation"], "Comes to 3, from the parent. A hex has the highest elevation "
+                                         "among its tags.")
+        self.assertIn("Impassable, like its parent.", n["movement"])
+        self.assertTrue(self.ask("tags.window", {"tag": city})["parents"])
+
+    def test_rename_move_and_order(self):
+        sid = self.ids["settlement"]
+        self.assertEqual(self.ask("tags.rename", {"tag": sid}),
+                         {"title": "Rename tag", "prompt": "New name:", "name": "settlement"})
+        self.one_step("tags.rename", {"tag": sid, "name": "towns"})
+        self.assertEqual(self.on_engine(lambda e: e.doc.tags[sid].name), "towns")
+        w = self.ask("tags.parent", {"tag": sid})
+        self.assertEqual((w["title"], w["prompt"], w["current"]), ("Change parent", "Move 'towns' under:", None))
+        self.assertEqual(w["choices"][0], [None, "(top level)"])
+        self.assertNotIn(self.ids["settlement > city"], [c[0] for c in w["choices"]])   # not under itself
+        biome = self.ids["biome"]
+        self.one_step("tags.parent", {"tag": sid, "parent": biome})
+        self.assertEqual(self.on_engine(lambda e: e.doc.path(sid)), "biome > towns")
+        self.one_step("tags.parent", {"tag": sid, "parent": None})
+        first = self.on_engine(lambda e: list(e.doc.walk())[0])
+        self.one_step("tags.order", {"tag": first, "delta": 1})
+        self.assertNotEqual(self.on_engine(lambda e: list(e.doc.walk())[0]), first)
+
+    def test_delete_asks_first_with_todays_words(self):
+        sid = self.ids["settlement"]
+        today = json.loads(read("docs", "planning", "legacy-inventory",
+                                "tag-window-delete.json"))["words"][0]["text"]
+        got = self.ask("tags.delete", {"tag": sid})
+        self.assertEqual((got["ask"]["title"], got["ask"]["text"]), ("Delete tag", today))
+        self.assertTrue(self.on_engine(lambda e: sid in e.doc.tags))
+        self.one_step("tags.delete", {"tag": sid, "sure": True})
+        self.assertFalse(self.on_engine(lambda e: sid in e.doc.tags))
+
+    def test_this_map_and_the_library(self):
+        dungeon = self.ids["dungeon"]
+        self.one_step("tags.map", {"tag": dungeon, "what": "add"})
+        self.assertTrue(self.on_engine(lambda e: e.doc.is_in_map(dungeon)))
+        self.one_step("tags.map", {"tag": dungeon, "what": "remove"})
+        self.assertFalse(self.on_engine(lambda e: e.doc.is_in_map(dungeon)))
+        tid = self.ask("tags.create", {"name": "local", "scope": "map"})["tag"]
+        self.assertEqual([r["state"] for r in self.tags()["rows"] if r["id"] == tid], ["map"])
+        self.one_step("tags.map", {"tag": tid, "what": "promote"})
+        self.assertEqual(self.on_engine(lambda e: e.doc.tags[tid].scope), "library")
+
+    def test_priority_moves_and_drags(self):
+        city = self.ids["settlement > city"]
+        self.one_step("tags.priority", {"tag": city, "delta": -1})
+        self.assertEqual(self.on_engine(lambda e: e.doc.priority[0]), city)
+        self.one_step("tags.priority", {"tag": city, "index": 3})
+        self.assertEqual(self.on_engine(lambda e: e.doc.priority.index(city)), 3)
+        self.assertEqual(self.tags()["priority"][3]["id"], city)
+
+    def test_other_modes_refuse_as_today(self):
+        from hexmap.modes import ANNOTATE
+        self.on_engine(lambda e: setattr(e.screens[self.c.screen], "mode", ANNOTATE))
+        t = self.tags()
+        self.assertFalse(t["library"])
+        self.assertTrue(t["blocked"])
+        r = self.c.request("tags.create", {"name": "x"})
+        self.assertFalse(r["ok"])
+        self.assertEqual(r["error"], t["blocked"])
+        r = self.c.request("tags.priority", {"tag": self.ids["biome"], "delta": -1})
+        self.assertFalse(r["ok"])
+
+    def test_a_photo_needs_pillow_and_a_file(self):
+        from hexmap import deps
+        with mock.patch.object(deps, "pillow_available", return_value=False):
+            r = self.c.request("tags.photo", {})
+        self.assertEqual((r["ok"], r["error"]), (False, "This feature needs Pillow."))
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -348,3 +348,65 @@ body.hx-dragging-icon, body.hx-dragging-icon * { cursor: cell !important; }
 .hx-wide { justify-content: center; }
 .hx-range-radius { width: 48px; margin-left: auto; }
 .hx-range-row { padding-left: 24px; }
+
+/* The tag tree, its buttons and windows; Tags and Tag priority (14.05). */
+.hx-tag-tree { display: flex; flex-direction: column; }
+.hx-tag-head { display: flex; align-items: center; gap: 4px; padding: 2px 6px 2px 22px;
+  font-size: 12px; color: var(--hx-muted); background: var(--hx-buttons);
+  border: 1px solid var(--hx-borders); border-bottom: 0; }
+.hx-tag-list { position: relative; background: var(--hx-fields); border: 1px solid var(--hx-borders);
+  overflow-y: auto; outline: none; min-height: 22px; }
+.hx-tag-list:focus { border-color: var(--hx-accent); }
+.hx-tag-row { display: flex; align-items: center; gap: 4px; height: 20px; padding-right: 6px;
+  font-size: 13px; white-space: pre; user-select: none; cursor: default; }
+.hx-tag-row.hx-picked { background: var(--hx-button-hover); }
+.hx-tag-row.hx-tag-map { color: var(--hx-map-tag); }
+.hx-tag-row.hx-tag-outside, .hx-tag-row.hx-tag-blocked { color: var(--hx-muted); }
+.hx-tag-row.hx-tag-foreign { color: var(--hx-warning); }
+.hx-tag-row.hx-tag-rule { color: var(--hx-accent-hover); }
+.hx-tag-fold { flex: none; width: 12px; display: flex; align-items: center; justify-content: center;
+  cursor: pointer; }
+.hx-tag-swatch { flex: none; }
+.hx-tag-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.hx-tag-scope { flex: none; width: 78px; }
+.hx-tag-count { flex: none; width: 40px; text-align: right; }
+.hx-tag-checklist { display: flex; align-items: flex-start; gap: 6px; }
+.hx-tag-checklist .hx-tag-tree { flex: 1; min-width: 0; }
+.hx-tag-checklist.hx-disabled .hx-tag-list { opacity: 0.6; }
+.hx-tag-buttons { flex: none; display: flex; flex-direction: column; gap: 2px; width: 82px; }
+.hx-tag-buttons .hx-button { text-align: left; }
+.hx-more { display: inline-flex; align-items: center; gap: 4px; }
+.hx-priority-empty { margin-top: 4px; }
+.hx-tag-dialog { max-width: 600px; max-height: calc(100vh - 24px); overflow-y: auto;
+  box-sizing: border-box; }
+.hx-tag-window { display: grid; grid-template-columns: auto 1fr; gap: 6px 12px; align-items: start;
+  margin-top: 4px; margin-bottom: 12px; }
+.hx-tag-label { padding-top: 3px; white-space: pre-line; }
+.hx-tag-name-box, .hx-tag-parent-box { width: 100%; box-sizing: border-box; }
+.hx-tag-parent-box { max-width: 380px; }
+.hx-tag-note, .hx-tag-wide-note { max-width: 380px; }
+.hx-tag-error { grid-column: 1 / -1; }
+.hx-tag-error:empty { display: none; }
+.hx-tag-tick { justify-self: start; margin-top: -4px; }
+.hx-tag-fields { min-width: 0; }
+.hx-fields-table { background: var(--hx-fields); border: 1px solid var(--hx-borders); min-height: 86px; }
+.hx-fields-row { display: grid; grid-template-columns: 110px 100px 1fr; gap: 6px; padding: 1px 6px;
+  font-size: 13px; line-height: 20px; cursor: default; user-select: none; }
+.hx-fields-row > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.hx-fields-head { background: var(--hx-buttons); color: var(--hx-muted); font-size: 12px; }
+.hx-fields-row.hx-picked { background: var(--hx-button-hover); }
+.hx-fields-buttons { margin-top: 4px; }
+.hx-tag-advanced { grid-column: 1 / -1; }
+.hx-tag-advanced-body { padding: 6px 0 0 4px; }
+.hx-tag-switch { margin-bottom: 2px; }
+.hx-tag-advanced-grid { display: grid; grid-template-columns: auto 1fr; gap: 4px 12px; align-items: center;
+  margin-top: 4px; }
+.hx-tag-advanced-grid > * { justify-self: start; }
+.hx-tag-row-controls { display: flex; align-items: center; gap: 6px; }
+.hx-tag-color-prev { display: inline-flex; }
+.hx-tag-quick { display: flex; gap: 1px; }
+.hx-tag-quick-pick { display: inline-flex; cursor: pointer; }
+.hx-tag-preview { flex: none; }
+.hx-tag-entry, .hx-tag-choice { display: block; width: 300px; margin: -6px 0 12px; }
+.hx-field-window { grid-template-columns: auto 1fr; }
+.hx-field-options { width: 240px; resize: vertical; font: inherit; }

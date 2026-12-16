@@ -4,7 +4,7 @@
 import { Link } from "./link.js";
 import { Guard } from "./guard.js";
 import { AppWindow } from "./window.js";
-import { messageBox, askSaveChanges, confirmBox, tellBox } from "./dialogs.js";
+import { messageBox, askSaveChanges, confirmBox, tellBox, dialogTips } from "./dialogs.js";
 import { applyTheme } from "./theme.js";
 import { Perf } from "./perf.js";
 import { MapView } from "./map.js";
@@ -31,6 +31,7 @@ import * as find from "./find.js";
 import * as imageHandles from "./imagehandles.js";
 import { LayersSection, ScalesSection } from "./layers.js";
 import { ViewSection, GridSection } from "./viewgrid.js";
+import { TagPiece, TagsSection, PrioritySection } from "./tags.js";
 import { iconsLoading } from "./uiicons.js";
 import { HOVER_OUTLINE } from "./colors.js";
 
@@ -67,6 +68,7 @@ const frame = new Frame(app, {
   },
 });
 commands.currentTool = () => frame.tool;
+dialogTips(frame.tips);   // the windows' buttons have tooltips, as today (14.05)
 const dialogOpen = () => !!document.querySelector(".hx-shade");
 const guard = new Guard((e, typing) => {
   if (frame.menubar.isOpen()) {   // an open menu takes the keys
@@ -192,6 +194,12 @@ const scalesSection = new ScalesSection(panelCtx);
 // View and Grid (14.04).
 const viewSection = new ViewSection(Object.assign({}, panelCtx, { map }));
 const gridSection = new GridSection(Object.assign({}, panelCtx, { map }));
+// The tag piece (14.05): the tag tree, its buttons and windows, for the Tags and Tag
+// priority sections and every checklist (Hex details, Link icon to tag...).
+const tagPiece = new TagPiece({ frame, ask: (op, args) => ask(op, args), note: (t) => note(t),
+  iconLayer: () => icons, emptyColor: () => (theme && theme.empty) || "#262b35" });
+const tagsSection = new TagsSection(Object.assign({}, panelCtx, { note: (t) => note(t) }), tagPiece);
+const prioritySection = new PrioritySection(Object.assign({}, panelCtx, { note: (t) => note(t) }), tagPiece);
 // What the pieces hear of the engine: each snapshot and change.
 const pieceListeners = [];
 const tellPieces = (m, kind) => {
@@ -288,7 +296,8 @@ function refreshRange(force = false) {
 }
 // The left panel's sections, for their folds and stashes.
 const sections = () => [overlays, layersSection.section, scalesSection.section,
-  viewSection.section, gridSection.section, ...(findSection ? [findSection] : [])];
+  viewSection.section, gridSection.section, tagsSection.section, prioritySection.section,
+  ...(findSection ? [findSection] : [])];
 function loadPanels(p) {
   if (p) {
     layersSection.load(p.layers);
@@ -427,6 +436,7 @@ link.on("snapshot", (m) => {
   routeTool.routesChanged();
   statusRight();
   loadPanels(m.panels);
+  tagPiece.load(m.tags);
   tellPieces(m, "snapshot");
 });
 link.on("change", (m) => {
@@ -478,6 +488,7 @@ link.on("change", (m) => {
   if (m.map) statusRight();
   if (m.looks || m.map) hover.refresh();   // the hex hovered may say something else now
   loadPanels(m.panels);
+  if (m.tags) tagPiece.load(m.tags);
   if (select.overlays.range && (m.looks || m.map)) refreshRange(true);   // costs may have changed
   tellPieces(m, "change");
 });
@@ -762,7 +773,8 @@ const nextFrame = () => new Promise((r) => requestAnimationFrame(() => r()));
 window.hexplore = {
   link, guard, keys, commands, appWindow, messageBox, map, icons, routes, images, frame, hover,
   select, overlays, swatches, iconTool, moveTool, routeTool, eraseTool, portalTool, card, freeze,
-  mods, pieces, layersSection, scalesSection, viewSection, gridSection,
+  mods, pieces, layersSection, scalesSection, viewSection, gridSection, tagPiece, tagsSection,
+  prioritySection,
   newMap, openMap, saveMap, quit, clearPaint,
   get mapInfo() { return mapInfo; },
   get lastNote() { return lastNote; },

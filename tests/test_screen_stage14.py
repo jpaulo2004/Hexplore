@@ -484,5 +484,245 @@ class Step1404ViewGridRangeTest(ScreenCase):
         p.wait(f"hexplore.select.rangeHexes.length > {n}")
 
 
+TAG_ROW_TIPS = "the rows' tooltips (today's TreeTooltip, not read by the inventory)"
+WINDOW_TITLE = "the window's title (in its title bar today)"
+ADVANCED_FOLD = {
+    "Click to fold or unfold it; drag it up or down to move it":
+        "the Advanced fold's tooltip: it folds; it doesn't move",
+    "Click to fold or unfold it": "the same",
+}
+
+
+@unittest.skipIf(CHROME is None, NO_CHROME)
+class Step1405TagsTest(ScreenCase):
+    """14.05: Tags and Tag priority, and the tag piece's buttons and windows."""
+
+    def prepare(self, engine):
+        self.hs = inventory_map(engine.doc)
+
+    def setUp(self):
+        super().setUp()
+        p = self.page
+        p.eval("(hexplore.frame.showLeft(true), true)")
+        p.settle()
+        self.ids = p.eval("Object.fromEntries(hexplore.tagPiece.rows().map(r => [r.path, r.id]))")
+
+    def tid(self, path):
+        return self.ids[path]
+
+    def window(self, call, wait=".hx-shade"):
+        """Open a window with `call` (JavaScript), not waiting for its answer."""
+        p = self.page
+        p.eval(f"(window.__got = undefined, {call}.then(v => {{ window.__got = v === undefined ? null : v; }}), true)")
+        p.wait(f"!!document.querySelector('{wait}')")
+        p.settle()
+
+    def button(self, text):
+        """Press a button of the window on top."""
+        self.page.eval(f"""(() => {{ const shades = document.querySelectorAll('.hx-shade');
+          const b = [...shades[shades.length - 1].querySelectorAll('.hx-dialog-buttons button')]
+          .find(b => b.textContent === {json.dumps(text)}); b.click(); return true; }})()""")
+
+    def show(self, selector):
+        """Scroll the left panel so `selector` is in view."""
+        self.page.eval(f"(document.querySelector({json.dumps(selector)}).scrollIntoView({{block: 'center'}}), true)")
+        self.page.settle()
+
+    def test_tags_words_as_today(self):
+        p = self.page
+        # The inventory reads every row of the tree, scrolled into view or not.
+        p.eval("(document.querySelector(\"[data-section='Tags'] .hx-tag-list\").style.maxHeight = 'none', true)")
+        p.settle()
+        differs = dict(HEADER_LATER)
+        for path in self.ids:
+            differs[f"{path}: double-click to edit it; right-click for more"] = TAG_ROW_TIPS
+        as_today(p, "section-tags", "[data-section='Tags']", differs=differs)
+
+    def test_the_more_menu_as_today(self):
+        p = self.page
+        with open(os.path.join(stage12_helpers.INVENTORY, "section-tags.json"), encoding="utf-8") as f:
+            today = json.load(f)["menus"]["More"]
+        self.show("[data-section='Tags'] .hx-more")
+        p.click_element("[data-section='Tags'] .hx-more")
+        p.wait("hexplore.frame.menubar.open.length > 0")
+        got = p.eval("hexplore.frame.menubar.open[0].rows.map(r => r.querySelector('.hx-menu-label') ? r.querySelector('.hx-menu-label').textContent : r.textContent).filter(t => t)")
+        self.assertEqual(got, today)
+        p.key("Escape")
+
+    def test_priority_words_as_today(self):
+        p = self.page
+        p.eval("(hexplore.frame.stash.unstash('section:Tag priority'), true)")
+        p.settle()
+        differs = dict(HEADER_LATER)
+        differs["Drag it, or use Move up and Move down: where a hex has several tags, the higher one's "
+                "color and icon win"] = TAG_ROW_TIPS
+        as_today(p, "section-tag-priority", "[data-section='Tag priority']", differs=differs)
+
+    def test_priority_moves(self):
+        p = self.page
+        p.eval("(hexplore.frame.stash.unstash('section:Tag priority'), true)")
+        p.settle()
+        city = self.tid("settlement > city")
+        self.show("[data-section='Tag priority'] .hx-button-row")
+        p.click_element(f"[data-section='Tag priority'] .hx-tag-row[data-id='{city}']")
+        p.eval("(hexplore.prioritySection.buttons['Move up'].click(), true)")
+        p.wait(f"hexplore.tagPiece.data.priority[0].id === '{city}'")
+        self.assertEqual(self.on_engine(lambda e: e.doc.priority[0]), city)
+        # A drag is one undo step too.
+        rows = p.eval("[...document.querySelectorAll(\"[data-section='Tag priority'] .hx-tag-row\")].map(r => { const b = r.getBoundingClientRect(); return [b.left + 30, b.top + b.height / 2]; })")
+        (x0, y0), y3 = rows[0], rows[3][1]
+        o = (0, 0)   # the page's own coordinates
+        p.move(x0, y0, origin=o)
+        p.press(x0, y0, origin=o)
+        for y in (y0 + 6, y3 + 6, y3 + 8):
+            p.move(x0, y, buttons=1, origin=o)
+        p.release_mouse(x0, y3 + 8, origin=o)
+        p.wait(f"hexplore.tagPiece.data.priority[0].id !== '{city}'")
+        self.assertEqual(self.on_engine(lambda e: e.doc.priority.index(city)), 3)
+
+    def test_new_window_words_as_today(self):
+        h = list(self.hs[3])
+        self.window(f"hexplore.tagPiece.newTag(null, {{hexes: [{h}]}})", ".hx-tag-dialog")
+        differs = dict(ADVANCED_FOLD, **{"New tag": WINDOW_TITLE})
+        as_today(self.page, "tag-window-new", ".hx-tag-dialog", differs=differs)
+        self.button("Cancel")
+        self.page.wait("window.__got === null")
+
+    def test_child_window_words_as_today(self):
+        h = list(self.hs[3])
+        sid = self.tid("settlement")
+        self.window(f"hexplore.tagPiece.newTag('{sid}', {{hexes: [{h}]}})", ".hx-tag-dialog")
+        differs = dict(ADVANCED_FOLD, **{"New tag": WINDOW_TITLE})
+        as_today(self.page, "tag-window-child", ".hx-tag-dialog", differs=differs)
+        self.button("Cancel")
+
+    def test_edit_window_words_as_today(self):
+        sid = self.tid("settlement")
+        self.window(f"hexplore.tagPiece.edit('{sid}')", ".hx-tag-dialog")
+        differs = dict(ADVANCED_FOLD, **{"Edit tag": WINDOW_TITLE})
+        as_today(self.page, "tag-window-edit", ".hx-tag-dialog", differs=differs)
+        self.button("Cancel")
+
+    def test_rename_move_and_delete_windows_as_today(self):
+        p = self.page
+        sid = self.tid("settlement")
+        self.window(f"hexplore.tagPiece.rename('{sid}')")
+        as_today(p, "tag-window-rename", ".hx-dialog", differs={"Rename tag": WINDOW_TITLE})
+        p.eval("(document.querySelector('.hx-tag-entry').value = 'towns', true)")
+        self.button("OK")
+        p.wait(f"hexplore.tagPiece.row('{sid}').name === 'towns'")
+        self.assertEqual(self.on_engine(lambda e: e.doc.tags[sid].name), "towns")
+        self.on_engine(lambda e: e.doc.undo())
+        p.wait(f"hexplore.tagPiece.row('{sid}').name === 'settlement'")
+        self.window(f"hexplore.tagPiece.move('{sid}')")
+        as_today(p, "tag-window-move", ".hx-dialog", differs={"Change parent": WINDOW_TITLE})
+        self.button("Cancel")
+        p.wait("!document.querySelector('.hx-shade')")
+        self.window(f"hexplore.tagPiece.remove('{sid}')")
+        as_today(p, "tag-window-delete", ".hx-dialog", differs={"Delete tag": WINDOW_TITLE})
+        self.button("Yes")
+        p.wait(f"!hexplore.tagPiece.has('{sid}')")
+        self.assertFalse(self.on_engine(lambda e: sid in e.doc.tags))
+
+    def test_a_new_tag_from_the_section(self):
+        p = self.page
+        p.eval("(hexplore.tagsSection.buttons['+ Tag'].click(), true)")
+        p.wait("!!document.querySelector('.hx-tag-dialog')")
+        p.settle()
+        # Its checks, as today: no name says why, and the window stays.
+        self.button("Create tag")
+        p.wait("document.querySelector('.hx-tag-error').textContent === 'A tag needs a name.'")
+        p.eval("(document.querySelector('.hx-tag-name-box').value = 'outpost', true)")
+        self.button("Create tag")
+        # Nothing on the map shows it: the warning, then OK.
+        p.wait("(document.querySelector('.hx-dialog-title') || {}).textContent === \"This tag won't show on the map\"")
+        self.button("OK")
+        p.wait("hexplore.tagPiece.rows().some(r => r.name === 'outpost')")
+        tid = p.eval("hexplore.tagPiece.rows().find(r => r.name === 'outpost').id")
+        p.wait(f"hexplore.tagsSection.tree.chosen === '{tid}'")
+        self.assertTrue(self.on_engine(lambda e: tid in e.doc.tags))
+        # Give it a look... opens Edit with Advanced on.
+        p.eval("(hexplore.tagsSection.buttons['+ Tag'].click(), true)")
+        p.wait("!!document.querySelector('.hx-tag-dialog')")
+        p.eval("(document.querySelector('.hx-tag-name-box').value = 'bivouac', true)")
+        self.button("Create tag")
+        p.wait("(document.querySelector('.hx-dialog-title') || {}).textContent === \"This tag won't show on the map\"")
+        self.button("Give it a look...")
+        p.wait("(document.querySelector('.hx-dialog-title') || {}).textContent === 'Edit tag'")
+        p.settle()
+        self.assertEqual(p.eval("document.querySelector('.hx-tag-advanced-bar').textContent"), "ADVANCED: ON")
+        self.assertFalse(p.eval("document.querySelector('.hx-tag-advanced-body').classList.contains('hx-hidden')"))
+        p.click_element(".hx-tag-quick-pick")
+        p.wait("document.querySelector('.hx-tag-color-prev polygon') && document.querySelector('.hx-tag-color-prev polygon').getAttribute('fill') === '#e57373'")
+        self.button("OK")
+        camp = p.eval("hexplore.tagPiece.rows().find(r => r.name === 'bivouac').id")
+        p.wait(f"hexplore.tagPiece.row('{camp}').fill === '#e57373'")
+        self.assertEqual(self.on_engine(lambda e: (e.doc.tags[camp].color, e.doc.tags[camp].advanced)),
+                         ("#e57373", True))
+
+    def test_child_needs_a_tag_picked(self):
+        p = self.page
+        p.eval("(hexplore.tagsSection.buttons['+ Child'].click(), true)")
+        p.wait("hexplore.lastNote === 'Select a tag first, then add a child to it.'")
+
+    def test_a_field_in_the_window(self):
+        p = self.page
+        sid = self.tid("settlement")
+        self.window(f"hexplore.tagPiece.edit('{sid}')", ".hx-tag-dialog")
+        p.eval("([...document.querySelectorAll('.hx-fields-buttons button')].find(b => b.textContent === 'Add').click(), true)")
+        p.wait("!!document.querySelector('.hx-field-window')")
+        p.eval("(() => { const s = document.querySelector('.hx-field-type'); s.value = '3'; s.dispatchEvent(new Event('change')); return true; })()")
+        p.eval("(document.querySelector('.hx-field-window input').value = 'kind', true)")
+        self.button("OK")   # the field window's: no options yet
+        p.wait("[...document.querySelectorAll('.hx-tag-error')].some(e => e.textContent === 'Add at least one option to pick from.')")
+        p.eval("(document.querySelector('.hx-field-options').value = 'hamlet\\nburg', true)")
+        self.button("OK")
+        p.wait("!document.querySelector('.hx-field-window')")
+        self.assertEqual(p.eval("[...document.querySelectorAll('.hx-fields-body .hx-fields-row')].map(r => r.textContent)"),
+                         ["populationNumber", "kindPick from listhamlet, burg"])
+        self.button("OK")
+        p.wait("!document.querySelector('.hx-shade')")
+        self.assertEqual(self.on_engine(lambda e: [(f.name, f.options) for f in e.doc.tags[sid].fields]),
+                         [("population", []), ("kind", ["hamlet", "burg"])])
+
+    def test_a_change_shows_in_every_checklist(self):
+        """The piece's checklist with Hex details' buttons (Link icon to tag, New hex field's
+        Some list and Hex details use it from 14.06): a tag made there starts ticked, a
+        deleted one is unticked, and a change shows at once in the Tags section too."""
+        p = self.page
+        p.eval("""import('./tags.js').then(m => {
+          const box = document.createElement('div');
+          box.id = 'picker-test';
+          box.style.cssText = 'position:fixed;left:400px;top:80px;width:360px;z-index:50;background:#111';
+          document.body.appendChild(box);
+          window.__picked = [];
+          window.__picker = new m.TagPicker(hexplore.tagPiece, { onChange: (t) => { window.__picked = t; } });
+          box.appendChild(window.__picker.el);
+          return true; })""")
+        p.wait("!!window.__picker")
+        self.assertEqual(p.eval("Object.values(window.__picker.checklist.buttons).map(b => b.textContent)"),
+                         ["New...", "Child...", "Rename...", "Edit...", "Move...", "Delete..."])
+        self.assertTrue(p.eval("window.__picker.checklist.buttons.child.disabled"))
+        p.eval("(window.__picker.checklist.buttons.new.click(), true)")
+        p.wait("!!document.querySelector('.hx-tag-dialog')")
+        p.eval("(document.querySelector('.hx-tag-name-box').value = 'shrine', true)")
+        self.button("Create tag")
+        p.wait("(document.querySelector('.hx-dialog-title') || {}).textContent === \"This tag won't show on the map\"")
+        self.button("OK")
+        p.wait("window.__picked.length === 1")
+        shrine = p.eval("window.__picked[0]")
+        self.assertEqual(p.eval(f"hexplore.tagPiece.row('{shrine}').name"), "shrine")
+        self.assertTrue(p.eval(f"!!document.querySelector(\"[data-section='Tags'] .hx-tag-row[data-id='{shrine}']\")"))
+        # Renamed from the Tags section: the checklist shows it at once.
+        self.on_engine(lambda e: e.doc.update_tag(shrine, name="temple"))
+        p.wait(f"document.querySelector(\"#picker-test .hx-tag-row[data-id='{shrine}'] .hx-tag-name\").textContent === 'temple'")
+        # Deleted from the checklist: unticked.
+        p.eval("(window.__picker.checklist.buttons.delete.click(), true)")
+        p.wait("!!document.querySelector('.hx-shade')")
+        self.button("Yes")
+        p.wait("window.__picked.length === 0")
+        self.assertFalse(self.on_engine(lambda e: shrine in e.doc.tags))
+
+
 if __name__ == "__main__":
     unittest.main()

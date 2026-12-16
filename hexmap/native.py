@@ -80,6 +80,17 @@ class Native:
                     filetypes=[("Hex maps", "*.hexmap *.json"), ("All files", "*.*")]) or None
         return self.ask(run)
 
+    def ask_photo_path(self):
+        """A photo's Choose... (14.05, app.import_photo_file): the old screen's window; a
+        path or None."""
+        def run(root):
+            from tkinter import filedialog
+            from .photos import PHOTO_TYPES
+            with _in_front(root) as parent:
+                return filedialog.askopenfilename(parent=parent, title="Choose a photo",
+                                                  filetypes=PHOTO_TYPES) or None
+        return self.ask(run)
+
     def ask_save_path(self, initial, start=None):
         """File > Save As... (12.11): the old screen's Save window; a path or None."""
         def run(root):
