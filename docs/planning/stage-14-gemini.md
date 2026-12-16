@@ -28,12 +28,14 @@ tags, list what is found, go to a hex, highlight the found hexes and dim the oth
   and the Find bar (skipped until built).
 
 **The hook-ups** (`hexmap/screen/main.js`, "Gemini's pieces"): `start(ctx)` is called once,
-as the screen starts, if `BUILT`; it returns `{focus()}`.
+as the screen starts, if `BUILT`; it returns `{focus(), clear(), active()}`.
 
 | Hook-up | What it gives | How a test uses it |
 |---|---|---|
 | `ctx.section` | the Find section (a `Section` of `panels.js`): fill `ctx.section.body`. First in the default order, stashed at first (`panel_layout.py`), folds and stashes as every section | `hexplore.frame.stash.unstash('section:Find')`, then `[data-section='Find']` |
 | `ctx.bar` | the Find bar's floating panel (a `Floater` of `floating.js`, key "find", title "Find", 370 px wide, top right): fill `ctx.bar.body`; its header has close and stash | `hexplore.pieces.find.showBar(true)` shows it (14.09 shows it in Annotate and Showcase); `.hx-float[data-panel='find']` |
+| `ctx.showBar()` | opens the Find bar as the app does (`showFindBar(true)`), so it stays open from Annotate to Showcase and back until it is closed (added by the Stage 14b check) | `Ctrl+F` in Annotate |
+| `clear()`, `active()` (yours) | the app clears the search when another map opens, and opens the Find bar when a mode starts with a search on (added by the Stage 14b check) | |
 | `focus()` (yours) | run by `Ctrl+F` (command `find.focus`, Southpaw the same) and Edit > Find... | `hexplore.commands.run('find.focus')` |
 | `ctx.setFind({hexes, dim, outline})` | what the map shows: `hexes` the found hexes `[[q, r], ...]` on the sheet shown; `dim` fades every other hex toward the background (drawn into the map's tiles once; never on hover); `outline` rings each found hex in pink on the marks canvas, under the selection (the old screen's `find_hexes`, `dim_others`, `find_outline`) | `hexplore.map.setFind({hexes: [[3, 4]], dim: true, outline: true})`; `hexplore.map.find` |
 | `ctx.goToHex([q, r])` | selects the hex and centers the map on it (the old screen's `go_to_hex`); returns a promise | `hexplore.pieces.find.goToHex([3, 4])` |

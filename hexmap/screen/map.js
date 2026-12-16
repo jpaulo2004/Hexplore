@@ -1077,13 +1077,18 @@ export class MapView {
     ctx.save();
     ctx.globalAlpha = DIM_AMOUNT;
     ctx.fillStyle = this.colors.bg;
+    // Everything but the hexes found, in one piece: a route along the map's edge fades
+    // whole, and no seam shows between two faded hexes (past the hexes it is the
+    // background over the background).
+    const [x0, y0, x1, y1] = r.rect;
     ctx.beginPath();
+    ctx.rect(x0, y0, x1 - x0, y1 - y0);
     for (const h of r.hexes) {
-      if (f.keys.has(hexKey(h[0], h[1]))) continue;
+      if (!f.keys.has(hexKey(h[0], h[1]))) continue;
       const [x, y] = hexToPixel(h[0], h[1], size, pointy);
       this.hexPath(ctx, x, y, size);
     }
-    ctx.fill();
+    ctx.fill("evenodd");
     ctx.restore();
   }
 

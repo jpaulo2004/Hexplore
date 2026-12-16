@@ -119,6 +119,8 @@ export class ModeScreen {
   place() {
     const frame = this.frame, stashed = (k) => frame.stash.isStashed(k);
     frame.placeRight();
+    // The Find bar goes first, so a panel at its default place can stand below it.
+    if (this.ctx.findShown) this.ctx.findShown();
     const annotate = this.mode === "annotate", showcase = this.mode === "showcase";
     const details = annotate && this.annotateDetails() && !stashed("details");
     if (details) {
@@ -137,7 +139,6 @@ export class ModeScreen {
       this.cardFloat.show();
       this.refreshCard();
     } else this.cardFloat.hide();
-    if (this.ctx.findShown) this.ctx.findShown();
     if (this.ctx.placed) this.ctx.placed();
   }
 
@@ -146,6 +147,16 @@ export class ModeScreen {
     const find = this.ctx.findBar;
     const below = find && find.visible && find.spot === null;
     f.place = new Spot(MARGIN, below ? MARGIN + find.el.offsetHeight + GAP : MARGIN, "right", "top");
+  }
+
+  // The Find bar came, went, moved or changed size: the panel below it follows.
+  findBarChanged() {
+    for (const f of [this.detailsFloat, this.cardFloat]) {
+      if (!f.visible) continue;
+      this.stackBelowFind(f);
+      if (f === this.detailsFloat) this.fitHeight();
+      f.layout();
+    }
   }
 
   // Annotate's Hex details takes the map's height, less its place (fill=True).

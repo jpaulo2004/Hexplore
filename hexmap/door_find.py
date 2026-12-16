@@ -45,9 +45,10 @@ def op_find_search(engine, screen, args):
     else:
         _request_error("Tags must be a list of tag ids.")
 
+    screen.find_used = True
     doc = engine.doc
     with doc.on_sheet(screen.sheet):
-        matches = doc.search(text, tag_ids)
+        matches = [h for h in doc.search(text, tag_ids) if screen.sight.hex(screen.sheet, h)]
         hexes = [[h[0], h[1]] for h in matches]
         items = []
         for h in matches[:MAX_RESULTS]:
@@ -61,6 +62,15 @@ def op_find_search(engine, screen, args):
         "max": MAX_RESULTS,
         "tags": tags,
     }
+
+
+def update_parts(screen, msg, changes):
+    """Tell a screen that has searched that what Find looks through changed, so it
+    searches again: a name, notes or a field leaves every hex looking as it did, and
+    nothing else in the message would say so."""
+    if getattr(screen, "find_used", False) and any(
+            ch.cells or ch.tags or ch.names or ch.rules or ch.paths for _at, ch in changes):
+        msg["find"] = True
 
 
 OPS = {

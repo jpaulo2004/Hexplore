@@ -159,6 +159,26 @@ class FindRequestsTest(EngineCase, unittest.TestCase):
         r3 = c.request("find.search", {"text": "Beacon", "tags": []})
         self.assertEqual(r3["value"]["total"], 0)
 
+    def test_a_screen_that_searched_hears_of_every_change_find_looks_through(self):
+        c = self.screen()
+        hs = self.on_engine(lambda e: list(e.doc.view_order))
+        self.on_engine(lambda e: e.doc.set_name([hs[0]], "Ironhold"))
+        c.pump()
+        self.assertFalse(any(m.get("find") for m in c.numbered))   # it hasn't searched
+        c.request("find.search", {"text": "iron", "tags": []})
+        # A second name in a row: no hex looks different, and the undo step says the same.
+        for change in (lambda d: d.set_name([hs[1]], "Ironside"), lambda d: d.set_name([hs[2]], "Iron"),
+                       lambda d: d.set_notes([hs[0]], "old"), lambda d: d.set_notes([hs[1]], "older")):
+            n = c.n
+            self.on_engine(lambda e: change(e.doc))
+            c.pump(lambda m: m.get("find"))
+            self.assertGreater(c.n, n)
+        # Saving and settings change nothing Find looks through.
+        n = c.n
+        self.on_engine(lambda e: e.doc.mark_saved())
+        c.pump()
+        self.assertFalse(any(m.get("find") for m in c.since(n)))
+
     def test_invalid_arguments_are_refused(self):
         c = self.screen()
         bad_text = c.request("find.search", {"text": 123})

@@ -632,6 +632,7 @@ class Engine:
         door_layers.update_parts(self, screen, msg)
         door_tags.update_parts(self, screen, msg, changes)
         door_modes.update_parts(self, screen, msg)
+        door_find.update_parts(screen, msg, changes)
         new_icons = screen.icons.take_new()
         if new_icons:
             msg["icons"] = new_icons

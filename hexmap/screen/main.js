@@ -187,10 +187,13 @@ const accent = () => getComputedStyle(document.documentElement).getPropertyValue
 // what works shows). Their modules start at the end of this file (startPieces).
 const FIND_WIDTH = 370;   // the old screen's column over the map (overlay_column.WIDTH)
 // The Find bar: a floating panel over the map, at the top right as today, shown in
-// Annotate and Showcase (14.09) while Find is open; `showFindBar` (tests too).
+// Annotate and Showcase (14.09) while Find is open; `showFindBar` (tests too). Once open
+// it stays open from mode to mode until it is closed.
 const findBar = new Floater(frame, "find", "Find", {
   width: FIND_WIDTH, place: new Spot(MARGIN, MARGIN, "right", "top"),
   onClose: () => showFindBar(false), onStash: () => frame.stash.stash("find") });
+findBar.onMoved = () => modes.findBarChanged();
+new ResizeObserver(() => modes.findBarChanged()).observe(findBar.el);   // shown, hidden, or its results
 let findBarWanted = false;
 let findBarAnyMode = false;   // the test hook shows it in Paint too (14.01)
 function showFindBar(on, anyMode = findBarAnyMode) {
@@ -381,6 +384,8 @@ const modes = new ModeScreen({ frame, link, map, ask: (op, args) => ask(op, args
   leaveShowcase: () => clearSelection(),
   placed: () => { if (annotateBar) annotateBar.sync(); },
   onMode: (mode) => {
+    // A search that is already highlighting hexes keeps its bar open (OverlayPanels.set_mode).
+    if (mode !== "paint" && findPiece && findPiece.active()) showFindBar(true);
     if (annotateBar) annotateBar.setMode(mode);
     for (const p of frame.popouts.values()) p.refresh();   // pop-outs are Paint's (7.28)
     hover.place();
@@ -783,7 +788,9 @@ async function once(fn) {
 
 function newMap() {
   return once(async () => {
-    if (await confirmDiscard()) await ask("new");
+    if (!(await confirmDiscard())) return;
+    await ask("new");
+    otherMap();
   });
 }
 
@@ -794,10 +801,16 @@ function openMap() {
     if (!r) return;
     if (!r.ok) {
       await tellBox("Open failed", r.error);
-    } else if (r.value && r.value.notice) {
-      await tellBox("Newer map", r.value.notice);
+      return;
     }
+    if (r.value) otherMap();   // one was picked
+    if (r.value && r.value.notice) await tellBox("Newer map", r.value.notice);
   });
+}
+
+// Another map is open: the search made on the one before goes, as today.
+function otherMap() {
+  if (findPiece) findPiece.clear();
 }
 
 // File > Save (or Save As...): true when saved.
@@ -989,6 +1002,7 @@ function startPieces() {
       section: makeFindSection(), bar: findBar,
       setFind: (opts) => map.setFind(opts), goToHex: (h) => goToHex(h),
       coordMode: () => map.coordMode, frozen: () => !!map.frozen,
+      showBar: () => showFindBar(true),
     }));
     commands.add("find.focus", () => findPiece && findPiece.focus && findPiece.focus());
   }

@@ -37,6 +37,14 @@ class FindHookupsTest(ScreenCase):
         self.assertFalse(p.eval("hexplore.pieces.find.bar.visible"))
 
 
+LIST_TIPS = {
+    "The hexes found: click one to go to it":
+        "the results' tooltip (today's, find_panel.py; not read by the inventory)",
+    "Find hexes with any of the tags picked (click to pick several)":
+        "the tag list's tooltip (the same)",
+}
+
+
 @unittest.skipIf(CHROME is None, NO_CHROME)
 @unittest.skipUnless(BUILT, NOT_BUILT)
 class FindWordsTest(ScreenCase):
@@ -47,9 +55,11 @@ class FindWordsTest(ScreenCase):
 
     def test_the_find_section_as_today(self):
         p = self.page
-        p.eval("(() => { hexplore.frame.stash.unstash('section:Find'); return true; })()")
+        p.eval("(() => { hexplore.frame.showLeft(true); hexplore.frame.stash.unstash('section:Find'); return true; })()")
         p.settle()
-        as_today(p, "section-find", "[data-section='Find']")
+        as_today(p, "section-find", "[data-section='Find']", differs=LIST_TIPS)
+        tip = "hexplore.frame.tips.textOf(document.querySelector('.hx-find-{}-list'))"
+        self.assertEqual([p.eval(tip.format(n)) for n in ("results", "tags")], list(LIST_TIPS))
 
     def test_the_find_bar_as_today(self):
         p = self.page
@@ -58,9 +68,8 @@ class FindWordsTest(ScreenCase):
         as_today(p, "find-bar", ".hx-float[data-panel='find']")
 
 
-@unittest.skipIf(CHROME is None, NO_CHROME)
-class FindBehaviorTest(ScreenCase):
-    """End-to-end behavior of the Find section, Find bar, and map overlays."""
+class FindCase(ScreenCase):
+    """A small map with two named hexes ("Iron..."), two cities and a tag of its own."""
 
     size = (1280, 760)
     pointy = True
@@ -82,16 +91,21 @@ class FindBehaviorTest(ScreenCase):
         self.hs = hs
         self.ruins = ruins
 
+    def open_section(self):
+        p = self.page
+        p.eval("(() => { hexplore.frame.showLeft(true); hexplore.frame.stash.unstash('section:Find'); return true; })()")
+        p.settle()
+
+
+@unittest.skipIf(CHROME is None, NO_CHROME)
+class FindBehaviorTest(FindCase):
+    """End-to-end behavior of the Find section, Find bar, and map overlays."""
+
     MARK_AT = """((q, r) => { const m = hexplore.map, [cx, cy] = m.centerOf(q, r);
       const a = (m.pointy ? -90 : -60) * Math.PI / 180, b = a + Math.PI / 3, k = m.size * 0.8;
       const x = cx + k * (Math.cos(a) + Math.cos(b)) / 2, y = cy + k * (Math.sin(a) + Math.sin(b)) / 2;
       const c = m.marksCanvas.getContext('2d');
       return [...c.getImageData(Math.round(x * m.dpr), Math.round(y * m.dpr), 1, 1).data]; })"""
-
-    def open_section(self):
-        p = self.page
-        p.eval("(() => { hexplore.frame.showLeft(true); hexplore.frame.stash.unstash('section:Find'); return true; })()")
-        p.settle()
 
     def test_typing_enter_tags_dim_highlight_clear_and_click_result(self):
         p = self.page
@@ -261,6 +275,160 @@ class FindBehaviorTest(ScreenCase):
         finally:
             p.release("space")
         p.wait("!hexplore.map.frozen")
+
+
+@unittest.skipIf(CHROME is None, NO_CHROME)
+class FindCheckedTest(FindCase):
+    """The Stage 14b check: the Find bar from mode to mode, Find popped out, the
+    coordinate style, and a map that changes under a search."""
+
+    size = (1366, 768)
+
+    IN_BAR = "document.activeElement === document.querySelector('.hx-find-bar-input')"
+    IN_SECTION = "document.activeElement === document.querySelector('.hx-find-section .hx-find-input')"
+    BAR = "hexplore.pieces.find.bar.visible"
+
+    def mode(self, name):
+        p = self.page
+        p.eval(f"(hexplore.commands.run('mode.{name}'), true)")
+        p.wait(f"hexplore.modes.mode === '{name}'")
+        p.settle()
+
+    def search(self, text, count):
+        p = self.page
+        p.eval("""((text) => {
+            const inp = document.querySelector('.hx-find-section .hx-find-input');
+            inp.value = text;
+            inp.dispatchEvent(new Event('input', { bubbles: true }));
+            return true;
+        })""" + f"({text!r})")
+        p.wait(f"document.querySelector('.hx-find-count').textContent === '{count}'")
+        p.settle()
+
+    def test_ctrl_f_in_each_mode_and_the_bar_stays_open(self):
+        p = self.page
+        self.mode("annotate")
+        self.assertFalse(p.eval(self.BAR))
+        p.key("Ctrl+f")
+        p.wait(self.IN_BAR)
+        self.assertTrue(p.eval(self.BAR))
+        p.key("Escape")   # back to the map
+        self.mode("showcase")
+        self.assertTrue(p.eval(self.BAR))
+        self.mode("annotate")
+        self.assertTrue(p.eval(self.BAR))
+        self.mode("paint")
+        self.assertFalse(p.eval(self.BAR))   # Paint has the Find section
+        self.mode("showcase")
+        self.assertTrue(p.eval(self.BAR))
+        p.click_element(".hx-float[data-panel='find'] [data-tool=close]")
+        p.wait(f"!{self.BAR}")
+        self.mode("annotate")
+        self.assertFalse(p.eval(self.BAR))
+        # In Paint, Ctrl+F opens the Find section.
+        self.mode("paint")
+        self.assertTrue(p.eval("hexplore.frame.stash.isStashed('section:Find')"))
+        p.key("Ctrl+f")
+        p.wait(self.IN_SECTION)
+        self.assertFalse(p.eval("hexplore.frame.stash.isStashed('section:Find')"))
+        self.assertFalse(p.eval(self.BAR))
+
+    def test_ctrl_f_brings_a_stashed_bar_back(self):
+        p = self.page
+        self.mode("annotate")
+        p.key("Ctrl+f")
+        p.wait(self.IN_BAR)
+        p.click_element(".hx-float[data-panel='find'] [data-tool=stash]")
+        p.wait(f"!{self.BAR}")
+        p.key("Ctrl+f")
+        p.wait(f"{self.BAR} && {self.IN_BAR}")
+        self.assertFalse(p.eval("hexplore.frame.stash.isStashed('find')"))
+
+    def test_a_search_made_in_paint_opens_the_bar_in_annotate(self):
+        p = self.page
+        self.open_section()
+        self.search("Iron", "2 matches")
+        self.mode("annotate")
+        self.assertTrue(p.eval(self.BAR))
+        self.assertEqual(p.eval("document.querySelector('.hx-find-bar-input').value"), "Iron")
+
+    def test_hex_details_stand_below_the_bar(self):
+        p = self.page
+        top = "document.querySelector('.hx-annotate-details').getBoundingClientRect().top"
+        bottom = "document.querySelector(\".hx-float[data-panel='find']\").getBoundingClientRect().bottom"
+        self.mode("annotate")
+        alone = p.eval(top)
+        p.key("Ctrl+f")
+        p.wait(self.IN_BAR)
+        p.wait(f"Math.abs({top} - {bottom} - 8) < 1.5")
+        was = p.eval(bottom)
+        self.search("Iron", "2 matches")   # its results make it taller
+        p.wait(f"{bottom} > {was} + 20 && Math.abs({top} - {bottom} - 8) < 1.5")
+        p.click_element(".hx-float[data-panel='find'] [data-tool=close]")
+        p.wait(f"{top} === {alone}")
+
+    def test_ctrl_f_with_the_section_popped_out(self):
+        p = self.page
+        self.open_section()
+        p.click_element("[data-section='Find'] [data-tool=popout]")
+        p.wait("hexplore.frame.popouts.get('section:Find').kind === 'float'")
+        p.eval("(hexplore.frame.showLeft(false), document.activeElement.blur(), true)")
+        p.settle()
+        p.key("Ctrl+f")
+        p.wait(self.IN_SECTION)
+        self.assertTrue(p.eval("hexplore.frame.left.collapsed"))   # the left panel stays folded
+        self.assertEqual(p.eval("hexplore.frame.popouts.get('section:Find').kind"), "float")
+        self.assertTrue(p.eval("!!document.querySelector('.hx-popout .hx-find-section')"))
+
+    def test_the_coordinate_style_rewrites_the_results_without_a_search(self):
+        p = self.page
+        self.open_section()
+        self.search("Iron", "2 matches")
+        p.click_element(".hx-find-results-list .hx-find-item:nth-child(2)")
+        p.settle()
+        p.eval("""(() => { window.__asked = []; const was = hexplore.link.request.bind(hexplore.link);
+            hexplore.link.request = (op, args) => { __asked.push(op); return was(op, args); };
+            window.__rows = [...document.querySelectorAll('.hx-find-item[data-index]')]; return true; })()""")
+        q, r = self.hs[1]
+        texts = "[...document.querySelectorAll('.hx-find-item[data-index=\"1\"]')].map(e => e.textContent)"
+        p.eval("(hexplore.map.setCoordMode('Cube'), true)")
+        self.assertEqual(p.eval(texts), [f"Ironside   ({q},{r},{-q - r})"] * 2)
+        p.eval("(hexplore.map.panBy(5, 5), true)")
+        p.settle()
+        self.assertNotIn("find.search", p.eval("__asked"))
+        self.assertTrue(p.eval("__rows.every(e => e.isConnected)"))   # the same rows
+        self.assertEqual(p.eval("document.querySelectorAll('.hx-find-results-list .hx-selected').length"), 1)
+
+    def test_the_search_follows_the_map_once_it_stops_changing(self):
+        p = self.page
+        self.open_section()
+        self.search("Iron", "2 matches")
+        p.eval("""(() => { window.__asked = 0; const was = hexplore.link.request.bind(hexplore.link);
+            hexplore.link.request = (op, args) => { if (op === 'find.search') __asked += 1; return was(op, args); };
+            return true; })()""")
+        for i in (10, 11, 12):   # three changes close together: one search
+            self.on_engine(lambda e, i=i: e.doc.set_name([self.hs[i]], f"Iron {i}"))
+        p.wait("document.querySelector('.hx-find-count').textContent === '5 matches'")
+        p.settle()
+        self.assertEqual(p.eval("__asked"), 1)
+        # The match gone to is kept when the same hexes are found again.
+        p.click_element(".hx-find-results-list .hx-find-item:nth-child(2)")
+        self.on_engine(lambda e: e.doc.set_name([self.hs[20]], "Elsewhere"))
+        p.wait("__asked === 2")
+        p.settle()
+        self.assertEqual(p.eval("document.querySelector('.hx-find-results-list .hx-selected').dataset.index"), "1")
+
+    def test_another_map_clears_the_search(self):
+        p = self.page
+        self.open_section()
+        self.search("Iron", "2 matches")
+        self.on_engine(lambda e: e.doc.mark_saved())   # nothing to ask about
+        p.wait("!hexplore.mapInfo.dirty")
+        p.eval("hexplore.newMap().then(() => true)")
+        p.settle()
+        self.assertEqual(p.eval("document.querySelector('.hx-find-section .hx-find-input').value"), "")
+        self.assertEqual(p.eval("document.querySelector('.hx-find-count').textContent"), "")
+        self.assertEqual(p.eval("hexplore.map.find.hexes"), [])
 
 
 @unittest.skipIf(CHROME is None, NO_CHROME)

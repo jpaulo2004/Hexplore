@@ -3,11 +3,12 @@
 // search state backed by the engine (`door_find.py` / `Document.search`).
 
 import { uiIcon } from "./uiicons.js";
-import { axialToOffset } from "./hexmath.js";
 
 export const BUILT = true;
 
 const SEARCH_DELAY_MS = 150;
+// Once the hexes stop changing (a stroke pauses), the search is made again, as today.
+const CHANGED_DELAY_MS = 250;
 const EMPTY_BAR_COUNT = "Type to search, or pick tags.";
 const NO_TAGS_LABEL = "No tags are used in this map yet";
 
@@ -36,7 +37,8 @@ export function start(ctx) {
     total: 0,
     maxResults: 1000,
     index: -1,
-    timer: null,
+    timer: null,         // the search waiting to be made, and whether it waits for the
+    waitsForMap: false,  // map to stop changing (else for the typing to pause)
     searchSeq: 0,
     tagsSeq: 0,
   };
@@ -53,14 +55,10 @@ export function start(ctx) {
     return `${state.total} match${state.total === 1 ? "" : "es"}`;
   }
 
-  function coordText(q, r) {
-    const mode = ctx.coordMode();
-    if (mode === "Cube") return `${q},${r},${-q - r}`;
-    if (mode === "Offset") {
-      const [c, row] = axialToOffset(q, r, ctx.map.pointy);
-      return `${c},${row}`;
-    }
-    return `${q},${r}`;
+  // How a match is listed: its name (or placeholder) and its coordinates, written as the
+  // map's labels write them.
+  function resultText(item) {
+    return `${item.name}   (${ctx.map.labelText(item.h[0], item.h[1])})`;
   }
 
   function applyMapFind() {
@@ -79,6 +77,7 @@ export function start(ctx) {
   const secTagList = el("div", "hx-find-list hx-find-tags-list");
   secTagList.setAttribute("role", "listbox");
   secTagList.setAttribute("aria-multiselectable", "true");
+  ctx.tips.add(secTagList, "Find hexes with any of the tags picked (click to pick several)");
   secRoot.appendChild(secTagList);
 
   const secRow = el("div", "hx-find-row");
@@ -99,6 +98,7 @@ export function start(ctx) {
 
   const secResults = el("div", "hx-find-list hx-find-results-list");
   secResults.setAttribute("role", "listbox");
+  ctx.tips.add(secResults, "The hexes found: click one to go to it");
   secRoot.appendChild(secResults);
   ctx.section.body.replaceChildren(secRoot);
 
@@ -171,8 +171,7 @@ export function start(ctx) {
   function buildResultItems(container, forBar) {
     const frag = document.createDocumentFragment();
     state.items.forEach((item, i) => {
-      const text = `${item.name}   (${coordText(item.h[0], item.h[1])})`;
-      const row = el("div", "hx-find-item" + (item.named ? "" : " hx-muted"), text);
+      const row = el("div", "hx-find-item" + (item.named ? "" : " hx-muted"), resultText(item));
       row.setAttribute("role", "option");
       row.dataset.index = String(i);
       const selected = i === state.index;
@@ -194,6 +193,13 @@ export function start(ctx) {
     barPrev.disabled = !has;
     barNext.disabled = !has;
     barResults.classList.toggle("hx-hidden", !has);
+  }
+
+  // The coordinate style changed: the rows shown say so, in place (nothing is searched).
+  function rewriteResults() {
+    for (const list of [secResults, barResults]) {
+      state.items.forEach((item, i) => { list.children[i].textContent = resultText(item); });
+    }
   }
 
   function syncSelection(scrollBar) {
@@ -290,15 +296,18 @@ export function start(ctx) {
     applyMapFind();
   }
 
-  function scheduleSearch(delay = SEARCH_DELAY_MS) {
+  function scheduleSearch(delay, again = false) {
     clearTimer();
+    state.waitsForMap = again;
     state.timer = setTimeout(() => {
       state.timer = null;
-      runSearch();
+      runSearch(again);
     }, delay);
   }
 
-  function runSearch() {
+  // Search now. `again`: the map changed under the same search, so the match gone to
+  // keeps its place when the same hexes are found.
+  function runSearch(again = false) {
     clearTimer();
     const seq = ++state.searchSeq;
     if (!isActive()) {
@@ -320,11 +329,12 @@ export function start(ctx) {
         state.tags = v.tags;
         renderTags();
       }
+      const before = JSON.stringify(state.hexes);
       state.hexes = Array.isArray(v.hexes) ? v.hexes : [];
+      if (!again || JSON.stringify(state.hexes) !== before) state.index = -1;
       state.items = Array.isArray(v.items) ? v.items : [];
       state.total = typeof v.total === "number" ? v.total : state.items.length;
       state.maxResults = typeof v.max === "number" ? v.max : 1000;
-      state.index = -1;
       renderResults();
       applyMapFind();
     }).catch(() => {});
@@ -376,24 +386,37 @@ export function start(ctx) {
       }
       return;
     }
-    if (kind === "change" && (m.looks || m.map || m.strip || m.routes)) {
-      if (isActive()) runSearch();
-      else refreshTags();
-    }
+    if (isActive()) {
+      // A search typed meanwhile isn't put off by the map changing.
+      if (m.find && (state.timer === null || state.waitsForMap)) {
+        scheduleSearch(CHANGED_DELAY_MS, true);
+      }
+    } else if (m.tags) refreshTags();   // the tags in this map may have changed
+  });
+  // "view" is also told of pans and zooms: only another coordinate style matters here.
+  let lastStyle = ctx.coordMode();
+  ctx.map.on("view", () => {
+    if (ctx.coordMode() === lastStyle) return;
+    lastStyle = ctx.coordMode();
+    rewriteResults();
   });
 
   function focus() {
     if (ctx.map.mode !== "paint") {
       ctx.frame.stash.unstash("find");
-      ctx.bar.show();
+      ctx.showBar();
       barInput.focus();
       barInput.select();
       return;
     }
     ctx.frame.stash.unstash("section:Find");
-    if (ctx.frame.left.collapsed) ctx.frame.showLeft(true);
-    if (ctx.section.folded()) ctx.section.toggle();
-    ctx.section.el.scrollIntoView({ block: "nearest" });
+    if (ctx.section.out()) {   // popped out: it is already in view (7.28)
+      secInput.ownerDocument.defaultView.focus();   // a window of its own, perhaps
+    } else {
+      if (ctx.frame.left.collapsed) ctx.frame.showLeft(true);
+      if (ctx.section.folded()) ctx.section.toggle();
+      ctx.section.el.scrollIntoView({ block: "nearest" });
+    }
     secInput.focus();
     secInput.select();
   }
@@ -401,5 +424,5 @@ export function start(ctx) {
   renderTags();
   renderResults();
 
-  return { focus };
+  return { focus, clear, active: isActive };
 }

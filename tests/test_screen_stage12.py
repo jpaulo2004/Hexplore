@@ -93,6 +93,11 @@ class Step1203PerfTest(ScreenCase):
         self.assertEqual(p.eval("hexplore.mapInfo.name"), "small.hexmap")
 
 
+# Ctrl+F puts the cursor in Find's box (Stage 14b): the tests that press every key go
+# back to the map after it, so the keys that follow aren't typed there.
+BACK_TO_THE_MAP = "document.activeElement.blur(); true"
+
+
 class Step1202KeysTest(ScreenCase):
     """12.02, tested with the bench: every default key of both layouts reaches Hexplore,
     and the page itself neither reloads, scrolls, zooms nor moves focus."""
@@ -108,6 +113,8 @@ class Step1202KeysTest(ScreenCase):
             seen = p.eval("hexplore.guard.seen.slice(-1)[0]")
             self.assertTrue(seen["prevented"], spec)
             self.assertFalse(seen["typing"], spec)
+            if spec == "Ctrl+f":
+                p.eval(BACK_TO_THE_MAP)
         self.assertEqual(p.eval("window.__mark"), 7)   # never reloaded
         self.assertEqual(p.eval("[scrollX, scrollY, devicePixelRatio]"), [0, 0, 1])
         self.assertEqual(p.eval("document.activeElement === document.body"), True)
@@ -119,6 +126,8 @@ class Step1202KeysTest(ScreenCase):
                      "Ctrl+plus", "Ctrl+minus", "Ctrl+0"):
             p.key(spec)
             self.assertTrue(p.eval("hexplore.guard.seen.slice(-1)[0].prevented"), spec)
+            if spec == "Ctrl+f":
+                p.eval(BACK_TO_THE_MAP)
         p.wheel(200, 200, -240, mods=2)   # Ctrl+wheel
         self.assertEqual(p.eval("devicePixelRatio"), 1)
 
@@ -243,6 +252,8 @@ class Step1202RealKeysTest(unittest.TestCase):
                 time.sleep(0.05)
                 got = page.eval("hexplore.guard.seen.slice(-1)[0]")
                 self.assertTrue(got["prevented"], spec)
+                if spec == "Ctrl+f":
+                    page.eval(BACK_TO_THE_MAP)
             time.sleep(0.6)
             pages = [t for t in browser.targets() if t["type"] == "page"]
             self.assertEqual(len(pages), 1, "a key opened or closed a window")
@@ -1689,12 +1700,12 @@ class Step1210FloatingTest(FrameCase):
 
     def test_keys_of_panels_this_screen_hasnt_are_kept(self):
         p = self.page
-        self.on_engine(lambda e: e.set_setting("stashed", ["section:Find"]))
+        self.on_engine(lambda e: e.set_setting("stashed", ["no such panel"]))
         p.wait("(hexplore.settings.stashed || []).length === 1")
         self.make()
         p.click_element(".hx-float[data-panel=test] [data-tool=stash]")
         p.wait("(hexplore.settings.stashed || []).length === 2")
-        self.assertEqual(self.setting("stashed"), ["section:Find", "test"])
+        self.assertEqual(self.setting("stashed"), ["no such panel", "test"])
         self.assertEqual(p.eval("[...document.querySelectorAll('[data-stash]')].map(b => b.dataset.stash)"), ["test"])
         # Reset Panel Layout brings this screen's back and leaves the others; since 14.11
         # it stashes the left panel's default stashes again, as today.
@@ -1702,8 +1713,8 @@ class Step1210FloatingTest(FrameCase):
         self.menu_item("Reset Panel Layout")
         p.wait("__f.visible")
         defaults = [f"section:{t}" for t in p.eval("hexplore.frame.layoutDefaults.stashedSections")
-                    if t != "Find" and p.eval(f"hexplore.frame.stash.items.has('section:{t}')")]
-        self.assertEqual(self.setting("stashed"), ["section:Find"] + defaults)
+                    if p.eval(f"hexplore.frame.stash.items.has('section:{t}')")]
+        self.assertEqual(self.setting("stashed"), ["no such panel"] + defaults)
 
 
 class Step1210LevelsTest(FrameCase):
@@ -1790,13 +1801,15 @@ class Step1211FileEditTest(FrameCase):
         # Import Image... shows once image layers' piece is built (14.01, Stage 14b).
         imports = [["Import Image...", "", None, True], "-"] if p.eval(
             "hexplore.pieces.images.built") else []
+        # So does Find... once Find is built.
+        finds = ["-", ["Find...", "Ctrl+F", None, True]] if p.eval("hexplore.pieces.find.built") else []
         self.assertEqual(p.eval("hexplore.frame.menubar.read(['File'])"), [
             ["New Map", "", None, True], ["Open Map...", "", None, True],
             ["Save", "Ctrl+S", None, True], ["Save As...", "Ctrl+Shift+S", None, True], "-",
             *imports, ["Quit", "", None, True]])
         self.assertEqual(p.eval("hexplore.frame.menubar.read(['Edit'])"), [
             ["Undo", "Ctrl+Z", None, False], ["Redo", "Ctrl+Y", None, False], "-",
-            ["Clear Paint", "", None, True], ["Clear Selection", "Esc", None, True]])
+            ["Clear Paint", "", None, True], ["Clear Selection", "Esc", None, True], *finds])
         self.paint()
         p.wait("hexplore.mapInfo.undo === 'Fill'")
         self.assertEqual(p.eval("hexplore.frame.menubar.read(['Edit'])")[0], ["Undo Fill", "Ctrl+Z", None, True])
