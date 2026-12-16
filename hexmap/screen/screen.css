@@ -453,3 +453,34 @@ body.hx-dragging-icon, body.hx-dragging-icon * { cursor: cell !important; }
 .hx-entry.hx-hinting { font-style: italic; }
 .hx-details-inherit { margin-top: 4px; }
 .hx-details-placeholder { margin-top: 10px; }
+
+/* Hex details' Portals, Fields and Icons, its windows (14.08). */
+.hx-details-window-row { display: flex; justify-content: flex-end; margin-top: 6px; }
+.hx-details-list { background: var(--hx-fields); border: 1px solid var(--hx-borders); min-height: 62px;
+  max-height: 120px; overflow-y: auto; }
+.hx-details-row { padding: 1px 6px; line-height: 20px; font-size: 13px; cursor: default; user-select: none;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.hx-details-row.hx-picked { background: var(--hx-button-hover); }
+.hx-icon-list { min-height: 82px; }
+.hx-fields-grid { display: grid; grid-template-columns: auto 1fr auto; gap: 4px 8px; align-items: center; }
+.hx-fields-title, .hx-fields-title-row { grid-column: 1 / -1; margin-top: 4px; }
+.hx-fields-title-row { display: flex; align-items: center; gap: 4px; }
+.hx-fields-title-row .hx-fields-title { flex: 1; margin-top: 0; }
+.hx-fields-name { overflow-wrap: anywhere; }
+.hx-fields-box, .hx-fields-choice { width: 100%; box-sizing: border-box; min-width: 0; }
+.hx-fields-check { justify-self: start; }
+.hx-fields-x { padding: 0 6px; }
+.hx-invisible { visibility: hidden; }
+.hx-entry.hx-invalid { border-color: var(--hx-warning); }
+.hx-field-dialog, .hx-portal-dialog { max-height: calc(100vh - 24px); overflow-y: auto; box-sizing: border-box; }
+.hx-field-apply, .hx-field-window .hx-radios, .hx-field-tags { grid-column: 1 / -1; }
+.hx-field-apply { margin-top: 6px; }
+.hx-portal-window { display: flex; flex-direction: column; gap: 6px; margin-bottom: 12px; }
+.hx-portal-head { display: flex; align-items: center; gap: 12px; justify-content: space-between; }
+.hx-portal-level, .hx-portal-coord-row { display: flex; align-items: center; gap: 10px; }
+.hx-portal-map { display: block; border: 1px solid var(--hx-borders); cursor: pointer; touch-action: none; }
+.hx-portal-coords { width: 120px; }
+.hx-portal-way { margin-left: 20px; }
+.hx-details-window .hx-float-body { display: flex; flex-direction: column; padding: 10px 14px; box-sizing: border-box; }
+.hx-details-window .hx-details { flex: 1; min-height: 0; }
+.hx-details-foot { flex: none; display: flex; justify-content: flex-end; padding-top: 10px; }

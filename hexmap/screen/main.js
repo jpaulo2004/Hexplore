@@ -33,7 +33,8 @@ import { LayersSection, ScalesSection } from "./layers.js";
 import { ViewSection, GridSection } from "./viewgrid.js";
 import { TagPiece, TagsSection, PrioritySection } from "./tags.js";
 import { IconsSection } from "./iconsection.js";
-import { DetailsForm } from "./details.js";
+import { DetailsForm, DetailsWindow } from "./details.js";
+import { markerWindow } from "./markerwindow.js";
 import { iconsLoading } from "./uiicons.js";
 import { HOVER_OUTLINE } from "./colors.js";
 
@@ -124,6 +125,19 @@ map.onLeftDown = (e, x, y) => {
   else if (frame.tool === "erase") eraseTool.down(e, x, y);
   else if (frame.tool === "link") portalTool.down(e, x, y);
 };
+// A plain Select double-click on a hex opens it in a window (map_view._on_double, 14.08).
+map.el.addEventListener("dblclick", (e) => {
+  if (frame.tool !== "select" || e.shiftKey || e.ctrlKey || e.metaKey || e.altKey) return;
+  const r = map.el.getBoundingClientRect();
+  const h = map.hexAt(e.clientX - r.left, e.clientY - r.top);
+  if (!map.has(h[0], h[1])) return;
+  if (!select.sel.has(h)) {   // the first click of the two may have taken it off
+    link.request("select", { how: "set", hexes: [h], anchor: h }).then((res) => {
+      if (res && res.ok && res.value) select.load(res.value);
+    }).catch(() => {});
+  }
+  openDetailsWindow([h]);
+});
 // With Erase, Alt picks what to erase: Alt+click doesn't dive (10.09).
 map.altPicks = () => frame.tool === "erase";
 map.onShiftWheel = (dir) => {
@@ -302,9 +316,27 @@ function refreshRange(force = false) {
 // screen shares one order of sections and one set of folds.
 const detailsForms = new Set();
 const detailsCtx = { frame, ask: (op, args) => ask(op, args), tagPiece, settings: () => settings,
-  view: () => ({ style: map.coordMode, radius: range.radius }),
+  view: () => ({ style: map.coordMode, radius: range.radius, stampKeys: keys.label("tool.stamp") }),
   selection: () => ({ hexes: [...select.sel.hexes.values()], anchor: select.sel.anchor }),
   note: (t) => note(t), forms: detailsForms };
+// Open in window (14.08): one window at a time; opening it again shows the new hexes.
+let detailsWindow = null;
+function openDetailsWindow(hexes) {
+  if (detailsWindow) detailsWindow.retarget(hexes);
+  else {
+    detailsWindow = new DetailsWindow(detailsCtx, hexes);
+    detailsWindow.onClose = () => { detailsWindow = null; };
+  }
+  return detailsWindow;
+}
+Object.assign(detailsCtx, {
+  openWindow: (hexes) => openDetailsWindow(hexes),
+  wentTo: (v) => map.centerOn(v.center[0], v.center[1]),
+  emptyColor: () => (theme && theme.empty) || "#262b35",
+  defaultMarker: () => portalTool.chooseMarker(),
+  markerWindow: (w) => markerWindow({ link, iconLayer: icons, menus: frame.menubar,
+    emptyColor: () => (theme && theme.empty) || "#262b35" }, w),
+});
 const details = new DetailsForm(detailsCtx);
 frame.right.body.appendChild(details.el);
 frame.stash.add("details", "Hex details", "details", () => frame.placeRight(), () => frame.placeRight());
@@ -816,7 +848,8 @@ window.hexplore = {
   link, guard, keys, commands, appWindow, messageBox, map, icons, routes, images, frame, hover,
   select, overlays, swatches, iconTool, moveTool, routeTool, eraseTool, portalTool, card, freeze,
   mods, pieces, layersSection, scalesSection, viewSection, gridSection, tagPiece, tagsSection,
-  prioritySection, iconsSection, details, detailsForms,
+  prioritySection, iconsSection, details, detailsForms, openDetailsWindow,
+  get detailsWindow() { return detailsWindow; },
   newMap, openMap, saveMap, quit, clearPaint,
   get mapInfo() { return mapInfo; },
   get lastNote() { return lastNote; },

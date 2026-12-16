@@ -213,6 +213,29 @@ only in some methods keeps the others in place). 189 tests:
   reaches the folded right panel's strip, not the window's edge. Dragging a side panel
   leaves the map its 240 px beside the other panel too (`frame.dragPanel`).
 
+## 14.08 Hex details, part 2: Fields, Icons, Portals, and Open in window
+
+- Fields (`door_details._fields`, the form's `renderFields`): the standard fields when every
+  hex picked has them (grey from the tags, x back to them), then each owner's fields under
+  its heading (a tag's path; the hexes a field rule reaches, with Edit...; "This hex
+  only"), typed in place (`details.field`: a number checked as typed, typing one undo
+  step), removed with x (a field rule's asks today's question, `{"choose"}`). New hex
+  field (`details.field_window`, `field_count`, `field_add`) is the screen's window with
+  the tag piece's `TagPicker` for Some.
+- Icons: the hex's own icons, top first, then those its tags and color give it, muted
+  (taken off: "Bring back"); Up, Down and Delete. **Edit icons...** comes with the icon
+  editor (Stage 15).
+- Portals: each in its marker's color, Portal... (the Portal window: a map of the chosen
+  Level to pick the hex on, or the advanced view's box, one way or both), Go (as the
+  hover window's), Marker... (Stage 13's `markerWindow` with `MARKER_ONE_TITLE`; the
+  choice is `details.marker_set`, one undo step), Remove and Default marker....
+- Open in window (`DetailsWindow`): one at a time, over the map, with its title and Close;
+  a plain Select double-click on a hex opens it too. Its form is a `DetailsForm` for the
+  hexes it was opened for.
+- Word tests: one hex, several hexes, the right panel, New hex field (and with Some), the
+  Portal window; the window's words are today's, compared as a set (its two sides
+  interleave by height in another order).
+
 ## Choices you might notice
 
 - **14.00:** the old screen is named "LEGACY Hexplore" in its window title.
@@ -246,3 +269,8 @@ only in some methods keeps the others in place). 189 tests:
   can show scrolls.
 - **14.07:** Hex details' Name box has its own tooltip, "The hex's name" (today's showed
   the attachment's, "A file or a web link that goes with this hex").
+
+- **14.08:** Hex details' Portals and Icons lists have tooltips ("The hex's portals: pick one,
+  then Go, Marker... or Remove"; "The hex's icons, top first (the first is drawn on top)",
+  without today's "double-click to edit them" until the icon editor comes). Open in window
+  opens over the map, at most 860 by 760 px, inside it.

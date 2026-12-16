@@ -3,8 +3,8 @@
 panel's follow the selection) and the edits it makes. Typing in a box is one undo step,
 sealed when the box is left (`details.seal`), as today.
 
-This step's sections: Coordinates, Name (with the attachment), Tags and Notes; 14.08 adds
-Portals, Fields and Icons, and Open in window.
+Its sections: Coordinates, Name (with the attachment), Tags and Notes (14.07); Portals,
+Fields and Icons, and Open in window's title (14.08).
 """
 
 import os
@@ -15,7 +15,12 @@ import webbrowser
 from .door_tools import ToolError as RequestError
 from .hexmath import axial_to_offset, hex_neighbors, hex_range
 from .marks import COORD_MODES, label_text
-from .model import EDIT_LIBRARY, Cell
+from .describe import link_line, link_text
+from .model import (EDIT_LIBRARY, FIELD_ALL, FIELD_NO, FIELD_SOME, FIELD_TYPE_LABELS,
+                    FIELD_TYPES, LINK_BOTH, LINK_IN, LINK_OUT, MARKER_DEFAULT, STANDARD_FIELDS,
+                    Cell, FieldDef, FieldRule, TagError, format_field_value, format_number,
+                    new_id, parse_number)
+from .marks import LINK_MARK
 from .modes import allows, blocked_message
 from .photos import SPECIAL_NAMES, PhotoFill, is_special
 
@@ -228,7 +233,178 @@ def details_of(engine, screen, args):
     missing = att and not mixed and not is_url(att) and not os.path.exists(att)
     out["attWarning"] = f"File not found: {att}" if missing else ""
     out["tags"] = _tags(doc, targets, cells)
+    out["fields"] = _fields(doc, targets, cells)
+    out["icons"] = _icons(engine, targets, cells, args)
+    out["portals"] = _portals(doc, targets, cells)
+    out["title"] = _title(doc, targets)
     return out
+
+
+def _title(doc, targets):
+    """Open in window's title (DetailsWindow.update_title)."""
+    if len(targets) == 1:
+        h = targets[0]
+        return f"{doc.hex_title(h)[0]} ({h[0]}, {h[1]}) - Hex details"
+    return f"{len(targets)} hexes - Hex details"
+
+
+# ------------------------------------------------------------------ Fields (14.08)
+FIELDS_HELP = (
+    "A field is a labeled box that a tag adds to every hex carrying it, so you can fill in, "
+    "search and compare the same fact across hexes.\n"
+    "\n"
+    "Examples:\n"
+    "* An \"Explored\" yes/no field on every biome hex lets a rule mark unexplored hexes so "
+    "the party's progress shows on the map.\n"
+    "* A \"Controlled by\" pick-from-a-list field holding your factions lets Find show every "
+    "hex the Cult of Kurtulmak holds.")
+STANDARD_HELP = (
+    "Every hex whose tags give an Elevation or an Obstructed View? has both (a terrain "
+    "swatch's tag gives them). Grey or plain: from its tags. Type or tick to give this "
+    "hex its own (a clearing in a forest, a lone rise); x goes back to its tags'.")
+STANDARD_TIPS = {
+    "f_elevation": "Elevation: the height of the ground in whole levels (0 sea level, 1 hills, "
+                   "2 mountains, 3 high peaks; water is 0)",
+    "f_obstructed": "Obstructed View?: ticked, a party here sees only the six hexes around "
+                    "it, and the hex blocks sight past it"}
+
+
+def join_or(names):
+    """ "a", "a or b", "a, b or c"."""
+    return names[0] if len(names) == 1 else ", ".join(names[:-1]) + " or " + names[-1]
+
+
+def field_rule_text(doc, rule):
+    """The hexes a field rule (11.08) reaches, as Hex details heads its field."""
+    if rule.reach == FIELD_ALL:
+        text = "Every painted hex"
+    else:
+        names = [doc.tags[t].name for t in rule.tags if t in doc.tags]
+        text = "Hexes with " + (join_or(names) if names else "missing tags")
+    lv = doc.level(rule.level) if rule.level is not None else None
+    return text + (f" on {lv.name}" if lv is not None else "")
+
+
+def _shown(fdef, value):
+    """A field's value as its box shows it."""
+    if fdef.type == "bool":
+        return bool(value)
+    if fdef.type == "number":
+        return format_number(value) if value is not None else ""
+    return "" if value is None else str(value)
+
+
+def _fields(doc, targets, cells):
+    """The Fields section (DetailsForm._refresh_fields, _build_fields, _load_standard):
+    the standard fields when every hex has them, then each owner's fields under its
+    heading (a tag's path, the hexes a field rule reaches with Edit..., or "This hex
+    only"), each with its value or "(mixed)", and the note."""
+    n = len(targets)
+    per_cell = [doc.cell_fields(c, h) for h, c in zip(targets, cells)]
+    shared = set.intersection(*[{f.id for f, _ in fl} for fl in per_cell])
+    fields = [(f, o) for f, o in per_cell[0] if f.id in shared]
+    others = len(set().union(*[{f.id for f, _ in fl} for fl in per_cell])) - len(shared)
+    standard = [doc.standard_fields(h) for h in targets]
+    out = {"help": FIELDS_HELP, "standard": None, "groups": []}
+    if all(standard):
+        rows = []
+        for i, f in enumerate(STANDARD_FIELDS):
+            got = [st[i] for st in standard]
+            values = [v for _f, v, _own in got]
+            owns = [own for _f, _v, own in got]
+            mixed = any(v != values[0] for v in values)
+            get = doc.tags_elevation if f.id == "f_elevation" else doc.tags_obstructed
+            froms = [get(h) for h in targets]
+            if all(src is None for _v, src in froms):
+                where = "Its tags give none."
+            elif len(set(froms)) == 1:
+                value, src = froms[0]
+                where = f"Its tags give {format_field_value(f, value)} (from {doc.tags[src].name})."
+            else:
+                where = "Their tags give different values."
+            tip = where + (" Set here: x goes back to the tags'." if any(owns) else
+                           (" Type another to give it its own." if f.type != "bool" else
+                            " Tick or untick it to give it its own."))
+            row = {"id": f.id, "name": f.name, "type": f.type, "own": any(owns),
+                   "tip": STANDARD_TIPS[f.id] + ". " + tip,
+                   "clearTip": "Take this hex's own value away: " + where}
+            if f.type == "bool":
+                row.update(value=bool(values[0]) and not mixed, mixed=mixed)
+            elif any(owns):
+                row.update(value=_shown(f, values[0]), mixed=mixed or not all(owns), hint="")
+            else:   # from the tags: grey in the box
+                row.update(value="", mixed=False,
+                           hint=MIXED if mixed else format_field_value(f, values[0]))
+            rows.append(row)
+        out["standard"] = {"title": "Standard fields", "help": STANDARD_HELP, "rows": rows}
+    last = object()
+    for f, owner in fields:
+        if owner != last:
+            last = owner
+            if isinstance(owner, FieldRule):
+                title, rule = field_rule_text(doc, owner), f.id
+            else:
+                title = doc.path(owner) if owner else ("This hex only" if n == 1
+                                                       else "These hexes only")
+                rule = None
+            out["groups"].append({"title": title, "rule": rule, "fields": []})
+        values = [c.fields.get(f.id) for c in cells]
+        mixed = any(v != values[0] for v in values)
+        item = {"id": f.id, "name": f.name, "type": f.type, "options": list(f.options),
+                "value": _shown(f, values[0]), "mixed": mixed,
+                "remove": "rule" if isinstance(owner, FieldRule) else ("local" if owner is None
+                                                                       else None)}
+        out["groups"][-1]["fields"].append(item)
+    note = "" if fields or all(standard) else "No fields yet. Tags with fields add them here."
+    if others:
+        note = (note + " " if note else "") + \
+            f"{others} more field{'s' if others != 1 else ''} not shared by all selected hexes."
+    out["note"] = note
+    return out
+
+
+# ------------------------------------------------------------------ Icons (14.08)
+def _icons(engine, targets, cells, args):
+    """The Icons section (DetailsForm._refresh_icons): the hex's own icons, top first,
+    then, muted, those its tags and color give it, top first, those taken off it saying
+    so (11.16). One hex only."""
+    doc = engine.doc
+    if len(targets) != 1:
+        return {"single": False, "rows": [], "note": "Select a single hex to edit its icons."}
+    h = targets[0]
+    rows = [{"id": i.id, "label": i.label(), "inherited": False, "off": False}
+            for i in reversed(cells[0].icons)]
+    inherited = doc.inherited_icons(h)
+    for icon, src, tag in reversed(inherited):
+        off = doc.icon_hidden(h, icon)
+        where = f"tag {doc.tags[tag].name}" if src == "tag" else "color"
+        rows.append({"id": icon.id, "label": f"{icon.label()} (from {where}"
+                                             f"{', taken off' if off else ''})",
+                     "inherited": True, "off": bool(off)})
+    keys = str(args.get("stampKeys") or "") or "no key"
+    note = "" if rows else (f"No icons. Use the Icon Tool ({keys}), drag one from its strip, "
+                            "or Edit icons.")
+    return {"single": True, "rows": rows, "note": note}
+
+
+# ------------------------------------------------------------------ Portals (14.08)
+def _portals(doc, targets, cells):
+    """The Portals section (DetailsForm._refresh_links): the hex's portals, each line in
+    its marker's color, and the note."""
+    if len(targets) != 1:
+        return {"single": False, "rows": [], "note": "Select a single hex to give it a portal."}
+    links = list(cells[0].links)
+    rows = [{"text": link_line(doc, k), "color": k.color or LINK_MARK, "canGo": bool(k.can_go),
+             "end": [list(k.end[0]), list(k.end[1])]} for k in links]
+    if any(not k.can_go for k in links):
+        note = ("Go (or double-click) goes through a portal. \"Portal from\" is a one-way "
+                "portal from that hex to this one: it can't be used from here.")
+    elif links:
+        note = "Go (or double-click) goes to the hex at the portal's other end."
+    else:
+        note = ("A portal joins this hex to another, on this Level or another: stairs, a cave "
+                "mouth, a magic gate.")
+    return {"single": True, "rows": rows, "note": note}
 
 
 # ------------------------------------------------------------------ the requests
@@ -374,6 +550,359 @@ def op_open(engine, screen, args):
     return None
 
 
+# ------------------------------------------------------------------ Fields' requests
+def _field_value(fdef, args, standard):
+    """The value typed or picked, as stored; ValueError for a number that isn't one (or,
+    for a standard field, a whole one)."""
+    value = args.get("value")
+    if fdef.type == "bool":
+        return bool(value)
+    if fdef.type == "number":
+        v = parse_number(str(value or ""))
+        if standard and v is not None and v != int(v):
+            raise ValueError("an elevation is a whole number")
+        return v
+    return str(value) if value not in (None, "") else None
+
+
+def op_field(engine, screen, args):
+    """A field's box typed in, ticked or picked from (FieldWidget._set): the hexes get
+    it, typing one undo step until the box is left. {"invalid": True} for a number that
+    isn't one (the box shows it)."""
+    doc = engine.doc
+    targets = _targets(engine, args)
+    fid = args.get("field")
+    standard = next((f for f in STANDARD_FIELDS if f.id == fid), None)
+    fdef = standard or next((f for f, _o in doc.cell_fields(doc.cells.get(targets[0]) or Cell(),
+                                                            targets[0]) if f.id == fid), None)
+    if fdef is None:
+        raise RequestError("That field isn't on the hexes picked.")
+    try:
+        value = _field_value(fdef, args, standard is not None)
+    except ValueError:
+        return {"invalid": True}
+    merge = fdef.type not in ("bool", "choice") and args.get("merge", True) is not False
+    if standard is None:
+        doc.set_field(targets, fid, value, merge=merge)
+    else:
+        doc.set_standard(targets, fid, value, merge=merge, drop_same=fdef.type == "bool")
+    return None
+
+
+def op_standard_clear(engine, screen, args):
+    """A standard field's x: the hexes follow their tags again."""
+    engine.doc.set_standard(_targets(engine, args), args.get("field"), None, merge=False)
+
+
+def op_field_remove(engine, screen, args):
+    """A field's x (_remove_local_field, _remove_rule_field). A field the map gave other
+    hexes too asks first, with today's window: from every hex (`how` "every") or these
+    only ("these")."""
+    doc = engine.doc
+    targets = _targets(engine, args)
+    fid = args.get("field")
+    rule = doc.field_rule(fid)
+    if rule is None:
+        doc.remove_local_field(targets, fid)
+        return None
+    how = args.get("how")
+    if how not in ("every", "these"):
+        n = len(targets)
+        return {"choose": {
+            "title": "Remove hex field",
+            "text": f"Remove “{rule.field.name}” from every hex it was given to?",
+            "buttons": [["Cancel", None, "Close without changing anything"],
+                        ["Only this hex" if n == 1 else "Only these hexes", "these",
+                         "Take it off the hex picked only: it stays off it" if n == 1 else
+                         "Take it off the hexes picked only: it stays off them"],
+                        ["Every hex", "every", "Take the field off every hex, with every value "
+                                               "given to it"]]}}
+    doc.remove_hex_field(targets, fid, everywhere=how == "every")
+    return None
+
+
+REACHES = ((FIELD_NO, "No"), (FIELD_ALL, "All"), (FIELD_SOME, "Some"))
+
+
+def op_field_window(engine, screen, args):
+    """The New hex field window (dialogs.HexFieldDialog), or with `field` a field rule's
+    Edit hex field window (without No): its words and what it starts with."""
+    doc = engine.doc
+    targets = _targets(engine, args)
+    rule = doc.field_rule(args.get("field")) if args.get("field") else None
+    n = len(targets)
+    hints = {FIELD_NO: "This hex only" if n == 1 else "These hexes only",
+             FIELD_ALL: "Every painted hex, now and later: not blank hexes, Air or Void",
+             FIELD_SOME: "Every hex with one of the tags ticked (or a tag under one), now "
+                         "and later"}
+    level = rule.level if rule else None
+    here = doc.level(level) if level is not None else doc.level(doc.sheet.level)
+    return {
+        "title": "Edit hex field" if rule else "New hex field",
+        "field": rule.field.to_dict() if rule else None,
+        "types": [[t, FIELD_TYPE_LABELS[t]] for t in FIELD_TYPES],
+        "reaches": [[v, t, hints[v]] for v, t in REACHES if not (rule and v == FIELD_NO)],
+        "reach": rule.reach if rule else FIELD_NO,
+        "levels": [["this", "This Level", "Only hexes on " + (here.name if here else "this Level")],
+                   ["each", "Each Level", "Hexes on every Level"]],
+        "level": "this" if level is not None else "each",
+        "tags": list(rule.tags) if rule else [],
+        "apply": "Apply to other hexes?",
+    }
+
+
+def _level_of(doc, args):
+    if args.get("level") != "this":
+        return None
+    rule = doc.field_rule(args.get("field")) if args.get("field") else None
+    if rule is not None and rule.level is not None:
+        return rule.level
+    return doc.sheet.level
+
+
+def op_field_count(engine, screen, args):
+    """The window's line as its choices change (HexFieldDialog._sync_count)."""
+    doc = engine.doc
+    targets = _targets(engine, args)
+    reach = args.get("reach") if args.get("reach") in (FIELD_ALL, FIELD_SOME) else FIELD_NO
+    if reach == FIELD_NO:
+        return {"apply": "Apply to other hexes?"}
+    tags = [t for t in args.get("tags") or () if t in doc.tags]
+    n = doc.field_reach(targets).count(reach, tags, _level_of(doc, args))
+    return {"apply": f"Apply to {n} other {'hex' if n == 1 else 'hexes'}?"}
+
+
+def op_field_add(engine, screen, args):
+    """The window's OK (HexFieldDialog.ok, _add_local_field and _edit_rule_field):
+    checked as today ({"error": why}); Some with nothing ticked is this hex only."""
+    doc = engine.doc
+    targets = _targets(engine, args)
+    name = str(args.get("name") or "").strip()
+    if not name:
+        return {"error": "A field needs a name."}
+    ftype = args.get("type") if args.get("type") in FIELD_TYPES else "text"
+    options = []
+    if ftype == "choice":
+        for line in str(args.get("options") or "").splitlines():
+            line = line.strip()
+            if line and line not in options:
+                options.append(line)
+        if not options:
+            return {"error": "Add at least one option to pick from."}
+    rule = doc.field_rule(args.get("field")) if args.get("field") else None
+    reach = args.get("reach") if args.get("reach") in (FIELD_ALL, FIELD_SOME) else FIELD_NO
+    tags = [t for t in args.get("tags") or () if t in doc.tags]
+    if reach == FIELD_SOME and not tags and rule is None:
+        reach = FIELD_NO   # Some with nothing ticked: this hex only
+    level = _level_of(doc, args) if reach != FIELD_NO else None
+    if rule is not None:
+        old = rule.field
+        fdef = FieldDef(old.id, name, ftype, options, old.extra)
+        doc.set_field_rule(rule.id, fdef, reach, tags if reach == FIELD_SOME else [], level)
+    else:
+        fdef = FieldDef(new_id("f"), name, ftype, options)
+        doc.add_hex_field(targets, fdef, reach, tags if reach == FIELD_SOME else [], level)
+    return {"field": fdef.id}
+
+
+# ------------------------------------------------------------------ Icons' requests
+def op_icon_move(engine, screen, args):
+    """Up and Down: the hex's own icon drawn higher or lower (move_icon)."""
+    targets = _targets(engine, args)
+    if len(targets) != 1:
+        raise RequestError("Select a single hex to edit its icons.")
+    engine.doc.move_icon(targets[0], args.get("icon"), 1 if int(args.get("delta", 1)) > 0 else -1)
+
+
+def op_icon_delete(engine, screen, args):
+    """Delete: the hex's own icon goes; an inherited one is taken off this hex only, or
+    brought back (11.16)."""
+    doc = engine.doc
+    targets = _targets(engine, args)
+    if len(targets) != 1:
+        raise RequestError("Select a single hex to edit its icons.")
+    if args.get("inherited"):
+        doc.hide_inherited_icon(targets[0], args.get("icon"), not args.get("off"))
+    else:
+        doc.remove_icons([(targets[0], args.get("icon"))])
+
+
+# ------------------------------------------------------------------ Portals' requests
+def _end(args):
+    try:
+        (lid, scale), h = args["end"]
+        return (str(lid), int(scale)), (int(h[0]), int(h[1]))
+    except (KeyError, TypeError, ValueError, IndexError):
+        raise RequestError("Not a portal's end.")
+
+
+def _one(engine, args):
+    targets = _targets(engine, args)
+    if len(targets) != 1:
+        raise RequestError("Select a single hex to give it a portal.")
+    return targets[0]
+
+
+def _link(doc, h, end):
+    cell = doc.cells.get(h)
+    link = next((k for k in (cell.links if cell else ()) if k.end == end), None)
+    if link is None:
+        raise RequestError("That portal isn't here any more.")
+    return link
+
+
+def op_portal_go(engine, screen, args):
+    """Go (DetailsForm._follow_link): a one-way portal that comes in says so; else the
+    hover window's portal.go."""
+    from .door import op_portal_go as go
+    doc = engine.doc
+    h, end = _one(engine, args), _end(args)
+    link = _link(doc, h, end)
+    if not link.can_go:
+        return {"note": f"This one-way portal goes from {link_text(doc, end)} to here: it "
+                        "can't be used from this hex."}
+    return go(engine, screen, {"end": [list(end[0]), list(end[1])]})
+
+
+def op_portal_remove(engine, screen, args):
+    doc = engine.doc
+    h, end = _one(engine, args), _end(args)
+    doc.remove_link((doc.sheet.layer, h), end)
+
+
+def op_marker_window(engine, screen, args):
+    """Marker... (DetailsForm._edit_marker): Stage 13's marker window for this portal."""
+    from .door_tools import portal_row_of
+    from .tool_words import MARKER_ONE_NOTE, MARKER_ONE_TITLE
+    doc = engine.doc
+    h, end = _one(engine, args), _end(args)
+    link = _link(doc, h, end)
+    window = dict(portal_row_of(engine, screen)["window"])
+    window.update(title=MARKER_ONE_TITLE, note=MARKER_ONE_NOTE,
+                  shape=link.shape or MARKER_DEFAULT["shape"], color=link.color or LINK_MARK,
+                  way=link.way, random=None)
+    return window
+
+
+def op_marker_set(engine, screen, args):
+    """The marker window's OK: both ends show it (set_link_marker), one undo step."""
+    from .door_tools import _marker_args
+    doc = engine.doc
+    h, end = _one(engine, args), _end(args)
+    shape, color = _marker_args(args)
+    doc.set_link_marker((doc.sheet.layer, h), end, shape, color)
+
+
+COORD_HINTS = {"Axial": "axial q, r", "Cube": "cube q, r, s", "Offset": "offset column, row"}
+
+
+def op_portal_window(engine, screen, args):
+    """Portal... (LinkDialog): the window's words, the Levels to pick from (the one
+    below suggested, stairs down), and the advanced view's box."""
+    doc = engine.doc
+    h = _one(engine, args)
+    style = args.get("style") if args.get("style") in COORD_MODES else "Axial"
+    levels = list(doc.levels)
+    i = doc.level_index(doc.sheet.level)
+    below = i + 1 if i + 1 < len(levels) else (i - 1 if i else 0)
+    scale = doc.sheet.scale
+    where = doc.level(doc.sheet.level).name + (f", {doc.scale_name()}" if scale else "")
+    name = label_text(h, style, doc.pointy).replace(",", ", ")
+    return {"title": "Portal from this hex",
+            "head": f"A portal from hex ({name}) on {where} to:",
+            "levels": [[lv.id, lv.name] for lv in levels], "level": levels[below].id,
+            "here": doc.sheet.level, "advanced": bool(engine.settings.get("link_dialog_advanced")),
+            "coords": name, "coordHint": f"{COORD_HINTS[style]}, as the View section's labels",
+            "help": ["Click a hex to choose it.",
+                     "Drag to move the map, scroll to zoom. The white outline is the hex the "
+                     "portal starts from."],
+            "place": ["This hex's own place is suggested (stairs straight down, say).",
+                      "Every Level has the same grid."]}
+
+
+def op_portal_map(engine, screen, args):
+    """The window's map of a Level (LinkMap.show): its hexes at the Scale and place on
+    screen in their fill colors (Air and Void as the map's background), the hexes around
+    dimmed, and the portals already there as dots."""
+    from .photos import AIR, VOID
+    doc = engine.doc
+    lid = args.get("level")
+    if doc.level(lid) is None:
+        raise RequestError("That Level no longer exists.")
+    fills = doc.level_fills(lid)
+    around = doc.context_hexes()
+    hexes = []
+    for hx in doc.view_order:
+        v = fills.get(hx)
+        hexes.append([hx[0], hx[1], None if v in (AIR, VOID) else (v or ""), hx in around])
+    dots = []
+    for hx, cell in doc.layers.get((lid, doc.sheet.scale), {}).items():
+        if not cell.links or hx not in doc.view_set:
+            continue
+        for i, k in enumerate(cell.links[:3]):
+            dots.append([hx[0], hx[1], i, k.color or LINK_MARK, k.way == LINK_IN or k.color is None])
+    return {"hexes": hexes, "dots": dots, "fit": [list(hx) for hx in doc.focus_hexes()],
+            "pointy": doc.pointy}
+
+
+def op_portal_chosen(engine, screen, args):
+    """The line under the window's map: "Chosen: Caves (8, 1)"."""
+    doc = engine.doc
+    try:
+        h = (int(args["h"][0]), int(args["h"][1]))
+    except (KeyError, TypeError, ValueError, IndexError):
+        return {"text": "Click a hex on the map."}
+    return {"text": f"Chosen: {link_text(doc, ((args.get('level'), doc.sheet.scale), h))}"}
+
+
+def op_portal_add(engine, screen, args):
+    """Make portal (LinkDialog.ok, DetailsForm._add_link): the hex chosen on the map, or
+    typed in the advanced view's box, checked as today ({"error": why})."""
+    import re
+    from .hexmath import offset_to_axial
+    doc = engine.doc
+    h = _one(engine, args)
+    lid = args.get("level")
+    if doc.level(lid) is None:
+        return {"error": "That Level no longer exists."}
+    if args.get("advanced") is not None:
+        engine.settings.set("link_dialog_advanced", bool(args.get("advanced")))
+    if "coords" in args:
+        style = args.get("style") if args.get("style") in COORD_MODES else "Axial"
+        parts = [p for p in re.split(r"[\s,;]+", str(args["coords"]).strip().strip("()")) if p]
+        try:
+            nums = [int(p) for p in parts]
+        except ValueError:
+            nums = None
+        want = 3 if style == "Cube" else 2
+        if not nums or len(nums) not in (2, want):
+            example = {"Cube": "3, -1, -2", "Offset": "4, 2"}.get(style, "3, -1")
+            return {"error": f"Type {COORD_HINTS[style]} as whole numbers, like {example}."}
+        if style == "Cube" and len(nums) == 3 and sum(nums) != 0:
+            return {"error": "Cube coordinates add up to 0."}
+        far = offset_to_axial(nums[0], nums[1], doc.pointy) if style == "Offset" else (nums[0], nums[1])
+    else:
+        try:
+            far = (int(args["chosen"][0]), int(args["chosen"][1]))
+        except (KeyError, TypeError, ValueError, IndexError):
+            return {"error": "Click the hex the portal leads to on the map."}
+    scale = doc.sheet.scale
+    if not doc.hex_exists(scale, far):
+        col, row = axial_to_offset(far[0], far[1], doc.pointy)
+        return {"error": f"Hex ({far[0]}, {far[1]}) isn't on the map (offset {col}, {row})."}
+    end = ((lid, scale), far)
+    here = (doc.sheet.layer, h)
+    if end == here:
+        return {"error": "Choose another hex: a portal can't lead from a hex to itself."}
+    way = args.get("way") if args.get("way") in (LINK_OUT, LINK_IN) else LINK_BOTH
+    a, b = (end, here) if way == LINK_IN else (here, end)
+    try:
+        if not doc.add_link(a, b, one_way=way != LINK_BOTH):
+            return {"note": "Those hexes have a portal between them already."}
+    except TagError as exc:
+        return {"note": str(exc)}
+    return {"made": True}
+
 OPS = {
     "details.of": op_of,
     "details.set": op_set,
@@ -384,4 +913,20 @@ OPS = {
     "details.inherit": op_inherit,
     "details.browse": op_browse,
     "details.open": op_open,
+    "details.field": op_field,
+    "details.standard_clear": op_standard_clear,
+    "details.field_remove": op_field_remove,
+    "details.field_window": op_field_window,
+    "details.field_count": op_field_count,
+    "details.field_add": op_field_add,
+    "details.icon_move": op_icon_move,
+    "details.icon_delete": op_icon_delete,
+    "details.portal_go": op_portal_go,
+    "details.portal_remove": op_portal_remove,
+    "details.marker_window": op_marker_window,
+    "details.marker_set": op_marker_set,
+    "details.portal_window": op_portal_window,
+    "details.portal_map": op_portal_map,
+    "details.portal_chosen": op_portal_chosen,
+    "details.portal_add": op_portal_add,
 }

@@ -679,5 +679,117 @@ class Step1407DetailsTest(EngineCase, unittest.TestCase):
         self.assertFalse(self.c.request("setting", {"key": "details_split", "value": 3})["ok"])
 
 
+class Step1408DetailsTest(EngineCase, unittest.TestCase):
+    """14.08: Hex details' Fields, Icons and Portals, and Open in window's title, worked out
+    and run by the engine (door_details.py)."""
+
+    def setUp(self):
+        super().setUp()
+        self.hs = self.on_engine(lambda e: inventory_map(e.doc))
+        self.h = list(self.hs[20])
+        self.c = self.screen(hello=False)
+        self.c.hello()
+
+    def ask(self, op, args=None):
+        r = self.c.request(op, args or {})
+        self.assertTrue(r["ok"], (op, r))
+        return r.get("value")
+
+    def of(self, hexes=None):
+        return self.ask("details.of", {"hexes": hexes or [self.h]})
+
+    def steps(self):
+        return self.on_engine(lambda e: len(e.doc.history.undo_stack))
+
+    def test_fields_as_today(self):
+        f = self.of()["fields"]
+        self.assertEqual([(g["title"], [(x["name"], x["value"]) for x in g["fields"]]) for g in f["groups"]],
+                         [("settlement", [("population", "1200")])])
+        self.assertEqual(f["note"], "")
+        hexes = [list(self.hs[i]) for i in (20, 30, 40)]   # the inventory's
+        self.assertEqual(self.of(hexes)["fields"]["note"], "No fields yet. Tags with fields add them "
+                         "here. 3 more fields not shared by all selected hexes.")
+        self.assertEqual(self.of()["title"], "Ironhold (Château du Nord) (8, 1) - Hex details")
+
+    def test_typing_a_field(self):
+        fid = self.of()["fields"]["groups"][0]["fields"][0]["id"]
+        before = self.steps()
+        self.ask("details.field", {"hexes": [self.h], "field": fid, "value": "15"})
+        self.ask("details.field", {"hexes": [self.h], "field": fid, "value": "1500"})
+        self.assertEqual(self.ask("details.field", {"hexes": [self.h], "field": fid, "value": "x"}),
+                         {"invalid": True})
+        self.ask("details.seal")
+        self.assertEqual(self.steps(), before + 1)
+        self.assertEqual(self.on_engine(lambda e: e.doc.cells[tuple(self.h)].fields[fid]), 1500)
+
+    def test_new_hex_field_this_hex_and_some(self):
+        w = self.ask("details.field_window", {"hexes": [self.h]})
+        self.assertEqual((w["title"], w["apply"]), ("New hex field", "Apply to other hexes?"))
+        self.assertEqual([r[1] for r in w["reaches"]], ["No", "All", "Some"])
+        self.assertEqual(w["levels"][0][2], "Only hexes on Surface")
+        self.assertEqual(self.ask("details.field_add", {"hexes": [self.h], "name": ""}),
+                         {"error": "A field needs a name."})
+        fid = self.ask("details.field_add", {"hexes": [self.h], "name": "guards", "type": "number"})["field"]
+        groups = self.of()["fields"]["groups"]
+        self.assertEqual((groups[-1]["title"], groups[-1]["fields"][0]["remove"]), ("This hex only", "local"))
+        self.ask("details.field_remove", {"hexes": [self.h], "field": fid})
+        self.assertNotIn("This hex only", [g["title"] for g in self.of()["fields"]["groups"]])
+        n = self.ask("details.field_count", {"hexes": [self.h], "reach": "all", "level": "each"})["apply"]
+        self.assertRegex(n, r"^Apply to \d+ other hex(es)?\?$")
+        biome = self.on_engine(lambda e: next(t for t in e.doc.walk() if e.doc.tags[t].name == "biome"))
+        fid = self.ask("details.field_add", {"hexes": [self.h], "name": "season", "type": "choice",
+                                             "options": "wet\ndry", "reach": "some", "tags": [biome],
+                                             "level": "each"})["field"]
+        got = self.ask("details.field_remove", {"hexes": [self.h], "field": fid})
+        self.assertEqual(got["choose"]["text"], "Remove “season” from every hex it was given to?")
+        self.assertEqual([b[0] for b in got["choose"]["buttons"]], ["Cancel", "Only this hex", "Every hex"])
+        self.ask("details.field_remove", {"hexes": [self.h], "field": fid, "how": "every"})
+        self.assertIsNone(self.on_engine(lambda e: e.doc.field_rule(fid)))
+
+    def test_icons_own_and_inherited(self):
+        h = list(self.hs[3])
+        ic = self.of([h])["icons"]
+        self.assertTrue(ic["single"])
+        self.assertEqual(self.of([self.h, h])["icons"]["note"], "Select a single hex to edit its icons.")
+        own = [r for r in ic["rows"] if not r["inherited"]]
+        if own:
+            before = self.steps()
+            self.ask("details.icon_delete", {"hexes": [h], "icon": own[0]["id"]})
+            self.assertEqual(self.steps(), before + 1)
+
+    def test_portals_made_marked_and_removed(self):
+        caves = self.on_engine(lambda e: e.doc.levels[1].id)
+        w = self.ask("details.portal_window", {"hexes": [self.h], "style": "Axial"})
+        self.assertEqual(w["head"], "A portal from hex (8, 1) on Surface to:")
+        self.assertEqual(w["level"], caves)
+        m = self.ask("details.portal_map", {"level": caves})
+        self.assertTrue(m["hexes"])
+        self.assertEqual(self.ask("details.portal_chosen", {"level": caves, "h": self.h})["text"],
+                         "Chosen: Caves (8, 1)")
+        here = self.on_engine(lambda e: e.doc.sheet.level)
+        self.assertEqual(self.ask("details.portal_add", {"hexes": [self.h], "level": here,
+                                                         "chosen": self.h})["error"],
+                         "Choose another hex: a portal can't lead from a hex to itself.")
+        self.assertEqual(self.ask("details.portal_add", {"hexes": [self.h], "level": caves,
+                                                         "coords": "x", "style": "Axial"})["error"],
+                         "Type axial q, r as whole numbers, like 3, -1.")
+        self.assertTrue(self.ask("details.portal_add", {"hexes": [self.h], "level": caves,
+                                                        "chosen": self.h})["made"])
+        p = self.of()["portals"]
+        self.assertEqual([r["text"] for r in p["rows"]], ["Portal: Caves (8, 1)"])
+        self.assertEqual(p["note"], "Go (or double-click) goes to the hex at the portal's other end.")
+        end = p["rows"][0]["end"]
+        mw = self.ask("details.marker_window", {"hexes": [self.h], "end": end})
+        self.assertEqual((mw["title"], mw["note"], mw["random"]),
+                         ("Portal marker", "Both ends of the portal show it.", None))
+        before = self.steps()
+        self.ask("details.marker_set", {"hexes": [self.h], "end": end, "shape": mw["shape"], "color": "#ff0000"})
+        self.assertEqual(self.steps(), before + 1)
+        self.assertEqual(self.of()["portals"]["rows"][0]["color"], "#ff0000")
+        went = self.ask("details.portal_go", {"hexes": [self.h], "end": end})
+        self.assertEqual(went["center"], self.h)
+        self.assertEqual(self.on_engine(lambda e: e.doc.sheet.level), caves)
+
+
 if __name__ == "__main__":
     unittest.main()
