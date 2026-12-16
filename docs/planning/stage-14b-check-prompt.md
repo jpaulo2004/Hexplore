@@ -183,8 +183,12 @@ has no Pillow, and Gemini's piece only says "This feature needs Pillow."
 
 ## 6. Your reply
 
-End with exactly one box fenced with four tildes (~~~~) on their own lines, and nothing after
-it. I paste it into another chat, so it must stand on its own. In it, in this order:
+First save it in the repo as `docs/planning/stage-14b-check-reply.md`, in a last commit of its
+own ("Stage 14b: the check's reply"), pushed to `main` (if `main` refuses, to the branch you
+are on). The director reads it there, so I don't have to copy anything. Save it as well if you
+stop early, with what is left. Then end your reply in the chat with the same text in one box
+fenced with four tildes (~~~~) on their own lines, and nothing after it. It must stand on its
+own. In it, in this order:
 1. "Claude Code: the check of Stage 14b, Find and image layers".
 2. For each piece: its branch, its last commit, and whether `main` holds it; then `main`'s
    commit now.
@@ -195,5 +199,5 @@ it. I paste it into another chat, so it must stand on its own. In it, in this or
 6. The speed rows' numbers.
 7. The screenshots' names.
 8. Anything you couldn't do or that is left.
-9. The link to GitHub's zip of `main`'s last commit:
+9. The link to GitHub's zip of `main`'s last commit before the one that adds this reply:
    `https://github.com/jpaulo2004/Hexplore/archive/<commit>.zip`.
