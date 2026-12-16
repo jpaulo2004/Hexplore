@@ -1,5 +1,5 @@
 > **A copy** of the standing rules in the user's Claude project (`claude/standing-rules.md`,
-> as of 2026-12-10), which AIs outside the project can't read. The director keeps it in
+> as of 2026-12-16), which AIs outside the project can't read. The director keeps it in
 > step; where a `claude/...` path is named, that doc is in the project, not here.
 
 # Standing rules for every developer brief
@@ -27,7 +27,7 @@ The user, 2026-12-09: "for all future prompts (excluding this one) add a rule wh
 | **Writing:** no em dashes, and never the words "genuine" or "genuinely", in replies, docs, code comments and new app text; words copied "as today" from the old screen stay exactly as they are | All AIs | the user's style; "All AIs (Recommended)" |
 | **No taglines** (section 3) | All AIs | 2026-11-27; "All AIs (as now) (Recommended)" |
 | **One file, never more:** no AI asks the user to attach more than one file or hands back more than one (section 4) | All AIs | 2026-11-22; "All AIs (Recommended)" |
-| **Hand-offs only when asked** ("do not create a director hand off with every message, only create handoffs when asked."): a developer's stage hand-off counts as asked, since its brief asks for it | Claude chats | 2026-12-09; "All Claude chats (Recommended)" |
+| **Hand-offs only when asked, and ONE per ask** ("do not create a director hand off with every message, only create handoffs when asked."; "give me ONE handoff. mark this in your rules"): a developer's stage hand-off counts as asked, since its brief asks for it. Finish everything else the ask needs first, then send the hand-off once, as the last thing; never send a second copy in the same chat, even after a fix (say it's updated in the project instead) | Claude chats | 2026-12-09, "All Claude chats (Recommended)"; 2026-12-16, after a director sent its hand-off twice in one chat |
 | **PRIORITY tasks first** ("Whenever claude sees something with a 'PRIORITY' tag, it must drop everything else and enact those first.") | Directors only | 2026-12-03; "Directors only" |
 | **The checklist kept in step without asking,** with its Claude, Gemini and Human tags (once settled) and Backlog vs Future | Directors and advisers (the Optimizer, the networking engineer); developers and the Receiver leave it to the director | 2026-12-01 and 2026-12-09; "Directors and advisers (as now) (Recommended)" |
 | **The AIs handle GitHub, and only Claude merges pull requests** (section 2) | All AIs | 2026-12-09; the user typed "All AIs. Claude is the only AI who may merge pull requests." |
