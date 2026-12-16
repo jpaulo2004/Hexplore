@@ -80,6 +80,8 @@ class InstallJob:
                 self.command, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
                 stdin=subprocess.DEVNULL, env=env, text=True, encoding="utf-8",
                 errors="replace", **kwargs)
+            if self.cancelled:   # cancelled before there was a process to stop
+                self._proc.terminate()
             with self._proc.stdout:
                 for line in self._proc.stdout:
                     line = line.rstrip()

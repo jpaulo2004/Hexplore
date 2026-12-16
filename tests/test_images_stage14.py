@@ -11,7 +11,7 @@ import helpers  # noqa: F401  (puts the app on the path)
 from stage12_helpers import EngineCase, inventory_map
 
 from hexmap import deps
-from hexmap.images import MIN_LEFT, NO_CROP
+from hexmap.images import NO_CROP
 
 
 class ImagesHookupsTest(unittest.TestCase):
@@ -68,22 +68,12 @@ class ImageRequestsTest(EngineCase, unittest.TestCase):
         self.assertFalse(r3["value"]["images"][0]["shown"])
         self.assertFalse(r3["value"]["images"][0]["onScale"])
 
-    def test_move_drag_preview_and_commit_one_undo_step(self):
+    def test_a_move_is_one_undo_step(self):
         start = self.im().place
         before = self.undo_len()
-        prev = self.ask("image.drag", {
-            "id": self.iid, "kind": "move", "start": list(start),
-            "p0": [1.0, 2.0], "p": [3.5, 4.0], "commit": False,
-        })
-        self.assertTrue(prev["ok"])
-        self.assertEqual(tuple(prev["value"]["place"]),
-                         (start[0] + 2.5, start[1] + 2.0, start[2], start[3], start[4]))
-        self.assertEqual(self.im().place, start)
-        self.assertEqual(self.undo_len(), before)
-
         done = self.ask("image.drag", {
             "id": self.iid, "kind": "move", "start": list(start),
-            "p0": [1.0, 2.0], "p": [3.5, 4.0], "commit": True,
+            "p0": [1.0, 2.0], "p": [3.5, 4.0],
         })
         self.assertTrue(done["ok"])
         self.assertEqual(self.undo_len(), before + 1)
@@ -107,7 +97,7 @@ class ImageRequestsTest(EngineCase, unittest.TestCase):
         before = self.undo_len()
         r_free = self.ask("image.drag", {
             "id": self.iid, "kind": "resize", "corner": 2, "start": list(im0.place),
-            "p0": list(p0), "p": p1, "shift": False, "commit": True,
+            "p0": list(p0), "p": p1, "shift": False,
         })
         self.assertTrue(r_free["ok"])
         self.assertEqual(self.undo_len(), before + 1)
@@ -122,7 +112,7 @@ class ImageRequestsTest(EngineCase, unittest.TestCase):
         # With Shift: proportions (2:4 = 1:2) stay; larger stretch (4/2 = 2x) wins -> 4 x 8.
         r_prop = self.ask("image.drag", {
             "id": self.iid, "kind": "resize", "corner": 2, "start": list(im0.place),
-            "p0": list(p0), "p": p1, "shift": True, "commit": True,
+            "p0": list(p0), "p": p1, "shift": True,
         })
         self.assertTrue(r_prop["ok"])
         im_prop = self.im()
@@ -139,7 +129,7 @@ class ImageRequestsTest(EngineCase, unittest.TestCase):
         before = self.undo_len()
         r_free = self.ask("image.drag", {
             "id": self.iid, "kind": "rotate", "start": list(start),
-            "p0": [4.0, 2.0], "p": [4.9, 3.0], "shift": False, "commit": True,
+            "p0": [4.0, 2.0], "p": [4.9, 3.0], "shift": False,
         })
         self.assertTrue(r_free["ok"])
         self.assertEqual(self.undo_len(), before + 1)
@@ -151,44 +141,16 @@ class ImageRequestsTest(EngineCase, unittest.TestCase):
         # With Shift: snaps to 15 degrees -> 45.0.
         r_snap = self.ask("image.drag", {
             "id": self.iid, "kind": "rotate", "start": list(start),
-            "p0": [4.0, 2.0], "p": [4.9, 3.0], "shift": True, "commit": True,
+            "p0": [4.0, 2.0], "p": [4.9, 3.0], "shift": True,
         })
         self.assertTrue(r_snap["ok"])
         self.assertAlmostEqual(self.im().rotation, 45.0)
 
-    def test_crop_drag_kept_and_put_back(self):
+    def test_a_crop_kept_and_put_back(self):
         self.ask("image.crop", {"id": self.iid, "reset": True})
         whole = self.im().full_place()
         start_crop = self.im().crop
         self.assertEqual(start_crop, NO_CROP)
-
-        # Drag corner 0 (top-left) inward to (0.2, 0.25), then slide, and clamp MIN_LEFT.
-        r_c = self.ask("image.crop_drag", {
-            "id": self.iid, "kind": "corner", "index": 0, "start": list(start_crop),
-            "p0": [0.0, 0.0], "p": [0.2, 0.25],
-        })
-        self.assertTrue(r_c["ok"])
-        self.assertEqual(tuple(r_c["value"]["crop"]), (0.2, 0.25, 0.0, 0.0))
-
-        # Drag right side past left -> leaves at least MIN_LEFT.
-        r_clamp = self.ask("image.crop_drag", {
-            "id": self.iid, "kind": "side", "index": 1, "start": r_c["value"]["crop"],
-            "p0": [1.0, 0.5], "p": [0.1, 0.5],
-        })
-        self.assertTrue(r_clamp["ok"])
-        left, top, right, bottom = r_clamp["value"]["crop"]
-        self.assertAlmostEqual(1.0 - left - right, MIN_LEFT)
-
-        # Slide stays inside [0, 1].
-        r_slide = self.ask("image.crop_drag", {
-            "id": self.iid, "kind": "slide", "start": [0.2, 0.2, 0.3, 0.3],
-            "p0": [0.5, 0.5], "p": [5.0, -5.0],
-        })
-        self.assertTrue(r_slide["ok"])
-        self.assertAlmostEqual(r_slide["value"]["crop"][0], 0.5)
-        self.assertAlmostEqual(r_slide["value"]["crop"][2], 0.0)
-        self.assertAlmostEqual(r_slide["value"]["crop"][1], 0.0)
-        self.assertAlmostEqual(r_slide["value"]["crop"][3], 0.5)
 
         # Keep crop: one undo step, whole picture stays where it lies.
         before = self.undo_len()
@@ -220,8 +182,7 @@ class ImageRequestsTest(EngineCase, unittest.TestCase):
         crop_before = self.im().crop
         for op, args in (
             ("image.place", {"id": self.iid, "key": "x", "value": 9.0}),
-            ("image.drag", {"id": self.iid, "kind": "move", "p0": [0, 0], "p": [1, 1], "commit": True}),
-            ("image.crop_drag", {"id": self.iid, "kind": "side", "index": 0, "p0": [0, 0], "p": [0, 0.2]}),
+            ("image.drag", {"id": self.iid, "kind": "move", "p0": [0, 0], "p": [1, 1]}),
             ("image.crop", {"id": self.iid, "reset": True}),
         ):
             refused = self.ask(op, args)
@@ -260,13 +221,13 @@ class ImageRequestsTest(EngineCase, unittest.TestCase):
         self.assertFalse(bad["ok"])
         self.assertAlmostEqual(self.im().x, 5.5)
 
-    def test_import_without_pillow_refuses_with_todays_message(self):
+    def test_import_without_pillow_offers_to_install_it(self):
         before_count = self.on_engine(lambda e: len(e.doc.images))
         before_undo = self.undo_len()
         with mock.patch("hexmap.deps.pillow_available", return_value=False):
             r = self.ask("image.import", {"path": "map.png"})
-        self.assertFalse(r["ok"])
-        self.assertEqual(r["error"], "This feature needs Pillow.")
+        self.assertEqual(r["value"], {"pillow": {"title": "Pillow needed", "running": False,
+                                                 "text": "This feature needs Pillow. Install it now?"}})
         self.assertEqual(self.on_engine(lambda e: len(e.doc.images)), before_count)
         self.assertEqual(self.undo_len(), before_undo)
 
@@ -313,9 +274,8 @@ class ImageRequestsTest(EngineCase, unittest.TestCase):
             before_crop = self.im().crop
             before_locked = self.im().locked
             for op, args in (
-                ("image.drag", {"id": self.iid, "kind": "move", "p0": [0, 0], "p": [1, 1], "commit": True}),
+                ("image.drag", {"id": self.iid, "kind": "move", "p0": [0, 0], "p": [1, 1]}),
                 ("image.place", {"id": self.iid, "key": "x", "value": 9.0}),
-                ("image.crop_drag", {"id": self.iid, "kind": "side", "index": 0, "p0": [0, 0], "p": [0, 0.2]}),
                 ("image.crop", {"id": self.iid, "reset": True}),
                 ("image.lock", {"id": self.iid, "locked": True}),
                 ("image.import", {"path": "map.png"}),

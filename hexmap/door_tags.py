@@ -11,7 +11,7 @@ as {"ask": {title, text}} answers until the screen sends `sure`.
 import threading
 import time
 
-from . import deps
+from . import deps, door_pillow
 from .door_tools import ToolError as RequestError
 from .looks import icon_def
 from .model import (EDIT_LIBRARY, FIELD_TYPE_LABELS, FIELD_TYPES, PATH_SEP, SCOPE_LIBRARY,
@@ -351,10 +351,10 @@ def op_field(engine, screen, args):
 
 def op_photo(engine, screen, args):
     """The Photo's Choose... (TagDialog._choose_photo, app.import_photo_file): a picture
-    from a file, kept in the photo folder, as {"photo": ...} in `mode` (needs Pillow);
-    None when no file was picked."""
+    from a file, kept in the photo folder, as {"photo": ...} in `mode`; None when no file
+    was picked. Without Pillow, the question that offers to install it."""
     if not deps.pillow_available():
-        raise RequestError("This feature needs Pillow.")
+        return door_pillow.needed(engine)
     if engine.native is None:
         raise RequestError("A file is needed.")
     path = engine.native.ask_photo_path()

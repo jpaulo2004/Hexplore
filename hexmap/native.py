@@ -91,6 +91,18 @@ class Native:
                                                   filetypes=PHOTO_TYPES) or None
         return self.ask(run)
 
+    def ask_image_path(self, start=None):
+        """File > Import Image... (14b, app.import_image): the old screen's window; a path
+        or None."""
+        def run(root):
+            from tkinter import filedialog
+            from .photos import PHOTO_TYPES
+            with _in_front(root) as parent:
+                return filedialog.askopenfilename(
+                    parent=parent, title="Import Image", initialdir=start or None,
+                    filetypes=PHOTO_TYPES) or None
+        return self.ask(run)
+
     def ask_attachment_path(self):
         """Hex details' Browse... (14.07, DetailsForm._browse): the old screen's window; a
         path or None."""

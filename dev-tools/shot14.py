@@ -305,6 +305,183 @@ def windows_beside_the_old(out):
         s.close()
 
 
+# ------------------------------------------------------------ Find and image layers (14b)
+def find_search(p, text):
+    p.eval("""((t) => { const i = document.querySelector('.hx-find-section .hx-find-input');
+        i.value = t; i.dispatchEvent(new Event('input', { bubbles: true })); })""" + f"({json.dumps(text)})")
+    p.wait("document.querySelector('.hx-find-count').textContent !== ''")
+    p.settle()
+
+
+def themed(theme, size=(1366, 768), prepare=inventory, **settings):
+    """A Session with the left panel open and the right one folded, in `theme`."""
+    settings = dict({"screen_left_collapsed": False, "right_collapsed": True}, **settings)
+    return Session(size, settings=dict(settings, theme=theme) if theme else settings, prepare=prepare)
+
+
+@shot
+def find_beside_the_old(out):
+    """The Find section and the Find bar beside the old screen's pictures."""
+    s = themed(None)
+    try:
+        p = s.page
+        p.eval("hexplore.frame.stash.unstash('section:Find'); true")
+        p.settle()
+        section = element(p, "[data-section='Find']")
+        p.key("F2")
+        p.wait("hexplore.modes.mode === 'annotate'")
+        p.key("Ctrl+f")
+        p.settle()
+        save(labelled([(old("section-find"), section),
+                       (old("find-bar"), element(p, ".hx-float[data-panel='find']"))]),
+             out, "17-find-section-and-find-bar-old-and-new.png")
+    finally:
+        s.close()
+
+
+@shot
+def find_on_the_map(out):
+    """Find with a search, Dim others and Highlight: in Paint (the default theme) and in
+    Annotate, its bar above Hex details (a light theme)."""
+    shots = []
+    for theme, mode in ((None, None), (LIGHT, "F2")):
+        s = themed(theme)
+        try:
+            p = s.page
+            p.eval("hexplore.frame.stash.unstash('section:Find'); true")
+            find_search(p, "water")
+            p.click_element(".hx-find-section .hx-find-row .hx-check:nth-of-type(2)")
+            p.eval("document.activeElement.blur(); true")
+            if mode:
+                p.key(mode)
+                p.wait("hexplore.modes.mode === 'annotate'")
+            p.settle()
+            time.sleep(0.3)
+            shots.append(png(p))
+        finally:
+            s.close()
+    save(stack(shots, gap=24), out, "18-find-with-dim-others-in-paint-and-in-annotate.png")
+
+
+def sketch():
+    """A picture to trace, as a person's scan: an island on squared paper."""
+    from PIL import Image, ImageDraw
+    img = Image.new("RGB", (900, 600), "#efe6cf")
+    d = ImageDraw.Draw(img)
+    for x in range(0, 900, 30):
+        d.line([(x, 0), (x, 600)], fill="#dccfae")
+    for y in range(0, 600, 30):
+        d.line([(0, y), (900, y)], fill="#dccfae")
+    coast = [(150, 330), (190, 220), (300, 140), (430, 120), (560, 160), (700, 150), (780, 250),
+             (740, 380), (620, 470), (470, 450), (360, 500), (230, 450)]
+    d.polygon(coast, fill="#d9c48f")
+    d.line(coast + coast[:2], fill="#4a3b2a", width=6, joint="curve")
+    d.line([(420, 190), (450, 280), (420, 360), (470, 450)], fill="#3f6f9f", width=7, joint="curve")
+    for x, y in ((540, 260), (590, 230), (630, 280)):
+        d.line([(x - 26, y + 30), (x, y - 20), (x + 26, y + 30)], fill="#4a3b2a", width=5)
+    buf = io.BytesIO()
+    img.save(buf, "PNG")
+    return buf.getvalue()
+
+
+def with_a_sketch(e):
+    """The inventory's map without its image, and the sketch under its empty hexes."""
+    from hexmap.images import image_name
+    inventory(e)
+    d = e.doc
+    for im in list(d.images):
+        d.delete_image(im.id)
+    data = sketch()
+    HEXES["image"] = d.add_image("Coast sketch", image_name(data, ".png"), data, (900, 600),
+                                 (6.5, 5.6, 8.4, 5.6, 8.0))
+
+
+def image_shots(out, name, then=None):
+    shots = []
+    for theme in (None, LIGHT):
+        s = themed(theme, prepare=with_a_sketch)
+        try:
+            p = s.page
+            p.eval(f"hexplore.pieces.images.pick({HEXES['image']!r}); true")
+            p.settle()
+            if then:
+                then(p)
+            time.sleep(0.3)
+            shots.append(png(p))
+        finally:
+            s.close()
+    save(stack(shots, gap=24), out, name)
+
+
+def in_crop_mode(p):
+    """Crop mode, its top left corner and its right side drawn in."""
+    p.eval("[...document.querySelectorAll('.hx-image-box button')].find(b => b.textContent === 'Crop').click(); true")
+    p.settle()
+    for (hu, hv), (du, dv) in (((-0.5, -0.5), (0.16, 0.18)), ((0.5, 0.09), (-0.12, 0.0))):
+        a, b = p.eval(f"""(() => {{ const m = hexplore.map, e = hexplore.images.entries[0];
+            const f = e.f * m.size, t = e.rot * Math.PI / 180;
+            const at = (u, v) => [(e.x + u * e.w * Math.cos(t) - v * e.h * Math.sin(t)) * f + m.ox,
+              (e.y + u * e.w * Math.sin(t) + v * e.h * Math.cos(t)) * f + m.oy];
+            return [at({hu}, {hv}), at({hu + du}, {hv + dv})]; }})()""")
+        p.drag([tuple(a), tuple(b)], step_wait=0.03)
+        p.settle()
+    p.move(600, -40)   # off the map: no hover outline over the picture
+    p.settle()
+
+
+@shot
+def image_handles(out):
+    """A picked image with its frame, handles and knob, in a dark and a light theme."""
+    image_shots(out, "19-a-picked-image-with-its-handles-dark-and-light.png")
+
+
+@shot
+def image_crop(out):
+    """The same image in crop mode, part of it cut away."""
+    image_shots(out, "20-an-image-in-crop-mode-dark-and-light.png", in_crop_mode)
+
+
+@shot
+def image_controls_beside_the_old(out):
+    """The Layers section with an image picked: its controls beside the old picture."""
+    s = themed(None, size=(1366, 1000))
+    try:
+        p = s.page
+        p.eval("hexplore.pieces.images.pick(hexplore.images.entries[0].id); true")
+        p.settle()
+        save(labelled([(old("section-layers-image-picked"), element(p, "[data-section='Layers']"))]),
+             out, "21-a-picked-images-controls-old-and-new.png")
+    finally:
+        s.close()
+
+
+@shot
+def pillow_offer(out):
+    """Import Image... without Pillow: the question, and the window that follows the
+    install (pip's stand-in: nothing is installed)."""
+    from test_pillow_offer import StandInPip
+    shots = []
+    for theme in (None, LIGHT):
+        s = themed(theme)
+        pip = StandInPip(s.tmp)
+        try:
+            p = s.page
+            p.eval("hexplore.commands.run('file.import_image'); true")
+            p.wait("!!document.querySelector('.hx-shade')")
+            p.settle()
+            ask = png(p)
+            p.eval("[...document.querySelectorAll('.hx-shade button')].find(b => b.textContent === 'Yes').click(); true")
+            p.wait("(document.querySelector('.hx-install-line') || {}).textContent === 'Collecting pillow'")
+            time.sleep(0.6)
+            shots.append(side_by_side([ask, png(p)], gap=24))
+            pip.go()
+            p.wait("!document.querySelector('.hx-install')")
+        finally:
+            pip.stop()
+            s.close()
+    save(stack(shots, gap=24), out, "22-the-offer-to-install-pillow-and-its-window.png")
+
+
 def main():
     args = sys.argv[1:]
     if not args or args[0] == "list":

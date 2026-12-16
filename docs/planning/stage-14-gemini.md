@@ -76,14 +76,19 @@ formats, as today).
   image's controls (skipped until built).
 
 **The hook-ups** (`main.js`, "Gemini's pieces"): `start(ctx)` is called once if `BUILT`; it
-returns `{importImage(), pick(id), press(e, x, y), modeChanged(mode)}`.
+returns `{importImage(), pick(id), press(e, x, y), double(x, y), leaving(),
+modeChanged(mode)}`.
 
 | Hook-up | What it gives | How a test uses it |
 |---|---|---|
 | `importImage()` (yours) | run by File > Import Image... and the Layers section's Add image... (command `file.import_image`; no key, as today) | `hexplore.commands.run('file.import_image')` |
 | `pick(id)` (yours) | called when the Layers section's image rows pick an image, or none (null) | `hexplore.pieces.images.pick(id)`: the same call without the Layers section |
 | `ctx.picked()` | the image picked, or null | `hexplore.pieces.images.picked()` |
+| `ctx.pickImage(id)` | picks an image, or none (null), as a click on its row does: the Layers rows follow, and `pick` is called (added by the Stage 14b check) | |
+| `ctx.needPillow(question, then)` | offers to install Pillow with the engine's question (`door_pillow.needed`'s answer), and runs `then` once it is in (`hexmap/screen/pillow.js`, added by the Stage 14b check) | `pillow.start`, `pillow.follow` and `pillow.cancel` with `deps.INSTALL_COMMAND` a stand-in |
 | `press(e, x, y)` (yours) | a left press on the map is offered to it first (map pixels from the map's top left); return true when it was on a handle or the picked image, and the tool doesn't get it | |
+| `double(x, y)` (yours) | a double-click on the map is offered to it first, with any tool; return true when it was on the picked image (it starts crop mode, and the hex's window doesn't open) (added by the Stage 14b check) | |
+| `leaving()` (yours) | called before another mode is asked for: crop mode keeps its crop, a drag stops (added by the Stage 14b check) | |
 | `ctx.map.handles` | the handles' canvas (`ctx.map.handlesCanvas`), over the map's tiles and under the marks: push a drawer `fn(ctx2d)` (CSS pixels of the map); it is drawn with the marks (on hover and with the view, never with the map); `ctx.map.marksChanged()` draws it again | `hexplore.map.handles` |
 | `ctx.box` | the box under the Layers section's list (14.03 puts it there) for the picked image's controls | `hexplore.pieces.images.box`; `[data-section='Layers']` |
 | `ctx.mode()`, `modeChanged(mode)` (yours) | the mode ("paint", "annotate", "showcase"): handles show in Paint only (S6-4). 14.09 brings the modes and calls `modeChanged` | |

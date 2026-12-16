@@ -24,7 +24,7 @@ function el(tag, cls, text) {
 export class ModeScreen {
   // ctx: {frame, ask(op, args), link, map, note(text), settings(), setSetting(k, v),
   //       selection() -> {hexes, anchor}, detailsCtx, findBar, findShown(), onMode(mode),
-  //       routeSample(canvas, route)}
+  //       routeSample(canvas, route), leaving() (before another mode is asked for)}
   constructor(ctx) {
     this.ctx = ctx;
     this.frame = ctx.frame;
@@ -60,6 +60,7 @@ export class ModeScreen {
   // ------------------------------------------------------------ the mode
   set(mode) {
     if (!ORDER.includes(mode)) return Promise.resolve(null);
+    if (mode !== this.mode && this.ctx.leaving) this.ctx.leaving();
     return this.ctx.ask("mode.set", { mode }).then((r) => {
       if (r && r.ok && r.value) this.apply(r.value.mode);
       return r;

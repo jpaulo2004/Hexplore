@@ -15,6 +15,8 @@ const KNOB_OUT = 26;   // knob distance past top edge center in CSS px
 const KNOB_R = 6;      // knob circle radius in CSS px
 const BAR = 12;        // crop bar arm length in CSS px
 const BAR_WIDTH = 4;   // crop bar stroke width (light rim is 2 px wider)
+// The crop bars are black, as today's (legacy_ui/image_handles.py), with a rim from the
+// theme, so they show on any picture: the one fixed color in this piece.
 const BAR_COLOR = "#000000";
 const CUT_AWAY = 0.35;
 const MIN_SIZE = 0.05;
@@ -95,8 +97,10 @@ function placeFromFull(full, crop) {
   ];
 }
 
-// Mirrors hexmap/images.py drag_place for live 60fps preview before commit.
-function dragPlace(kind, start, corner, p0, p, shift) {
+// Where a drag puts an image, as the engine works it out (images.drag_place), for each
+// step of the pointer: the engine has the say once it is let go. The tests hold the two
+// to the same answers.
+export function dragPlace(kind, start, corner, p0, p, shift) {
   const [x, y, w, h, rot] = start;
   if (kind === "move") {
     return [x + p[0] - p0[0], y + p[1] - p0[1], w, h, rot];
@@ -124,8 +128,9 @@ function dragPlace(kind, start, corner, p0, p, shift) {
   return [cx, cy, nw, nh, rot];
 }
 
-// Mirrors legacy_ui/image_handles.py crop_drag.
-function cropDrag(kind, index, start, p0, p) {
+// The crop a crop-mode drag gives (legacy_ui/image_handles.crop_drag), shares of the
+// picture cut from each side; the engine keeps it once crop mode ends.
+export function cropDrag(kind, index, start, p0, p) {
   let [left, top, right, bottom] = start;
   const [u, v] = p;
   if (kind === "slide") {
@@ -282,7 +287,7 @@ export function start(ctx) {
     if (!drag && !crop && !pendingCommit && images.hiddenId) images.hiddenId = null;
     if (crop && !imagesById.has(crop.id)) finishCrop(false);
     showPlace();
-    map.marksChanged();
+    redraw();
   }
 
   let stateSeq = 0;
@@ -410,7 +415,7 @@ export function start(ctx) {
       if (next && crop && crop.id === im.id) finishCrop(false);
     }
     showPlace();
-    map.marksChanged();
+    redraw();
   }
 
   async function resetCropClicked() {
@@ -420,7 +425,7 @@ export function start(ctx) {
     const r = await ctx.ask("image.crop", { id: im.id, reset: true });
     if (r && r.ok && r.value && r.value.image) imagesById.set(im.id, r.value.image);
     showPlace();
-    map.marksChanged();
+    redraw();
   }
 
   // ------------------------------------------------------------ crop mode
@@ -430,7 +435,7 @@ export function start(ctx) {
     crop = { id: im.id, start: [...im.crop], crop: [...im.crop] };
     images.hiddenId = im.id;
     invalidateImageBox(im, true);
-    map.marksChanged();
+    redraw();
     showPlace();
     return true;
   }
@@ -455,14 +460,14 @@ export function start(ctx) {
           images.hiddenId = null;
           if (!r || !r.ok) invalidateImageBox(im, true);
         }
-        map.marksChanged();
+        redraw();
         showPlace();
       }).catch(() => {});
     } else {
       images.hiddenId = null;
       if (im) invalidateImageBox(im, true);
     }
-    map.marksChanged();
+    redraw();
     showPlace();
     return true;
   }
@@ -543,20 +548,16 @@ export function start(ctx) {
     if (!map.frozen && !drag && map.el.style.cursor) map.el.style.cursor = "";
   });
 
-  map.el.addEventListener("dblclick", (e) => {
-    if (e.button !== 0 || map.frozen || crop) return;
+  // A double-click on the map, with any tool: on the picked image's picture it starts crop
+  // mode, and never opens the hex's window. True if it was the image's.
+  function double(x, y) {
+    if (crop) return true;   // its two presses did what they do in crop mode
     const im = activeImage();
-    if (!im) return;
-    const r = map.el.getBoundingClientRect();
-    const x = e.clientX - r.left, y = e.clientY - r.top;
-    if (!insidePlace(im, imPlace(im), x, y)) return;
-    e.preventDefault();
-    if (im.locked) {
-      ctx.note("This image is locked: untick Lock in Layers to crop it.");
-    } else {
-      startCrop();
-    }
-  });
+    if (!im || !insidePlace(im, imPlace(im), x, y)) return false;
+    if (im.locked) ctx.note("This image is locked: untick Lock in Layers to crop it.");
+    else startCrop();
+    return true;
+  }
 
   // ------------------------------------------------------------ drawing (handlesCanvas)
   function draw(ctx2d) {
@@ -669,7 +670,14 @@ export function start(ctx) {
     ctx2d.restore();
   }
 
-  map.handles.push((ctx2d) => draw(ctx2d));
+  // The map leaves the handles' canvas alone while it has no drawer (map.drawMarks, 14.12),
+  // so hovering and panning pay nothing for it: it has one only while an image is picked.
+  function redraw() {
+    const wanted = !!(crop || activeImage()), i = map.handles.indexOf(draw);
+    if (wanted && i < 0) map.handles.push(draw);
+    else if (!wanted && i >= 0) map.handles.splice(i, 1);
+    map.marksChanged();
+  }
 
   // ------------------------------------------------------------ dragging & keys
   function cancelDrag() {
@@ -679,7 +687,7 @@ export function start(ctx) {
     map.el.style.cursor = "";
     if (d.mode === "crop") {
       if (crop) crop.crop = [...d.start];
-      map.marksChanged();
+      redraw();
       return true;
     }
     if (d.started) {
@@ -687,30 +695,21 @@ export function start(ctx) {
       const im = imagesById.get(d.id);
       if (im) invalidateImageBox(im);
     }
-    map.marksChanged();
+    redraw();
     showPlace();
     return true;
   }
 
-  // Capture Enter / Escape before Guard handles global commands.
+  // Enter and Esc belong to crop mode while it is on, and Esc to a drag: they come here
+  // before Guard gives them to the commands. (Esc with neither goes back to the Level:
+  // main.js's clearSelection, after the tools' own gestures.)
   window.addEventListener("keydown", (e) => {
     if (document.querySelector(".hx-shade, .hx-menu")) return;
-    if (e.key === "Escape") {
-      if (drag) {
-        cancelDrag();
-        e.preventDefault();
-        e.stopImmediatePropagation();
-      } else if (crop) {
-        finishCrop(false);
-        e.preventDefault();
-        e.stopImmediatePropagation();
-      } else if (ctx.picked() && currentMode === "paint" && !isTyping(e.target)) {
-        if (window.hexplore && window.hexplore.pieces && window.hexplore.pieces.images) {
-          window.hexplore.pieces.images.pick(null);
-        }
-        e.preventDefault();
-        e.stopImmediatePropagation();
-      }
+    if (e.key === "Escape" && (crop || drag)) {
+      if (crop) finishCrop(false);
+      else cancelDrag();
+      e.preventDefault();
+      e.stopImmediatePropagation();
     } else if (e.key === "Enter" && crop && !isTyping(e.target)) {
       finishCrop(true);
       e.preventDefault();
@@ -742,7 +741,7 @@ export function start(ctx) {
         if (!cur) return;
         crop.crop = cropDrag(thisDrag.kind, thisDrag.index, thisDrag.start, thisDrag.p0,
           toPicture(cur, ev.clientX - rect.left, ev.clientY - rect.top));
-        map.marksChanged();
+        redraw();
       }, () => {
         if (drag !== thisDrag) return;
         drag = null;
@@ -779,7 +778,7 @@ export function start(ctx) {
       thisDrag.lastShift = !!ev.shiftKey;
       thisDrag.place = dragPlace(thisDrag.kind, thisDrag.start, thisDrag.corner, thisDrag.p0, p,
         thisDrag.lastShift);
-      map.marksChanged();
+      redraw();
       showPlace(thisDrag.place);
     }, () => {
       if (drag !== thisDrag) return;
@@ -790,7 +789,7 @@ export function start(ctx) {
       ctx.ask("image.drag", {
         id: thisDrag.id, kind: thisDrag.kind, corner: thisDrag.corner,
         start: thisDrag.start, p0: thisDrag.p0, p: thisDrag.lastP,
-        shift: thisDrag.lastShift, commit: true,
+        shift: thisDrag.lastShift,
       }).then((r) => {
         if (r && r.ok && r.value && r.value.image) imagesById.set(thisDrag.id, r.value.image);
         if (pendingCommit && pendingCommit.id === thisDrag.id) pendingCommit = null;
@@ -799,7 +798,7 @@ export function start(ctx) {
           const cur = imagesById.get(thisDrag.id);
           if (cur && (!r || !r.ok)) invalidateImageBox(cur);
         }
-        map.marksChanged();
+        redraw();
         showPlace();
       }).catch(() => {});
     });
@@ -816,7 +815,7 @@ export function start(ctx) {
       refreshState();
     }
     showPlace();
-    map.marksChanged();
+    redraw();
     if (pid && pid !== lastPickedId && !suppressPickNote) {
       const im = imagesById.get(pid);
       if (im) {
@@ -835,13 +834,20 @@ export function start(ctx) {
     lastPickedId = pid;
   }
 
+  // Another mode, Level or Scale is coming: a drag stops where it began, and crop mode
+  // keeps its crop (map_view.cancel_gesture).
+  function leaving() {
+    if (crop) finishCrop(true);
+    else cancelDrag();
+  }
+
   function modeChanged(mode) {
     currentMode = mode || "paint";
     if (currentMode !== "paint") {
       cancelDrag();
       finishCrop(false);
     }
-    map.marksChanged();
+    redraw();
   }
 
   async function importImage() {
@@ -852,28 +858,32 @@ export function start(ctx) {
     if (!r) return;
     if (!r.ok) {
       if (r.blocked) ctx.note(r.error);
-      else if (r.error && r.error.includes("Pillow")) await tellBox("Pillow needed", r.error);
       else await tellBox("Import Image", r.error || "Could not use this image.");
       return;
     }
-    if (r.value && r.value.id) {
+    if (r.value && r.value.pillow) ctx.needPillow(r.value.pillow, () => importImage());
+    else if (r.value && r.value.id) {
       if (r.value.image) imagesById.set(r.value.id, r.value.image);
       suppressPickNote = true;
       try {
-        if (window.hexplore && window.hexplore.pieces && window.hexplore.pieces.images) {
-          window.hexplore.pieces.images.pick(r.value.id);
-        }
+        ctx.pickImage(r.value.id);
       } finally {
         suppressPickNote = false;
       }
       if (r.value.note) ctx.frame.flash(r.value.note, 9000);
       showPlace();
-      map.marksChanged();
+      redraw();
     }
   }
 
+  let sheet = null;   // the Level and Scale on screen
   ctx.onChange((m, kind) => {
     if (m.settings) desc.apply();
+    if (kind === "snapshot") {
+      const now = JSON.stringify(m.view.sheet);
+      if (sheet !== null && now !== sheet) leaving();
+      sheet = now;
+    }
     if (m.images && !drag && !crop) {
       pendingCommit = null;
       images.hiddenId = null;
@@ -888,5 +898,5 @@ export function start(ctx) {
     }
   });
 
-  return { importImage, pick, press, modeChanged };
+  return { importImage, pick, press, double, leaving, modeChanged };
 }

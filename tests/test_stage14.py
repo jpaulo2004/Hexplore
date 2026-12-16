@@ -519,7 +519,8 @@ class Step1405TagsTest(EngineCase, unittest.TestCase):
         from hexmap import deps
         with mock.patch.object(deps, "pillow_available", return_value=False):
             r = self.c.request("tags.photo", {})
-        self.assertEqual((r["ok"], r["error"]), (False, "This feature needs Pillow."))
+        # The question that offers to install it (14b, tests/test_pillow_offer.py).
+        self.assertEqual(r["value"]["pillow"]["text"], "This feature needs Pillow. Install it now?")
 
 
 class Step1406IconsTest(EngineCase, unittest.TestCase):

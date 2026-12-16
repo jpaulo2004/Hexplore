@@ -319,8 +319,6 @@ class Step1403LayersScalesTest(ScreenCase):
 
     def test_layers_words_as_today(self):
         differs = dict(HEADER_LATER, **LAYER_ROW_TIPS)
-        differs.update({"Add image...": "image layers' piece (Gemini): shows once it is built",
-                        "Import a picture as an image layer, to trace over": "the same"})
         as_today(self.page, "section-layers", "[data-section='Layers']", differs=differs)
 
     def test_scales_words_as_today(self):

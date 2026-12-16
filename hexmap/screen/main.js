@@ -38,6 +38,7 @@ import { TagPiece, TagsSection, PrioritySection } from "./tags.js";
 import { IconsSection } from "./iconsection.js";
 import { DetailsForm, DetailsWindow } from "./details.js";
 import { markerWindow } from "./markerwindow.js";
+import { PillowOffer } from "./pillow.js";
 import { iconsLoading } from "./uiicons.js";
 import { HOVER_OUTLINE } from "./colors.js";
 
@@ -105,6 +106,9 @@ const guard = new Guard((e, typing) => {
   keys.handle(e, typing);
 });
 const appWindow = new AppWindow(link, { messageBox });
+// What needs Pillow offers to install it, then goes on (14b): one offer for every window.
+const pillow = new PillowOffer(link);
+const needPillow = (question, then) => pillow.need(question, then);
 const map = new MapView(frame.mapHost, { link });
 const hover = new HoverWindow({
   frame, link, map, settings: () => settings,
@@ -146,10 +150,13 @@ map.onLeftDown = (e, x, y) => {
   else if (frame.tool === "link") portalTool.down(e, x, y);
 };
 // A plain Select double-click on a hex opens it in a window (map_view._on_double, 14.08).
+// On the picked image's picture it is the image's, with any tool (its crop mode, 14b).
 map.el.addEventListener("dblclick", (e) => {
-  if (frame.tool !== "select" || e.shiftKey || e.ctrlKey || e.metaKey || e.altKey) return;
   const r = map.el.getBoundingClientRect();
-  const h = map.hexAt(e.clientX - r.left, e.clientY - r.top);
+  const x = e.clientX - r.left, y = e.clientY - r.top;
+  if (!map.frozen && imagePiece && imagePiece.double(x, y)) return;
+  if (frame.tool !== "select" || e.shiftKey || e.ctrlKey || e.metaKey || e.altKey) return;
+  const h = map.hexAt(x, y);
   if (!map.has(h[0], h[1])) return;
   if (!select.sel.has(h)) {   // the first click of the two may have taken it off
     link.request("select", { how: "set", hexes: [h], anchor: h }).then((res) => {
@@ -242,7 +249,7 @@ const gridSection = new GridSection(Object.assign({}, panelCtx, { map }));
 // The tag piece (14.05): the tag tree, its buttons and windows, for the Tags and Tag
 // priority sections and every checklist (Hex details, Link icon to tag...).
 const tagPiece = new TagPiece({ frame, ask: (op, args) => ask(op, args), note: (t) => note(t),
-  iconLayer: () => icons, emptyColor: () => (theme && theme.empty) || "#262b35" });
+  iconLayer: () => icons, emptyColor: () => (theme && theme.empty) || "#262b35", needPillow });
 const tagsSection = new TagsSection(Object.assign({}, panelCtx, { note: (t) => note(t) }), tagPiece);
 const prioritySection = new PrioritySection(Object.assign({}, panelCtx, { note: (t) => note(t) }), tagPiece);
 // What the pieces hear of the engine: each snapshot and change.
@@ -382,10 +389,12 @@ const modes = new ModeScreen({ frame, link, map, ask: (op, args) => ask(op, args
   }),
   routeSample: (r) => routeSample(r, 16),
   leaveShowcase: () => clearSelection(),
+  leaving: () => { if (imagePiece) imagePiece.leaving(); },
   placed: () => { if (annotateBar) annotateBar.sync(); },
   onMode: (mode) => {
     // A search that is already highlighting hexes keeps its bar open (OverlayPanels.set_mode).
     if (mode !== "paint" && findPiece && findPiece.active()) showFindBar(true);
+    if (imagePiece) imagePiece.modeChanged(mode);   // its handles show in Paint only
     if (annotateBar) annotateBar.setMode(mode);
     for (const p of frame.popouts.values()) p.refresh();   // pop-outs are Paint's (7.28)
     hover.place();
@@ -854,7 +863,8 @@ function clearPaint() {
   });
 }
 
-function clearSelection() {
+// `picked`: Esc goes back from a picked image to the Level first; the menu only clears.
+function clearSelection(picked = true) {
   // In Showcase, Esc leaves it, for the mode it was entered from (14.09).
   if (modes.mode === "showcase") {
     return ask("mode.leave_showcase").then((r) => {
@@ -863,6 +873,10 @@ function clearSelection() {
   }
   // Esc cancels a tool's gesture first (app.escape: a Move drag).
   if (moveTool.cancel() || routeTool.cancel() || eraseTool.cancel() || portalTool.cancel()) return null;
+  if (picked && pickedImage && modes.mode === "paint") {   // back to the working Level (app.escape)
+    pickImage(null);
+    return null;
+  }
   select.clear();
   return ask("selection.clear");
 }
@@ -914,7 +928,7 @@ frame.menubar.add("Edit", [
     run: run("edit.redo") },
   { sep: true },
   { label: "Clear Paint", enabled: inPaint, run: () => clearPaint() },
-  { label: "Clear Selection", cid: "edit.clear_selection", run: run("edit.clear_selection") },
+  { label: "Clear Selection", cid: "edit.clear_selection", run: () => clearSelection(false) },
   { sep: true, shown: () => find.BUILT },
   { label: "Find...", cid: "find.focus", shown: () => find.BUILT, run: run("find.focus") },
 ]);
@@ -1010,6 +1024,7 @@ function startPieces() {
     imagePiece = imageHandles.start(Object.assign({}, shared, {
       images, picked: () => pickedImage, box: imageBox,
       mode: () => modes.mode,   // handles show in Paint only (S6-4); the modes are 14.09's
+      pickImage: (id) => pickImage(id), needPillow,
     }));
     commands.add("file.import_image", () => imagePiece && imagePiece.importImage && imagePiece.importImage());
   }

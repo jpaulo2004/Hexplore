@@ -166,7 +166,8 @@ function selectOf(choices, value, cls = "") {
 
 // ======================================================================= the piece
 export class TagPiece {
-  // ctx: {frame, ask(op, args), note(text), iconLayer(), emptyColor()}
+  // ctx: {frame, ask(op, args), note(text), iconLayer(), emptyColor(),
+  //       needPillow(question, then)}
   constructor(ctx) {
     this.ctx = ctx;
     this.frame = ctx.frame;
@@ -527,7 +528,9 @@ async function tagWindow(piece, w, { hexes = [] }) {
     controls.push(photoMode);
     choosePhoto.addEventListener("click", async () => {
       const v = await piece.request("tags.photo", { mode: photoMode.choice() });
-      if (v && v.tell) await tellBox(v.tell.title, v.tell.text);
+      if (v && v.pillow) {   // once it is in, Choose... goes on, if its window is still open
+        piece.ctx.needPillow(v.pillow, () => choosePhoto.isConnected && choosePhoto.click());
+      } else if (v && v.tell) await tellBox(v.tell.title, v.tell.text);
       else if (v && v.photo) { state.photo = v.photo; refresh(); }
     });
     noPhoto.addEventListener("click", () => { state.photo = null; refresh(); });

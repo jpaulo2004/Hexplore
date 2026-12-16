@@ -7,13 +7,12 @@ controls and File > Import Image..., run by the engine (`images.py`, `model.py`)
 import math
 import os
 
-from . import deps
+from . import deps, door_pillow
 from .door_tools import ToolError as RequestError
 from .hexmath import hex_to_pixel
-from .images import (MIN_LEFT, NO_CROP, UNIT, clean_crop, drag_place, fit_place,
+from .images import (NO_CROP, UNIT, clean_crop, drag_place, fit_place,
                      import_image as read_image_file)
 from .model import EDIT_LEVELS, EditBlocked
-from .photos import PHOTO_TYPES
 
 LABELS = {"move": "Move image", "resize": "Resize image", "rotate": "Rotate image"}
 PLACE_KEYS = ("x", "y", "width", "height", "rotation")
@@ -87,38 +86,6 @@ def _crop_tuple(val):
     return clean_crop(parts)
 
 
-def crop_drag(kind, index, start, p0, p):
-    """The crop a crop-mode drag gives (`legacy_ui/image_handles.py`): `kind` is
-    "corner" (0..3: top left, top right, bottom right, bottom left), "side" (0..3:
-    top, right, bottom, left) or "slide"; `start` is the crop when the drag began;
-    p0 and p are (u, v) in the whole picture, 0 to 1 across and down."""
-    left, top, right, bottom = start
-    u, v = p
-    if kind == "slide":
-        du, dv = u - p0[0], v - p0[1]
-        new_left = max(0.0, min(left + right, left + du))
-        new_top = max(0.0, min(top + bottom, top + dv))
-        return (new_left, new_top, left + right - new_left, top + bottom - new_top)
-    if kind == "corner":
-        table = (("left", "top"), ("right", "top"), ("right", "bottom"), ("left", "bottom"))
-    elif kind == "side":
-        table = (("top",), ("right",), ("bottom",), ("left",))
-    else:
-        raise RequestError("Unknown crop drag kind.")
-    if not isinstance(index, int) or isinstance(index, bool) or not 0 <= index < 4:
-        raise RequestError("A crop handle index is needed (0 to 3).")
-    for side in table[index]:
-        if side == "left":
-            left = max(0.0, min(1.0 - right - MIN_LEFT, u))
-        elif side == "right":
-            right = max(0.0, min(1.0 - left - MIN_LEFT, 1.0 - u))
-        elif side == "top":
-            top = max(0.0, min(1.0 - bottom - MIN_LEFT, v))
-        else:
-            bottom = max(0.0, min(1.0 - top - MIN_LEFT, 1.0 - v))
-    return (left, top, right, bottom)
-
-
 def _visible_map_box(doc, view, size):
     """The part of the map on screen, in base Scale hexes (app.visible_map_box)."""
     f = UNIT * size / doc.hex_size_of(doc.sheet.scale)
@@ -128,6 +95,7 @@ def _visible_map_box(doc, view, size):
         gx0 = min(p[0] for p in pts) - size
         gy0 = min(p[1] for p in pts) - size
         gx1 = max(p[0] for p in pts) + size
+        gy1 = max(p[1] for p in pts) + size
         x0, y0 = max(sx0, gx0), max(sy0, gy0)
         x1, y1 = min(sx1, gx1), min(sy1, gy1)
         if x1 > x0 and y1 > y0:
@@ -141,8 +109,8 @@ def op_image_state(engine, screen, args):
 
 
 def op_image_drag(engine, screen, args):
-    """A handle drag (move, resize or rotate) via `images.drag_place`.
-    With `commit`, sets the image's place as one undo step."""
+    """A handle's drag let go (move, resize or rotate): where `images.drag_place` puts the
+    image, one undo step. While it is dragged, the screen shows where it would go."""
     _require_paint(engine)
     im = _image(engine, args)
     if im.locked:
@@ -158,11 +126,9 @@ def op_image_drag(engine, screen, args):
     p0 = _point2(args.get("p0"), "p0")
     p = _point2(args.get("p"), "p")
     place = drag_place(kind, start, corner, p0, p, bool(args.get("shift")))
-    if args.get("commit"):
-        engine.doc.set_image_place(im.id, place, label=LABELS[kind])
-        im = engine.doc.image_layer(im.id)
-        return {"place": list(im.place), "image": _image_dict(engine, im)}
-    return {"place": list(place)}
+    engine.doc.set_image_place(im.id, place, label=LABELS[kind])
+    im = engine.doc.image_layer(im.id)
+    return {"image": _image_dict(engine, im)}
 
 
 def op_image_place(engine, screen, args):
@@ -184,28 +150,13 @@ def op_image_place(engine, screen, args):
         place_map = dict(zip(PLACE_KEYS, im.place))
         place_map[key] = value
         place = tuple(place_map[k] for k in PLACE_KEYS)
-        label = "Place image"
         merge_key = ("image box", screen.id, im.id, key)
     else:
         place = _place_tuple(args.get("place"))
-        label = LABELS.get(args.get("kind"), "Place image")
         merge_key = None
-    engine.doc.set_image_place(im.id, place, label=label, merge_key=merge_key)
+    engine.doc.set_image_place(im.id, place, label="Place image", merge_key=merge_key)
     im = engine.doc.image_layer(im.id)
     return {"image": _image_dict(engine, im)}
-
-
-def op_image_crop_drag(engine, screen, args):
-    """Preview crop shares while dragging a crop bar or sliding the crop frame."""
-    _require_paint(engine)
-    im = _image(engine, args)
-    if im.locked:
-        raise RequestError("A locked image can't be cropped: untick Lock first.")
-    start = _crop_tuple(args["start"]) if args.get("start") is not None else im.crop
-    p0 = _point2(args.get("p0"), "p0")
-    p = _point2(args.get("p"), "p")
-    crop = crop_drag(args.get("kind"), args.get("index"), start, p0, p)
-    return {"crop": list(crop)}
 
 
 def op_image_crop(engine, screen, args):
@@ -231,30 +182,18 @@ def op_image_lock(engine, screen, args):
     return {"image": _image_dict(engine, im)}
 
 
-def _ask_image_path(engine):
-    start = os.path.dirname(engine.current_path) if engine.current_path else None
-    if hasattr(engine.native, "ask_image_path"):
-        return engine.native.ask_image_path(start)
-
-    # Fallback until Native.ask_image_path is added in hexmap/native.py.
-    def _run(root):
-        from tkinter import filedialog
-        return filedialog.askopenfilename(
-            parent=root, title="Import Image", initialdir=start or None,
-            filetypes=PHOTO_TYPES) or None
-    return engine.native.ask(_run)
-
-
 def op_image_import(engine, screen, args):
-    """File > Import Image... and Add image...: import a picture as an image layer."""
+    """File > Import Image... and Add image...: import a picture as an image layer.
+    Without Pillow its answer is the question that offers to install it."""
     _require_paint(engine)
     if not deps.pillow_available():
-        raise RequestError("This feature needs Pillow.")
+        return door_pillow.needed(engine)
     path = args.get("path")
     if path is None:
         if engine.native is None:
             raise RequestError("A file is needed.")
-        path = _ask_image_path(engine)
+        start = os.path.dirname(engine.current_path) if engine.current_path else None
+        path = engine.native.ask_image_path(start)
         if not path:
             return None
     path = str(path)
@@ -296,7 +235,6 @@ OPS = {
     "image.state": op_image_state,
     "image.drag": op_image_drag,
     "image.place": op_image_place,
-    "image.crop_drag": op_image_crop_drag,
     "image.crop": op_image_crop,
     "image.lock": op_image_lock,
     "image.import": op_image_import,

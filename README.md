@@ -76,9 +76,9 @@ The steps below still work, and are the way to start the app on macOS and Linux.
    py -m pip install -r requirements.txt
    ```
 
-   This step is optional: Pillow is only needed for image export, photo fills and
-   imported images, and the app offers to install it for you the first time you need
-   it (or use **Help > Install Pillow**).
+   This step is optional: Pillow is only needed to bring in a picture (an imported
+   image, a tag's photo) and, from Stage 15, to export one. The app offers to install
+   it for you the first time you need it.
 2. Start the app:
 
    ```
@@ -197,15 +197,12 @@ window again where it was. When the window closes, the engine stops.
 - Your keys, in the Orthodox or Southpaw layout, with the ones you changed in Edit >
   Shortcuts... of the screen you knew.
 
-**Still to come:** **Find** (the left panel's Find section, the Find bar of Annotate and
-Showcase, Edit > Find... and `Ctrl+F`) and **image layers' handles and crop mode**, with
-File > Import Image... and the Layers section's Add image..., are being built beside
-Stage 14 and join the app once they are checked; until then they don't show. Stage 15
-brings the editor and dialog windows (the palette windows with the strips' **+** and
-their items' right-click menus, the swatch editor, the icon editor, Route Palettes,
-Auto-tag Rules, Placeholder Names, Edit > Shortcuts..., the theme editor, Elevation
-Shading, Export, Help) and removes the old screen. Until then, your Stage 13 folder's
-screen has these; keys for them do nothing in the new screen yet and stay theirs.
+**Still to come:** Stage 15 brings the editor and dialog windows (the palette windows
+with the strips' **+** and their items' right-click menus, the swatch editor, the icon
+editor, Route Palettes, Auto-tag Rules, Placeholder Names, Edit > Shortcuts..., the theme
+editor, Elevation Shading, Export, Help) and removes the old screen. Until then, your
+Stage 13 folder's screen has these; keys for them do nothing in the new screen yet and
+stay theirs.
 
 ## What starts on and off
 
@@ -541,6 +538,10 @@ in notes) and in separate windows such as the hex details pop-up.
 - Search names, tags, notes and field values, and mark hexes that have chosen tags.
   **Dim others** dims everything else; **Highlight** outlines the matches. Click a
   result to jump to it.
+- `Ctrl+F` (or **Edit > Find...**) puts the cursor in its box: in the left panel's Find
+  section in Paint, in the Find bar over the map in Annotate and Showcase. The bar stays
+  open from mode to mode until you close it, and a search carries over; opening another
+  map clears it.
 
 **Files**
 - Maps save as a single `.hexmap` file (a zip with `map.json` and an `assets/`
@@ -648,7 +649,8 @@ is one undo step. It works in Paint and Annotate.
 ## Imported images
 
 Bring in a picture, such as an old map to trace: **File > Import Image...** or **Add
-image...** in the Layers section (needs Pillow; the app offers to install it).
+image...** in the Layers section (needs Pillow; the app offers to install it, then goes
+on to pick the picture; you can keep working meanwhile).
 
 - It becomes an **image layer** in the Layers list, right under the Level you work on:
   that Level's paint draws over the picture and its empty hexes show it. It has an
@@ -676,8 +678,8 @@ image...** in the Layers section (needs Pillow; the app offers to install it).
   the Scale it was added on.
 - Showcase shows image layers; Export's "As shown" includes them.
 - The picture is stored in the map file (shrunk to 4,096 pixels on its longer side if
-  bigger). Without Pillow a map with images still opens and edits; each image shows
-  as an outline with a note.
+  bigger). Only bringing a picture in needs Pillow: a map with images opens, shows and
+  edits without it.
 
 ## Routes
 
@@ -1205,6 +1207,7 @@ hexmap/
   door_details.py     Hex details (Stage 14)
   door_modes.py       the modes, Showcase's card and the layout's defaults (Stage 14)
   door_find.py, door_images.py  Find and image layers' requests (Gemini's pieces)
+  door_pillow.py      the offer to install Pillow, for every window that needs it
   marks.py            what the engine, export and the new screen share for marks:
                       portal markers, coordinate labels, pattern colors (no tkinter)
   tool_words.py       the tools' words, for both screens (no tkinter)
@@ -1217,7 +1220,7 @@ hexmap/
                       portaltool.js, markerwindow.js, previewcard.js, freeze.js,
                       layers.js, viewgrid.js, tags.js, iconsection.js, details.js,
                       modes.js, annotate.js, popout.js, and Gemini's find.js and
-                      imagehandles.js...)
+                      imagehandles.js, pillow.js...)
   export_area.py      what an exported image covers and its size (no tkinter)
   export.py           PNG and JPEG export (Pillow)
   legacy_ui/          the old screen, frozen (LEGACY Hexplore, py main.py --legacy):

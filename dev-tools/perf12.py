@@ -30,6 +30,14 @@ event to the frame drawn, `hexplore.perf` in hexmap/screen/perf.js):
   mode (14.09)
 - details100: Hex details for a selection of 100 hexes, from the selection's request to
   the right panel's form drawn (14.12; the right panel open)
+- find: a search typed into Find, with Dim others and Highlight on, from Find asking the
+  engine to its results listed (the first 1,000) and the map drawn with them; "pause" is
+  the wait for the typing to stop before it, counted apart (14b)
+- imagedrag: one step of dragging a picked image's corner, the image over 60% of the
+  view, to the picture, its handles and its number boxes drawn; "first" is the step that
+  starts the drag, which draws the map under the image again, once, and "drawn" counts
+  the parts of the map drawn by all the steps after it (0: never the map) (14b; the image
+  is put on the map just before it)
 A row the screen can't measure yet prints "-".
 """
 
@@ -51,7 +59,7 @@ CLASSIC_LOOKS = {"t_ocean": "#3d6fb0", "t_grassland": "#9cc35b", "t_forest": "#3
                  "t_desert": "#e0c27a", "t_mountain": "#8c7b6b", "t_swamp": "#6b7a45"}
 ROWS = ("start", "open", "pan", "zoom", "hover", "paint", "stroke", "palette", "strip",
         "stamp", "stampstroke", "iconpalette", "routehover", "routepoint", "card", "landmarkpan",
-        "levels", "modes", "details100")
+        "levels", "modes", "details100", "find", "imagedrag")
 ROUTE_ROWS = ("routehover", "routepoint")
 
 
@@ -129,6 +137,15 @@ def twenty_levels(engine):
                 doc.set_paint(h, "#%02x6040" % (40 + 10 * i))
         doc.show_level(doc.levels[0].id)
     engine.call(run)
+
+
+def an_image(engine):
+    """An image layer under the working Level (14b's drag row)."""
+    from helpers import tiny_png
+    from hexmap.images import image_name
+    data = tiny_png(1500, 1000, (200, 180, 140, 255))
+    engine.call(lambda e: e.doc.add_image("Perf", image_name(data, ".png"), data, (1500, 1000),
+                                          (5.0, 5.0, 6.0, 4.0, 0.0)))
 
 
 def landmarks_everywhere(engine):
@@ -216,6 +233,10 @@ def main():
             if row == "levels":
                 twenty_levels(engine)
                 page.wait("hexplore.layersSection.data.rows.length >= 20", timeout=120)
+                page.settle(120)
+            if row == "imagedrag":
+                an_image(engine)
+                page.wait("hexplore.images.entries.length > 0", timeout=120)
                 page.settle(120)
             got = page.eval(f"hexplore.perf && hexplore.perf.has('{row}') ? "
                             f"hexplore.perf.run('{row}') : null", timeout=300)

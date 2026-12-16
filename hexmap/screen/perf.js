@@ -40,6 +40,11 @@ export class Perf {
       // 14.12: Hex details for a selection of 100 hexes, from the selection's request to
       // the right panel's form drawn for them (its lines, tags, fields).
       details100: () => this.detailsFor(100),
+      // 14b: a search typed into Find, from the key to its results listed and highlighted.
+      find: () => this.findTyped(),
+      // 14b: one step of dragging a picked image's corner (perf12.py puts an image on the
+      // map before this row).
+      imagedrag: () => this.imageDrag(),
     };
   }
 
@@ -90,6 +95,93 @@ export class Perf {
       out.push(performance.now() - t);
     }
     return { list: out };
+  }
+
+  // A search typed into the Find section (14b), with Dim others and Highlight on: from
+  // Find asking the engine to the results listed and the map drawn with them. Find first
+  // waits for the typing to pause: that wait is counted apart, as `pause`.
+  async findTyped() {
+    const h = this.screen, map = h.map, link = h.link;
+    const folded = h.frame.left.collapsed;
+    h.commands.run("find.focus");
+    await h.settle();
+    const section = document.querySelector(".hx-find-section");
+    const input = section.querySelector(".hx-find-input"), list = section.querySelector(".hx-find-results-list");
+    const highlight = section.querySelectorAll(".hx-find-row .hx-check")[1];
+    highlight.click();
+    const pause = [], request = link.request;
+    let asked = 0;
+    link.request = (op, args) => {
+      if (op === "find.search") asked = performance.now();
+      return request.call(link, op, args);
+    };
+    const type = async (text) => {
+      const before = map.find, t = performance.now();
+      input.value = text;
+      input.dispatchEvent(new Event("input", { bubbles: true }));
+      for (let k = 0; k < 4000 && map.find === before; k++) await new Promise((r) => setTimeout(r, 0));
+      void list.offsetHeight;   // laid out
+      map.frameNow();
+      pause.push(asked - t);
+      return performance.now() - asked;
+    };
+    const out = await this.views(async () => {
+      const took = [];
+      for (let i = 0; i < 8; i++) {
+        took.push(await type(["ocean", "desert", "forest", "swamp"][i % 4]));
+        await h.settle();
+      }
+      return took;
+    });
+    link.request = request;
+    highlight.click();
+    section.querySelector(".hx-find-clear").click();
+    h.frame.showLeft(!folded);
+    await h.settle();
+    return Object.assign(out, { pause });
+  }
+
+  // A picked image's corner dragged (14b), the image over 60% of the view: each step from
+  // the pointer's move to the picture, its handles and its number boxes drawn. `first` is
+  // the step that starts the drag, which takes the image out of the map's drawing (the
+  // part under it is drawn again, once). `drawn` counts what the steps after it draw of
+  // the map itself (it should stay 0).
+  async imageDrag() {
+    const h = this.screen, map = h.map, link = h.link;
+    const id = h.images.entries[0].id;
+    const first = [];
+    let drawn = 0;
+    h.pieces.images.pick(id);
+    const out = await this.views(async () => {
+      const f = h.images.entries[0].f * map.size, w = map.cssW, hh = map.cssH;
+      await link.request("image.place", { id,
+        place: [(w / 2 - map.ox) / f, (hh / 2 - map.oy) / f, 0.6 * w / f, 0.6 * hh / f, 0] });
+      await h.settle();
+      const r = map.el.getBoundingClientRect();
+      const at = (type, x, y) => new PointerEvent(type, { clientX: r.left + x, clientY: r.top + y,
+        button: type === "pointermove" ? -1 : 0, buttons: 1, bubbles: true, cancelable: true });
+      const x = 0.8 * w, y = 0.8 * hh;
+      map.el.dispatchEvent(at("pointerdown", x, y));
+      const took = [];
+      let before = 0;
+      for (let i = 0; i <= 60; i++) {
+        const t = performance.now();
+        map.el.dispatchEvent(at("pointermove", x - i * 4, y - i * 2));
+        map.frameNow();
+        (i ? took : first).push(performance.now() - t);
+        if (!i) before = map.stats.regions + map.stats.tiles;
+        await frame();
+      }
+      drawn += map.stats.regions + map.stats.tiles - before;
+      map.el.dispatchEvent(at("pointerup", x, y));
+      await h.settle();
+      for (let i = 0; i < 2; i++) await link.request("undo");   // the drag, the place
+      await h.settle();
+      return took;
+    });
+    h.pieces.images.pick(null);
+    await h.settle();
+    return Object.assign(out, { first, drawn: [drawn] });
   }
 
   async modeSwitch() {

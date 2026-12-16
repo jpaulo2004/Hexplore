@@ -24,6 +24,17 @@ input, textarea { user-select: text; -webkit-user-select: text; }
 .hx-dialog-text { white-space: pre-line; max-width: 380px; }
 .hx-dialog-text.hx-plain { color: var(--hx-text); }
 .hx-dialog-check { margin: 2px 0 12px -2px; }
+/* Pillow being installed (pillow.js): a window over everything that holds nothing back. */
+.hx-install { position: fixed; z-index: 1100; box-sizing: border-box; width: 420px; }
+.hx-install .hx-dialog-title { cursor: move; }
+.hx-install-text { margin-bottom: 4px; }
+.hx-install-bar { height: 6px; overflow: hidden; background: var(--hx-fields);
+  border: 1px solid var(--hx-borders); }
+.hx-install-moving { width: 25%; height: 100%; background: var(--hx-accent);
+  animation: hx-install 1.6s ease-in-out infinite alternate; }
+@keyframes hx-install { from { transform: translateX(0); } to { transform: translateX(300%); } }
+.hx-install-line { margin: 8px 0 12px; min-height: 1.25em; white-space: nowrap; overflow: hidden;
+  text-overflow: ellipsis; }
 /* A question's text box (StringDialog's entry, 36 characters wide). */
 .hx-entry { background: var(--hx-fields); color: var(--hx-text); border: 1px solid var(--hx-borders);
   font: inherit; padding: 3px 5px; outline: none; }

@@ -43,7 +43,7 @@ from .modes import PAINT, allows, blocked_message
 from .photos import AIR, VOID
 from .sheets import sheet_key
 from .visibility import THE_DM, sight_for
-from . import (door_details, door_find, door_icons, door_images, door_layers, door_modes,
+from . import (door_details, door_find, door_icons, door_images, door_layers, door_modes, door_pillow,
                door_tags, door_tools)
 
 LOG_KEEP = 2000            # numbered messages kept per screen for catching up
@@ -1687,5 +1687,6 @@ OPS = {
     # Gemini's pieces (Stage 14b): Find, and image layers' handles and crop mode.
     **door_find.OPS,
     **door_images.OPS,
+    **door_pillow.OPS,   # the offer to install Pillow (14b)
 }
 
