@@ -16,6 +16,7 @@ import { ImageLayer } from "./images.js";
 import { Frame } from "./frame.js";
 import { HoverWindow, ROUTE_KINDS, routeSample } from "./hover.js";
 import { ModeScreen } from "./modes.js";
+import { AnnotateToolbar } from "./annotate.js";
 import { SelectTool } from "./select.js";
 import { SwatchTool } from "./swatches.js";
 import { IconTool } from "./icontool.js";
@@ -345,6 +346,8 @@ Object.assign(detailsCtx, {
     emptyColor: () => (theme && theme.empty) || "#262b35" }, w),
 });
 const details = new DetailsForm(detailsCtx);
+// Annotate's floating toolbar (14.10), made once the tools' rows are.
+let annotateBar = null;
 // The modes (14.09): the layout, the panels over the map, Showcase's card.
 const modes = new ModeScreen({ frame, link, map, ask: (op, args) => ask(op, args), note: (t) => note(t),
   settings: () => settings, setSetting: (k, v) => frame.setSetting(k, v),
@@ -359,7 +362,9 @@ const modes = new ModeScreen({ frame, link, map, ask: (op, args) => ask(op, args
   }),
   routeSample: (r) => routeSample(r, 16),
   leaveShowcase: () => clearSelection(),
+  placed: () => { if (annotateBar) annotateBar.sync(); },
   onMode: (mode) => {
+    if (annotateBar) annotateBar.setMode(mode);
     hover.place();
     for (const sec of sections()) sec.place();
     frame.stash.refresh();
@@ -425,6 +430,15 @@ const portalTool = new PortalTool({
   frame, link, map, iconLayer: icons, ask: (op, args) => ask(op, args), note: (t) => note(t),
   accent, emptyColor: () => (theme && theme.empty) || "#262b35",
 });
+annotateBar = new AnnotateToolbar({
+  frame, commands, settings: () => settings, setSetting: (k, v) => frame.setSetting(k, v),
+  findBuilt: () => !!find.BUILT, iconTool,
+  detailsShown: () => modes.annotateDetails() && !frame.stash.isStashed("details"),
+  showDetails: (on) => modes.showDetails(on),
+  onCenter: () => iconsSection.syncCenter(),
+});
+annotateBar.setMode(modes.mode);
+iconsSection.onCenter = () => annotateBar.syncCenter();
 // The lit route (13.04): white with the Route Tool; the erase salmon with Erase and Alt.
 routeTool.lightColor = () => {
   if (frame.tool === "path") return LIT;
@@ -501,6 +515,7 @@ link.on("snapshot", (m) => {
   applyTheme(m.theme);
   keys.load(m.keys);
   frame.mapInfo(m.map);
+  annotateBar.sync();
   frame.snapshot(m);
   select.load({ hexes: m.view.selection || [], anchor: m.view.anchor || null });
   if (snapshots === 1) {
@@ -546,6 +561,7 @@ link.on("change", (m) => {
   if (m.map) {
     mapInfo = m.map;
     frame.mapInfo(m.map);
+    annotateBar.sync();
   }
   if (m.settings) {
     const old = settings;
@@ -838,7 +854,10 @@ frame.menubar.add("View", [
     label, cid: `view.hover_${kind}`, check: () => !!settings[`hover_${kind}`], run: run(`view.hover_${kind}`) })) },
   { label: "Show Other Levels", cid: "level.ghost", check: () => !!(mapInfo && mapInfo.others_shown),
     run: run("level.ghost") },
-  { label: "Reset Panel Layout", enabled: inPaint, run: () => frame.resetLayout() },
+  { label: "Reset Panel Layout", enabled: inPaint, run: () => {
+    frame.resetLayout();
+    annotateBar.reset();
+  } },
   { sep: true },
   { label: "Auto-expand Canvas", cid: "view.auto_expand", check: () => !!settings.auto_expand,
     run: run("view.auto_expand") },
@@ -922,7 +941,7 @@ window.hexplore = {
   link, guard, keys, commands, appWindow, messageBox, map, icons, routes, images, frame, hover,
   select, overlays, swatches, iconTool, moveTool, routeTool, eraseTool, portalTool, card, freeze,
   mods, pieces, layersSection, scalesSection, viewSection, gridSection, tagPiece, tagsSection,
-  prioritySection, iconsSection, details, detailsForms, openDetailsWindow, modes,
+  prioritySection, iconsSection, details, detailsForms, openDetailsWindow, modes, annotateBar,
   get detailsWindow() { return detailsWindow; },
   newMap, openMap, saveMap, quit, clearPaint,
   get mapInfo() { return mapInfo; },

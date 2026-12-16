@@ -271,6 +271,25 @@ only in some methods keeps the others in place). 189 tests:
   on it (`Step1307PreviewCardTest`), and the Route Tool's row test brings the second style
   into view before clicking it (`Step1304RouteToolTest`), for the same reason.
 
+## 14.10 Annotate's floating toolbar, with the new chips
+
+- `hexmap/screen/annotate.js` (`AnnotateToolbar`, hexplore.annotateBar): a `Floater` whose
+  header is only its grip, at the top row's left; the tools, Undo and Redo, Details
+  (`annotate_details`) and Find (once Find is built), then "–" (folded: "ANNOTATE · <TOOL>"
+  and "+"). Under it, the toolbar's own options box (`frame.options`, every tool's row)
+  is moved in while Annotate is on and back in Paint, so the strips are the toolbar's:
+  chips drawn once, with their inherited icons, and the preview card on every item.
+- The corner makes it wider (the strips show more) or narrower, down to its top row's
+  width; its place, fold and width are kept in "annotate_toolbar" (the old screen's key:
+  x and y from the map's top left), which the screen may now set, as "annotate_details"
+  (14.09 kept that one on screen only).
+- The Icon Tool's row has the old toolbar's "At the hex center" in Annotate's toolbar
+  only, in step with the Icons section's "Stamp at the hex center".
+- View > Reset Panel Layout puts the toolbar back at the map's top left, at its narrowest.
+- `menus.invoke(path)` runs a menu item as a click does (for the tests).
+- Word tests: the toolbar for each tool (Erase: its top row and corner; the row is Stage
+  13's, checked in its own tests).
+
 ## Choices you might notice
 
 - **14.00:** the old screen is named "LEGACY Hexplore" in its window title.
@@ -321,3 +340,8 @@ only in some methods keeps the others in place). 189 tests:
 - **14.09:** Annotate's floating Hex details is the same form as the right panel's (14.07
   and 14.08), so its Icons list's tooltip leaves out today's "double-click to edit them"
   until the icon editor comes.
+- **14.10:** Annotate's toolbar has no **+** at the end of its strips (it comes with the
+  palette windows, Stage 15) and no **Custom...** (not in the toolbar's Swatch Tool row
+  yet either); its Find button shows once Find is built. Its rows are the toolbar's, so
+  Select's hint and Move's line have their tooltip (the whole line when it is cut), the
+  strips their arrows while they don't fit, and Erase's row is Stage 13's one line.

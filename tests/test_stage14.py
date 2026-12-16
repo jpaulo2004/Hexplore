@@ -884,5 +884,28 @@ class Step1409ModesTest(EngineCase, unittest.TestCase):
                          "3 hexes selected. This is the last one clicked.")
 
 
+class Step1410AnnotateToolbarTest(EngineCase, unittest.TestCase):
+    """14.10: Annotate's toolbar and Hex details remembered, under the old screen's keys."""
+
+    def setUp(self):
+        super().setUp()
+        self.c = self.screen(hello=False)
+        self.c.hello()
+
+    def test_its_place_fold_and_width_are_kept(self):
+        ok = {"x": 40, "y": 30, "collapsed": True, "width": 620}
+        self.assertTrue(self.c.request("setting", {"key": "annotate_toolbar", "value": ok})["ok"])
+        self.assertEqual(self.on_engine(lambda e: e.settings.get("annotate_toolbar")), ok)
+        self.assertTrue(self.c.request("setting", {"key": "annotate_toolbar",
+                                                   "value": {"collapsed": False}})["ok"])
+        for bad in ({"x": "40", "y": 0}, {"x": 1, "y": 2, "collapsed": "yes"},
+                    {"x": 1, "y": 2, "width": -5}, {"x": 1, "y": 2, "z": 3}, [1, 2]):
+            self.assertFalse(self.c.request("setting", {"key": "annotate_toolbar", "value": bad})["ok"],
+                             bad)
+        self.assertTrue(self.c.request("setting", {"key": "annotate_details", "value": False})["ok"])
+        self.assertIs(self.on_engine(lambda e: e.settings.get("annotate_details")), False)
+        self.assertFalse(self.c.request("setting", {"key": "annotate_details", "value": 0})["ok"])
+
+
 if __name__ == "__main__":
     unittest.main()

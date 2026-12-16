@@ -138,6 +138,7 @@ export class ModeScreen {
       this.refreshCard();
     } else this.cardFloat.hide();
     if (this.ctx.findShown) this.ctx.findShown();
+    if (this.ctx.placed) this.ctx.placed();
   }
 
   // At their default places, Hex details and the card stand below the Find bar.

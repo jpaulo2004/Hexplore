@@ -515,3 +515,32 @@ body.hx-dragging-icon, body.hx-dragging-icon * { cursor: cell !important; }
 .hx-annotate-details .hx-float-body { display: flex; flex-direction: column; padding: 8px 6px 12px 14px; box-sizing: border-box; }
 .hx-annotate-details .hx-details { flex: 1; min-height: 0; }
 .hx-stash-tray .hx-float-body { display: flex; gap: 6px; padding: 4px 6px; }
+
+/* Annotate's floating toolbar (14.10): its top row sets its width; the options under it
+   (the toolbar's rows, moved here) take that width and their strips scroll in it. */
+.hx-annotate-toolbar { background: var(--hx-panels); }
+.hx-annotate-toolbar .hx-float-body { position: relative; overflow: hidden; }
+.hx-annotate-top { display: flex; align-items: center; padding: 6px 6px 6px 4px; gap: 0;
+  white-space: nowrap; }
+.hx-annotate-toolbar .hx-float-head { background: none; padding: 0; min-height: 22px; margin-right: 6px; }
+.hx-annotate-toolbar .hx-float-title, .hx-annotate-toolbar .hx-float-tools { display: none; }
+.hx-annotate-toolbar .hx-float-grip { margin: 0 2px; }
+.hx-annotate-tools { display: flex; align-items: center; gap: 2px; flex: 1; }
+.hx-annotate-tools .hx-bar-sep { margin: 2px 8px; }
+.hx-annotate-tool.hx-selected { background: var(--hx-accent); color: var(--hx-on-accent);
+  border-color: var(--hx-accent); }
+.hx-annotate-fold { margin-left: 6px; min-width: 24px; }
+.hx-annotate-title { display: none; font-size: 12px; font-weight: 700; margin-right: 8px; }
+.hx-annotate-folded .hx-annotate-title { display: block; flex: 1; }
+.hx-annotate-folded .hx-annotate-tools, .hx-annotate-folded .hx-annotate-options,
+.hx-annotate-folded .hx-annotate-corner { display: none; }
+.hx-annotate-options { width: 0; min-width: 100%; padding: 0 10px 8px 10px; box-sizing: border-box; }
+.hx-annotate-options .hx-options { width: 100%; min-height: 28px; }
+.hx-annotate-options .hx-move-row .hx-fit-text { -webkit-line-clamp: 4; }
+.hx-annotate-corner { position: absolute; right: 0; bottom: 0; width: 14px; height: 14px;
+  display: flex; cursor: nwse-resize; touch-action: none; }
+.hx-annotate-corner .hx-icon { width: 14px; height: 14px; }
+/* "At the hex center" shows in this toolbar only; the icon in use, in Paint's only. */
+.hx-annotate-only { display: none; }
+.hx-annotate-toolbar .hx-annotate-only { display: inline-flex; }
+.hx-annotate-toolbar .hx-current-icon { display: none; }

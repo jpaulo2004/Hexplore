@@ -37,6 +37,7 @@ export class IconsSection {
     this.center = frame.checkbox("Stamp at the hex center", () => {
       ctx.iconTool.center = !ctx.iconTool.center;
       this.center.set(ctx.iconTool.center);
+      if (this.onCenter) this.onCenter();   // Annotate's toolbar's box (14.10)
     });
     this.center.set(ctx.iconTool.center);
     frame.tips.add(this.center.el, CENTER_TIP);
@@ -49,6 +50,10 @@ export class IconsSection {
     linkRow.appendChild(link);
     this.about = new Description(frame, "icons.about");
     sec.body.append(row, this.center.el, linkRow, this.about.el);
+  }
+
+  syncCenter() {
+    this.center.set(this.ctx.iconTool.center);
   }
 
   // The Icon Tool's icon and its keys (IconPanel.mark_selected), from the Icon Tool's strip.

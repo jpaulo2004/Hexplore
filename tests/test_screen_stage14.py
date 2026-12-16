@@ -1258,5 +1258,174 @@ class Step1409ModesTest(ScreenCase):
         self.assertTrue(self.shown(".hx-levels.hx-scales"))
 
 
+
+# What Annotate's toolbar leaves out on purpose (14.10), by the text.
+ANNOTATE_LATER = {
+    "Add a swatch to this palette": "the strips' + comes with the palette windows (Stage 15)",
+    "Add an icon to this palette": "the same",
+    "Make a new route style": "the same",
+    "Custom...": "Custom... isn't built in the toolbar's Swatch Tool row yet (Stage 12's row)",
+    "Paint with a color of your own": "the same",
+    "Tags": "Erase's row is Stage 13's, without the Tags chip (12.04)",
+    "Scroll the strip left": "the strip's arrows, shown while it doesn't fit, as in the toolbar's row",
+    "Scroll the strip right": "the same",
+}
+SELECT_HINT_TIP = "Click a hex to select it. Double-click opens it in a window."
+ANNOTATE_FIND = {"Find": "Find shows once Gemini's Find piece is built",
+                 "Search the hexes (Ctrl+F)": "the same"}
+
+
+@unittest.skipIf(CHROME is None, NO_CHROME)
+class Step1410AnnotateToolbarTest(ScreenCase):
+    """14.10: Annotate's floating toolbar: its rows, the chips, folding, sizing, its place."""
+
+    def prepare(self, engine):
+        self.hs = inventory_map(engine.doc)
+
+    def setUp(self):
+        super().setUp()
+        p = self.page
+        p.key("F2")
+        p.wait("hexplore.modes.mode === 'annotate'")
+        p.wait("!!document.querySelector('.hx-annotate-toolbar.hx-shown')")
+        p.settle()
+
+    def rect(self, sel):
+        return self.page.eval(f"(() => {{ const r = document.querySelector({json.dumps(sel)})"
+                              ".getBoundingClientRect(); return [r.left, r.top, r.width, r.height]; })()")
+
+    def drag_page(self, a, b):
+        p = self.page
+        p.move(a[0], a[1], origin=(0, 0))
+        p.press(a[0], a[1], origin=(0, 0))
+        for i in range(1, 6):
+            p.move(a[0] + (b[0] - a[0]) * i / 5, a[1] + (b[1] - a[1]) * i / 5, buttons=1, origin=(0, 0))
+        p.release_mouse(b[0], b[1], origin=(0, 0))
+
+    def differs(self, tool):
+        d = dict(ANNOTATE_LATER)
+        if tool == "select":
+            d[SELECT_HINT_TIP] = "the hint's tooltip, the toolbar's row's (the whole hint when it is cut)"
+        if tool == "move":
+            text = self.page.eval("document.querySelector('.hx-annotate-toolbar .hx-move-text').textContent")
+            d[text] = "the line's tooltip, the toolbar's row's (the whole line when it is cut)"
+        if not self.page.eval("!!hexplore.pieces.find.built"):
+            d.update(ANNOTATE_FIND)
+        if tool == "erase":
+            # Stage 13's chips and keys line, whose tooltips are Stage 12's (12.04): checked
+            # in their own tests (test_screen_stage13), the same row as the toolbar's.
+            texts = old_words("annotate-toolbar-erase")
+            for t in texts[texts.index("Paint"):texts.index(
+                    "Drag to make the toolbar wider (its strip shows more) or narrower")]:
+                d.setdefault(t, "Erase's row is Stage 13's one-line row (12.04), checked in its own tests")
+        return d
+
+    def test_every_tools_row_as_today(self):
+        p = self.page
+        for key, tool in (("1", "select"), ("2", "paint"), ("3", "stamp"), ("4", "move"), ("q", "erase"),
+                          ("w", "path"), ("e", "link")):
+            p.key(key)
+            p.wait(f"hexplore.frame.tool === '{tool}'")
+            p.settle()
+            differs = self.differs(tool)
+            if tool == "erase":
+                # The top row and the corner as today; the row is Stage 13's (12.04).
+                skip = {" ".join(k.split()) for k in differs}
+                old = [w for w in old_words("annotate-toolbar-erase") if w not in skip]
+                new = [w for w in new_words(p, ".hx-annotate-top") + new_words(p, ".hx-annotate-corner")
+                       if w not in skip]
+                self.assertEqual(new, old)
+                # The row itself is the toolbar's: Stage 13's four chips on one line.
+                self.assertEqual(p.eval("[...document.querySelectorAll('.hx-annotate-toolbar .hx-erase-chips > *')]"
+                                        ".map(e => e.textContent)"), ["Paint", "Icons", "Routes", "& everything else"])
+                continue
+            as_today(p, f"annotate-toolbar-{tool}", ".hx-annotate-toolbar", differs=differs)
+        # The tools' buttons pick the tool.
+        p.click_element(".hx-annotate-toolbar .hx-annotate-tool[data-tool='move']")
+        p.wait("hexplore.frame.tool === 'move'")
+        self.assertEqual(p.eval("document.querySelector('.hx-annotate-tool.hx-selected').dataset.tool"), "move")
+
+    def test_its_strips_are_the_toolbars(self):
+        p = self.page
+        p.key("2")
+        p.wait("hexplore.frame.tool === 'paint'")
+        p.settle()
+        # The same chips, drawn once: in Annotate's toolbar, with their inherited icons.
+        drawn = p.eval("hexplore.swatches.drawn")
+        self.assertTrue(p.eval("!!document.querySelector('.hx-annotate-toolbar .hx-chip[data-swatch] canvas')"))
+        self.assertFalse(p.eval("!!document.querySelector('.hx-toolbar .hx-chip[data-swatch]')"))
+        self.assertEqual(p.eval("hexplore.swatches.drawn"), drawn)
+        # A chip opens the preview card in place of a tooltip.
+        sel = ".hx-annotate-toolbar .hx-chip[data-swatch]"
+        x, y, w, h = self.rect(sel)
+        p.move(x + w / 2, y + h / 2, origin=(0, 0))
+        p.wait("hexplore.card.shown() !== null", timeout=5)
+        self.assertFalse(p.eval("!!document.querySelector('.hx-tip.hx-shown')"))
+        p.move(5, 400, origin=(0, 0))
+        # Back in Paint, the rows are the toolbar's again.
+        p.key("F1")
+        p.wait("hexplore.modes.mode === 'paint'")
+        self.assertTrue(p.eval("!!document.querySelector('.hx-toolbar .hx-chip[data-swatch]')"))
+        self.assertFalse(p.eval("document.querySelector('.hx-annotate-toolbar').classList.contains('hx-shown')"))
+
+    def test_details_and_at_the_hex_center(self):
+        p = self.page
+        p.click_element(".hx-annotate-toolbar .hx-annotate-tool:not([data-tool])")   # Details
+        p.wait("hexplore.settings.annotate_details === false")
+        self.assertEqual(p.eval("document.querySelector('.hx-annotate-toolbar [role=checkbox]').getAttribute('aria-checked')"),
+                         "false")
+        p.click_element(".hx-annotate-toolbar .hx-annotate-tool:not([data-tool])")
+        p.wait("hexplore.settings.annotate_details === true")
+        p.key("3")
+        p.wait("hexplore.frame.tool === 'stamp'")
+        on = p.eval("hexplore.iconTool.center")
+        p.click_element(".hx-annotate-toolbar .hx-annotate-only")
+        p.wait(f"hexplore.iconTool.center === {json.dumps(not on)}")
+        self.assertEqual(p.eval("hexplore.iconsSection.center.el.getAttribute('aria-checked')"),
+                         json.dumps(not on))
+
+    def test_folded_dragged_sized_and_remembered(self):
+        p = self.page
+        x, y, w, h = self.rect(".hx-annotate-toolbar")
+        self.assertEqual((round(x), round(y) - round(self.rect(".hx-map")[1])), (12, 12))
+        # Folded to one line: its title, and +.
+        p.click_element(".hx-annotate-fold")
+        p.wait("document.querySelector('.hx-annotate-toolbar').classList.contains('hx-annotate-folded')")
+        self.assertEqual(new_words(p, ".hx-annotate-toolbar"),
+                         ["Drag to move it", "ANNOTATE · SELECT", "+", "Unfold the toolbar"])
+        p.wait("hexplore.link.waiting.size === 0")
+        self.assertIs(self.on_engine(lambda e: e.settings.get("annotate_toolbar"))["collapsed"], True)
+        p.click_element(".hx-annotate-fold")
+        p.wait("!document.querySelector('.hx-annotate-toolbar').classList.contains('hx-annotate-folded')")
+        # Wider by its corner: the strip shows more; never narrower than its top row.
+        p.key("2")
+        p.wait("hexplore.frame.tool === 'paint'")
+        p.settle()
+        track = "document.querySelector('.hx-annotate-toolbar .hx-strip-track').clientWidth"
+        before = p.eval(track)
+        cx, cy, cw, ch = self.rect(".hx-annotate-corner")
+        self.drag_page((cx + cw / 2, cy + ch / 2), (cx + cw / 2 + 160, cy + ch / 2))
+        p.settle()
+        self.assertGreater(p.eval(track), before + 100)
+        cx, cy, cw, ch = self.rect(".hx-annotate-corner")
+        self.drag_page((cx + cw / 2, cy + ch / 2), (5, cy + ch / 2))
+        p.settle()
+        least = p.eval("hexplore.annotateBar.minWidth()")
+        self.assertAlmostEqual(self.rect(".hx-annotate-toolbar")[2], least, delta=2)
+        # Dragged by its grip, kept inside the map, remembered (the old screen's key).
+        gx, gy, gw, gh = self.rect(".hx-annotate-toolbar .hx-float-grip")
+        self.drag_page((gx + gw / 2, gy + gh / 2), (gx + gw / 2 + 100, gy + gh / 2 + 60))
+        p.wait("hexplore.link.waiting.size === 0")
+        saved = self.on_engine(lambda e: e.settings.get("annotate_toolbar"))
+        self.assertEqual((saved["x"], saved["y"], saved["collapsed"]), (112, 72, False))
+        self.assertAlmostEqual(saved["width"], least, delta=2)
+        # Reset Panel Layout puts it back at the map's top left, at its narrowest.
+        p.key("F1")
+        p.wait("hexplore.modes.mode === 'paint'")
+        self.assertTrue(p.eval("hexplore.frame.menubar.invoke(['View', 'Reset Panel Layout'])"))
+        p.wait("hexplore.link.waiting.size === 0")
+        self.assertEqual(self.on_engine(lambda e: e.settings.get("annotate_toolbar")), {"collapsed": False})
+
+
 if __name__ == "__main__":
     unittest.main()

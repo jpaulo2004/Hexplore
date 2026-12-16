@@ -270,6 +270,21 @@ export class MenuBar {
     return true;
   }
 
+  // Run an item as a click on it does, for the tests: false when it isn't there or is off.
+  invoke(path) {
+    let list = this.menus.map((m) => ({ label: m.label, items: m.items }));
+    let found = null;
+    for (const name of path) {
+      found = list.find((it) => !it.sep && !it.heading && (!it.shown || it.shown())
+        && (typeof it.label === "function" ? it.label() : it.label) === name);
+      if (!found) return false;
+      if (found.items) list = itemsOf(found);
+    }
+    if (!found.run || (found.enabled && !found.enabled())) return false;
+    found.run();
+    return true;
+  }
+
   // The items of a menu as a person reads them, for the tests: [label, key, on, enabled].
   read(path) {
     let items = null;
