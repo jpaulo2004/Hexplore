@@ -241,8 +241,49 @@ export class Frame {
     center.appendChild(this.crumbs);
     this.mapHost = el("div", "hx-map-host");
     center.appendChild(this.mapHost);
-    body.append(this.left.el, this.left.divider.el, center);
+    // The right panel (14.07): Hex details, under its header; it folds to its strip, its
+    // width is dragged and kept, and Hex details stashes ("details").
+    this.right = new SidePanel(this, "right", (collapsed) => {
+      this.setSetting("screen_right_collapsed", collapsed);
+      this.panelsChanged();
+    });
+    const head = el("div", "hx-panel-head");
+    const title = el("span", "hx-panel-title", "HEX DETAILS");
+    const tools = el("span", "hx-section-tools");
+    const stash = button("", "hx-symbol");
+    stash.dataset.tool = "stash";
+    stash.appendChild(uiIcon("stash", { second: true }));
+    stash.addEventListener("click", () => this.stash.stash("details"));
+    this.tips.add(stash, "Stash: hide it, with a button at the top of the left panel to bring it back");
+    tools.appendChild(stash);
+    head.append(title, tools);
+    this.right.top.appendChild(head);
+    body.append(this.left.el, this.left.divider.el, center, this.right.divider.el, this.right.el);
     this.buildCrumbs();
+  }
+
+  // The right panel shows unless Hex details is stashed (app._place_right_panel).
+  placeRight() {
+    const stashed = this.stash.isStashed("details");
+    this.right.el.classList.toggle("hx-hidden", stashed);
+    this.right.divider.el.classList.toggle("hx-hidden", stashed || this.right.collapsed);
+  }
+
+  // View > Right Panel (app._show_panel): showing it brings Hex details back too.
+  rightShown() {
+    return !this.right.collapsed && !this.stash.isStashed("details");
+  }
+
+  showRight(show) {
+    if (show) this.stash.unstash("details");
+    if (show === !this.right.collapsed) {
+      this.placeRight();
+      return;
+    }
+    this.right.setCollapsed(!show);
+    this.setSetting("screen_right_collapsed", !show);
+    this.placeRight();
+    this.panelsChanged();
   }
 
   // The panel's width and fold from the settings.
@@ -265,6 +306,10 @@ export class Frame {
     const folded = s.screen_left_collapsed === undefined || s.screen_left_collapsed === null
       ? true : !!s.screen_left_collapsed;
     if (folded !== this.left.collapsed) this.left.setCollapsed(folded);
+    this.right.setWidth(this.savedWidth("right"));
+    const rightFolded = !!s.screen_right_collapsed;   // open at first, as today
+    if (rightFolded !== this.right.collapsed) this.right.setCollapsed(rightFolded);
+    this.placeRight();
     this.stash.refresh();
   }
 
@@ -277,7 +322,12 @@ export class Frame {
   // The divider dragged: the panel widens or narrows, the map takes the rest and
   // keeps at least MIN_MAP_WIDTH.
   dragPanel(panel, want) {
-    const room = this.body.clientWidth - MIN_MAP_WIDTH - panel.divider.el.offsetWidth
+    // The room left by everything else in the body (the other panel and its divider too).
+    let others = 0;
+    for (const c of this.body.children) {
+      if (c !== panel.el && !c.classList.contains("hx-center")) others += c.offsetWidth;
+    }
+    const room = this.body.clientWidth - MIN_MAP_WIDTH - others
       - (panel.el.offsetWidth - panel.width());
     panel.setWidth(Math.max(MIN_PANEL_WIDTHS[panel.side], Math.min(room, want)));
   }
@@ -313,6 +363,9 @@ export class Frame {
     this.setSetting("floating", places);
     this.setSetting("left_width", null);
     this.left.setWidth(this.savedWidth("left"));
+    this.setSetting("right_width", null);
+    this.right.setWidth(this.savedWidth("right"));
+    this.placeRight();
     if (this.onReset) this.onReset();
   }
 

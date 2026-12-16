@@ -91,6 +91,15 @@ class Native:
                                                   filetypes=PHOTO_TYPES) or None
         return self.ask(run)
 
+    def ask_attachment_path(self):
+        """Hex details' Browse... (14.07, DetailsForm._browse): the old screen's window; a
+        path or None."""
+        def run(root):
+            from tkinter import filedialog
+            with _in_front(root) as parent:
+                return filedialog.askopenfilename(parent=parent, title="Attach a file") or None
+        return self.ask(run)
+
     def ask_save_path(self, initial, start=None):
         """File > Save As... (12.11): the old screen's Save window; a path or None."""
         def run(root):

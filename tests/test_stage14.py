@@ -587,5 +587,97 @@ class Step1406IconsTest(EngineCase, unittest.TestCase):
         self.assertTrue(r["error"])
 
 
+class Step1407DetailsTest(EngineCase, unittest.TestCase):
+    """14.07: Hex details' Coordinates, Name, Tags and Notes, worked out and run by the
+    engine (door_details.py)."""
+
+    def setUp(self):
+        super().setUp()
+        self.hs = self.on_engine(lambda e: inventory_map(e.doc))
+        self.h = list(self.hs[20])
+        self.c = self.screen(hello=False)
+        self.c.hello()
+
+    def ask(self, op, args=None):
+        r = self.c.request(op, args or {})
+        self.assertTrue(r["ok"], (op, r))
+        return r.get("value")
+
+    def of(self, hexes, **kw):
+        return self.ask("details.of", dict(hexes=hexes, **kw))
+
+    def steps(self):
+        return self.on_engine(lambda e: len(e.doc.history.undo_stack))
+
+    def test_one_hex_as_today(self):
+        d = self.of([self.h], style="Axial", radius=2)
+        self.assertEqual(d["lines"], ["Hex (8, 1)"])
+        self.assertEqual(d["more"][0], "axial    (8, 1)")
+        self.assertEqual(d["more"][-1].split(" within ")[1], "2")
+        self.assertEqual(d["name"], ["Ironhold (Château du Nord)", False])
+        self.assertEqual(d["attachment"], ["https://example.com/ironhold", False])
+        self.assertEqual(d["notes"], ["Line one\nLine two", False])
+        city = self.on_engine(lambda e: next(t for t in e.doc.walk() if e.doc.path(t) == "settlement > city"))
+        settlement = self.on_engine(lambda e: e.doc.tags[city].parent)
+        self.assertEqual(d["tags"]["rows"][city]["state"], "on")
+        self.assertEqual(d["tags"]["rows"][settlement]["state"], "implied")
+        self.assertIn(city, d["tags"]["open"])
+        self.assertTrue(d["tags"]["inherit"])   # a Scale above: Use the big hex's paint and tags
+        self.assertEqual(d["library"], "")
+        self.assertEqual(self.of([self.h], style="Offset")["lines"][0].startswith("Hex ("), True)
+
+    def test_several_hexes_and_none(self):
+        hexes = [list(self.hs[i]) for i in (18, 19, 20)]
+        d = self.of(hexes, anchor=hexes[0])
+        self.assertEqual(d["lines"], ["3 hexes selected", f"last clicked ({hexes[0][0]}, {hexes[0][1]})",
+                                      "Edits apply to all of them."])
+        self.assertEqual(d["name"], ["", True])
+        self.assertEqual(self.of([])["placeholder"],
+                         "Select a hex to see and edit its details. Ctrl+click, Ctrl+drag or "
+                         "Shift+drag selects several at once.")
+        self.assertEqual(self.of([], fixed=True)["placeholder"],
+                         "The hex this window was opened for is no longer in the grid.")
+
+    def test_typing_is_one_undo_step(self):
+        before = self.steps()
+        for text in ("I", "Ir", "Iron"):
+            self.ask("details.set", {"hexes": [self.h], "what": "name", "value": text})
+        self.ask("details.seal")
+        self.assertEqual(self.steps(), before + 1)
+        self.assertEqual(self.on_engine(lambda e: e.doc.cells[tuple(self.h)].name), "Iron")
+        self.ask("details.set", {"hexes": [self.h], "what": "notes", "value": "x"})
+        self.ask("details.seal")
+        self.assertEqual(self.steps(), before + 2)
+        self.ask("details.set", {"hexes": [self.h], "what": "attachment", "value": "", "merge": False})
+        self.assertEqual(self.on_engine(lambda e: e.doc.cells[tuple(self.h)].attachment), "")
+
+    def test_ticking_a_tag(self):
+        dungeon = self.on_engine(lambda e: next(t for t in e.doc.walk() if e.doc.tags[t].name == "dungeon"))
+        self.ask("details.tag", {"hexes": [self.h], "tag": dungeon})
+        self.assertIn(dungeon, self.on_engine(lambda e: e.doc.cells[tuple(self.h)].tags))
+        self.assertEqual(self.of([self.h])["tags"]["rows"][dungeon]["state"], "on")
+        self.ask("details.tag", {"hexes": [self.h], "tag": dungeon})
+        self.assertNotIn(dungeon, self.on_engine(lambda e: e.doc.cells[tuple(self.h)].tags))
+        items = self.ask("details.tag_menu", {"hexes": [self.h], "tag": dungeon})["items"]
+        self.assertEqual([i["label"] for i in items][:2], ["New top-level tag...",
+                                                          "New child tag under “dungeon”..."])
+
+    def test_the_big_hex_and_the_attachment(self):
+        before = self.steps()
+        self.ask("details.inherit", {"hexes": [self.h]})
+        self.assertEqual(self.steps(), before + 1)
+        self.assertEqual(self.ask("details.open", {"target": ""}), {"note": "There is no attachment to open."})
+        got = self.ask("details.open", {"target": "/no/such/file.pdf"})
+        self.assertEqual(got["tell"]["title"], "File not found")
+
+    def test_the_settings_it_keeps(self):
+        for key, value in (("details_sections", {"order": ["Tags", "Name"], "folded": ["Notes"]}),
+                           ("details_split", 0.4), ("details_more", True),
+                           ("screen_right_collapsed", True), ("right_width", 420)):
+            r = self.c.request("setting", {"key": key, "value": value})
+            self.assertTrue(r["ok"], (key, r))
+        self.assertFalse(self.c.request("setting", {"key": "details_split", "value": 3})["ok"])
+
+
 if __name__ == "__main__":
     unittest.main()

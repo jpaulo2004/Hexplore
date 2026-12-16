@@ -818,5 +818,162 @@ class Step1406IconsTest(ScreenCase):
         self.assertAlmostEqual(icons[-1][1], 0.2, delta=0.05)
 
 
+FIELDS_HELP = (
+    "A field is a labeled box that a tag adds to every hex carrying it, so you can fill in, "
+    "search and compare the same fact across hexes.\n\nExamples:\n* An \"Explored\" yes/no field on "
+    "every biome hex lets a rule mark unexplored hexes so the party's progress shows on the map.\n"
+    "* A \"Controlled by\" pick-from-a-list field holding your factions lets Find show every hex "
+    "the Cult of Kurtulmak holds.")
+LATER_1408 = {t: "Portals, Fields, Icons and Open in window come in 14.08" for t in (
+    "Open in window", "Open this hex in a window of its own", "PORTALS", "Portal...",
+    "Make a portal from this hex to another one", "Go", "Go to the hex at the portal's other end",
+    "Marker...", "The portal's mark on the map", "Remove", "Take the portal picked away",
+    "Default marker...", "The mark new portals get", "Fold the description to one line",
+    "A portal joins this hex to another, on this Level or another: stairs, a cave mouth, a magic gate.",
+    "Select a single hex to give it a portal.",
+    FIELDS_HELP, "FIELDS", "population", "1200", "population: type here", "+ Field for this hex",
+    "A new field for this hex, which can go on other hexes too",
+    "No fields yet. Tags with fields add them here. 3 more fields not shared by all selected hexes.",
+    "ICONS", "Edit icons...", "Open the hex's icons in the icon editor", "Up",
+    "Draw it higher (over the others)", "Down", "Draw it lower", "Delete",
+    "Delete the chosen icon from this hex",
+    "No icons. Use the Icon Tool (3), drag one from its strip, or Edit icons.",
+    "Select a single hex to edit its icons.")}
+# "settlement" is also the Fields section's heading for its fields (14.08): taken out of
+# both lists, the Tags checklist's row goes with it.
+LATER_1408["settlement"] = "the Fields section's heading (14.08); the Tags row goes with it"
+NOTES_SIDE = {t: "the notes' side, checked on its own" for t in (
+    "NOTES", "Line one Line two", "type here", "(mixed)")}
+NOTES_SIDE["Click to fold or unfold it; drag it up or down to move it"] = \
+    "the headers of the sections 14.08 brings and of the notes' side (the headers are checked on their own)"
+NAME_TIP = {
+    "A file or a web link that goes with this hex": "the Name box's tooltip was the attachment's",
+    "The hex's name": "the Name box's own tooltip"}
+
+
+@unittest.skipIf(CHROME is None, NO_CHROME)
+class Step1407DetailsTest(ScreenCase):
+    """14.07: the right panel and Hex details' Coordinates, Name, Tags and Notes."""
+
+    right_panel = True
+
+    def prepare(self, engine):
+        self.hs = inventory_map(engine.doc)
+
+    def setUp(self):
+        super().setUp()
+        self.h = list(self.hs[20])
+
+    def pick(self, hexes, anchor=True):
+        p = self.page
+        a = json.dumps(hexes[-1] if anchor else None)
+        p.eval(f"hexplore.link.request('select', {{how: 'set', hexes: {json.dumps(hexes)}, anchor: {a}}}).then(r => hexplore.select.load(r.value))")
+        p.wait(f"hexplore.details.data && hexplore.details.data.targets.length === {len(hexes)}")
+        p.settle()
+
+    def test_one_hex_words_as_today(self):
+        p = self.page
+        self.pick([self.h])
+        differs = dict(LATER_1408, **NOTES_SIDE, **NAME_TIP)
+        as_today(p, "hex-details-one-hex", ".hx-details", differs=differs)
+        heads = [w for w in new_words(p, ".hx-details-sections") if w.startswith("Click to fold")]
+        self.assertEqual(len(heads), 2 * 3)   # Coordinates, Name and Tags: on the header and its name
+        self.assertEqual(new_words(p, ".hx-details-notes"), [
+            "Click to fold or unfold it; drag it up or down to move it", "NOTES",
+            "Click to fold or unfold it; drag it up or down to move it", "Line one Line two", "type here"])
+
+    def test_several_hexes_words_as_today(self):
+        p = self.page
+        hexes = [list(self.hs[i]) for i in (18, 19, 20)]
+        self.pick(hexes, anchor=False)   # as the inventory's: no hex clicked last
+        differs = dict(LATER_1408, **NOTES_SIDE, **NAME_TIP)
+        as_today(p, "hex-details-several-hexes", ".hx-details", differs=differs)
+        self.assertEqual(p.eval("document.querySelector('.hx-details-notes-box').value"), "(mixed)")
+
+    def test_the_right_panel_words_as_today(self):
+        p = self.page
+        self.pick([self.h])
+        differs = dict(LATER_1408, **NOTES_SIDE, **NAME_TIP)
+        differs["Pop out: its own window, floating over the map or anywhere else; closing it puts it back here"] = \
+            "popping out: 14.11"
+        as_today(p, "right-panel", ".hx-side-right", differs=differs)
+
+    def test_typing_a_name_is_one_undo_step(self):
+        p = self.page
+        self.pick([self.h])
+        before = self.on_engine(lambda e: len(e.doc.history.undo_stack))
+        p.click_element(".hx-details-name")
+        p.key("End")
+        p.type_text(" Keep")
+        p.click_element(".hx-details-attachment")   # leaving the box seals the typing
+        p.settle()
+        self.assertEqual(self.on_engine(lambda e: e.doc.cells[tuple(self.h)].name),
+                         "Ironhold (Château du Nord) Keep")
+        self.assertEqual(self.on_engine(lambda e: len(e.doc.history.undo_stack)), before + 1)
+
+    def test_ticking_a_tag_and_the_buttons(self):
+        p = self.page
+        self.pick([self.h])
+        dungeon = self.on_engine(lambda e: next(t for t in e.doc.walk() if e.doc.tags[t].name == "dungeon"))
+        p.eval(f"(document.querySelector(\".hx-details .hx-tag-row[data-id='{dungeon}']\").click(), true)")
+        p.wait(f"hexplore.details.tagRows['{dungeon}'] && hexplore.details.tagRows['{dungeon}'].state === 'on'")
+        self.assertIn(dungeon, self.on_engine(lambda e: e.doc.cells[tuple(self.h)].tags))
+        self.assertFalse(p.eval("hexplore.details.checklist.buttons.child.disabled"))
+        # New... here offers to put the new tag on the hex.
+        p.eval("(hexplore.details.checklist.buttons.new.click(), true)")
+        p.wait("!!document.querySelector('.hx-tag-tick')")
+        self.assertEqual(p.eval("document.querySelector('.hx-tag-tick').textContent"), "Put it on this hex")
+
+    def test_more_and_the_sections_order_and_folds(self):
+        p = self.page
+        self.pick([self.h])
+        p.eval("(hexplore.details.moreButton.click(), true)")
+        p.wait("!hexplore.details.summary.classList.contains('hx-hidden')")
+        self.assertEqual(p.eval("hexplore.details.moreButton.textContent"), "Less")
+        self.assertTrue(p.eval("hexplore.settings.details_more"))
+        # Tags dragged above Name.
+        r = p.eval("(() => { const h = document.querySelector(\".hx-details-section[data-section='Tags'] .hx-details-head\").getBoundingClientRect(); const n = document.querySelector(\".hx-details-section[data-section='Name']\").getBoundingClientRect(); return [h.left + 30, h.top + h.height / 2, n.top + 5]; })()")
+        o = (0, 0)
+        p.move(r[0], r[1], origin=o)
+        p.press(r[0], r[1], origin=o)
+        for y in (r[1] - 8, r[2] + 20, r[2] + 4):
+            p.move(r[0], y, buttons=1, origin=o)
+        p.release_mouse(r[0], r[2] + 4, origin=o)
+        p.wait("(hexplore.settings.details_sections || {}).order && hexplore.settings.details_sections.order.indexOf('Tags') < hexplore.settings.details_sections.order.indexOf('Name')")
+        self.assertEqual(p.eval("[...document.querySelectorAll('.hx-details-box > .hx-details-section:not(.hx-hidden)')].map(e => e.dataset.section)"),
+                         ["Coordinates", "Tags", "Name"])
+        # A click folds it.
+        p.click_element(".hx-details-section[data-section='Name'] .hx-details-head")
+        p.wait("hexplore.settings.details_sections.folded.includes('Name')")
+        self.assertTrue(p.eval("document.querySelector(\".hx-details-section[data-section='Name'] .hx-details-body\").classList.contains('hx-hidden')"))
+
+    def test_the_right_panel_shows_folds_and_stashes(self):
+        p = self.page
+        self.pick([self.h])
+        self.assertTrue(p.eval("hexplore.frame.rightShown()"))
+        p.eval("(hexplore.frame.showRight(false), true)")
+        p.wait("hexplore.frame.right.collapsed")
+        self.assertTrue(p.eval("hexplore.settings.screen_right_collapsed"))
+        p.eval("(hexplore.frame.showRight(true), true)")
+        p.wait("!hexplore.frame.right.collapsed")
+        p.click_element(".hx-panel-head [data-tool='stash']")
+        p.wait("hexplore.frame.stash.isStashed('details')")
+        self.assertTrue(p.eval("hexplore.frame.right.el.classList.contains('hx-hidden')"))
+        self.assertFalse(p.eval("hexplore.frame.rightShown()"))
+        p.eval("(hexplore.frame.showRight(true), true)")   # View > Right Panel brings it back
+        p.wait("!hexplore.frame.stash.isStashed('details')")
+        self.assertFalse(p.eval("hexplore.frame.right.el.classList.contains('hx-hidden')"))
+
+    def test_wide_it_splits_in_two(self):
+        p = self.page
+        self.pick([self.h])
+        self.assertFalse(p.eval("hexplore.details.el.classList.contains('hx-split')"))
+        p.eval("(hexplore.frame.right.setWidth(640), true)")
+        p.wait("hexplore.details.el.classList.contains('hx-split')")
+        left = p.eval("hexplore.details.left.getBoundingClientRect().right")
+        notes = p.eval("hexplore.details.notesSide.getBoundingClientRect().left")
+        self.assertGreater(notes, left)
+
+
 if __name__ == "__main__":
     unittest.main()

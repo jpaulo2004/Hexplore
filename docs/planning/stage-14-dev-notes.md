@@ -188,6 +188,31 @@ only in some methods keeps the others in place). 189 tests:
   made there starts ticked, and the line "New tags are made in Hex details or the Tags
   section." is gone.
 
+## 14.07 Hex details, part 1: the right panel, Coordinates, Name, Tags and Notes
+
+- The right panel (frame.js): Stage 12's `SidePanel` at the right, under its "HEX DETAILS"
+  header with the stash button; View > Right Panel shows or hides it (showing it brings a
+  stashed Hex details back, as today); it folds to its strip and its width is dragged and
+  kept (`right_width`, shared with the old screen; its fold is the new screen's own,
+  `screen_right_collapsed`, open at first as today).
+- Hex details (`hexmap/screen/details.js`, `DetailsForm`; the engine's side
+  `hexmap/door_details.py`): `details.of` gives what it shows for its hexes (the screen
+  asks again when the selection, the map or the coordinate style changes, one request at a
+  time); `details.set` and `details.seal` make typing one undo step, sealed when the box is
+  left; `details.tag`, `details.tag_menu` and `details.override` are the checklist's
+  clicks and right-click menu; `details.inherit`, `details.browse` and `details.open` the
+  buttons. The order and folds ("details_sections"), the split ("details_split") and More
+  ("details_more") are the old screen's settings; the headers drag the sections up and
+  down (8.05), and every Hex details on screen follows them.
+- The word tests read a list (the tag tree) as one block, as Tk's Treeview was read
+  (`data-words="list"`), so the checklist's buttons beside it come after its rows, as
+  today.
+- Tests changed (14.07): the test bench (`ScreenCase.right_panel`) starts the tests
+  written before the right panel with it folded, as they measure the map without it;
+  `test_screen_stage12` Step1210FrameTest's View menu has **Right Panel**, and the map
+  reaches the folded right panel's strip, not the window's edge. Dragging a side panel
+  leaves the map its 240 px beside the other panel too (`frame.dragPanel`).
+
 ## Choices you might notice
 
 - **14.00:** the old screen is named "LEGACY Hexplore" in its window title.
@@ -219,3 +244,5 @@ only in some methods keeps the others in place). 189 tests:
 - **14.06:** **Stamp at the hex center** starts ticked each time the app starts, as today
   (it isn't kept). In Link icon to tag's menu, a palette with more icons than the window
   can show scrolls.
+- **14.07:** Hex details' Name box has its own tooltip, "The hex's name" (today's showed
+  the attachment's, "A file or a web link that goes with this hex").

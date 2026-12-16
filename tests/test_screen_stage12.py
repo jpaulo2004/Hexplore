@@ -1332,7 +1332,9 @@ class Step1210FrameTest(FrameCase):
         self.assertAlmostEqual(status[1] + status[3], self.size[1], delta=0.5)
         # The map fills what the frame leaves, right of the folded left panel's strip.
         self.assertGreater(mp[0], 0)
-        self.assertAlmostEqual(mp[0] + mp[2], self.size[0], delta=0.5)
+        # The right panel (14.07), folded here, keeps its strip at the window's edge.
+        strip = p.eval("document.querySelector('.hx-side-right').getBoundingClientRect().width")
+        self.assertAlmostEqual(mp[0] + mp[2], self.size[0] - strip, delta=0.5)
         self.assertAlmostEqual(mp[1] + mp[3], status[1] - 1, delta=0.5)
         self.assertEqual(p.eval("[hexplore.map.cssW, hexplore.map.cssH]"), [mp[2], mp[3]])
         # In the theme's colors.
@@ -1379,7 +1381,7 @@ class Step1210FrameTest(FrameCase):
             "Fit Grid to Window", "Zoom In", "Zoom Out", "-", "Coordinate Labels",
             "Axial Coordinates", "Cube Coordinates", "Offset Coordinates", "Hex Borders",
             "Elevation Shading", "Show Images on Other Scales", "Routes from Other Levels",
-            "Portals from Other Levels", "-", "Left Panel", "Hover Window",
+            "Portals from Other Levels", "-", "Left Panel", "Right Panel", "Hover Window",
             "Routes in the Hover Window", "Show Other Levels", "Reset Panel Layout", "-",
             "Auto-expand Canvas", "-", "Theme"])
         # Nothing greyed out for later: every item can be used.

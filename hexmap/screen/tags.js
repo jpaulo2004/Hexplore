@@ -774,6 +774,7 @@ export class TagTree {
       tree.appendChild(head);
     }
     const list = this.list = el("div", "hx-tag-list");
+    list.dataset.words = "list";   // the word tests read it as one list, as Tk's Treeview
     list.tabIndex = 0;
     list.style.maxHeight = `${(opts.rows || 10) * ROW_H + 2}px`;
     tree.appendChild(list);
@@ -919,13 +920,14 @@ export class TagTree {
 // A checklist with Hex details' six buttons beside it (details.DetailsForm's Tags): they
 // work on the chosen row, as in Hex details and the Tags section. opts: {rows, check,
 // onToggle(tid), hexes() (the hexes a new tag can go on), onMade(tid), onDeleted(tid),
-// tip(tid)}.
+// tip(tid), onMenu(tid, x, y) (right-click)}.
 export class TagChecklist {
   constructor(piece, opts = {}) {
     this.piece = piece;
     this.opts = opts;
     const box = this.el = el("div", "hx-tag-checklist");
     this.tree = new TagTree(piece, { rows: opts.rows || 7, check: opts.check, tip: opts.tip,
+      onMenu: opts.onMenu,
       onToggle: (tid) => { this.refreshButtons(); if (opts.onToggle) opts.onToggle(tid); },
       onChoose: () => this.refreshButtons() });
     const side = el("div", "hx-tag-buttons");
@@ -1146,6 +1148,7 @@ export class PrioritySection {
     this.chosen = null;
     this.about = new Description(frame, "priority.about");
     this.list = el("div", "hx-tag-list hx-priority-list");
+    this.list.dataset.words = "list";
     this.list.style.maxHeight = `${6 * ROW_H + 2}px`;
     this.list.addEventListener("click", (e) => {
       const row = e.target.closest(".hx-tag-row");

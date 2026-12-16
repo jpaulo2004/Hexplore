@@ -33,6 +33,7 @@ import { LayersSection, ScalesSection } from "./layers.js";
 import { ViewSection, GridSection } from "./viewgrid.js";
 import { TagPiece, TagsSection, PrioritySection } from "./tags.js";
 import { IconsSection } from "./iconsection.js";
+import { DetailsForm } from "./details.js";
 import { iconsLoading } from "./uiicons.js";
 import { HOVER_OUTLINE } from "./colors.js";
 
@@ -107,6 +108,7 @@ const select = new SelectTool({
     statusRight();
     hover.refresh();   // the distance from the selected hex
     if (select.overlays.range) refreshRange();
+    refreshDetails();   // Hex details follows the selection (14.07)
   },
 });
 // The marks, bottom first: the selection, the line from it, the hover outline, the box.
@@ -260,6 +262,7 @@ const range = { radius: 2, movement: false };
     range.radius = Number.isFinite(v) ? Math.max(1, Math.min(30, v)) : range.radius;
     reach.value = String(range.radius);
     refreshRange();
+    refreshDetails();   // Hex details' "in range" line
   });
   frame.tips.add(reach, "How far Range reaches");
   row.append(legendHex("#a78bfa"), box.el, reach);
@@ -295,6 +298,26 @@ function refreshRange(force = false) {
     }
   }).catch(() => {});
 }
+// Hex details (14.07): the right panel's follows the selection; every Hex details on
+// screen shares one order of sections and one set of folds.
+const detailsForms = new Set();
+const detailsCtx = { frame, ask: (op, args) => ask(op, args), tagPiece, settings: () => settings,
+  view: () => ({ style: map.coordMode, radius: range.radius }),
+  selection: () => ({ hexes: [...select.sel.hexes.values()], anchor: select.sel.anchor }),
+  note: (t) => note(t), forms: detailsForms };
+const details = new DetailsForm(detailsCtx);
+frame.right.body.appendChild(details.el);
+frame.stash.add("details", "Hex details", "details", () => frame.placeRight(), () => frame.placeRight());
+function refreshDetails() {
+  for (const f of detailsForms) f.refresh();
+}
+map.on("view", () => {   // the coordinate style names the hex
+  if (detailsCtx.lastStyle !== map.coordMode) {
+    detailsCtx.lastStyle = map.coordMode;
+    refreshDetails();
+  }
+});
+
 // The left panel's sections, for their folds and stashes.
 const sections = () => [overlays, layersSection.section, scalesSection.section,
   viewSection.section, gridSection.section, iconsSection.section, tagsSection.section,
@@ -377,7 +400,15 @@ map.on("view", statusRight);
 function settingsChanged(old) {
   const s = settings;
   const differ = (k) => JSON.stringify(old[k]) !== JSON.stringify(s[k]);
-  if (["left_width", "screen_left_collapsed", "stashed"].some(differ)) frame.applyPanels();
+  if (["left_width", "screen_left_collapsed", "stashed", "right_width", "screen_right_collapsed"].some(differ)) {
+    frame.applyPanels();
+  }
+  if (["details_sections", "details_split", "details_more"].some(differ)) {
+    for (const f of detailsForms) {
+      f.applyLayout();
+      f.render();
+    }
+  }
   if (differ("section_order")) frame.orderSections();
   if (["hover_docked", "hover_folds", "hover_position", "collapsed_sections", "stashed"].some(differ)) {
     hover.place();
@@ -444,6 +475,7 @@ link.on("snapshot", (m) => {
   statusRight();
   loadPanels(m.panels);
   tagPiece.load(m.tags);
+  refreshDetails();
   tellPieces(m, "snapshot");
 });
 link.on("change", (m) => {
@@ -497,6 +529,7 @@ link.on("change", (m) => {
   if (m.looks || m.map) hover.refresh();   // the hex hovered may say something else now
   loadPanels(m.panels);
   if (m.tags) tagPiece.load(m.tags);
+  refreshDetails();   // what the hexes have may have changed
   if (select.overlays.range && (m.looks || m.map)) refreshRange(true);   // costs may have changed
   tellPieces(m, "change");
 });
@@ -707,6 +740,7 @@ frame.menubar.add("View", [
     run: run("view.other_portals") },
   { sep: true },
   { label: "Left Panel", check: () => !frame.left.collapsed, run: () => frame.showLeft(frame.left.collapsed) },
+  { label: "Right Panel", check: () => frame.rightShown(), run: () => frame.showRight(!frame.rightShown()) },
   { label: "Hover Window", cid: "view.hover", check: () => !hover.stashed(), run: run("view.hover") },
   { label: "Routes in the Hover Window", items: ROUTE_KINDS.map(([kind, label]) => ({
     label, cid: `view.hover_${kind}`, check: () => !!settings[`hover_${kind}`], run: run(`view.hover_${kind}`) })) },
@@ -782,7 +816,7 @@ window.hexplore = {
   link, guard, keys, commands, appWindow, messageBox, map, icons, routes, images, frame, hover,
   select, overlays, swatches, iconTool, moveTool, routeTool, eraseTool, portalTool, card, freeze,
   mods, pieces, layersSection, scalesSection, viewSection, gridSection, tagPiece, tagsSection,
-  prioritySection, iconsSection,
+  prioritySection, iconsSection, details, detailsForms,
   newMap, openMap, saveMap, quit, clearPaint,
   get mapInfo() { return mapInfo; },
   get lastNote() { return lastNote; },

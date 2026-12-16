@@ -568,6 +568,10 @@ class ScreenCase(unittest.TestCase):
 
     size = (1366, 768)
     map_path = None
+    # The right panel (14.07) is open at first, as today; the tests written before it
+    # (Stages 12 and 13, and 14.00 to 14.06) measure the map without it, so they start
+    # with it folded. Hex details' tests open it.
+    right_panel = False
 
     @classmethod
     def setUpClass(cls):
@@ -585,6 +589,8 @@ class ScreenCase(unittest.TestCase):
         os.environ["HEXMAP_USER_DATA"] = os.path.join(self.tmp, "user_data")
         self.prepare_user_data(os.environ["HEXMAP_USER_DATA"])
         self.engine = Engine(path=self.map_path).start()
+        if not self.right_panel:
+            self.engine.call(lambda e: e.settings.set("screen_right_collapsed", True))
         self.engine.call(self.prepare)
         self.door = Door(self.engine).start()
         self.page = None

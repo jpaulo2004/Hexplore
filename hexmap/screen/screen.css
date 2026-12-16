@@ -422,3 +422,34 @@ body.hx-dragging-icon, body.hx-dragging-icon * { cursor: cell !important; }
 /* A long submenu (an icon palette's icons) scrolls inside the window. */
 .hx-menu { max-height: 100vh; overflow-y: auto; box-sizing: border-box; }
 .hx-link-dialog { max-height: calc(100vh - 24px); overflow-y: auto; box-sizing: border-box; }
+
+/* The right panel and Hex details (14.07). */
+.hx-panel-head { display: flex; align-items: center; gap: 4px; padding: 12px 14px 6px; }
+.hx-panel-title { flex: 1; font-size: 12px; font-weight: 700; letter-spacing: 0.04em; }
+.hx-side-right .hx-side-body { overflow: hidden; display: flex; flex-direction: column; padding: 0 6px 8px 14px; }
+.hx-details { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+.hx-details-sections { flex: 1; min-height: 0; overflow-y: auto; padding-right: 6px; }
+.hx-details.hx-split { flex-direction: row; }
+.hx-details.hx-split .hx-details-sections { flex: none; }
+.hx-details-box { position: relative; }
+.hx-details-divider { flex: none; width: 5px; margin-right: 6px; cursor: ew-resize;
+  border-left: 1px solid var(--hx-borders); }
+.hx-details-notes { flex: none; display: flex; flex-direction: column; padding-right: 6px; }
+.hx-details.hx-split .hx-details-notes { flex: 1; min-width: 0; min-height: 0; }
+.hx-details-notes .hx-details-section { display: flex; flex-direction: column; flex: 1; min-height: 0; }
+.hx-details-notes .hx-details-body:not(.hx-hidden) { flex: 1; display: flex; min-height: 0; }
+.hx-details-notes-box { flex: 1; width: 100%; box-sizing: border-box; resize: none; font: inherit;
+  min-height: 96px; }
+.hx-details-head { cursor: pointer; user-select: none; }
+.hx-details-readout-row { display: flex; align-items: flex-start; gap: 6px; background: var(--hx-fields);
+  padding: 5px 6px; }
+.hx-details-readout { flex: 1; min-width: 0; white-space: pre-line; }
+.hx-details-summary { white-space: pre; font-family: ui-monospace, Consolas, monospace; font-size: 12px;
+  color: var(--hx-muted); background: var(--hx-fields); padding: 0 6px 5px; overflow-x: auto; }
+.hx-details-name, .hx-details-attachment { width: 100%; box-sizing: border-box; }
+.hx-details-sub { font-weight: 600; margin: 10px 0 3px; }
+.hx-details-warning:empty { display: none; }
+.hx-entry.hx-mixed, .hx-entry.hx-hinting { color: var(--hx-muted); }
+.hx-entry.hx-hinting { font-style: italic; }
+.hx-details-inherit { margin-top: 4px; }
+.hx-details-placeholder { margin-top: 10px; }
