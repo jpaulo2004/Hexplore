@@ -791,5 +791,98 @@ class Step1408DetailsTest(EngineCase, unittest.TestCase):
         self.assertEqual(self.on_engine(lambda e: e.doc.sheet.level), caves)
 
 
+class Step1409ModesTest(EngineCase, unittest.TestCase):
+    """14.09: the modes, what each allows, the mode remembered, and Showcase's card."""
+
+    def setUp(self):
+        super().setUp()
+        self.hs = self.on_engine(lambda e: inventory_map(e.doc))
+        self.h = list(self.hs[20])
+        self.c = self.screen(hello=False)
+        self.snap = self.c.hello()
+
+    def ask(self, op, args=None):
+        r = self.c.request(op, args or {})
+        self.assertTrue(r["ok"], (op, r))
+        return r.get("value")
+
+    def mode(self):
+        return self.on_engine(lambda e: e.screens[self.c.screen].mode)
+
+    def test_the_modes_and_what_each_allows(self):
+        self.assertEqual(self.snap["mode"], "paint")
+        self.assertEqual(self.ask("mode.set", {"mode": "annotate"}), {"mode": "annotate"})
+        self.assertEqual(self.mode(), "annotate")
+        r = self.c.request("layers.add", {"below": True, "name": "Mines"})
+        self.assertFalse(r["ok"])
+        self.assertEqual(r["error"], "Changing the Levels, Scales or image layers is only available "
+                                     "in Paint mode (F1).")
+        self.assertTrue(self.c.request("details.set", {"hexes": [self.h], "what": "name",
+                                                       "value": "Keep"})["ok"])
+        got = self.ask("mode.set", {"mode": "showcase"})
+        self.assertEqual(got["note"], "Showcase: Esc leaves, Tab goes to the next mode, Ctrl+F finds.")
+        r = self.c.request("details.set", {"hexes": [self.h], "what": "name", "value": "x"})
+        self.assertEqual((r["ok"], r["error"]), (False, "Showcase is view-only. Press Esc to leave it."))
+        # Esc leaves Showcase for the mode it came from.
+        self.assertEqual(self.ask("mode.leave_showcase"), {"mode": "annotate"})
+        self.assertIsNone(self.ask("mode.leave_showcase"))
+        self.assertFalse(self.c.request("mode.set", {"mode": "nowhere"})["ok"])
+
+    def test_what_each_mode_holds_back(self):
+        self.assertEqual(self.snap["modeRules"], {
+            "paintOnly": ["view.labels", "edit.clear_paint"],
+            "showcaseOff": ["edit.redo", "edit.undo", "file.export", "file.new", "file.open",
+                            "file.save", "file.save_as"]})
+        self.assertIsNone(self.ask("mode.refused", {"cid": "view.labels"}))
+        self.ask("mode.set", {"mode": "annotate"})
+        self.assertEqual(self.ask("mode.refused", {"cid": "view.labels"}),
+                         {"note": "Coordinate labels are hidden in Annotate and Showcase."})
+        self.assertEqual(self.ask("mode.refused", {"cid": "edit.clear_paint"}),
+                         {"note": "Clearing all paint is only available in Paint mode (F1)."})
+        self.assertIsNone(self.ask("mode.refused", {"cid": "file.save"}))
+        self.assertIsNone(self.ask("mode.refused", {"cid": "tool.erase"}))
+        self.ask("mode.set", {"mode": "showcase"})
+        self.assertEqual(self.ask("mode.refused", {"cid": "file.save"}),
+                         {"note": "File commands are back when you leave Showcase (Esc)."})
+        self.assertEqual(self.ask("mode.refused", {"cid": "tool.erase"}),
+                         {"note": "Showcase is view-only. Press Esc to leave it."})
+        self.assertEqual(self.ask("mode.refused", {"cid": "edit.undo"}),
+                         {"note": "Showcase is view-only. Press Esc to leave it."})
+        self.assertIsNone(self.ask("mode.refused", {"cid": "tool.select"}))
+        self.assertIsNone(self.ask("mode.refused", {"cid": "find.focus"}))
+        # The engine refuses an undo in Showcase too.
+        r = self.c.request("undo")
+        self.assertEqual((r["ok"], r["error"]), (False, "Showcase is view-only. Press Esc to leave it."))
+
+    def test_the_mode_is_remembered_but_not_showcase(self):
+        self.ask("mode.set", {"mode": "annotate"})
+        self.assertEqual(self.on_engine(lambda e: e.settings.get("mode")), "annotate")
+        self.ask("mode.set", {"mode": "showcase"})
+        self.assertEqual(self.on_engine(lambda e: e.settings.get("mode")), "annotate")
+        from hexmap import door_modes
+        self.assertEqual(self.on_engine(door_modes.start_mode), "annotate")
+        self.on_engine(lambda e: e.settings.set("mode", "showcase"))
+        self.assertEqual(self.on_engine(door_modes.start_mode), "paint")
+
+    def test_the_change_says_the_mode(self):
+        self.c.request("mode.set", {"mode": "annotate"})
+        got = [m for m in self.c.numbered if "mode" in m] or [
+            self.c.pump(lambda m: m.get("t") == "change" and "mode" in m)]
+        self.assertEqual(got[-1]["mode"], "annotate")
+
+    def test_showcases_card_as_today(self):
+        today = json.loads(read("docs", "planning", "legacy-inventory", "showcase-card.json"))["words"]
+        words = [w["text"] for w in today]
+        card = self.ask("card.hex", {"h": self.h, "count": 1})
+        self.assertEqual(card["title"], words[3])
+        self.assertEqual(card["coords"], words[4])
+        self.assertEqual([t["path"] for t in card["tags"]], [words[5]])
+        self.assertEqual(card["lines"], [words[6]])
+        self.assertEqual(card["attachment"], words[7])
+        self.assertEqual(card["notes"], words[11])
+        self.assertEqual(self.ask("card.hex", {"h": self.h, "count": 3})["note"],
+                         "3 hexes selected. This is the last one clicked.")
+
+
 if __name__ == "__main__":
     unittest.main()

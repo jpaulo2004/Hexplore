@@ -43,8 +43,8 @@ from .modes import PAINT, allows, blocked_message
 from .photos import AIR, VOID
 from .sheets import sheet_key
 from .visibility import THE_DM, sight_for
-from . import (door_details, door_find, door_icons, door_images, door_layers, door_tags,
-               door_tools)
+from . import (door_details, door_find, door_icons, door_images, door_layers, door_modes,
+               door_tags, door_tools)
 
 LOG_KEEP = 2000            # numbered messages kept per screen for catching up
 CLOSE_WAIT = 0.8           # seconds after a page's goodbye before its window counts as closed
@@ -62,7 +62,10 @@ SHADING_SETTINGS = ("elevation_shading", "shadow_light", "shadow_width", "tree_s
 # panels' places, the stashed panels and the left panel's sections' order (shared).
 FRAME_SETTINGS = ("left_width", "screen_left_collapsed", "floating", "stashed", "section_order",
                   "folded_descriptions", "right_width", "screen_right_collapsed",
-                  "details_sections", "details_split", "details_more")
+                  "details_sections", "details_split", "details_more",
+                  # The modes (14.09, 14.10), shared with the old screen: Annotate's Hex
+                  # details shown or not, and Annotate's toolbar's place, fold and width.
+                  "annotate_details", "annotate_toolbar")
 # The hover window's (12.14), shared with the old screen: shown or not, where it floats,
 # docked or not, its folded folds, the kinds of route its Routes fold lists, and the
 # left panel's folded sections (the docked window folds as one).
@@ -331,6 +334,8 @@ class Engine:
         if screen is None:
             screen = Screen(uuid.uuid4().hex[:12], THE_DM)
             screen.sheet = self.doc.sheet.key
+            if self.files is not None:   # the mode last worked in (14.09)
+                screen.mode = door_modes.start_mode(self)
             self.screens[screen.id] = screen
         elif screen.conn is not None and screen.conn is not conn:
             old = screen.conn
@@ -617,6 +622,7 @@ class Engine:
         door_tools.update_parts(self, screen, changes, msg, "theme" in msg)
         door_layers.update_parts(self, screen, msg)
         door_tags.update_parts(self, screen, msg)
+        door_modes.update_parts(self, screen, msg)
         new_icons = screen.icons.take_new()
         if new_icons:
             msg["icons"] = new_icons
@@ -1003,6 +1009,7 @@ class Engine:
         door_tools.snapshot_parts(self, screen, msg)
         door_layers.snapshot_parts(self, screen, msg)
         door_tags.snapshot_parts(self, screen, msg)
+        door_modes.snapshot_parts(self, screen, msg)
         screen.sent_hints = msg["hints"]
         msg["icons"].update(screen.icons.take_new())   # the chips' icons too
         screen.fit_to = screen.land = None   # one-shot: this snapshot carries them
@@ -1425,6 +1432,12 @@ SETTING_CHECKS = {
     "details_split": lambda v: isinstance(v, (int, float)) and not isinstance(v, bool)
     and 0.0 <= v <= 1.0,
     "details_more": lambda v: isinstance(v, bool),
+    "annotate_details": lambda v: isinstance(v, bool),
+    "annotate_toolbar": lambda v: v is None or (
+        isinstance(v, dict) and set(v) <= {"x", "y", "collapsed", "width"}
+        and all(isinstance(v.get(k, 0), (int, float)) and not isinstance(v.get(k, 0), bool)
+                for k in ("x", "y"))
+        and isinstance(v.get("collapsed", False), bool) and _is_width(v.get("width"))),
     "floating": lambda v: isinstance(v, dict) and len(v) < 200 and all(
         isinstance(k, str) and len(k) < 100 and _is_spot(d) for k, d in v.items()),
     "stashed": lambda v: isinstance(v, list) and len(v) < 200 and all(
@@ -1655,6 +1668,7 @@ OPS = {
     **door_tags.OPS,     # Tags, Tag priority and the tag windows (14.05)
     **door_icons.OPS,    # the Icons section's Link icon to tag (14.06)
     **door_details.OPS,  # Hex details (14.07)
+    **door_modes.OPS,    # the modes and Showcase's card (14.09)
     # Gemini's pieces (Stage 14b): Find, and image layers' handles and crop mode.
     **door_find.OPS,
     **door_images.OPS,

@@ -607,7 +607,7 @@ export class MapView {
       // A new zoom: the old tiles are kept to show scaled until the new ones are drawn.
       this.oldTiles = t && !this.dirtyAll ? t : null;
       this.tiles = { size: this.size, dpr: this.dpr, pointy: this.pointy, map: new Map(),
-        labelPx: this.showLabels ? this.labelPx() : 0 };
+        labelPx: this.showLabels && this.mode === "paint" ? this.labelPx() : 0 };   // Paint's (14.09)
       this.dirtyAll = false;
       this.dirtyRects = [];
       this.stats.worlds += 1;
@@ -1141,6 +1141,14 @@ export class MapView {
       ctx.fillText(this.labelText(q, r), x, y);
     }
     ctx.restore();
+  }
+
+  // The mode (14.09): its own hex borders (9.16); the labels show in Paint only, as today.
+  setMode(mode) {
+    if (mode === this.mode) return;
+    this.mode = mode;
+    this.applySettings(this.settings);
+    this.invalidateAll();
   }
 
   setLabels(on) {

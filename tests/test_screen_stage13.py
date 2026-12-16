@@ -509,6 +509,11 @@ class Step1304RouteToolTest(ToolCase):
         p.wait(f"hexplore.routeTool.strip.kind === '{other}'")
         self.assertEqual(p.eval(f"document.querySelector('{row} .hx-radio[data-kind={other}]').getAttribute('aria-checked')"), "true")
         second = pal.styles[1].id
+        # In view in the strip: the mode switch at the toolbar's left (14.09) leaves it less
+        # room at 1,366 px.
+        p.eval(f"document.querySelector('{row} .hx-route-chip[data-style={second}]')"
+               ".scrollIntoView({block: 'nearest', inline: 'nearest'})")
+        p.settle()
         p.click_element(f"{row} .hx-route-chip[data-style={second}]")
         p.wait(f"!!document.querySelector('{row} .hx-route-chip.hx-chosen[data-style={second}]')")
         # The picker lists every route palette.
@@ -999,6 +1004,10 @@ class Step1307PreviewCardTest(ToolCase):
         return f".hx-chip[data-swatch={sid}]"
 
     def rest_on(self, sel):
+        # In view in the strip (the mode switch, 14.09, leaves it less room).
+        self.page.eval(f"document.querySelector({json.dumps(sel)}).scrollIntoView("
+                       "{block: 'nearest', inline: 'nearest'})")
+        self.page.settle()
         x, y, w, h = self.rect(sel)
         self.page.move(x + w / 2, y + h / 2, origin=(0, 0))
         return x, y, w, h

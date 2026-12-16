@@ -140,7 +140,8 @@ button:hover > .hx-icon.hx-two .hx-s1 { display: none; }
 /* The stash buttons. */
 .hx-stash-row { display: grid; grid-auto-columns: max-content; gap: 4px; padding: 10px 14px 0 14px; }
 .hx-stash-column { display: flex; flex-direction: column; gap: 6px; margin-top: 6px; }
-.hx-stash-button { display: flex; padding: 0; border: 0; background: none; cursor: default; }
+.hx-stash-button { display: flex; padding: 0; border: 0; background: none; cursor: default;
+  width: 24px; height: 24px; }   /* its size before its icon has loaded too */
 .hx-symbol { display: flex; padding: 0; border: 0; background: none; cursor: default; }
 
 /* Floating panels. */
@@ -484,3 +485,33 @@ body.hx-dragging-icon, body.hx-dragging-icon * { cursor: cell !important; }
 .hx-details-window .hx-float-body { display: flex; flex-direction: column; padding: 10px 14px; box-sizing: border-box; }
 .hx-details-window .hx-details { flex: 1; min-height: 0; }
 .hx-details-foot { flex: none; display: flex; justify-content: flex-end; padding-top: 10px; }
+
+/* The modes (14.09): Annotate and Showcase give the window to the map. */
+.hx-modes { display: flex; gap: 0; }
+/* The switch: joined buttons, as Tk's Mode.Toolbutton (padding 5 on every side). */
+.hx-mode-button { border-radius: 0; padding: 5px; }
+.hx-mode-button.hx-selected { background: var(--hx-accent); color: var(--hx-on-accent);
+  border-color: var(--hx-accent); }
+.hx-mode-button.hx-selected:hover { background: var(--hx-accent-hover); }
+.hx-frame.hx-mode-annotate > .hx-toolbar, .hx-frame.hx-mode-showcase > .hx-toolbar,
+.hx-frame.hx-mode-annotate > .hx-rule, .hx-frame.hx-mode-showcase > .hx-rule,
+.hx-frame.hx-mode-annotate > .hx-status, .hx-frame.hx-mode-showcase > .hx-status,
+.hx-frame.hx-mode-annotate .hx-side, .hx-frame.hx-mode-showcase .hx-side,
+.hx-frame.hx-mode-annotate .hx-divider, .hx-frame.hx-mode-showcase .hx-divider { display: none !important; }
+.hx-frame.hx-mode-showcase > .hx-menubar { display: none; }
+.hx-toast { position: absolute; left: 50%; bottom: 26px; transform: translateX(-50%); z-index: 900;
+  background: var(--hx-buttons); color: var(--hx-text); border: 1px solid var(--hx-borders);
+  padding: 8px 16px; max-width: 720px; text-align: center; pointer-events: none; }
+.hx-showcase-card { padding: 8px 12px 12px 14px; max-height: calc(100vh - 160px); overflow-y: auto; }
+.hx-sc-title { font-size: 17px; font-weight: 600; }
+.hx-sc-title.hx-sc-muted { color: var(--hx-muted); font-style: italic; }
+.hx-sc-gap { margin-top: 8px; }
+.hx-sc-route { display: flex; align-items: center; gap: 6px; }
+.hx-sc-tag { display: flex; align-items: center; gap: 6px; }
+.hx-sc-badge { color: var(--hx-accent); border: 1px solid var(--hx-accent); font-size: 11px; padding: 0 4px; }
+.hx-sc-lines { white-space: pre-line; margin-top: 8px; }
+.hx-sc-attach { display: flex; align-items: center; gap: 8px; justify-content: space-between; margin-top: 8px; }
+.hx-sc-notes { width: 100%; box-sizing: border-box; resize: none; font: inherit; }
+.hx-annotate-details .hx-float-body { display: flex; flex-direction: column; padding: 8px 6px 12px 14px; box-sizing: border-box; }
+.hx-annotate-details .hx-details { flex: 1; min-height: 0; }
+.hx-stash-tray .hx-float-body { display: flex; gap: 6px; padding: 4px 6px; }

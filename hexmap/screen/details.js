@@ -1282,8 +1282,8 @@ export class DetailsWindow {
   size() {
     const host = this.ctx.frame.mapHost;   // over the map, inside it
     const w = Math.min(860, host.clientWidth - 40), h = Math.min(760, host.clientHeight - 90);
-    this.floater.body.style.width = `${Math.max(320, w)}px`;
-    this.floater.body.style.height = `${Math.max(240, h)}px`;
+    this.floater.body.style.width = `${Math.max(640, w)}px`;   // at least 640 x 480, as today
+    this.floater.body.style.height = `${Math.max(480, h)}px`;
   }
 
   setTitle(text) {

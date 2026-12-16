@@ -116,7 +116,8 @@ export class Divider {
 export class Stash {
   constructor(frame) {
     this.frame = frame;
-    this.items = new Map();   // key -> {key, name, symbol, hide, show}
+    this.items = new Map();   // key -> {key, name, symbol, hide, show, modes}
+    this.tray = null;         // the Stashed tray over the map (Annotate, Showcase: 14.09)
     this.row = document.createElement("div");
     this.row.className = "hx-stash-row";
     this.column = document.createElement("div");
@@ -130,8 +131,9 @@ export class Stash {
     return Array.isArray(saved) ? saved.filter((k) => typeof k === "string") : [];
   }
 
-  add(key, name, symbol, hide, show) {
-    this.items.set(key, { key, name, symbol, hide, show });
+  // `modes`: the modes the panel belongs to (null: every one); its button shows in those.
+  add(key, name, symbol, hide, show, modes = null) {
+    this.items.set(key, { key, name, symbol, hide, show, modes });
   }
 
   isStashed(key) {
@@ -148,7 +150,9 @@ export class Stash {
     item.hide();
     this.refresh(list);
     if (!quiet) {
-      this.frame.flash(`${item.name} is stashed. Its button at the top of the left panel brings it back.`);
+      const where = (this.frame.mode || "paint") === "paint" ? "at the top of the left panel"
+        : "in the Stashed tray over the map";
+      this.frame.flash(`${item.name} is stashed. Its button ${where} brings it back.`);
     }
   }
 
@@ -166,12 +170,31 @@ export class Stash {
     this.frame.setSetting("stashed", list);
   }
 
-  // Put the buttons where the left panel shows them.
+  // Put the buttons where the mode and the left panel show them: in Paint at the top of
+  // the left panel (down its strip while it is folded), elsewhere in the Stashed tray
+  // floating over the map, shown while one of that mode's panels is stashed.
   refresh(list = this.stashed()) {
-    const keys = list.filter((k) => this.items.has(k));
-    const holder = this.frame.left.collapsed ? this.column : this.row;
+    const mode = this.frame.mode || "paint";
+    const keys = list.filter((k) => this.items.has(k)
+      && (!this.items.get(k).modes || this.items.get(k).modes.includes(mode)));
+    const tray = mode !== "paint" && this.frame.stashTray ? this.frame.stashTray() : null;
+    const holder = tray ? tray.body : this.frame.left.collapsed ? this.column : this.row;
+    // The same buttons in the same place are kept: a button made again between the press
+    // and the release of a click (the engine's echo of "stashed" arriving) loses the click.
+    const sig = keys.join("\n");
+    if (this.shownIn === holder && this.shownKeys === sig && holder.childElementCount === keys.length) {
+      this.showHolders(keys, holder, tray);
+      return;
+    }
+    this.shownIn = holder;
+    this.shownKeys = sig;
     this.row.replaceChildren();
     this.column.replaceChildren();
+    if (this.trayBody && this.trayBody !== holder) this.trayBody.replaceChildren();
+    if (tray) {
+      this.trayBody = tray.body;
+      tray.body.replaceChildren();
+    }
     keys.forEach((key, i) => {
       const item = this.items.get(key);
       const b = document.createElement("button");
@@ -188,8 +211,17 @@ export class Stash {
       }
       holder.appendChild(b);
     });
+    this.showHolders(keys, holder, tray);
+  }
+
+  showHolders(keys, holder, tray) {
     this.row.classList.toggle("hx-hidden", !(keys.length && holder === this.row));
     this.column.classList.toggle("hx-hidden", !(keys.length && holder === this.column));
+    if (this.frame.stashTray) {
+      const t = this.frame.stashTray();
+      if (tray && keys.length) t.show();
+      else t.hide();
+    }
   }
 }
 
@@ -230,7 +262,7 @@ export class Section {
     this.body.className = "hx-section-body";
     el.append(head, this.body);
     frame.left.body.appendChild(el);
-    frame.stash.add(this.key, title, symbol, () => this.place(), () => this.place());
+    frame.stash.add(this.key, title, symbol, () => this.place(), () => this.place(), ["paint"]);
   }
 
   folded() {

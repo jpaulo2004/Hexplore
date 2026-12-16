@@ -34,6 +34,9 @@ export class Perf {
       // 14.03: the working Level switched from the Layers list (perf12.py gives the map
       // 20 Levels before this row): from the click to the other Level's map drawn.
       levels: () => this.levelSwitch(),
+      // 14.09: Paint, Annotate and Showcase in turn, from the request to the map drawn in
+      // the mode (its hex borders, labels and panels).
+      modes: () => this.modeSwitch(),
     };
   }
 
@@ -58,6 +61,20 @@ export class Perf {
       for (let k = 0; k < 4000 && sec.data.work !== row.id; k++) {
         await new Promise((r) => setTimeout(r, 0));
       }
+      await h.settle();
+      out.push(performance.now() - t);
+    }
+    return { list: out };
+  }
+
+  async modeSwitch() {
+    const h = this.screen;
+    const out = [];
+    const order = ["annotate", "showcase", "paint"];
+    for (let i = 0; i < 9; i++) {
+      const mode = order[i % order.length];
+      const t = performance.now();
+      await h.modes.set(mode);
       await h.settle();
       out.push(performance.now() - t);
     }

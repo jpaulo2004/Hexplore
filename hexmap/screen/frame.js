@@ -18,6 +18,8 @@ const MULTI = IS_MAC ? "Cmd" : "Ctrl";
 
 // The tools built so far, in the old screen's order (map_view.TOOLS, TOOL_NAMES): Stage
 // 12's Select and the Swatch Tool, then Stage 13's.
+// The modes, in the order Tab goes through them (modes.ORDER, LABELS).
+export const MODES = [["paint", "Paint"], ["annotate", "Annotate"], ["showcase", "Showcase"]];
 export const TOOLS = [["select", "Select"], ["paint", "Swatches"], ["stamp", "Icons"],
   ["move", "Move"], ["erase", "Erase"], ["path", "Routes"], ["link", "Portals"]];
 export const TOOL_NAMES = { select: "Select", paint: "Swatch Tool", stamp: "Icon Tool",
@@ -100,6 +102,20 @@ export class Frame {
     host.appendChild(bar);
     host.appendChild(el("div", "hx-rule"));
     const tips = this.tips;
+    // The modes (14.09): Paint | Annotate | Showcase (mode_widgets.ModeSwitch), then a line.
+    const modes = el("div", "hx-modes");
+    this.modeButtons = {};
+    for (const [key, label] of MODES) {
+      const b = button(label, "hx-button hx-mode-button");
+      b.dataset.mode = key;
+      b.setAttribute("role", "radio");
+      b.addEventListener("click", () => this.onMode && this.onMode(key));
+      tips.add(b, tips.tip(`mode.${key}`, `${label} mode`));
+      modes.appendChild(b);
+      this.modeButtons[key] = b;
+    }
+    bar.appendChild(modes);
+    bar.appendChild(el("div", "hx-bar-sep"));
     // The tools.
     const tools = el("div", "hx-tools");
     this.toolButtons = {};
@@ -262,6 +278,50 @@ export class Frame {
     this.buildCrumbs();
   }
 
+  // The Stashed tray over the map (stash.Stash's tray), made when first needed.
+  stashTray() {
+    if (!this.tray) {
+      this.tray = new Floater(this, "stash", "Stashed", { sideGrip: true, onStash: false,
+        place: new Spot(12, 96, "left", "top") });
+      this.tray.el.classList.add("hx-stash-tray");
+    }
+    return this.tray;
+  }
+
+  // ------------------------------------------------------------ the modes (14.09)
+  // Paint shows the toolbar, the side panels and the status bar; Annotate and Showcase
+  // give the window to the map (app._apply_layout), Showcase without the menu bar.
+  // Hiding them leaves their own state alone, so Paint gets them back as they were.
+  setMode(mode) {
+    this.mode = mode;
+    const host = this.toolbar.parentElement;
+    for (const [key] of MODES) host.classList.toggle(`hx-mode-${key}`, key === mode);
+    for (const [key, b] of Object.entries(this.modeButtons)) {
+      b.classList.toggle("hx-selected", key === mode);
+      b.setAttribute("aria-checked", key === mode ? "true" : "false");
+    }
+    if (this.levelFloat) this.refreshLevels();
+    this.refreshCrumbs();
+    this.stash.refresh();
+    if (mode === "paint") this.hideToast();
+    else if (this.flashText) this.showToast(this.flashText);
+  }
+
+  // A message where the status bar would show it (mode_widgets.Toast): Annotate and
+  // Showcase hide the status bar, so it shows over the map's bottom.
+  showToast(text) {
+    if (!this.toast) {
+      this.toast = el("div", "hx-toast hx-hidden");
+      this.mapHost.appendChild(this.toast);
+    }
+    this.toast.textContent = text;
+    this.toast.classList.remove("hx-hidden");
+  }
+
+  hideToast() {
+    if (this.toast) this.toast.classList.add("hx-hidden");
+  }
+
   // The right panel shows unless Hex details is stashed (app._place_right_panel).
   placeRight() {
     const stashed = this.stash.isStashed("details");
@@ -402,7 +462,8 @@ export class Frame {
     const s = this.snap;
     const top = s && s.scales && s.scales.length ? s.scales[0].scale : 0;
     const scale = s ? s.view.sheet[1] : 0;
-    const shown = s && scale !== top;
+    // In Annotate and Showcase the Levels and Scales bar names the Scale (14.02).
+    const shown = s && scale !== top && (this.mode || "paint") === "paint";
     this.crumbs.classList.toggle("hx-hidden", !shown);
     if (!shown) return;
     this.trail.replaceChildren();
@@ -448,9 +509,11 @@ export class Frame {
     this.flashTimer = setTimeout(() => {
       this.flashText = null;
       this.flashTimer = null;
+      this.hideToast();
       this.statusLeft();
     }, ms);
     this.statusLeft();
+    if ((this.mode || "paint") !== "paint") this.showToast(text);   // no status bar there
   }
 
   setHover(text) {

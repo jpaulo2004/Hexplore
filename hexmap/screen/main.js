@@ -14,7 +14,8 @@ import { IconLayer } from "./icons.js";
 import { RouteLayer } from "./routes.js";
 import { ImageLayer } from "./images.js";
 import { Frame } from "./frame.js";
-import { HoverWindow, ROUTE_KINDS } from "./hover.js";
+import { HoverWindow, ROUTE_KINDS, routeSample } from "./hover.js";
+import { ModeScreen } from "./modes.js";
 import { SelectTool } from "./select.js";
 import { SwatchTool } from "./swatches.js";
 import { IconTool } from "./icontool.js";
@@ -110,6 +111,7 @@ const select = new SelectTool({
     hover.refresh();   // the distance from the selected hex
     if (select.overlays.range) refreshRange();
     refreshDetails();   // Hex details follows the selection (14.07)
+    if (modes.mode === "showcase") modes.selectionChanged();   // a new selection brings the card back
   },
 });
 // The marks, bottom first: the selection, the line from it, the hover outline, the box.
@@ -117,7 +119,7 @@ map.marks.splice(1, 0, (g) => select.drawLine(g));
 map.onLeftDown = (e, x, y) => {
   // The picked image's handles first (14.01, Gemini's piece): a press on one is theirs.
   if (imagePiece && imagePiece.press && imagePiece.press(e, x, y)) return;
-  if (frame.tool === "select") select.down(e, x, y);
+  if (frame.tool === "select" || modes.mode === "showcase") select.down(e, x, y);   // Showcase only selects
   else if (frame.tool === "paint") swatches.down(e, x, y);
   else if (frame.tool === "stamp") iconTool.down(e, x, y);
   else if (frame.tool === "move") moveTool.down(e, x, y);
@@ -172,9 +174,13 @@ const findBar = new Floater(frame, "find", "Find", {
   width: FIND_WIDTH, place: new Spot(MARGIN, MARGIN, "right", "top"),
   onClose: () => showFindBar(false), onStash: () => frame.stash.stash("find") });
 let findBarWanted = false;
-function showFindBar(on) {
+let findBarAnyMode = false;   // the test hook shows it in Paint too (14.01)
+function showFindBar(on, anyMode = findBarAnyMode) {
   findBarWanted = !!on;
-  if (findBarWanted && find.BUILT && !frame.stash.isStashed("find")) findBar.show();
+  findBarAnyMode = !!anyMode;
+  // Over the map in Annotate and Showcase (14.09); Paint has the Find section.
+  const over = (frame.mode || "paint") !== "paint" || findBarAnyMode;
+  if (findBarWanted && over && find.BUILT && !frame.stash.isStashed("find")) findBar.show();
   else findBar.hide();
 }
 // The left panel's Find section: first in the default order and stashed at first
@@ -184,7 +190,8 @@ function makeFindSection() {
   if (!findSection) {
     findSection = new Section(frame, "Find", "find", {
       settings: () => settings, setSetting: (k, v) => frame.setSetting(k, v) });
-    frame.stash.add("find", "Find", "find", () => findBar.hide(), () => showFindBar(findBarWanted));
+    frame.stash.add("find", "Find", "find", () => findBar.hide(), () => showFindBar(findBarWanted),
+      ["annotate", "showcase"]);
     findSection.place();
     frame.orderSections();
   }
@@ -338,8 +345,31 @@ Object.assign(detailsCtx, {
     emptyColor: () => (theme && theme.empty) || "#262b35" }, w),
 });
 const details = new DetailsForm(detailsCtx);
+// The modes (14.09): the layout, the panels over the map, Showcase's card.
+const modes = new ModeScreen({ frame, link, map, ask: (op, args) => ask(op, args), note: (t) => note(t),
+  settings: () => settings, setSetting: (k, v) => frame.setSetting(k, v),
+  selection: detailsCtx.selection, detailsCtx, findBar,
+  findShown: () => showFindBar(findBarWanted),
+  goPortal: (end) => link.request("portal.go", { end }).then((r) => {
+    if (r && r.value && r.value.note) note(r.value.note);
+    if (r && r.value && r.value.center) map.centerOn(r.value.center[0], r.value.center[1]);
+  }).catch(() => {}),
+  openAttachment: (target) => ask("details.open", { target }).then((r) => {
+    if (r && r.ok && r.value && r.value.tell) tellBox(r.value.tell.title, r.value.tell.text);
+  }),
+  routeSample: (r) => routeSample(r, 16),
+  leaveShowcase: () => clearSelection(),
+  onMode: (mode) => {
+    hover.place();
+    for (const sec of sections()) sec.place();
+    frame.stash.refresh();
+    if (mode !== "paint" && frame.tool !== "select" && mode === "showcase") frame.setTool("select");
+  },
+});
+frame.onMode = (mode) => modes.set(mode);
 frame.right.body.appendChild(details.el);
-frame.stash.add("details", "Hex details", "details", () => frame.placeRight(), () => frame.placeRight());
+frame.stash.add("details", "Hex details", "details", () => modes.place(), () => modes.place(),
+  ["paint", "annotate"]);
 function refreshDetails() {
   for (const f of detailsForms) f.refresh();
 }
@@ -507,6 +537,8 @@ link.on("snapshot", (m) => {
   statusRight();
   loadPanels(m.panels);
   tagPiece.load(m.tags);
+  if (m.modeRules) modeRules = m.modeRules;
+  if (m.mode) modes.apply(m.mode);
   refreshDetails();
   tellPieces(m, "snapshot");
 });
@@ -561,7 +593,9 @@ link.on("change", (m) => {
   if (m.looks || m.map) hover.refresh();   // the hex hovered may say something else now
   loadPanels(m.panels);
   if (m.tags) tagPiece.load(m.tags);
+  if (m.mode) modes.apply(m.mode);
   refreshDetails();   // what the hexes have may have changed
+  if (modes.mode === "showcase") modes.refreshCard();
   if (select.overlays.range && (m.looks || m.map)) refreshRange(true);   // costs may have changed
   tellPieces(m, "change");
 });
@@ -700,6 +734,7 @@ function quit() {
 // Edit > Clear Paint and the toolbar's button: asks first (8.04), unless the person
 // said not to ask again.
 function clearPaint() {
+  if (heldBack("edit.clear_paint")) return Promise.resolve();
   return once(async () => {
     const skipped = Array.isArray(settings.dont_ask) ? settings.dont_ask : [];
     if (skipped.includes("clear_paint")) {
@@ -713,6 +748,12 @@ function clearPaint() {
 }
 
 function clearSelection() {
+  // In Showcase, Esc leaves it, for the mode it was entered from (14.09).
+  if (modes.mode === "showcase") {
+    return ask("mode.leave_showcase").then((r) => {
+      if (r && r.ok && r.value) modes.apply(r.value.mode);
+    });
+  }
   // Esc cancels a tool's gesture first (app.escape: a Move drag).
   if (moveTool.cancel() || routeTool.cancel() || eraseTool.cancel() || portalTool.cancel()) return null;
   select.clear();
@@ -728,6 +769,22 @@ function toggleSetting(key) {
   frame.setSetting(key, !settings[key]);
 }
 
+// ------------------------------------------------------------ what a mode holds back (14.09)
+// The engine's lists (the old screen's run_command, toggle_labels and clear_paint): a
+// command the mode turns off doesn't run, and the engine says why.
+let modeRules = { paintOnly: [], showcaseOff: [] };
+function heldBack(cid) {
+  const mode = modes.mode;
+  if (mode === "paint") return false;
+  const off = modeRules.paintOnly.includes(cid) || (mode === "showcase" && (
+    modeRules.showcaseOff.includes(cid) || (cid.startsWith("tool.") && cid !== "tool.select")));
+  if (off) ask("mode.refused", { cid });
+  return off;
+}
+commands.gate = heldBack;
+// Annotate keeps the menu bar but turns off what it leaves to Paint (_update_menus).
+const inPaint = () => modes.mode === "paint";
+
 // ------------------------------------------------------------ the menus (12.10 on)
 const COORD_MODES = ["Axial", "Cube", "Offset"];
 const run = (cid) => () => commands.run(cid);
@@ -738,7 +795,7 @@ frame.menubar.add("File", [
   { label: "Save", cid: "file.save", run: run("file.save") },
   { label: "Save As...", cid: "file.save_as", run: run("file.save_as") },
   { sep: true, shown: () => imageHandles.BUILT },
-  { label: "Import Image...", cid: "file.import_image", shown: () => imageHandles.BUILT,
+  { label: "Import Image...", cid: "file.import_image", shown: () => imageHandles.BUILT, enabled: inPaint,
     run: run("file.import_image") },
   { sep: true },
   { label: "Quit", run: () => quit() },
@@ -749,7 +806,7 @@ frame.menubar.add("Edit", [
   { label: stepLabel("Redo", "redo"), cid: "edit.redo", enabled: () => !!(mapInfo && mapInfo.redo),
     run: run("edit.redo") },
   { sep: true },
-  { label: "Clear Paint", run: () => clearPaint() },
+  { label: "Clear Paint", enabled: inPaint, run: () => clearPaint() },
   { label: "Clear Selection", cid: "edit.clear_selection", run: run("edit.clear_selection") },
   { sep: true, shown: () => find.BUILT },
   { label: "Find...", cid: "find.focus", shown: () => find.BUILT, run: run("find.focus") },
@@ -759,9 +816,10 @@ frame.menubar.add("View", [
   { label: "Zoom In", cid: "view.zoom_in", run: run("view.zoom_in") },
   { label: "Zoom Out", cid: "view.zoom_out", run: run("view.zoom_out") },
   { sep: true },
-  { label: "Coordinate Labels", cid: "view.labels", check: () => map.showLabels, run: run("view.labels") },
+  { label: "Coordinate Labels", cid: "view.labels", check: () => map.showLabels, enabled: inPaint,
+    run: run("view.labels") },
   ...COORD_MODES.map((mode) => ({ label: `${mode} Coordinates`, radio: () => map.coordMode === mode,
-    run: () => map.setCoordMode(mode) })),
+    enabled: inPaint, run: () => map.setCoordMode(mode) })),
   { label: "Hex Borders", cid: "view.gaps", check: () => map.gaps, run: run("view.gaps") },
   { label: "Elevation Shading", check: () => !!settings.elevation_shading, run: run("view.elevation_shading") },
   { label: "Show Images on Other Scales", check: () => !!settings.images_other_scales,
@@ -771,19 +829,35 @@ frame.menubar.add("View", [
   { label: "Portals from Other Levels", cid: "view.other_portals", check: () => !!settings.other_portals,
     run: run("view.other_portals") },
   { sep: true },
-  { label: "Left Panel", check: () => !frame.left.collapsed, run: () => frame.showLeft(frame.left.collapsed) },
-  { label: "Right Panel", check: () => frame.rightShown(), run: () => frame.showRight(!frame.rightShown()) },
+  { label: "Left Panel", check: () => !frame.left.collapsed, enabled: inPaint,
+    run: () => frame.showLeft(frame.left.collapsed) },
+  { label: "Right Panel", check: () => frame.rightShown(), enabled: inPaint,
+    run: () => frame.showRight(!frame.rightShown()) },
   { label: "Hover Window", cid: "view.hover", check: () => !hover.stashed(), run: run("view.hover") },
   { label: "Routes in the Hover Window", items: ROUTE_KINDS.map(([kind, label]) => ({
     label, cid: `view.hover_${kind}`, check: () => !!settings[`hover_${kind}`], run: run(`view.hover_${kind}`) })) },
   { label: "Show Other Levels", cid: "level.ghost", check: () => !!(mapInfo && mapInfo.others_shown),
     run: run("level.ghost") },
-  { label: "Reset Panel Layout", run: () => frame.resetLayout() },
+  { label: "Reset Panel Layout", enabled: inPaint, run: () => frame.resetLayout() },
   { sep: true },
   { label: "Auto-expand Canvas", cid: "view.auto_expand", check: () => !!settings.auto_expand,
     run: run("view.auto_expand") },
   { sep: true },
   { label: "Theme", items: () => themeItems() },
+]);
+// Mode (14.09): Paint, Annotate and Showcase, then Next Mode and Previous Mode.
+for (const [key] of [["paint"], ["annotate"], ["showcase"]]) {
+  commands.add(`mode.${key}`, () => modes.set(key));
+}
+commands.add("mode.next", () => modes.step(1));
+commands.add("mode.previous", () => modes.step(-1));
+frame.menubar.add("Mode", [
+  { label: "Paint", cid: "mode.paint", radio: () => modes.mode === "paint", run: run("mode.paint") },
+  { label: "Annotate", cid: "mode.annotate", radio: () => modes.mode === "annotate", run: run("mode.annotate") },
+  { label: "Showcase", cid: "mode.showcase", radio: () => modes.mode === "showcase", run: run("mode.showcase") },
+  { sep: true },
+  { label: "Next Mode", cid: "mode.next", run: run("mode.next") },
+  { label: "Previous Mode", cid: "mode.previous", run: run("mode.previous") },
 ]);
 
 // View > Theme (12.13): a "Dark" heading over the dark themes (the built-ins in their
@@ -824,7 +898,7 @@ function startPieces() {
   if (imageHandles.BUILT) {
     imagePiece = imageHandles.start(Object.assign({}, shared, {
       images, picked: () => pickedImage, box: imageBox,
-      mode: () => "paint",   // the modes come in 14.09
+      mode: () => modes.mode,   // handles show in Paint only (S6-4); the modes are 14.09's
     }));
     commands.add("file.import_image", () => imagePiece && imagePiece.importImage && imagePiece.importImage());
   }
@@ -833,7 +907,7 @@ startPieces();
 // For the tests (and 14.03, 14.09): the pieces' hook-ups.
 const pieces = {
   find: { get built() { return find.BUILT; }, get piece() { return findPiece; },
-    makeSection: makeFindSection, showBar: showFindBar, bar: findBar, goToHex },
+    makeSection: makeFindSection, showBar: (on) => showFindBar(on, true), bar: findBar, goToHex },
   images: { get built() { return imageHandles.BUILT; }, get piece() { return imagePiece; },
     pick: pickImage, picked: () => pickedImage, box: imageBox },
 };
@@ -848,7 +922,7 @@ window.hexplore = {
   link, guard, keys, commands, appWindow, messageBox, map, icons, routes, images, frame, hover,
   select, overlays, swatches, iconTool, moveTool, routeTool, eraseTool, portalTool, card, freeze,
   mods, pieces, layersSection, scalesSection, viewSection, gridSection, tagPiece, tagsSection,
-  prioritySection, iconsSection, details, detailsForms, openDetailsWindow,
+  prioritySection, iconsSection, details, detailsForms, openDetailsWindow, modes,
   get detailsWindow() { return detailsWindow; },
   newMap, openMap, saveMap, quit, clearPaint,
   get mapInfo() { return mapInfo; },

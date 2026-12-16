@@ -1110,5 +1110,153 @@ class Step1408DetailsTest(ScreenCase):
         p.wait("hexplore.detailsWindow.form.data && hexplore.detailsWindow.form.data.targets.length === 1")
 
 
+
+@unittest.skipIf(CHROME is None, NO_CHROME)
+class Step1409ModesTest(ScreenCase):
+    """14.09: Paint, Annotate and Showcase: the keys, the layout, the panels over the map."""
+
+    right_panel = True
+
+    def prepare(self, engine):
+        self.hs = inventory_map(engine.doc)
+
+    def setUp(self):
+        super().setUp()
+        self.h = list(self.hs[20])
+
+    pick = Step1407DetailsTest.pick
+
+    def shown(self, sel):
+        return self.page.eval(f"(() => {{ const e = document.querySelector({json.dumps(sel)}); "
+                              "return !!e && e.getBoundingClientRect().width > 0; })()")
+
+    def test_every_key_and_the_menu(self):
+        p = self.page
+        for key, mode in (("F2", "annotate"), ("F3", "showcase"), ("F1", "paint"), ("Tab", "annotate"),
+                          ("Shift+Tab", "paint")):
+            p.key(key)
+            p.wait(f"hexplore.modes.mode === '{mode}'")
+            self.assertEqual(self.on_engine(lambda e: [s.mode for s in e.screens.values()]), [mode])
+        self.assertEqual(p.eval("hexplore.frame.menubar.read(['Mode'])"), [
+            ["Paint", "F1", True, True], ["Annotate", "F2", False, True], ["Showcase", "F3", False, True],
+            "-", ["Next Mode", "Tab", None, True], ["Previous Mode", "Shift+Tab", None, True]])
+        p.click_element(".hx-mode-button[data-mode='annotate']")
+        p.wait("hexplore.modes.mode === 'annotate'")
+
+    def test_what_annotate_and_showcase_hold_back(self):
+        p = self.page
+        p.key("F2")
+        p.wait("hexplore.modes.mode === 'annotate'")
+        view = {row[0]: row[3] for row in p.eval("hexplore.frame.menubar.read(['View'])") if row != "-"}
+        self.assertEqual([k for k, on in view.items() if not on], [
+            "Coordinate Labels", "Axial Coordinates", "Cube Coordinates", "Offset Coordinates",
+            "Left Panel", "Right Panel", "Reset Panel Layout"])
+        edit = {row[0]: row[3] for row in p.eval("hexplore.frame.menubar.read(['Edit'])") if row != "-"}
+        self.assertFalse(edit["Clear Paint"])
+        labels = p.eval("hexplore.map.showLabels")
+        p.eval("hexplore.commands.run('view.labels')")
+        p.wait("document.querySelector('.hx-toast').textContent === "
+               "'Coordinate labels are hidden in Annotate and Showcase.'")
+        self.assertEqual(p.eval("hexplore.map.showLabels"), labels)
+        # Every tool works in Annotate; Showcase only selects, and keeps its files shut.
+        p.key("q")
+        p.wait("hexplore.frame.tool === 'erase'")
+        p.key("F3")
+        p.wait("hexplore.modes.mode === 'showcase'")
+        p.wait("hexplore.frame.tool === 'select'")
+        p.eval("hexplore.commands.run('tool.erase')")
+        p.wait("document.querySelector('.hx-toast').textContent === "
+               "'Showcase is view-only. Press Esc to leave it.'")
+        self.assertEqual(p.eval("hexplore.frame.tool"), "select")
+        p.eval("hexplore.commands.run('file.save')")
+        p.wait("document.querySelector('.hx-toast').textContent === "
+               "'File commands are back when you leave Showcase (Esc).'")
+        self.assertFalse(p.eval("!!document.querySelector('.hx-shade')"))
+
+    def test_annotate_and_showcase_give_the_window_to_the_map(self):
+        p = self.page
+        self.assertTrue(self.shown(".hx-toolbar") and self.shown(".hx-status") and self.shown(".hx-side-right"))
+        p.key("F2")
+        p.wait("hexplore.modes.mode === 'annotate'")
+        p.settle()
+        self.assertFalse(self.shown(".hx-toolbar") or self.shown(".hx-status") or self.shown(".hx-side-left")
+                         or self.shown(".hx-side-right"))
+        self.assertTrue(self.shown(".hx-menubar"))
+        self.assertFalse(p.eval("hexplore.map.gaps"))   # Annotate's own hex borders: off at first
+        p.key("F3")
+        p.wait("hexplore.modes.mode === 'showcase'")
+        p.settle()
+        self.assertFalse(self.shown(".hx-menubar"))
+        # The status bar's message shows over the map.
+        p.wait("!!document.querySelector('.hx-toast:not(.hx-hidden)')")
+        self.assertEqual(p.eval("document.querySelector('.hx-toast').textContent"),
+                         "Showcase: Esc leaves, Tab goes to the next mode, Ctrl+F finds.")
+        # Esc leaves it (full screen, the browser's own Esc leaves full screen: the same).
+        p.eval("hexplore.commands.run('edit.clear_selection')")
+        p.wait("hexplore.modes.mode === 'annotate'")
+
+    def test_annotates_hex_details_as_today(self):
+        p = self.page
+        self.pick([self.h])
+        p.key("F2")
+        p.wait("hexplore.modes.mode === 'annotate'")
+        p.wait("hexplore.modes.details && hexplore.modes.details.data && hexplore.modes.details.data.targets.length === 1")
+        p.settle()
+        differs = dict(DETAILS_1408, **NOTES_SIDE, **NAME_TIP)
+        differs["Pop out: its own window, floating over the map or anywhere else; closing it puts it back here"] = \
+            "popping out: 14.11"
+        differs["Close"] = "the close button's tooltip: today's said Close too, after Stash"
+        differs["The hex's icons, top first (the first is drawn on top); double-click to edit them"] = \
+            "the icon editor (and the double-click that opens it) comes in Stage 15"
+        differs["1200"] = differs["population: type here"] = \
+            "a field's box and its tooltip: Tk read them after the + Field button, the page in their place"
+        as_today(p, "annotate-hex-details", ".hx-annotate-details", differs=differs)
+        # Its close button hides it; it stays hidden (annotate_details).
+        p.click_element(".hx-annotate-details [data-tool='close']")
+        p.wait("hexplore.settings.annotate_details === false")
+        p.wait("hexplore.link.waiting.size === 0")
+        self.assertIs(self.on_engine(lambda e: e.settings.get("annotate_details")), False)
+        self.assertFalse(self.shown(".hx-annotate-details"))
+
+    def test_showcases_card_as_today(self):
+        p = self.page
+        self.pick([self.h])
+        p.key("F3")
+        p.wait("hexplore.modes.mode === 'showcase'")
+        p.wait("!!document.querySelector('.hx-showcase-card .hx-sc-title')")
+        p.settle()
+        differs = {"Close": "the close button's tooltip, as today's (its header reads as the window's)"}
+        old = [w for w in old_words("showcase-card") if w not in differs]
+        new = [w for w in new_words(p, ".hx-card-float") if w not in differs]
+        self.assertEqual(new, old)
+
+    def test_the_stashed_tray_over_the_map(self):
+        p = self.page
+        self.pick([self.h])
+        p.key("F2")
+        p.wait("hexplore.modes.mode === 'annotate'")
+        p.wait("!!hexplore.modes.details")
+        p.click_element(".hx-annotate-details [data-tool='stash']")
+        p.wait("hexplore.frame.stash.isStashed('details')")
+        p.wait("!!document.querySelector('.hx-stash-tray.hx-shown [data-stash=\"details\"]')")
+        self.assertEqual(p.eval("document.querySelector('.hx-toast').textContent"),
+                         "Hex details is stashed. Its button in the Stashed tray over the map brings it back.")
+        p.click_element(".hx-stash-tray [data-stash='details']")
+        p.wait("!hexplore.frame.stash.isStashed('details')")
+        self.assertTrue(self.shown(".hx-annotate-details"))
+        # In Paint the same stash is the right panel's, and the tray is gone.
+        p.key("F1")
+        p.wait("hexplore.modes.mode === 'paint'")
+        self.assertFalse(self.shown(".hx-stash-tray"))
+
+    def test_the_levels_bar_names_the_scale_outside_paint(self):
+        p = self.page
+        self.assertFalse(self.shown(".hx-levels.hx-scales"))
+        p.key("F2")
+        p.wait("hexplore.modes.mode === 'annotate'")
+        p.settle()
+        self.assertTrue(self.shown(".hx-levels.hx-scales"))
+
+
 if __name__ == "__main__":
     unittest.main()

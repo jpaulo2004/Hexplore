@@ -233,6 +233,10 @@ class Step1202RealKeysTest(unittest.TestCase):
                     xk.pointer(420, 320)
             keys = list(self.BROWSER_KEYS) + every_default_key()
             for spec in keys:
+                # The mode keys switch modes (14.09), and Showcase goes full screen, where
+                # Esc is the browser's own: each key is pressed in Paint.
+                page.eval("hexplore.modes.mode === 'paint' || hexplore.modes.set('paint')")
+                page.wait("hexplore.modes.mode === 'paint' && !document.fullscreenElement")
                 before = page.eval("hexplore.guard.seen.length")
                 xk.press(spec)
                 page.wait(f"hexplore.guard.seen.length > {before}", timeout=15)
@@ -1779,7 +1783,7 @@ class Step1211FileEditTest(FrameCase):
     def test_the_menus(self):
         p = self.page
         names = p.eval("hexplore.frame.menubar.menus.map(m => m.label)")
-        self.assertEqual(names, ["File", "Edit", "View"])
+        self.assertEqual(names, ["File", "Edit", "View", "Mode"])   # Mode: 14.09
         # Import Image... shows once image layers' piece is built (14.01, Stage 14b).
         imports = [["Import Image...", "", None, True], "-"] if p.eval(
             "hexplore.pieces.images.built") else []
@@ -2016,7 +2020,9 @@ ORTHODOX_KEYS = {"tool.select": "1", "tool.paint": "2", "view.labels": "c", "vie
 # What Stage 13 builds, step by step (13.01 on): the toolbar's tools, and the commands
 # that now do something (their keys are tested in test_screen_stage13).
 TOOLS_BUILT = ["Select", "Swatches", "Icons", "Move", "Erase", "Routes", "Portals"]
-COMMANDS_BUILT_LATER = {"tool.stamp", "tool.move", "tool.path", "tool.erase", "tool.link"}
+# Built in Stage 13 (the tools) and 14.09 (the modes): tested there.
+COMMANDS_BUILT_LATER = {"tool.stamp", "tool.move", "tool.path", "tool.erase", "tool.link",
+                        "mode.paint", "mode.annotate", "mode.showcase", "mode.next"}
 
 SOUTHPAW_KEYS = dict(ORTHODOX_KEYS, **{
     "tool.select": "0", "tool.paint": "9", "view.labels": "comma", "view.gaps": "m",
@@ -2038,7 +2044,7 @@ class Step1212OrthodoxTest(ShortcutsCase):
                           ("F2", "mode.annotate"), ("F3", "mode.showcase"), ("Tab", "mode.next"),
                           ("Ctrl+f", "find.focus"), ("Ctrl+e", "file.export")):
             if cid in COMMANDS_BUILT_LATER:
-                continue   # built in Stage 13: tested there
+                continue   # built in Stage 13 or 14.09: tested there
             if cid == "find.focus" and p.eval("hexplore.pieces.find.built"):
                 continue   # Find is built (Stage 14b): tested in test_screen_find
             self.assertEqual(self.press(spec), (cid, False), spec)
@@ -2089,7 +2095,8 @@ class Step1212SouthpawTest(ShortcutsCase):
 
     def test_f10_is_showcase_here_not_the_menu(self):
         p = self.page
-        self.assertEqual(self.press("F10"), ("mode.showcase", False))
+        self.assertEqual(self.press("F10"), ("mode.showcase", True))   # the modes: 14.09
+        p.wait("hexplore.modes.mode === 'showcase'")
         self.assertFalse(p.eval("hexplore.frame.menubar.isOpen()"))
 
 
@@ -2589,6 +2596,10 @@ class Step1216SwatchToolTest(FrameCase):
         sw = next(s for s in pal.swatches if s.name.lower() == "badlands")
         sel = f".hx-chip[data-swatch={sw.id}] canvas"
         p.wait(f"!!document.querySelector('{sel}')")
+        # In view in the strip (the mode switch at the toolbar's left, 14.09, leaves it
+        # less room).
+        p.eval(f"document.querySelector('{sel}').scrollIntoView({{block: 'nearest', inline: 'nearest'}})")
+        p.settle()
         r = self.rect(sel)
         shot = png_pixels(p.screenshot(clip=(r[0], r[1], 24, 24), whole=True))
         colors = {pixel(shot, x, y) for x in range(6, 18) for y in range(6, 18)}
@@ -2647,9 +2658,11 @@ class Step1216SwatchToolTest(FrameCase):
 
     def test_the_strip_scrolls_when_narrow(self):
         p = self.page
-        p.send("Emulation.setDeviceMetricsOverride", {"width": 900, "height": 700,
+        # 1,100 px: narrow enough for the strip to scroll, wide enough for its arrows beside
+        # the mode switch (14.09; 900 px until then).
+        p.send("Emulation.setDeviceMetricsOverride", {"width": 1100, "height": 700,
                                                      "deviceScaleFactor": 1, "mobile": False})
-        p.wait("innerWidth === 900")
+        p.wait("innerWidth === 1100")
         p.settle()
         p.wait("!document.querySelector('.hx-strip-arrow').classList.contains('hx-hidden')")
         before = p.eval("document.querySelector('.hx-strip-track').scrollLeft")

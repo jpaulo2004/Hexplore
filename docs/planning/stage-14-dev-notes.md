@@ -236,6 +236,41 @@ only in some methods keeps the others in place). 189 tests:
   Portal window; the window's words are today's, compared as a set (its two sides
   interleave by height in another order).
 
+## 14.09 The modes: Paint, Annotate and Showcase
+
+- The engine (`door_modes.py`): `mode.set` ends a gesture, seals the typing and switches
+  the screen's own mode (`Screen.permits`, so the Document refuses with `EditBlocked` as
+  today); the mode is remembered in "mode" (Showcase never: the mode it was entered
+  from); `mode.leave_showcase` is Esc there; `mode.refused` gives the words for a command
+  a mode holds back (the snapshot's `modeRules` say which, so the screen holds it back
+  at once); `card.hex` is Showcase's card.
+- The screen (`modes.js`, `ModeScreen`): the Mode menu, the switch at the toolbar's left,
+  F1, F2, F3, Tab and Shift+Tab. Outside Paint the toolbar, the rulers, the status bar and
+  both side panels hide (Showcase hides the menu bar too and goes full screen); the hover
+  window floats; the status bar's message shows over the map (`frame.showToast`); a
+  stashed panel's button goes to the Stashed tray over the map. Annotate's Hex details
+  floats (a `DetailsForm`, top right, closed with its x: `annotate_details`), Showcase's
+  card floats there instead. Annotate turns off the menu items it leaves to Paint
+  (`_update_menus`); Showcase only selects and keeps the file commands, undo and redo
+  shut, with today's words.
+- Hex borders and labels per mode as today (`map.setMode`: Annotate's and Showcase's own
+  gap settings, labels only in Paint).
+- Speed: `perf12.py` row `modes` (Annotate, Showcase, Paint in turn).
+- Word tests: Annotate's Hex details and Showcase's card.
+
+### Tests changed (14.09)
+
+- `test_screen_stage12`: the menu bar's names now end with Mode (`Step1211FileEditTest`);
+  the mode keys are built, so the unbuilt-keys test skips them and F10 (Southpaw) switches
+  to Showcase (`Step1212OrthodoxTest`, `Step1212SouthpawTest`); the real-keys test presses
+  each key in Paint, since Showcase goes full screen, where Esc is the browser's
+  (`Step1202RealKeysTest`); the swatch chip test brings Badlands into view in the strip,
+  and the narrow-strip test is at 1,100 px (900 until now), as the mode switch at the
+  toolbar's left takes room (`Step1216SwatchToolTest`).
+- `test_screen_stage13`: the preview card tests bring the chip into view before resting
+  on it (`Step1307PreviewCardTest`), and the Route Tool's row test brings the second style
+  into view before clicking it (`Step1304RouteToolTest`), for the same reason.
+
 ## Choices you might notice
 
 - **14.00:** the old screen is named "LEGACY Hexplore" in its window title.
@@ -273,4 +308,16 @@ only in some methods keeps the others in place). 189 tests:
 - **14.08:** Hex details' Portals and Icons lists have tooltips ("The hex's portals: pick one,
   then Go, Marker... or Remove"; "The hex's icons, top first (the first is drawn on top)",
   without today's "double-click to edit them" until the icon editor comes). Open in window
-  opens over the map, at most 860 by 760 px, inside it.
+  opens over the map, 860 by 760 px at most and 640 by 480 at least.
+- **14.08:** the Portal window (Portal... in Hex details' Portals) came now, with the button
+  14.08 lists, though the brief's "Not in this stage" names the portal dialog for Stage 15:
+  the button can't work without it.
+- **14.09:** the mode switch takes 185 px of the toolbar row (as today's did), so the
+  tools' strips show fewer items: at 1,366 px about 10 swatches, and the Route Tool's strip
+  two styles beside Between hexes and Through hexes (their arrows scroll them).
+- **14.09:** the Paint | Annotate | Showcase switch sits at the toolbar's left in Paint;
+  outside Paint the Mode menu and the keys switch (Showcase has no menu bar, as today).
+  The message that stands in for the status bar shows at the bottom of the map.
+- **14.09:** Annotate's floating Hex details is the same form as the right panel's (14.07
+  and 14.08), so its Icons list's tooltip leaves out today's "double-click to edit them"
+  until the icon editor comes.
