@@ -26,27 +26,23 @@ outside it. What you need from it is copied into the repo.
 director keeps in step. Section 0 says which rules each AI follows; sections 3 and 5 are
 the app's own rules.
 
-## The files each piece owns (Stage 14b, Gemini)
+## Stage 15 (being built by Gemini)
 
-`docs/planning/stage-14-gemini.md` has every file and hook-up in full.
-- **Find** (branch `gemini-14-find`): `hexmap/door_find.py`, `hexmap/screen/find.js`,
-  `hexmap/screen/find.css`, `tests/test_find_stage14.py`, `tests/test_screen_find.py`.
-- **Image layers' handles and crop mode, with File > Import Image...** (branch
-  `gemini-14-images`): `hexmap/door_images.py`, `hexmap/screen/imagehandles.js`,
-  `hexmap/screen/imagehandles.css`, `hexmap/screen/images.js`,
-  `tests/test_images_stage14.py`, `tests/test_screen_images.py`.
+One AI, Gemini in Google Antigravity, builds the whole stage on the branch
+`gemini-stage-15`. Its brief is `docs/planning/stage-15-prompt.md`; its memory is
+`docs/planning/stage-15-progress.md`. **After your context has been compacted, or in a new
+conversation, read both again before you change anything:** the progress note, and the
+brief down to "The steps", then the section of the step you are on.
 
-A piece changes **no other file**. A change it needs in another (the request table in
-`hexmap/door.py`, `main.js`, `map.js`, `commands.js`, `keys.js`, `hexmap/shortcuts.py`,
-`hexmap/model.py`, the tests' helpers, the README...) goes in its reply to the director,
-who has it made.
+It may change any file the stage needs, except `hexmap/legacy_ui/` and the finished stages'
+docs. (In Stage 14 each piece owned a few files: `docs/planning/stage-14-gemini.md`.)
 
 ## Git
 
 - In the clone's own config: `git config user.name jpaulo2004` and
   `git config user.email 330095434+jpaulo2004@users.noreply.github.com`.
-- Work on the piece's own branch, made from `main`; push it and open a pull request to
-  `main`. **Never push to `main` and never merge:** only Claude merges pull requests.
+- Work on the branch your brief names, made from `main`, and push it. **Never push to
+  `main` and never merge into it:** only Claude does, after a check.
 
 ## The tests
 
@@ -57,13 +53,12 @@ who has it made.
   (`hexmap/app_window.find_browser`; on Windows, Edge first). Set `HEXPLORE_CHROME` to a
   browser's full path to use that one. Without a browser they are skipped.
 - The old screen's tests (`tests/legacy_test_*.py`) no longer run.
-- Each piece adds its tests to its own two test files: the engine's (no browser) and the
-  screen's (in the browser). A piece built "as today" passes its **word test**:
+- Each stage has its own two test files: the engine's (no browser) and the screen's (in the
+  browser). A piece built "as today" passes its **word test**:
   `as_today(page, piece, root, differs=None)` in `tests/stage12_helpers.py` checks that the
   new element shows every text of `docs/planning/legacy-inventory/<piece>.json`, in the
   same order, tooltips included, and no text of its own; `differs` lists each difference
-  made on purpose, with its reason. The word tests are in the piece's screen test file,
-  skipped until its module says `export const BUILT = true`.
+  made on purpose, with its reason.
 
 ## House rules a piece most often trips on
 
