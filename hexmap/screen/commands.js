@@ -5,6 +5,8 @@ export class Commands {
   constructor() {
     this.table = new Map();
     this.currentTool = () => null;
+    // fn(id) -> true when the mode holds the command back (14.09); it says why itself.
+    this.gate = null;
   }
 
   add(id, fn) {
@@ -22,6 +24,7 @@ export class Commands {
   run(id) {
     const fn = this.table.get(id);
     if (!fn) return false;
+    if (this.gate && this.gate(id)) return true;
     fn();
     return true;
   }

@@ -26,6 +26,10 @@ event to the frame drawn, `hexplore.perf` in hexmap/screen/perf.js):
   are put on the map just before it, so run it last).
 - levels: the working Level switched by a click on its row in the Layers list, on the
   map with 20 Levels, to its map drawn (14.03; the Levels are added before the row)
+- modes: Annotate, Showcase and Paint in turn, from the request to the map drawn in the
+  mode (14.09)
+- details100: Hex details for a selection of 100 hexes, from the selection's request to
+  the right panel's form drawn (14.12; the right panel open)
 A row the screen can't measure yet prints "-".
 """
 
@@ -47,7 +51,7 @@ CLASSIC_LOOKS = {"t_ocean": "#3d6fb0", "t_grassland": "#9cc35b", "t_forest": "#3
                  "t_desert": "#e0c27a", "t_mountain": "#8c7b6b", "t_swamp": "#6b7a45"}
 ROWS = ("start", "open", "pan", "zoom", "hover", "paint", "stroke", "palette", "strip",
         "stamp", "stampstroke", "iconpalette", "routehover", "routepoint", "card", "landmarkpan",
-        "levels")
+        "levels", "modes", "details100")
 ROUTE_ROWS = ("routehover", "routepoint")
 
 

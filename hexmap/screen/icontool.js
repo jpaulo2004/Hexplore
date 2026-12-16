@@ -33,6 +33,7 @@ export class IconTool {
     this.chips = new Map();  // key -> canvas, drawn once
     this.drawn = 0;
     this.dragging = null;    // an icon dragged from the strip toward the map
+    this.center = true;      // "Stamp at the hex center" (the Icons section, 14.06)
     this.buildRow();
   }
 
@@ -247,7 +248,12 @@ export class IconTool {
     }
     const link = this.ctx.link;
     let open = true;
-    link.request("stroke.begin", { h, tool: "stamp" }).then((r) => {
+    const args = { h, tool: "stamp" };
+    if (!this.center) {   // where the press was, in hex radii from the hex's center
+      const [cx, cy] = map.centerOf(h[0], h[1]);
+      args.at = [(x - cx) / map.size, (y - cy) / map.size];
+    }
+    link.request("stroke.begin", args).then((r) => {
       this.said(r);
       if (r && !r.ok) open = false;
     }).catch(() => {});

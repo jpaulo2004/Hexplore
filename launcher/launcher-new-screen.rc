@@ -1,4 +1,0 @@
-// Resources for "Click here to start (new screen).exe": launcher.rc with the new
-// screen's names (zig cc doesn't pass -D to the resource compiler, so it is set here).
-#define NEW_SCREEN
-#include "launcher.rc"

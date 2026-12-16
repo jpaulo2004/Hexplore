@@ -5,14 +5,25 @@
 // text, which takes the typing; the main button's answer is then what it holds.
 // `body`, a function, adds the part it gives ({el, value()}) under the text (a window
 // with choices, as the marker window, 13.06); the main button's answer is its value().
+// `before`, an async function, runs when the main button is pressed: the window closes
+// only when it gives true (a window that checks what was typed and says why, as the old
+// screen's windows do, 14.05). A button's `tip` is its tooltip; `cls` adds a class to
+// the window.
 
 import { uiIcon, setIcon } from "./uiicons.js";
 
-export function messageBox(title, text, buttons, { check = null, plain = false, entry = null, body = null } = {}) {
+let tips = null;   // the frame's tooltips, for the buttons' (main.js gives them)
+
+export function dialogTips(t) {
+  tips = t;
+}
+
+export function messageBox(title, text, buttons, { check = null, plain = false, entry = null, body = null,
+  before = null, cls = "" } = {}) {
   const shade = document.createElement("div");
   shade.className = "hx-shade";
   const box = document.createElement("div");
-  box.className = "hx-dialog";
+  box.className = "hx-dialog" + (cls ? ` ${cls}` : "");
   box.setAttribute("role", "dialog");
   box.setAttribute("aria-modal", "true");
   const h = document.createElement("div");
@@ -57,8 +68,16 @@ export function messageBox(title, text, buttons, { check = null, plain = false, 
   const row = document.createElement("div");
   row.className = "hx-dialog-buttons";
   let main = null;
+  let checking = false;
   return new Promise((resolve) => {
-    const finish = (b) => {
+    const finish = async (b) => {
+      if (checking) return;
+      if (b && b.main && before) {
+        checking = true;
+        let ok = false;
+        try { ok = await before(); } finally { checking = false; }
+        if (!ok) return;
+      }
       shade.remove();
       let value = b ? b.value : null;
       if (b && b.main && input) value = input.value;
@@ -72,6 +91,7 @@ export function messageBox(title, text, buttons, { check = null, plain = false, 
       el.className = "hx-button" + (b.main ? " hx-main" : "");
       el.textContent = b.label;
       el.addEventListener("click", () => finish(b));
+      if (b.tip && tips) tips.add(el, b.tip);
       row.appendChild(el);
       if (b.main) main = el;
     }

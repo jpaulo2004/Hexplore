@@ -11,10 +11,15 @@ export class ModKeys {
     this.ctrl = false;   // Ctrl, or Cmd on macOS (the "multi" key)
     this.alt = false;
     this.listeners = [];
+    this.watch(window);
+  }
+
+  // Every window the keys can come from: the main one, and a pop-out's (14.11).
+  watch(win) {
     const take = (e) => this.take(e);
-    for (const t of ["keydown", "keyup"]) window.addEventListener(t, take, true);
-    for (const t of ["pointerdown", "pointermove", "pointerup"]) window.addEventListener(t, take, true);
-    window.addEventListener("blur", () => this.set(false, false, false));
+    for (const t of ["keydown", "keyup"]) win.addEventListener(t, take, true);
+    for (const t of ["pointerdown", "pointermove", "pointerup"]) win.addEventListener(t, take, true);
+    win.addEventListener("blur", () => this.set(false, false, false));
   }
 
   on(fn) {

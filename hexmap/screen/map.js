@@ -607,7 +607,7 @@ export class MapView {
       // A new zoom: the old tiles are kept to show scaled until the new ones are drawn.
       this.oldTiles = t && !this.dirtyAll ? t : null;
       this.tiles = { size: this.size, dpr: this.dpr, pointy: this.pointy, map: new Map(),
-        labelPx: this.showLabels ? this.labelPx() : 0 };
+        labelPx: this.showLabels && this.mode === "paint" ? this.labelPx() : 0 };   // Paint's (14.09)
       this.dirtyAll = false;
       this.dirtyRects = [];
       this.stats.worlds += 1;
@@ -1077,13 +1077,18 @@ export class MapView {
     ctx.save();
     ctx.globalAlpha = DIM_AMOUNT;
     ctx.fillStyle = this.colors.bg;
+    // Everything but the hexes found, in one piece: a route along the map's edge fades
+    // whole, and no seam shows between two faded hexes (past the hexes it is the
+    // background over the background).
+    const [x0, y0, x1, y1] = r.rect;
     ctx.beginPath();
+    ctx.rect(x0, y0, x1 - x0, y1 - y0);
     for (const h of r.hexes) {
-      if (f.keys.has(hexKey(h[0], h[1]))) continue;
+      if (!f.keys.has(hexKey(h[0], h[1]))) continue;
       const [x, y] = hexToPixel(h[0], h[1], size, pointy);
       this.hexPath(ctx, x, y, size);
     }
-    ctx.fill();
+    ctx.fill("evenodd");
     ctx.restore();
   }
 
@@ -1141,6 +1146,14 @@ export class MapView {
       ctx.fillText(this.labelText(q, r), x, y);
     }
     ctx.restore();
+  }
+
+  // The mode (14.09): its own hex borders (9.16); the labels show in Paint only, as today.
+  setMode(mode) {
+    if (mode === this.mode) return;
+    this.mode = mode;
+    this.applySettings(this.settings);
+    this.invalidateAll();
   }
 
   setLabels(on) {
@@ -1203,7 +1216,14 @@ export class MapView {
   }
 
   drawMarks() {
-    for (const [c, fns] of [[this.handlesCanvas, this.handles], [this.marksCanvas, null]]) {
+    // The handles' canvas is cleared only while something is (or was) drawn on it: an
+    // empty layer the size of the map made again every frame costs the browser as much
+    // to put on screen as the marks (14.12).
+    const handles = this.handles.length > 0;
+    const layers = handles || this.handlesDrawn ? [[this.handlesCanvas, this.handles], [this.marksCanvas, null]]
+      : [[this.marksCanvas, null]];
+    this.handlesDrawn = handles;
+    for (const [c, fns] of layers) {
       const ctx = c.getContext("2d");
       ctx.setTransform(1, 0, 0, 1, 0, 0);
       ctx.clearRect(0, 0, c.width, c.height);

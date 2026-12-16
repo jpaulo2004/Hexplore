@@ -243,8 +243,19 @@ _WORDS_JS = r"""((root) => {
   const control = (el) => el.tagName === "BUTTON" || ["button", "checkbox", "radio"].includes(el.getAttribute("role"));
   const leaf = (el) => control(el) && el.hxTip !== undefined
     && ![...el.querySelectorAll("*")].some((c) => c.hxTip !== undefined);
+  // A list (data-words="list": the tag tree, as Tk's Treeview) is one item, its rows'
+  // words in their order, scrolled into view or not.
+  const block = (el) => {
+    const saved = items.length;
+    for (const c of el.children) walk(c);
+    const inner = items.splice(saved).sort((a, b) => a.y0 - b.y0 || a.x - b.x || a.i - b.i);
+    const r = el.getBoundingClientRect();
+    const out = inner.flatMap((it) => it.out);
+    if (out.length) items.push({ y0: r.top, y1: r.top + 1, x: r.left, i: items.length, out });
+  };
   const walk = (el) => {
     if (!shown(el)) return;
+    if (el.dataset && el.dataset.words === "list") { block(el); return; }
     const out = [];
     let own = "";
     const whole = leaf(el) && !["INPUT", "SELECT", "TEXTAREA"].includes(el.tagName);
