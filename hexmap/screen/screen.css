@@ -612,6 +612,41 @@ body.hx-dragging-icon, body.hx-dragging-icon * { cursor: cell !important; }
 .hx-shading-preview { display: block; border: 1px solid var(--hx-borders); }
 .hx-check.hx-disabled { color: var(--hx-disabled); }
 
+/* View > Theme > Edit Themes... (15.05). */
+.hx-themes-window .hx-window-content { display: flex; flex-direction: column; gap: 8px; overflow: hidden; }
+.hx-themes-list { flex: 1 1 auto; min-height: 220px; height: 280px; overflow-y: auto;
+  background: var(--hx-fields); border: 1px solid var(--hx-borders); padding: 2px 0; outline: none; }
+.hx-themes-list:focus { border-color: var(--hx-accent); }
+.hx-themes-heading { padding: 5px 10px 2px 10px; font-size: 11px; font-weight: 600;
+  color: var(--hx-muted); text-transform: uppercase; letter-spacing: 0.04em; user-select: none; }
+.hx-themes-item { padding: 3px 10px; cursor: default; user-select: none; white-space: pre;
+  overflow: hidden; text-overflow: ellipsis; }
+.hx-themes-item.hx-builtin { color: var(--hx-muted); }
+.hx-themes-item.hx-selected { background: var(--hx-accent); color: var(--hx-on-accent); }
+.hx-themes-actions { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; flex: none; }
+.hx-themes-actions .hx-button { width: 100%; }
+
+.hx-theme-editor-dialog { width: auto; max-width: 820px; }
+.hx-te-wrap { display: flex; flex-direction: column; gap: 10px; max-height: 75vh; }
+.hx-te-cols { display: flex; align-items: flex-start; gap: 18px; min-height: 0; }
+.hx-te-left { display: flex; flex-direction: column; align-items: flex-start; min-width: 310px;
+  max-height: 60vh; overflow-y: auto; padding-right: 4px; }
+.hx-te-right { display: flex; flex-direction: column; align-items: flex-start; flex: none; }
+.hx-te-label { font-size: 12px; margin-bottom: 3px; }
+.hx-te-name { width: 240px; margin-bottom: 10px; }
+.hx-te-sub { font-size: 12px; font-weight: 600; color: var(--hx-muted); }
+.hx-te-grid { display: flex; flex-direction: column; gap: 4px; margin: 4px 0 8px 0; }
+.hx-te-row { display: flex; align-items: center; gap: 8px; }
+.hx-te-chip { width: 18px; height: 18px; padding: 0; border: 1px solid var(--hx-borders);
+  cursor: pointer; flex: none; border-radius: 2px; }
+.hx-te-role { min-width: 155px; }
+.hx-te-hex { font-family: ui-monospace, Consolas, monospace; min-width: 62px; font-size: 12px; }
+.hx-te-adv-bar { display: inline-flex; align-items: center; gap: 4px; background: none; border: none;
+  padding: 2px 0; margin-top: 2px; color: inherit; cursor: pointer; font: inherit; }
+.hx-te-adv-bar .hx-icon { width: 12px; height: 12px; }
+.hx-te-preview { display: block; margin: 4px 0 6px 0; border: 1px solid var(--hx-borders); }
+.hx-te-warning { max-width: 340px; color: var(--hx-warning); font-size: 12px; white-space: pre-line; }
+
 /* Pop-outs (14.11): a section out of the left panel shows whole, without its own header
    (the pop-out's names it); Hex details keeps its own scrolling sides. */
 .hx-side-body { position: relative; }

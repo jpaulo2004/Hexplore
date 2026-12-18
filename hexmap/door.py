@@ -45,7 +45,8 @@ from .shadows import LIGHTS as _SHADING_LIGHTS
 from .sheets import sheet_key
 from .visibility import THE_DM, sight_for
 from . import (door_details, door_find, door_help, door_icons, door_images, door_layers,
-               door_modes, door_pillow, door_shading, door_shortcuts, door_tags, door_tools)
+               door_modes, door_pillow, door_shading, door_shortcuts, door_tags, door_themes,
+               door_tools)
 
 LOG_KEEP = 2000            # numbered messages kept per screen for catching up
 CLOSE_WAIT = 0.8           # seconds after a page's goodbye before its window counts as closed
@@ -114,6 +115,8 @@ class Screen:
         self.sent_map = None         # the map info last sent
         self.sent_settings = None    # the settings last sent
         self.sent_keys = None        # the shortcut table last sent (15.02)
+        self.sent_theme = None       # the active theme message last sent (15.05)
+        self.sent_themes = None      # the theme list last sent (15.05)
         self.icons = IconTable()     # the icons it has been sent (12.05)
         # Routes (12.07): drawn by the engine at the zoom the screen asked for, sent again
         # when they change; route_joints keeps the units it can give back.
@@ -575,13 +578,19 @@ class Engine:
                     everything = True        # another Scale: what this one inherits
         msg = {"t": "change"}
         settings = self.screen_settings()
+        theme_msg = self.theme_message()
+        themes_list = self.theme_list()
         if screen.sent_settings is not None and any(
                 settings.get(k) != screen.sent_settings.get(k)
                 for k in SHADING_SETTINGS + ("theme",)):
             everything = True   # the shadows (or the theme's colors) changed everywhere
-        if screen.sent_settings is not None and settings.get("theme") != screen.sent_settings.get(
-                "theme"):
-            msg["theme"] = self.theme_message()   # every part recolors at once (12.13)
+        if screen.sent_theme is not None and theme_msg != screen.sent_theme:
+            msg["theme"] = theme_msg   # every part recolors at once (12.13, 15.05)
+            screen.sent_theme = theme_msg
+            everything = True
+        if screen.sent_themes is not None and themes_list != screen.sent_themes:
+            msg["themes"] = themes_list
+            screen.sent_themes = themes_list
         if any(ch.stack for _at, ch in changes):
             with doc.on_sheet(key):
                 msg["workAlpha"] = next((op for lid, op in doc.stack() if lid == key[0]), 1.0)
@@ -624,7 +633,7 @@ class Engine:
                 msg["others"] = others
         screen.routes_wanted = False
         if any(ch.palettes or ch.tags or ch.priority or ch.library or ch.reset
-               for _at, ch in changes) or settings.get("theme") != (screen.sent_settings or {}).get("theme"):
+               for _at, ch in changes) or "theme" in msg:
             strip = self.strip_of(screen)
             if strip != screen.sent_strip:
                 screen.sent_strip = msg["strip"] = strip
@@ -1001,8 +1010,10 @@ class Engine:
         sel = screen.selection
         screen.sent_settings = settings = self.screen_settings()
         screen.sent_keys = keys = self.key_table()
+        screen.sent_theme = theme_msg = self.theme_message()
+        screen.sent_themes = themes_list = self.theme_list()
         msg = {"t": "snapshot", "map": info,
-               "theme": self.theme_message(), "themes": self.theme_list(),
+               "theme": theme_msg, "themes": themes_list,
                "settings": settings,
                "keys": keys,
                "view": {"sheet": list(key), "pan": screen.pan, "zoom": screen.zoom,
@@ -1706,5 +1717,6 @@ OPS = {
     **door_help.OPS,     # Help menu windows and actions (15.02)
     **door_shortcuts.OPS,  # Edit > Shortcuts... (15.03)
     **door_shading.OPS,    # View > Elevation Shading... (15.04)
+    **door_themes.OPS,     # View > Theme > Edit Themes... (15.05)
 }
 

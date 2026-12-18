@@ -43,6 +43,7 @@ import { WindowManager } from "./windows.js";
 import * as helpMenu from "./help.js";
 import { openShortcuts } from "./shortcuts.js";
 import { openShading } from "./shading.js";
+import { openThemes } from "./themes.js";
 import { iconsLoading } from "./uiicons.js";
 import { HOVER_OUTLINE } from "./colors.js";
 
@@ -679,12 +680,13 @@ link.on("change", (m) => {
     settingsChanged(old);
   }
   if (m.selection) select.load(m.selection);   // the engine changed it (B, a portal...)
+  if (m.themes) themes = m.themes;
   if (m.theme) {   // another theme: every part of the screen recolors at once (12.13)
     theme = m.theme;
     applyTheme(m.theme);
     map.setTheme(m.theme);
-    windows.notifyTheme(m.theme);
   }
+  if (m.theme || m.themes) windows.notifyTheme(theme);
   if (m.keys) {
     keys.load(m.keys);
     iconsSection.load(iconTool.strip);
@@ -796,6 +798,9 @@ commands.add("edit.shortcuts", () => {
   }
   openShortcuts({ windows, frame, ask: (op, args) => ask(op, args) });
 });
+commands.add("view.themes", () => openThemes({
+  windows, frame, ask: (op, args) => ask(op, args), settings: () => settings,
+}));
 commands.add("file.new", () => newMap());
 commands.add("file.open", () => openMap());
 commands.add("file.save", () => saveMap(false));
@@ -1045,6 +1050,7 @@ function themeItems() {
     if (own.length) out.push({ sep: true });
     for (const t of own) out.push(pick(t));
   }
+  out.push({ sep: true }, { label: "Edit Themes...", run: () => commands.run("view.themes") });
   return out;
 }
 

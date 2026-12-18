@@ -149,9 +149,10 @@ class Theme:
     """A theme: its id, its name, the colors it gives (`given`; the rest are worked
     out), whether it is built in (read-only)."""
 
-    def __init__(self, id, name, given, builtin=False, light_rules=False):
+    def __init__(self, id, name, given, builtin=False, light_rules=None):
         self.id, self.name, self.builtin = id, name, builtin
-        self.light_rules = light_rules   # work_out's light rules (the light built-ins)
+        # None = work_out by luminance(background) > luminance(text) (dark vs light).
+        self.light_rules = light_rules
         self.given = {k: normalize_color(v) for k, v in given.items()
                       if k in ROLE_KEYS and normalize_color(v)}
         self._colors = None
@@ -159,7 +160,12 @@ class Theme:
     def colors(self):
         """Every role's color."""
         if self._colors is None:
-            self._colors = work_out(self.given, self.light_rules)
+            light = self.light_rules
+            if light is None:
+                bg = self.given.get("background", CLASSIC_COLORS["background"])
+                fg = self.given.get("text", CLASSIC_COLORS["text"])
+                light = luminance(bg) > luminance(fg)
+            self._colors = work_out(self.given, light)
         return dict(self._colors)
 
     def is_light(self):

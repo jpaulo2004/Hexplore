@@ -2164,7 +2164,9 @@ class Step1213ThemesScreenTest(FrameCase):
         dark = items[1:13]
         self.assertEqual([i[0] for i in dark], [t.name for t in themes.BUILTIN_THEMES])
         self.assertEqual(items[13:15], ["-", "# Light"])
-        self.assertEqual([i[0] for i in items[15:]], [t.name for t in themes.LIGHT_THEMES])
+        self.assertEqual([i[0] for i in items[15:-2]], [t.name for t in themes.LIGHT_THEMES])
+        self.assertEqual([i[0] if isinstance(i, list) else i for i in items[-2:]],
+                         ["-", "Edit Themes..."])
         self.assertEqual([i[0] for i in items[1:] if isinstance(i, list) and i[2]],
                          ["Color No. 216-190-216"])
         # Headings are labels: they can't be picked.

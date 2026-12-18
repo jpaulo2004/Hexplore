@@ -451,5 +451,146 @@ class Step1504ShadingScreenTest(ScreenCase):
         p.settle()
 
 
+class Step1505ThemesScreenTest(ScreenCase):
+    """15.05: View > Theme > Edit Themes... window, live preview editor, and light themes."""
+
+    size = (1280, 820)
+
+    def prepare(self, engine):
+        self.hs = inventory_map(engine.doc)
+
+    def open_themes(self):
+        p = self.page
+        p.eval("(hexplore.frame.menubar.invoke(['View', 'Theme', 'Edit Themes...']), true)")
+        p.wait("!!document.querySelector('.hx-themes-window .hx-themes-list')")
+        p.settle()
+
+    def test_words_as_today(self):
+        from hexmap.themes import LIGHT_THEMES
+        p = self.page
+        self.open_themes()
+        self.assertEqual(p.eval("document.querySelector('.hx-themes-window .hx-float-title').textContent"),
+                         "Themes")
+        differs = {
+            "The window's colors: twelve themes built in, then yours.":
+                "step 15.05 updated line",
+            "The window's colors: the built-in themes, then yours.":
+                "step 15.05 updated line",
+            "Dark": "Dark section heading (15.05)",
+            "Light": "Light section heading (15.05)",
+            "Double-click a theme to use it": "tooltip on data-words='list' container (checked below)",
+        }
+        for t in LIGHT_THEMES:
+            differs[f"   {t.name}  (built-in)"] = "23 built-in themes under Dark and Light (15.05)"
+        as_today(p, "theme-editor-window", ".hx-themes-window .hx-float-body", differs=differs)
+        self.assertEqual(p.eval("hexplore.frame.tips.textOf(document.querySelector('.hx-themes-list'))"),
+                         "Double-click a theme to use it")
+
+    def test_themes_manager_editor_light_and_actions(self):
+        p = self.page
+        self.open_themes()
+
+        # Headings Dark and Light, 23 built-in rows, and built-in keeps Rename/Delete disabled.
+        headings = p.eval("[...document.querySelectorAll('.hx-themes-heading')].map(e => e.textContent)")
+        self.assertEqual(headings, ["Dark", "Light"])
+        self.assertEqual(p.eval("document.querySelectorAll('.hx-themes-item').length"), 23)
+        self.assertTrue(p.eval("""[...document.querySelectorAll('.hx-themes-actions button')]
+            .find(b => b.textContent === 'Rename...').disabled"""))
+        self.assertTrue(p.eval("""[...document.querySelectorAll('.hx-themes-actions button')]
+            .find(b => b.textContent === 'Delete').disabled"""))
+
+        # Cancel in New... discards preview changes without changing current theme.
+        p.eval("""(() => { [...document.querySelectorAll('.hx-themes-actions button')]
+            .find(b => b.textContent === 'New...').click(); return true; })()""")
+        p.wait("!!document.querySelector('.hx-theme-editor-dialog')")
+        p.eval("""(() => {
+            const inp = document.querySelector(".hx-theme-editor-dialog input[data-role='background']");
+            inp.value = '#f4f0e8';
+            inp.dispatchEvent(new Event('input', { bubbles: true }));
+            return true;
+        })()""")
+        p.wait("""document.querySelector(".hx-te-row[data-role='background'] .hx-te-hex").textContent === '#f4f0e8'""")
+        p.eval("""(() => { [...document.querySelectorAll('.hx-theme-editor-dialog .hx-dialog-buttons button')]
+            .find(b => b.textContent === 'Cancel').click(); return true; })()""")
+        p.wait("!document.querySelector('.hx-theme-editor-dialog')")
+        self.assertEqual(p.eval("hexplore.theme.id"), "color-no-216-190-216")
+
+        # Create a custom light theme: light worked-out rules apply and Advanced/Worked out toggles work.
+        p.eval("""(() => { [...document.querySelectorAll('.hx-themes-actions button')]
+            .find(b => b.textContent === 'New...').click(); return true; })()""")
+        p.wait("!!document.querySelector('.hx-theme-editor-dialog')")
+        p.eval("""(() => {
+            const dlg = document.querySelector('.hx-theme-editor-dialog');
+            const name = dlg.querySelector('.hx-te-name');
+            name.value = 'Ivory Paper';
+            for (const [role, val] of [['background', '#f2efe8'], ['panels', '#fbfaf6'],
+                                       ['text', '#d6d2ca'], ['borders', '#ccc5b8']]) {
+                const inp = dlg.querySelector(`input[type=color][data-role="${role}"]`);
+                inp.value = val;
+                inp.dispatchEvent(new Event('change', { bubbles: true }));
+            }
+            return true;
+        })()""")
+        # Low-contrast warning appears without stopping OK.
+        p.wait("document.querySelector('.hx-te-warning').textContent.includes('hard to read')")
+        # Restore readable dark ink and verify light rules + Advanced Worked out checkbox.
+        p.eval("""(() => {
+            const inp = document.querySelector(".hx-theme-editor-dialog input[type=color][data-role='text']");
+            inp.value = '#1f1c18';
+            inp.dispatchEvent(new Event('change', { bubbles: true }));
+            return true;
+        })()""")
+        p.wait("document.querySelector('.hx-te-warning').textContent === ''")
+        p.click_element(".hx-te-adv-bar")
+        p.wait("!document.querySelector('.hx-te-adv').classList.contains('hx-hidden')")
+        p.wait("document.querySelectorAll('.hx-te-adv .hx-te-row').length === 16")
+        self.assertEqual(p.eval("""document.querySelector(".hx-te-adv .hx-te-row[data-role='warning'] .hx-te-hex")
+            .textContent"""), "#a34a00")
+        p.eval("""(() => {
+            document.querySelector(".hx-te-adv .hx-te-row[data-role='fields'] [role=checkbox]").click();
+            return true;
+        })()""")
+        p.wait("""document.querySelector(".hx-te-adv .hx-te-row[data-role='fields'] [role=checkbox]")
+            .getAttribute('aria-checked') === 'false'""")
+        p.eval("""(() => { [...document.querySelectorAll('.hx-theme-editor-dialog .hx-dialog-buttons button')]
+            .find(b => b.textContent === 'OK').click(); return true; })()""")
+        p.wait("!document.querySelector('.hx-theme-editor-dialog')")
+        p.wait("!!hexplore.themes.find(t => t.name === 'Ivory Paper' && t.light)")
+        p.wait("hexplore.theme.colors.background === '#f2efe8'")
+
+        # Ivory Paper appears under Light in both Themes list and View > Theme menu.
+        menu = p.eval("hexplore.frame.menubar.read(['View', 'Theme'])")
+        light_idx = menu.index("# Light")
+        ivory_idx = next(i for i, it in enumerate(menu) if isinstance(it, list) and it[0] == "Ivory Paper")
+        self.assertGreater(ivory_idx, light_idx)
+        light_head_top = p.eval("""[...document.querySelectorAll('.hx-themes-heading')]
+            .find(e => e.textContent === 'Light').getBoundingClientRect().top""")
+        ivory_top = p.eval("""[...document.querySelectorAll('.hx-themes-item')]
+            .find(e => e.textContent.includes('Ivory Paper')).getBoundingClientRect().top""")
+        self.assertGreater(ivory_top, light_head_top)
+
+        # Edit... on a built-in offers copy confirmation, and Rename / Delete clean up user theme.
+        p.eval("""(() => { [...document.querySelectorAll('.hx-themes-item')]
+            .find(e => e.textContent.includes('Claude Classic')).click(); return true; })()""")
+        p.eval("""(() => { [...document.querySelectorAll('.hx-themes-actions button')]
+            .find(b => b.textContent === 'Edit...').click(); return true; })()""")
+        p.wait("!!document.querySelector('.hx-dialog')")
+        self.assertEqual(p.eval("document.querySelector('.hx-dialog-title').textContent"), "Built-in theme")
+        p.eval("""(() => { [...document.querySelectorAll('.hx-dialog-buttons button')]
+            .find(b => b.textContent === 'Cancel').click(); return true; })()""")
+        p.wait("!document.querySelector('.hx-dialog')")
+
+        p.eval("""(() => { [...document.querySelectorAll('.hx-themes-item')]
+            .find(e => e.textContent.includes('Ivory Paper')).click(); return true; })()""")
+        p.wait("![...document.querySelectorAll('.hx-themes-actions button')].find(b => b.textContent === 'Delete').disabled")
+        p.eval("""(() => { [...document.querySelectorAll('.hx-themes-actions button')]
+            .find(b => b.textContent === 'Delete').click(); return true; })()""")
+        p.wait("!!document.querySelector('.hx-dialog')")
+        p.eval("""(() => { [...document.querySelectorAll('.hx-dialog-buttons button')]
+            .find(b => b.textContent === 'Delete').click(); return true; })()""")
+        p.wait("!document.querySelector('.hx-dialog')")
+        p.wait("hexplore.theme.id === 'color-no-216-190-216'")
+
+
 if __name__ == "__main__":
     unittest.main()

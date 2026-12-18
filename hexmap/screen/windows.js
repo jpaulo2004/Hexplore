@@ -5,7 +5,7 @@
 
 import { Floater, Spot } from "./floating.js";
 
-function el(tag, cls, text) {
+export function el(tag, cls, text) {
   const e = document.createElement(tag);
   if (cls) e.className = cls;
   if (text !== undefined) e.textContent = text;

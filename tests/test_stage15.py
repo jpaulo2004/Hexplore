@@ -170,5 +170,71 @@ class Step1504ShadingEngineTest(EngineCase, unittest.TestCase):
         self.assertEqual(names[2], "Upper right side")
 
 
+class Step1505ThemesEngineTest(EngineCase, unittest.TestCase):
+    """15.05: View > Theme > Edit Themes... engine ops and light-theme worked-out rules."""
+
+    def test_themes_lifecycle_and_light_rules(self):
+        from hexmap import themes
+        c = self.screen()
+        st = c.request("themes.state")["value"]
+        self.assertEqual(len(st["themes"]), 23)
+        self.assertEqual(st["currentId"], themes.DEFAULT_THEME)
+        self.assertEqual(len(st["roles"]), len(themes.ROLES))
+
+        # Light theme preview computes worked-out roles by the light rules (12.13 / 15.05).
+        light_given = {
+            "background": "#f0ece4",
+            "panels": "#faf8f4",
+            "text": "#221d18",
+            "accent": "#2d5f9a",
+            "borders": "#cfc8bc",
+        }
+        pv = c.request("themes.preview", {"id": "t_light", "name": "Parchment Light",
+                                          "given": light_given})["value"]
+        self.assertTrue(pv["light"])
+        self.assertEqual(pv["colors"]["warning"], themes.LIGHT_WARNING)
+        self.assertEqual(pv["colors"]["disabled"],
+                         themes.blend(light_given["text"], light_given["panels"], themes.LIGHT_DISABLED))
+        self.assertEqual(pv["colors"]["map_tag"],
+                         themes.blend(light_given["accent"], light_given["text"], 0.32))
+        self.assertEqual(pv["empty"],
+                         themes.blend(pv["colors"]["map"], light_given["text"], themes.LIGHT_EMPTY_SHARE))
+        self.assertEqual(pv["warningText"], "")
+
+        # Low contrast warns without blocking save.
+        low = dict(light_given, text="#d5d0c8")
+        low_pv = c.request("themes.preview", {"id": "t_low", "name": "Low", "given": low})["value"]
+        self.assertIn("hard to read", low_pv["warningText"])
+
+        # Saving adds user theme, activates it, and persists themes.json.
+        saved = c.request("themes.save", {"id": "t_light", "name": "Parchment Light",
+                                          "given": light_given, "dont_ask": True})["value"]
+        self.assertEqual(saved["id"], "t_light")
+        self.assertTrue(saved["light"])
+        self.assertIn("theme_copy", self.on_engine(lambda e: e.settings.get("dont_ask")))
+        st2 = c.request("themes.state")["value"]
+        self.assertEqual(st2["currentId"], "t_light")
+        saved_entry = next(t for t in st2["themes"] if t["id"] == "t_light")
+        self.assertTrue(saved_entry["light"])
+        self.assertFalse(saved_entry["builtin"])
+        last = c.numbered[-1]
+        self.assertEqual(last["theme"]["id"], "t_light")
+        self.assertTrue(any(t["id"] == "t_light" for t in last["themes"]))
+
+        # Built-in themes cannot be edited directly, renamed, or deleted.
+        self.assertFalse(c.request("themes.save", {"id": themes.DEFAULT_THEME,
+                                                   "name": "Hack", "given": light_given})["ok"])
+        self.assertFalse(c.request("themes.rename", {"id": themes.DEFAULT_THEME, "name": "X"})["ok"])
+        self.assertFalse(c.request("themes.delete", {"id": themes.DEFAULT_THEME})["ok"])
+
+        # Duplicate, rename, and delete work cleanly; deleting active falls back to default.
+        dup = c.request("themes.duplicate", {"id": "t_light"})["value"]
+        self.assertEqual(dup["name"], "Parchment Light (copy)")
+        ren = c.request("themes.rename", {"id": dup["id"], "name": "Renamed Parchment"})["value"]
+        self.assertEqual(ren["name"], "Renamed Parchment")
+        c.request("themes.delete", {"id": "t_light", "dont_ask": True})
+        self.assertEqual(self.on_engine(lambda e: e.theme().id), themes.DEFAULT_THEME)
+
+
 if __name__ == "__main__":
     unittest.main()
