@@ -11,7 +11,7 @@ from .looks import photo_dict
 from .model import EDIT_PALETTES, TagError
 from .modes import allows, blocked_message
 from .palettes import SCOPE_GLOBAL
-from .photos import MODE_LABELS, PhotoFill, import_photo
+from .photos import MODE_LABELS, PhotoFill, import_photo, is_special
 
 
 def set_swatch_tags(doc, pid, sid, tags, link=None):
@@ -341,9 +341,44 @@ def op_set_tags(engine, screen, args):
     return _state(engine.doc, screen, pal.id, sid)
 
 
+def op_new_swatch(engine, screen, args):
+    """The Swatch Tool's + button (app.new_swatch): check Paint mode and built-in palette copy."""
+    _require_paint(screen)
+    doc = engine.doc
+    pal = doc.palette(doc.active_palette)
+    if pal is None:
+        raise RequestError("That palette isn't here.")
+    if pal.builtin and not args.get("copyBuiltin"):
+        copy_name = f"{pal.name} (copy)"
+        return {
+            "askBuiltin": {
+                "title": "New swatch",
+                "text": (f"\u201c{pal.name}\u201d is built in, so it can't change.\n\n"
+                         f"Make an editable copy, \u201c{copy_name}\u201d, and add the new swatch there?"),
+            }
+        }
+    if pal.builtin and args.get("copyBuiltin"):
+        copy_name = f"{pal.name} (copy)"
+        pid = doc.duplicate_palette(pal.id, name=copy_name)
+        before = len(engine._changes)
+        doc.use_palette(pid)
+        for _at, ch in engine._changes[before:]:
+            ch.strip_only = True
+        pal = doc.palette(pid)
+    fill = screen.fill
+    if isinstance(fill, PhotoFill):
+        start = fill.to_dict()
+    elif is_special(fill) or fill is None:
+        start = "#9e9e9e"
+    else:
+        start = str(fill)
+    return {"paletteId": pal.id, "fill": start}
+
+
 OPS = {
     "palettes.open": op_open,
     "palettes.state": op_state,
+    "palettes.new_swatch": op_new_swatch,
     "palettes.use": op_use,
     "palettes.new": op_new,
     "palettes.duplicate": op_duplicate,

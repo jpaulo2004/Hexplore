@@ -11,6 +11,7 @@
 // ring of the swatch in use. Air and Void keep their symbols; a photo swatch shows its
 // icons over its photo. Each chip is drawn once per swatch, size and theme.
 
+import { askYesNo } from "./dialogs.js";
 import { uiIcon, setIcon } from "./uiicons.js";
 import { SQRT3, hexLine } from "./hexmath.js";
 import { Pictures } from "./pictures.js";
@@ -70,7 +71,7 @@ export function chipIcons(layer, g, icons, cx, cy, r, dpr, pointy = true) {
 }
 
 export class StripRow {
-  constructor(frame, pickerTip, onPicker) {
+  constructor(frame, pickerTip, onPicker, { onAdd = null, addTip = "" } = {}) {
     this.frame = frame;
     const tips = frame.tips;
     const row = this.row = document.createElement("div");
@@ -83,9 +84,11 @@ export class StripRow {
     pick.append(this.pickerName, uiIcon("ttk-combo-arrow"));
     pick.addEventListener("click", () => onPicker());
     tips.add(pick, pickerTip);
-    // The strip, with its arrows when it scrolls.
+    // The strip, with its arrows when it scrolls, and optional + at the end.
     const strip = this.stripEl = document.createElement("div");
     strip.className = "hx-strip";
+    const box = document.createElement("div");
+    box.className = "hx-strip-box";
     this.leftArrow = this.arrow("chevron-left", -1);
     this.rightArrow = this.arrow("chevron-right", 1);
     this.track = document.createElement("div");
@@ -93,7 +96,18 @@ export class StripRow {
     this.inner = document.createElement("div");
     this.inner.className = "hx-strip-inner";
     this.track.appendChild(this.inner);
-    strip.append(this.leftArrow, this.track, this.rightArrow);
+    box.append(this.leftArrow, this.track, this.rightArrow);
+    strip.appendChild(box);
+    this.plus = null;
+    if (onAdd) {
+      const plus = this.plus = document.createElement("button");
+      plus.type = "button";
+      plus.className = "hx-strip-plus";
+      plus.appendChild(uiIcon("plus-hexagon", { second: true }));
+      plus.addEventListener("click", () => onAdd());
+      if (addTip) tips.add(plus, addTip);
+      strip.appendChild(plus);
+    }
     this.track.addEventListener("wheel", (e) => {
       e.preventDefault();
       this.scrollBy((e.deltaY || e.deltaX) > 0 ? 1 : -1);
@@ -130,20 +144,26 @@ export class StripRow {
     this.pickerName.textContent = name;
   }
 
-  // The picker's menu: the palettes, the one on show ticked.
-  popup(palettes, active, onPick) {
+  // The picker's menu: the palettes, the one on show ticked, and optional footer items.
+  popup(palettes, active, onPick, extra = null) {
     const menu = this.frame.menubar;
     const r = this.picker.getBoundingClientRect();
     menu.close();
-    menu.popup(palettes.map(([id, name]) => ({
+    const items = palettes.map(([id, name]) => ({
       label: name, radio: () => active === id, run: () => onPick(id),
-    })), r.left, r.bottom, null);
+    }));
+    if (extra && extra.length) items.push(...extra);
+    menu.popup(items, r.left, r.bottom, null);
   }
 
-  // Bring item i into view (Shift+wheel).
+  // Bring item i into view (Shift+wheel), or the last item.
   show(i) {
     const el = this.inner.children[i];
     if (el) el.scrollIntoView({ block: "nearest", inline: "nearest" });
+  }
+
+  showLast() {
+    this.show(this.inner.children.length - 1);
   }
 }
 
@@ -165,18 +185,33 @@ export class SwatchTool {
   buildRow() {
     const tips = this.frame.tips;
     this.stripRow = new StripRow(this.frame, "The palette the strip shows",
-      () => this.openPicker());
+      () => this.openPicker(),
+      { onAdd: () => this.newSwatch(), addTip: "Add a swatch to this palette" });
     this.row = this.stripRow.row;
     this.row.classList.add("hx-swatch-row");
     this.picker = this.stripRow.picker;
     this.pickerName = this.stripRow.pickerName;
     this.track = this.stripRow.track;
     this.inner = this.stripRow.inner;
+    // Custom...: paint with a color of your own.
+    const customBtn = this.customBtn = document.createElement("button");
+    customBtn.type = "button";
+    customBtn.className = "hx-button hx-small hx-swatch-custom";
+    customBtn.textContent = "Custom...";
+    tips.add(customBtn, "Paint with a color of your own");
+    const colorInput = this.colorInput = document.createElement("input");
+    colorInput.type = "color";
+    colorInput.className = "hx-swatch-picker";
+    customBtn.addEventListener("click", () => {
+      colorInput.value = (this.paint && this.paint.color) || "#888888";
+      colorInput.click();
+    });
+    colorInput.addEventListener("change", () => this.ctx.ask("swatch", { color: colorInput.value }));
     // The swatch in use.
     this.current = document.createElement("span");
     this.current.className = "hx-current-swatch";
     tips.add(this.current, "The color the Swatch Tool paints with");
-    this.row.append(this.current);
+    this.row.append(customBtn, colorInput, this.current);
     this.frame.addToolRow("paint", this.row);
   }
 
@@ -186,7 +221,29 @@ export class SwatchTool {
 
   openPicker() {
     if (!this.strip) return;
-    this.stripRow.popup(this.strip.palettes, this.strip.active, (id) => this.ctx.ask("palette", { id }));
+    const extra = this.ctx.editPalettes
+      ? ["-", { label: "Edit palettes...", run: () => this.ctx.editPalettes() }]
+      : null;
+    this.stripRow.popup(this.strip.palettes, this.strip.active,
+      (id) => this.ctx.ask("palette", { id }), extra);
+  }
+
+  async newSwatch() {
+    const r = await this.ctx.ask("palettes.new_swatch");
+    let got = r && r.ok ? r.value : null;
+    if (!got) return;
+    if (got.askBuiltin) {
+      if (!(await askYesNo(got.askBuiltin.title, got.askBuiltin.text))) return;
+      const r2 = await this.ctx.ask("palettes.new_swatch", { copyBuiltin: true });
+      got = r2 && r2.ok ? r2.value : null;
+    }
+    if (!got || !this.ctx.openSwatchDraft) return;
+    this.ctx.openSwatchDraft(got.paletteId, got.fill, async (res) => {
+      if (res && res.swatch) {
+        await this.ctx.ask("swatch", { palette: res.palette, swatch: res.swatch });
+        this.stripRow.showLast();
+      }
+    });
   }
 
   // ------------------------------------------------------------ the engine's

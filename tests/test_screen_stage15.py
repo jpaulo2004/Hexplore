@@ -1242,5 +1242,99 @@ class Step1510PalettesScreenTest(ScreenCase):
         p.wait("hexplore.modes.mode === 'paint'")
 
 
+@unittest.skipIf(CHROME is None, NO_CHROME)
+class Step1511SwatchRowScreenTest(ScreenCase):
+    """15.11: Swatch Tool +, Edit palettes..., and Custom... in Paint and Annotate."""
+
+    right_panel = True
+
+    def prepare(self, engine):
+        self.hs = inventory_map(engine.doc)
+
+    def test_plus_edit_palettes_and_custom_in_paint_and_annotate(self):
+        p = self.page
+        p.key("2")
+        p.wait("hexplore.frame.tool === 'paint'")
+        p.settle()
+
+        # Edit palettes... at the end of the palette picker opens Edit > Palettes...
+        p.click_element(".hx-tool-row[data-tool=paint] .hx-combo")
+        p.wait("!!document.querySelector('.hx-menu')")
+        labels = p.eval("[...document.querySelectorAll('.hx-menu .hx-menu-label')].map(e => e.textContent)")
+        self.assertEqual(labels[-1], "Edit palettes...")
+        p.eval("""(() => { const r = [...document.querySelectorAll('.hx-menu .hx-menu-item')]
+            .find(e => e.textContent.includes('Edit palettes...'));
+            r.dispatchEvent(new PointerEvent('pointerup', { button: 0, bubbles: true }));
+            return true; })()""")
+        p.wait("!!document.querySelector('.hx-palettes-window')")
+        p.eval("hexplore.windows.close('palettes'); true")
+        p.wait("!document.querySelector('.hx-palettes-window')")
+
+        # Custom... beside current swatch sets a custom paint color without link.
+        custom = p.eval("document.querySelector('.hx-tool-row[data-tool=paint] .hx-swatch-custom').textContent")
+        self.assertEqual(custom, "Custom...")
+        p.eval("""(() => {
+            const inp = document.querySelector('.hx-tool-row[data-tool=paint] .hx-swatch-picker');
+            inp.value = '#aa3355';
+            inp.dispatchEvent(new Event('change', { bubbles: true }));
+            return true;
+        })()""")
+        p.wait("hexplore.swatches.paint && hexplore.swatches.paint.fill === '#aa3355' && hexplore.swatches.paint.link === null")
+
+        # + on a built-in palette offers an editable copy; No leaves it untouched.
+        p.click_element(".hx-tool-row[data-tool=paint] .hx-strip-plus")
+        p.wait("!!document.querySelector('.hx-dialog')")
+        self.assertIn("editable copy", p.eval("document.querySelector('.hx-dialog').textContent"))
+        p.eval("""(() => { [...document.querySelectorAll('.hx-dialog-buttons button')]
+            .find(b => b.textContent === 'No').click(); return true; })()""")
+        p.wait("!document.querySelector('.hx-dialog')")
+        self.assertFalse(p.eval("document.querySelector('.hx-tool-row[data-tool=paint] .hx-combo-text').textContent.includes('(copy)')"))
+
+        # + -> Yes duplicates palette, opens Draft Swatch Editor; OK adds it at end & picks it.
+        p.click_element(".hx-tool-row[data-tool=paint] .hx-strip-plus")
+        p.wait("!!document.querySelector('.hx-dialog')")
+        p.eval("""(() => { [...document.querySelectorAll('.hx-dialog-buttons button')]
+            .find(b => b.textContent === 'Yes').click(); return true; })()""")
+        p.wait("!!document.querySelector('.hx-draft-editor .hx-ed-sw-name')")
+        p.eval("""(() => {
+            const inp = document.querySelector('.hx-draft-editor .hx-ed-sw-name');
+            inp.value = 'Amber Glow';
+            inp.dispatchEvent(new Event('input', { bubbles: true }));
+            return true;
+        })()""")
+        p.eval("""(() => { [...document.querySelectorAll('.hx-draft-editor .hx-window-buttons button')]
+            .find(b => b.textContent === 'OK').click(); return true; })()""")
+        p.wait("!document.querySelector('.hx-draft-editor')")
+        p.wait("hexplore.swatches.strip.items.some(it => it.name === 'Amber Glow')")
+        last = p.eval("hexplore.swatches.strip.items[hexplore.swatches.strip.items.length - 1]")
+        self.assertEqual(last["name"], "Amber Glow")
+        self.assertEqual(p.eval("hexplore.swatches.paint.link"),
+                         [p.eval("hexplore.swatches.strip.active"), last["id"]])
+
+        # In Annotate (F2), +, Edit palettes..., and Custom... show in Annotate's toolbar;
+        # + and Edit palettes... show Paint-only toast, while Custom... still works.
+        p.key("F2")
+        p.wait("hexplore.modes.mode === 'annotate'")
+        p.wait("!!document.querySelector('.hx-annotate-toolbar .hx-swatch-custom')")
+        p.click_element(".hx-annotate-toolbar .hx-strip-plus")
+        p.wait("document.querySelector('.hx-toast') && document.querySelector('.hx-toast').textContent.includes('Paint')")
+        p.click_element(".hx-annotate-toolbar .hx-combo")
+        p.wait("!!document.querySelector('.hx-menu')")
+        p.eval("""(() => { const r = [...document.querySelectorAll('.hx-menu .hx-menu-item')]
+            .find(e => e.textContent.includes('Edit palettes...'));
+            r.dispatchEvent(new PointerEvent('pointerup', { button: 0, bubbles: true }));
+            return true; })()""")
+        p.wait("document.querySelector('.hx-toast') && document.querySelector('.hx-toast').textContent.includes('Paint')")
+        p.eval("""(() => {
+            const inp = document.querySelector('.hx-annotate-toolbar .hx-swatch-picker');
+            inp.value = '#336699';
+            inp.dispatchEvent(new Event('change', { bubbles: true }));
+            return true;
+        })()""")
+        p.wait("hexplore.swatches.paint.fill === '#336699'")
+        p.key("F1")
+        p.wait("hexplore.modes.mode === 'paint'")
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -597,5 +597,38 @@ class Step1510PalettesEngineTest(EngineCase, unittest.TestCase):
         self.assertEqual((last_sw.name, last_sw.tags, len(last_sw.icons)), ("Sky Swatch", ["t_forest"], 1))
 
 
+class Step1511SwatchRowEngineTest(EngineCase, unittest.TestCase):
+    """15.11: palettes.new_swatch (Paint vs Annotate, built-in copy offer, custom color)."""
+
+    def test_new_swatch_builtin_offer_and_mode_guard(self):
+        c = self.screen()
+        # Annotate mode blocks new_swatch with Paint-only message.
+        c.request("mode.set", {"mode": "annotate"})
+        err = c.request("palettes.new_swatch")
+        self.assertFalse(err["ok"])
+        self.assertIn("Paint", err["error"])
+        c.request("mode.set", {"mode": "paint"})
+
+        # Built-in active palette offers copy first without modifying palettes yet.
+        before = len(self.on_engine(lambda e: e.doc.all_palettes()))
+        c.request("swatch", {"special": "air"})
+        ask = c.request("palettes.new_swatch")["value"]
+        self.assertIn("askBuiltin", ask)
+        self.assertIn("Make an editable copy", ask["askBuiltin"]["text"])
+        self.assertEqual(len(self.on_engine(lambda e: e.doc.all_palettes())), before)
+
+        # Confirmed copy duplicates built-in, uses it, and defaults Air/Void start fill to #9e9e9e.
+        got = c.request("palettes.new_swatch", {"copyBuiltin": True})["value"]
+        self.assertEqual(got["fill"], "#9e9e9e")
+        pid = got["paletteId"]
+        self.assertEqual(self.on_engine(lambda e: e.doc.active_palette), pid)
+        self.assertIn("(copy)", self.on_engine(lambda e: e.doc.palette(pid).name))
+
+        # Custom fill carries directly into draft start fill.
+        c.request("swatch", {"color": "#114477"})
+        got2 = c.request("palettes.new_swatch")["value"]
+        self.assertEqual((got2["paletteId"], got2["fill"]), (pid, "#114477"))
+
+
 if __name__ == "__main__":
     unittest.main()

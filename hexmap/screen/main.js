@@ -527,6 +527,9 @@ const card = new PreviewCard({ settings: () => settings, setSetting: (k, v) => f
 const swatches = new SwatchTool({
   frame, link, map, iconLayer: icons, card, ask: (op, args) => ask(op, args),
   themeId: () => (theme ? theme.id : ""), note: (t) => note(t),
+  editPalettes: () => commands.run("edit.palettes"),
+  openSwatchDraft: (paletteId, fill, onDone) => openIconEditor(editorCtx(),
+    "editor.open_swatch_draft", { paletteId, fill }, { onDone }),
 });
 const iconTool = new IconTool({
   frame, link, map, iconLayer: icons, card, emptyColor: () => (theme && theme.empty) || "#262b35",

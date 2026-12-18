@@ -898,6 +898,8 @@ def op_open_swatch_draft(engine, screen, args):
     if pal is None or pal.builtin:
         raise RequestError("Pick one of your palettes first.")
     fill = args.get("fill") or "#6aa84f"
+    if isinstance(fill, dict):
+        fill = PhotoFill.from_dict(fill) or "#9e9e9e"
     sid = "ed_" + uuid.uuid4().hex[:10]
     sess = DraftSwatchSession(engine, pid, fill)
     _sessions(engine)[sid] = sess
