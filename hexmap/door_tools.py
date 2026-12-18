@@ -83,7 +83,8 @@ def icon_strip_of(engine, screen):
     if stamp is not None and stamp.keeps_position:
         text += " (keeps its position)"
     return {"palettes": [[p.id, p.name] for p in doc.all_icon_palettes()],
-            "active": pal.id if pal else None, "items": items, "stamp": stamp_of(engine, screen),
+            "active": pal.id if pal else None, "builtin": bool(pal.builtin) if pal else False,
+            "items": items, "stamp": stamp_of(engine, screen),
             "stampText": text, "about": ICONS_ABOUT}
 
 

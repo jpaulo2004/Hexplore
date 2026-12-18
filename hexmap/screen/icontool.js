@@ -13,6 +13,7 @@
 // its swatch's color, and a dot for an icon that keeps its position. Each chip is drawn
 // once per icon, size and theme, as the Swatch Tool's are.
 
+import { askText, askYesNo } from "./dialogs.js";
 import { uiIcon } from "./uiicons.js";
 import { SLOT, BIG, StripRow, hexPath, chipIcons, CARD_HEX_R, CARD_PIC_W, CARD_PIC_H } from "./swatches.js";
 import { follow } from "./floating.js";
@@ -40,7 +41,8 @@ export class IconTool {
   buildRow() {
     const tips = this.frame.tips;
     this.stripRow = new StripRow(this.frame,
-      "The icon palette the strip shows", () => this.openPicker());
+      "The icon palette the strip shows", () => this.openPicker(),
+      { onAdd: () => this.newIcon(), addTip: "Add an icon to this palette" });
     this.row = this.stripRow.row;
     this.row.classList.add("hx-icon-row");
     this.current = document.createElement("span");
@@ -52,8 +54,54 @@ export class IconTool {
 
   openPicker() {
     if (!this.strip) return;
+    const extra = this.ctx.editIconPalettes
+      ? ["-", { label: "Edit icon palettes...", run: () => this.ctx.editIconPalettes() }]
+      : null;
     this.stripRow.popup(this.strip.palettes, this.strip.active,
-      (id) => this.ctx.ask("icon_palette", { id }));
+      (id) => this.ctx.ask("icon_palette", { id }), extra);
+  }
+
+  async newIcon() {
+    const r = await this.ctx.ask("icon_palettes.new_icon");
+    let got = r && r.ok ? r.value : null;
+    if (!got) return;
+    if (got.askBuiltin) {
+      if (!(await askYesNo(got.askBuiltin.title, got.askBuiltin.text))) return;
+      const r2 = await this.ctx.ask("icon_palettes.new_icon", { copyBuiltin: true });
+      got = r2 && r2.ok ? r2.value : null;
+    }
+    if (!got || !this.ctx.openPaletteIconDraft) return;
+    this.ctx.openPaletteIconDraft(got.paletteId, got.draft, async (res) => {
+      if (res && res.icon) {
+        await this.ctx.ask("stamp_icon", { id: res.icon });
+        this.stripRow.showLast();
+      }
+    });
+  }
+
+  editIcon(iid) {
+    if (!this.strip || !this.ctx.openPaletteIcon) return;
+    this.ctx.openPaletteIcon(this.strip.active, iid);
+  }
+
+  async renameIcon(it) {
+    if (!this.strip) return;
+    const name = await askText("Rename icon", "Icon name:", it.name || "");
+    if (name !== null && name.trim()) {
+      await this.ctx.ask("icon_palettes.rename_icon",
+        { paletteId: this.strip.active, iconId: it.id, name: name.trim() });
+    }
+  }
+
+  async removeIcon(it) {
+    if (!this.strip) return;
+    const pal = this.strip.palettes.find(([id]) => id === this.strip.active);
+    const palName = pal ? pal[1] : "";
+    if (await askYesNo("Remove icon",
+      `Remove \u201c${it.name}\u201d from \u201c${palName}\u201d?\n\nIcons already stamped stay. You can undo this.`)) {
+      await this.ctx.ask("icon_palettes.remove_icon",
+        { paletteId: this.strip.active, iconId: it.id });
+    }
   }
 
   load(strip) {
@@ -83,6 +131,17 @@ export class IconTool {
       if (active) el.classList.add("hx-chosen");
       el.append(...this.thumb(it, SLOT, active));
       el.addEventListener("pointerdown", (e) => this.press(e, it));
+      el.addEventListener("contextmenu", (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        if (!this.strip || this.strip.builtin) return;
+        this.frame.menubar.close();
+        this.frame.menubar.popup([
+          { label: "Edit icon...", run: () => this.editIcon(it.id) },
+          { label: "Rename...", run: () => this.renameIcon(it) },
+          { label: "Remove from palette", run: () => this.removeIcon(it) },
+        ], e.clientX, e.clientY, null);
+      });
       el.addEventListener("pointerenter", () => this.frame.setHover(it.text));
       el.addEventListener("pointerleave", () => this.frame.setHover(null));
       this.itemTip(el, it);

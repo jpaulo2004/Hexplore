@@ -48,6 +48,7 @@ import { openNaming } from "./naming.js";
 import { openRules } from "./rules.js";
 import { openIconEditor, openModalIconEditor } from "./iconeditor.js";
 import { openPalettes } from "./palettes.js";
+import { openIconPalettes } from "./iconpalettes.js";
 import { iconsLoading } from "./uiicons.js";
 import { HOVER_OUTLINE } from "./colors.js";
 
@@ -530,11 +531,20 @@ const swatches = new SwatchTool({
   editPalettes: () => commands.run("edit.palettes"),
   openSwatchDraft: (paletteId, fill, onDone) => openIconEditor(editorCtx(),
     "editor.open_swatch_draft", { paletteId, fill }, { onDone }),
+  openPaletteIconDraft: (paletteId, draft, onDone) => openIconEditor(editorCtx(),
+    "editor.open_palette_icon_draft", { paletteId, draft }, { onDone }),
+  openPaletteIcon: (paletteId, iconId) => openIconEditor(editorCtx(),
+    "editor.open_palette_icon", { paletteId, iconId }),
 });
 const iconTool = new IconTool({
   frame, link, map, iconLayer: icons, card, emptyColor: () => (theme && theme.empty) || "#262b35",
   ask: (op, args) => ask(op, args),
   themeId: () => (theme ? theme.id : ""), note: (t) => note(t), mods, accent,
+  editIconPalettes: () => commands.run("edit.icon_palettes"),
+  openPaletteIcon: (paletteId, iconId) => openIconEditor(editorCtx(),
+    "editor.open_palette_icon", { paletteId, iconId }),
+  openPaletteIconDraft: (paletteId, draft, onDone) => openIconEditor(editorCtx(),
+    "editor.open_palette_icon_draft", { paletteId, draft }, { onDone }),
 });
 // The left panel's Icons section (14.06): the Icon Tool's icon, Stamp at the hex center,
 // and Link icon to tag with the tag piece's checklist.
@@ -849,6 +859,13 @@ commands.add("edit.palettes", () => openPalettes({
   openSwatchEditor: (paletteId, swatchId) => openIconEditor(editorCtx(), "editor.open_swatch", { paletteId, swatchId }),
   openSwatchDraft: (paletteId, fill, onDone) => openIconEditor(editorCtx(), "editor.open_swatch_draft", { paletteId, fill }, { onDone }),
 }));
+commands.add("edit.icon_palettes", () => openIconPalettes({
+  windows, frame, ask: (op, args) => ask(op, args),
+  addIcons: (defs) => icons.add(defs),
+  iconThumb: (it, size, active) => iconTool.thumb(it, size, active),
+  openPaletteIcon: (paletteId, iconId) => openIconEditor(editorCtx(), "editor.open_palette_icon", { paletteId, iconId }),
+  openPaletteIconDraft: (paletteId, draft, onDone) => openIconEditor(editorCtx(), "editor.open_palette_icon_draft", { paletteId, draft }, { onDone }),
+}));
 commands.add("file.new", () => newMap());
 commands.add("file.open", () => openMap());
 commands.add("file.save", () => saveMap(false));
@@ -1018,6 +1035,7 @@ frame.menubar.add("Edit", [
   { label: "Clear Selection", cid: "edit.clear_selection", run: () => clearSelection(false) },
   { sep: true },
   { label: "Palettes...", cid: "edit.palettes", enabled: inPaint, run: run("edit.palettes") },
+  { label: "Icon Palettes...", cid: "edit.icon_palettes", enabled: inPaint, run: run("edit.icon_palettes") },
   { label: "Placeholder Names...", cid: "edit.placeholder", enabled: inPaint, run: run("edit.placeholder") },
   { label: "Auto-tag Rules...", cid: "edit.rules", enabled: inPaint, run: run("edit.rules") },
   { label: "Find...", cid: "find.focus", shown: () => find.BUILT, run: run("find.focus") },
@@ -1156,6 +1174,10 @@ window.hexplore = {
   detailsPop, sections, windows,
   openSwatchDraft: (paletteId, fill, onDone) => openIconEditor(editorCtx(),
     "editor.open_swatch_draft", { paletteId, fill }, { onDone }),
+  openPaletteIconDraft: (paletteId, draft, onDone) => openIconEditor(editorCtx(),
+    "editor.open_palette_icon_draft", { paletteId, draft }, { onDone }),
+  openPaletteIcon: (paletteId, iconId) => openIconEditor(editorCtx(),
+    "editor.open_palette_icon", { paletteId, iconId }),
   get detailsWindow() { return detailsWindow; },
   newMap, openMap, saveMap, quit, clearPaint,
   get mapInfo() { return mapInfo; },

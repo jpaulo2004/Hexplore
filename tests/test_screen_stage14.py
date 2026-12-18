@@ -1248,7 +1248,6 @@ class Step1409ModesTest(ScreenCase):
 
 # What Annotate's toolbar leaves out on purpose (14.10), by the text.
 ANNOTATE_LATER = {
-    "Add an icon to this palette": "the strips' + comes with the palette windows (Stage 15)",
     "Make a new route style": "the same",
     "Tags": "Erase's row is Stage 13's, without the Tags chip (12.04)",
     "Scroll the strip left": "the strip's arrows, shown while it doesn't fit, as in the toolbar's row",

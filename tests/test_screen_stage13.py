@@ -242,7 +242,7 @@ class Step1301IconToolTest(ToolCase):
         p.click_element(f"{row} .hx-combo")
         p.wait("!!document.querySelector('.hx-menu')")
         got = p.eval("[...document.querySelectorAll('.hx-menu .hx-menu-label')].map(e => e.textContent)")
-        self.assertEqual(got, names)
+        self.assertEqual(got, names + ["", "Edit icon palettes..."])
         self.menu_item(names[1])
         p.wait(f"document.querySelector('{row} .hx-combo-text').textContent === {json.dumps(names[1])}")
         # Pointing at a chip names it in the status bar.

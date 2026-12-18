@@ -9,13 +9,15 @@ import math
 import os
 import uuid
 
-from . import deps, door_palettes, door_pillow
+from . import deps, door_icon_palettes, door_palettes, door_pillow
 from .colors import CELL, blend
 from .door_tools import ToolError as RequestError
 from .hexmath import DIRECTIONS, hex_to_pixel
-from .icon_palettes import MY_ICONS, default_tag_icon
+from .icon_palettes import MY_ICONS, default_tag_icon, make_palette_icon
 from .icons import (
     ICON_BASE,
+    ICON_TAGS,
+    KEEP_POSITION,
     MAX_SCALE,
     MIN_SCALE,
     PATTERN,
@@ -821,6 +823,156 @@ class DraftSwatchSession(SwatchSession):
         return {"palette": self.pid, "swatch": self.added}
 
 
+class PaletteIconSession(BaseEditorSession):
+    """Edit a palette icon live in the icon editor (layers locked, name/keep/tags)."""
+
+    editable_layers = False
+    scopes = False
+    allow_modes = ("paint",)
+    canvas_size = 330
+    editor_radius = 128.0
+
+    def __init__(self, engine, pid, iid):
+        super().__init__(engine)
+        self.pid = pid
+        self.iid = iid
+        self.selected = iid
+
+    @property
+    def icon(self):
+        pal = self.doc.icon_palette(self.pid)
+        return pal.icon(self.iid) if pal is not None else None
+
+    def exists(self):
+        return self.icon is not None
+
+    def _builtin(self):
+        pal = self.doc.icon_palette(self.pid)
+        return pal is None or pal.builtin
+
+    def title(self):
+        ic = self.icon
+        if ic is None:
+            return "Icon"
+        lock = " (built-in, read-only)" if self._builtin() else ""
+        pal = self.doc.icon_palette(self.pid)
+        return f"Icon: {ic.name or ic.label()} in {pal.name}{lock}"
+
+    def icons(self):
+        ic = self.icon
+        return [ic] if ic is not None else []
+
+    def kind(self, iid):
+        return EDIT_ICON_PALETTES
+
+    def can_edit(self, mode, iid):
+        return allows(mode, EDIT_ICON_PALETTES) and not self._builtin() and self.exists()
+
+    def refusal(self, mode, iid):
+        if self._builtin():
+            return ("Built-in icon palettes can't be changed. Duplicate the palette in "
+                    "Edit > Icon Palettes... to edit a copy.")
+        return blocked_message(mode, EDIT_ICON_PALETTES)
+
+    def begin(self, label, iid):
+        self.doc.begin(label, kind=EDIT_ICON_PALETTES)
+
+    def commit(self):
+        self.doc.commit()
+
+    def update(self, iid, props, scope="hex", tag_ids=(), merge_key=None):
+        if not self.exists():
+            return
+        self.doc.update_palette_icon(self.pid, self.iid, props, merge_key=merge_key)
+
+    def extra_state(self):
+        ic = self.icon
+        if ic is None:
+            return None
+        editable = self.can_edit("paint", None)
+        pos_note = ("Its place in the hex counts only with \u201cKeep its position\u201d: "
+                    "stamping it then puts it there instead of where you click.")
+        tags_note = "Every hex with this icon has its tags, and follows when they change."
+        note = (door_icon_palettes.BUILTIN_NOTE if self._builtin() else
+                "Icons already stamped keep their own look. " + pos_note + " " + tags_note)
+        return {
+            "mode": "icon",
+            "draft": False,
+            "paletteId": self.pid,
+            "iconId": self.iid,
+            "name": ic.name or "",
+            "keep": bool(ic.keeps_position),
+            "tags": list(ic.carried_tags),
+            "editable": editable,
+            "note": note,
+        }
+
+
+class DraftPaletteIconSession(PaletteIconSession):
+    """New icon draft edited in memory; OK adds it at the end of the icon palette."""
+
+    finishable = True
+
+    def __init__(self, engine, pid, draft):
+        self.draft = draft
+        self.added = None
+        super().__init__(engine, pid, draft.id)
+
+    @property
+    def icon(self):
+        return self.draft
+
+    def exists(self):
+        return self.doc.icon_palette(self.pid) is not None
+
+    def _builtin(self):
+        return False
+
+    def title(self):
+        pal = self.doc.icon_palette(self.pid)
+        return f"New icon in {pal.name}" if pal else "New icon"
+
+    def can_edit(self, mode, iid):
+        return allows(mode, EDIT_ICON_PALETTES)
+
+    def begin(self, label, iid):
+        pass
+
+    def commit(self):
+        pass
+
+    def update(self, iid, props, scope="hex", tag_ids=(), merge_key=None):
+        d = self.draft.to_dict()
+        d.update(props)
+        updated = Icon.from_dict(d)
+        if updated is not None:
+            self.draft = updated
+            self.selected = self.draft.id
+
+    def extra_state(self):
+        d = super().extra_state()
+        if d is None:
+            return None
+        pos_note = ("Its place in the hex counts only with \u201cKeep its position\u201d: "
+                    "stamping it then puts it there instead of where you click.")
+        d["draft"] = True
+        d["note"] = ("OK adds this icon at the end of the palette and picks it for stamping. "
+                     "Cancel leaves the palette as it was. " + pos_note)
+        return d
+
+    def finish(self, ok):
+        if not ok:
+            return None
+        if self.doc.icon_palette(self.pid) is None:
+            return None
+        d = self.draft
+        icon = make_palette_icon(d, d.name.strip(), d.keeps_position)
+        if d.carried_tags:
+            icon.extra[ICON_TAGS] = [t for t in d.carried_tags if t in self.doc.tags]
+        self.added = self.doc.add_palette_icon(self.pid, icon, label="New palette icon")
+        return {"palette": self.pid, "icon": self.added}
+
+
 def _require_session(engine, args):
     sid = args.get("sid")
     sess = _sessions(engine).get(sid)
@@ -902,6 +1054,41 @@ def op_open_swatch_draft(engine, screen, args):
         fill = PhotoFill.from_dict(fill) or "#9e9e9e"
     sid = "ed_" + uuid.uuid4().hex[:10]
     sess = DraftSwatchSession(engine, pid, fill)
+    _sessions(engine)[sid] = sess
+    data = sess.state(screen.mode)
+    data["sid"] = sid
+    return data
+
+
+def op_open_palette_icon(engine, screen, args):
+    if not allows(screen.mode, EDIT_ICON_PALETTES):
+        raise RequestError(blocked_message(screen.mode, EDIT_ICON_PALETTES))
+    pid, iid = args.get("paletteId"), args.get("iconId")
+    pal = engine.doc.icon_palette(pid)
+    if pal is None or pal.icon(iid or "") is None:
+        raise RequestError("That icon isn't in its palette.")
+    sid = "ed_" + uuid.uuid4().hex[:10]
+    sess = PaletteIconSession(engine, pid, iid)
+    _sessions(engine)[sid] = sess
+    data = sess.state(screen.mode)
+    data["sid"] = sid
+    return data
+
+
+def op_open_palette_icon_draft(engine, screen, args):
+    if not allows(screen.mode, EDIT_ICON_PALETTES):
+        raise RequestError(blocked_message(screen.mode, EDIT_ICON_PALETTES))
+    pid = args.get("paletteId") or engine.doc.active_icon_palette
+    pal = engine.doc.icon_palette(pid)
+    if pal is None or pal.builtin:
+        raise RequestError("Pick one of your icon palettes first.")
+    raw = args.get("draft")
+    draft = Icon.from_dict(raw) if isinstance(raw, dict) else None
+    if draft is None:
+        draft = Icon().placed_copy()
+        draft.name = ""
+    sid = "ed_" + uuid.uuid4().hex[:10]
+    sess = DraftPaletteIconSession(engine, pid, draft)
     _sessions(engine)[sid] = sess
     data = sess.state(screen.mode)
     data["sid"] = sid
@@ -1227,6 +1414,57 @@ def op_swatch_tags(engine, screen, args):
     return {**sess.state(screen.mode), "sid": sid}
 
 
+def op_icon_rename(engine, screen, args):
+    sid, sess = _require_session(engine, args)
+    if not isinstance(sess, PaletteIconSession) or not sess.exists():
+        return {"sid": sid, "exists": False}
+    if not sess.can_edit(screen.mode, None):
+        raise RequestError(sess.refusal(screen.mode, None))
+    name = str(args.get("name") or "").strip()
+    if isinstance(sess, DraftPaletteIconSession):
+        sess.draft.name = name
+    elif name and sess.icon is not None and name != sess.icon.name:
+        engine.doc.update_palette_icon(sess.pid, sess.iid, {"name": name}, label="Rename palette icon")
+    return {**sess.state(screen.mode), "sid": sid}
+
+
+def op_icon_keep(engine, screen, args):
+    sid, sess = _require_session(engine, args)
+    if not isinstance(sess, PaletteIconSession) or not sess.exists():
+        return {"sid": sid, "exists": False}
+    if not sess.can_edit(screen.mode, None):
+        raise RequestError(sess.refusal(screen.mode, None))
+    keep = bool(args.get("keep"))
+    if isinstance(sess, DraftPaletteIconSession):
+        if keep:
+            sess.draft.extra[KEEP_POSITION] = True
+        else:
+            sess.draft.extra.pop(KEEP_POSITION, None)
+    else:
+        engine.doc.update_palette_icon(sess.pid, sess.iid, {KEEP_POSITION: keep}, label="Keep icon position")
+    return {**sess.state(screen.mode), "sid": sid}
+
+
+def op_icon_tags(engine, screen, args):
+    sid, sess = _require_session(engine, args)
+    if not isinstance(sess, PaletteIconSession) or not sess.exists():
+        return {"sid": sid, "exists": False}
+    if not sess.can_edit(screen.mode, None):
+        raise RequestError(sess.refusal(screen.mode, None))
+    tags = [str(t) for t in args.get("tags") or () if str(t) in engine.doc.tags]
+    if isinstance(sess, DraftPaletteIconSession):
+        if tags:
+            sess.draft.extra[ICON_TAGS] = tags
+        else:
+            sess.draft.extra.pop(ICON_TAGS, None)
+        return {**sess.state(screen.mode), "sid": sid}
+    res = door_icon_palettes.set_icon_tags_req(
+        engine.doc, sess.pid, sess.iid, tags, link=args.get("link"))
+    if "ask" in res or "tell" in res:
+        return res
+    return {**sess.state(screen.mode), "sid": sid}
+
+
 def op_close(engine, _screen, args):
     sid = args.get("sid")
     sess = _sessions(engine).pop(sid, None)
@@ -1250,6 +1488,11 @@ OPS = {
     "editor.swatch_color": op_swatch_color,
     "editor.swatch_photo": op_swatch_photo,
     "editor.swatch_tags": op_swatch_tags,
+    "editor.open_palette_icon": op_open_palette_icon,
+    "editor.open_palette_icon_draft": op_open_palette_icon_draft,
+    "editor.icon_rename": op_icon_rename,
+    "editor.icon_keep": op_icon_keep,
+    "editor.icon_tags": op_icon_tags,
     "editor.state": op_state,
     "editor.select": op_select,
     "editor.scope": op_scope,

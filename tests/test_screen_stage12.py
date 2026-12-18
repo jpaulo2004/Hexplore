@@ -1810,7 +1810,8 @@ class Step1211FileEditTest(FrameCase):
         self.assertEqual(p.eval("hexplore.frame.menubar.read(['Edit'])"), [
             ["Undo", "Ctrl+Z", None, False], ["Redo", "Ctrl+Y", None, False], "-",
             ["Clear Paint", "", None, True], ["Clear Selection", "Esc", None, True], "-",
-            ["Palettes...", "", None, True], ["Placeholder Names...", "", None, True],
+            ["Palettes...", "", None, True], ["Icon Palettes...", "", None, True],
+            ["Placeholder Names...", "", None, True],
             ["Auto-tag Rules...", "", None, True], *finds, "-", ["Shortcuts...", "", None, True]])
         self.paint()
         p.wait("hexplore.mapInfo.undo === 'Fill'")

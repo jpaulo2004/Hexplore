@@ -1316,7 +1316,7 @@ class Step1511SwatchRowScreenTest(ScreenCase):
         p.key("F2")
         p.wait("hexplore.modes.mode === 'annotate'")
         p.wait("!!document.querySelector('.hx-annotate-toolbar .hx-swatch-custom')")
-        p.click_element(".hx-annotate-toolbar .hx-strip-plus")
+        p.click_element(".hx-annotate-toolbar .hx-tool-row[data-tool=paint] .hx-strip-plus")
         p.wait("document.querySelector('.hx-toast') && document.querySelector('.hx-toast').textContent.includes('Paint')")
         p.click_element(".hx-annotate-toolbar .hx-combo")
         p.wait("!!document.querySelector('.hx-menu')")
@@ -1332,6 +1332,145 @@ class Step1511SwatchRowScreenTest(ScreenCase):
             return true;
         })()""")
         p.wait("hexplore.swatches.paint.fill === '#336699'")
+        p.key("F1")
+        p.wait("hexplore.modes.mode === 'paint'")
+
+
+@unittest.skipIf(CHROME is None, NO_CHROME)
+class Step1512IconPalettesScreenTest(ScreenCase):
+    """15.12: Edit > Icon Palettes..., Icon Tool +, Edit icon palettes..., and right-click."""
+
+    right_panel = True
+
+    def prepare(self, engine):
+        self.hs = inventory_map(engine.doc)
+
+    def open_icon_palettes(self):
+        p = self.page
+        p.eval("(hexplore.frame.menubar.invoke(['Edit', 'Icon Palettes...']), true)")
+        p.wait("!!document.querySelector('.hx-icon-palettes-window')")
+        p.settle()
+
+    def test_icon_palettes_words_as_today(self):
+        from collections import Counter
+        from stage12_helpers import new_words, old_words
+        p = self.page
+        self.open_icon_palettes()
+        list_tip = "Icon palettes: click one to pick it"
+        self.assertEqual(p.eval("hexplore.frame.tips.textOf(document.querySelector('.hx-icon-palettes-window .hx-pal-list'))"),
+                         list_tip)
+        differs = {
+            list_tip: "list hxTip",
+            "Circle": "two-column flex layout places left buttons before right panel",
+            "Delete": "two-column flex layout", "Delete the one picked": "two-column flex layout",
+            "Up": "two-column flex layout", "Move it up the list": "two-column flex layout",
+            "Down": "two-column flex layout", "Move it down the list": "two-column flex layout",
+        }
+        old = old_words("icon-palettes-window")
+        new = new_words(p, ".hx-icon-palettes-window .hx-float-body")
+        skip = {" ".join(k.split()) for k in differs}
+        self.assertEqual(Counter(w for w in new if w not in skip),
+                         Counter(w for w in old if w not in skip))
+        as_today(p, "icon-palettes-window", ".hx-icon-palettes-window .hx-float-body", differs=differs)
+
+        # View... opens built-in icon read-only with Name, Keep its position, Tags disabled.
+        p.eval("""(() => { [...document.querySelectorAll('.hx-icon-palettes-window .hx-pal-sw-btns button')]
+            .find(b => b.textContent === 'View...').click(); return true; })()""")
+        p.wait("!!document.querySelector('.hx-icon-editor-window .hx-ed-sw-name')")
+        self.assertIn("(built-in, read-only)",
+                      p.eval("document.querySelector('.hx-icon-editor-window .hx-float-title').textContent"))
+        self.assertTrue(p.eval("document.querySelector('.hx-icon-editor-window .hx-ed-sw-name').disabled"))
+        self.assertTrue(p.eval("document.querySelector('.hx-icon-editor-window .hx-ed-ic-keep').disabled"))
+        p.eval("hexplore.windows.close('icon-editor'); true")
+        p.wait("!document.querySelector('.hx-icon-editor-window')")
+        p.eval("hexplore.windows.close('icon-palettes'); true")
+        p.wait("!document.querySelector('.hx-icon-palettes-window')")
+
+    def test_icon_palettes_and_icon_tool_plus_and_context_menu(self):
+        p = self.page
+        p.key("3")
+        p.wait("hexplore.frame.tool === 'stamp'")
+        p.settle()
+
+        # Edit icon palettes... at end of Icon Tool's palette dropdown.
+        p.click_element(".hx-tool-row[data-tool=stamp] .hx-combo")
+        p.wait("!!document.querySelector('.hx-menu')")
+        labels = p.eval("[...document.querySelectorAll('.hx-menu .hx-menu-label')].map(e => e.textContent)")
+        self.assertEqual(labels[-1], "Edit icon palettes...")
+        p.eval("""(() => { const r = [...document.querySelectorAll('.hx-menu .hx-menu-item')]
+            .find(e => e.textContent.includes('Edit icon palettes...'));
+            r.dispatchEvent(new PointerEvent('pointerup', { button: 0, bubbles: true }));
+            return true; })()""")
+        p.wait("!!document.querySelector('.hx-icon-palettes-window')")
+
+        # Duplicate built-in, Edit... opens live PaletteIconSession, Close leaves clean.
+        p.eval("""(() => { [...document.querySelectorAll('.hx-icon-palettes-window .hx-pal-btns button')]
+            .find(b => b.textContent === 'Duplicate').click(); return true; })()""")
+        p.wait("document.querySelector('.hx-icon-palettes-window .hx-pal-title').textContent.includes('copy')")
+        p.eval("""(() => { [...document.querySelectorAll('.hx-icon-palettes-window .hx-pal-sw-btns button')]
+            .find(b => b.textContent === 'Edit...').click(); return true; })()""")
+        p.wait("!!document.querySelector('.hx-icon-editor-window .hx-ed-ic-keep')")
+        p.eval("""(() => {
+            const inp = document.querySelector('.hx-icon-editor-window .hx-ed-sw-name');
+            inp.value = 'Round';
+            inp.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+            return true;
+        })()""")
+        p.wait("document.querySelector('.hx-icon-palettes-window .hx-ipal-label').textContent.startsWith('Round')")
+        p.eval("hexplore.windows.close('icon-editor'); true")
+        p.wait("!document.querySelector('.hx-icon-editor-window')")
+        p.eval("hexplore.windows.close('icon-palettes'); true")
+        p.wait("!document.querySelector('.hx-icon-palettes-window')")
+
+        # + on Icon Tool's copy opens DraftPaletteIconSession; OK adds to end & picks it.
+        before_count = p.eval("hexplore.iconTool.strip.items.length")
+        p.click_element(".hx-tool-row[data-tool=stamp] .hx-strip-plus")
+        p.wait("!!document.querySelector('.hx-draft-editor .hx-ed-sw-name')")
+        p.eval("""(() => {
+            const inp = document.querySelector('.hx-draft-editor .hx-ed-sw-name');
+            inp.value = 'Beacon';
+            inp.dispatchEvent(new Event('input', { bubbles: true }));
+            return true;
+        })()""")
+        p.eval("""(() => { [...document.querySelectorAll('.hx-draft-editor .hx-window-buttons button')]
+            .find(b => b.textContent === 'OK').click(); return true; })()""")
+        p.wait("!document.querySelector('.hx-draft-editor')")
+        p.wait(f"hexplore.iconTool.strip.items.length === {before_count + 1}")
+        last = p.eval("hexplore.iconTool.strip.items[hexplore.iconTool.strip.items.length - 1]")
+        self.assertEqual(last["name"], "Beacon")
+        self.assertEqual(p.eval("hexplore.iconTool.strip.stamp"), last["id"])
+
+        # Right-click on own icon shows Edit icon..., Rename..., Remove from palette.
+        p.eval(f"""(() => {{
+            const chip = document.querySelector('.hx-tool-row[data-tool=stamp] .hx-icon-chip[data-icon="{last["id"]}"]');
+            const r = chip.getBoundingClientRect();
+            chip.dispatchEvent(new MouseEvent('contextmenu', {{
+                bubbles: true, cancelable: true, clientX: r.left + 6, clientY: r.top + 6,
+            }}));
+            return true;
+        }})()""")
+        p.wait("!!document.querySelector('.hx-menu')")
+        ctx_labels = p.eval("[...document.querySelectorAll('.hx-menu .hx-menu-label')].map(e => e.textContent)")
+        self.assertEqual(ctx_labels, ["Edit icon...", "Rename...", "Remove from palette"])
+        p.eval("""(() => { const r = [...document.querySelectorAll('.hx-menu .hx-menu-item')]
+            .find(e => e.textContent.includes('Rename...'));
+            r.dispatchEvent(new PointerEvent('pointerup', { button: 0, bubbles: true }));
+            return true; })()""")
+        p.wait("!!document.querySelector('.hx-dialog-entry')")
+        p.eval("document.querySelector('.hx-dialog-entry').value = 'Signal'; true")
+        p.eval("""(() => { [...document.querySelectorAll('.hx-dialog-buttons button')]
+            .find(b => b.textContent === 'OK').click(); return true; })()""")
+        p.wait("!document.querySelector('.hx-dialog')")
+        p.wait("hexplore.iconTool.strip.items[hexplore.iconTool.strip.items.length - 1].name === 'Signal'")
+
+        # Annotate mode (F2): Edit > Icon Palettes... disabled, + shows Paint-only toast.
+        p.key("F2")
+        p.wait("hexplore.modes.mode === 'annotate'")
+        edit_menu = p.eval("hexplore.frame.menubar.read(['Edit'])")
+        ipal_item = next(it for it in edit_menu if isinstance(it, list) and it[0] == "Icon Palettes...")
+        self.assertFalse(ipal_item[3])
+        p.click_element(".hx-annotate-toolbar .hx-tool-row[data-tool=stamp] .hx-strip-plus")
+        p.wait("document.querySelector('.hx-toast') && document.querySelector('.hx-toast').textContent.includes('Paint')")
         p.key("F1")
         p.wait("hexplore.modes.mode === 'paint'")
 

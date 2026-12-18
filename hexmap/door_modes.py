@@ -10,8 +10,8 @@ from . import describe
 from .door_tools import ToolError as RequestError
 from .looks import parse_hex
 from .panel_layout import DEFAULT_SECTION_ORDER, DEFAULT_STASHED_SECTIONS
-from .modes import (EDIT_CLEAR, EDIT_LIBRARY, EDIT_PALETTES, ORDER, PAINT, SHOWCASE, allows,
-                    blocked_message, command_allowed, startup_mode)
+from .modes import (EDIT_CLEAR, EDIT_ICON_PALETTES, EDIT_LIBRARY, EDIT_PALETTES, ORDER, PAINT,
+                    SHOWCASE, allows, blocked_message, command_allowed, startup_mode)
 
 # The commands a mode turns off, by the names modes.command_allowed knows them by (the
 # old screen's _MODE_NAMES), and the ones only Paint has (its _update_menus and
@@ -20,8 +20,8 @@ from .modes import (EDIT_CLEAR, EDIT_LIBRARY, EDIT_PALETTES, ORDER, PAINT, SHOWC
 MODE_NAMES = {"file.new": "new", "file.open": "open", "file.save": "save",
               "file.save_as": "save_as", "file.export": "export", "edit.undo": "undo",
               "edit.redo": "redo"}
-PAINT_ONLY = ("view.labels", "edit.clear_paint", "edit.palettes", "edit.placeholder",
-              "edit.rules")
+PAINT_ONLY = ("view.labels", "edit.clear_paint", "edit.palettes", "edit.icon_palettes",
+              "edit.placeholder", "edit.rules")
 
 
 def start_mode(engine):
@@ -55,6 +55,8 @@ def refused(engine, screen, cid):
         return blocked_message(mode, EDIT_CLEAR)
     if cid == "edit.palettes" and not allows(mode, EDIT_PALETTES):
         return blocked_message(mode, EDIT_PALETTES)
+    if cid == "edit.icon_palettes" and not allows(mode, EDIT_ICON_PALETTES):
+        return blocked_message(mode, EDIT_ICON_PALETTES)
     if cid == "edit.placeholder" and not allows(mode, EDIT_LIBRARY):
         return blocked_message(mode, EDIT_LIBRARY)
     if cid == "edit.rules" and not allows(mode, EDIT_LIBRARY):

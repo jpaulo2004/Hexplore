@@ -630,5 +630,74 @@ class Step1511SwatchRowEngineTest(EngineCase, unittest.TestCase):
         self.assertEqual((got2["paletteId"], got2["fill"]), (pid, "#114477"))
 
 
+class Step1512IconPalettesEngineTest(EngineCase, unittest.TestCase):
+    """15.12: icon_palettes.* ops, PaletteIconSession, DraftPaletteIconSession, ask_to_link."""
+
+    def test_icon_palettes_crud_and_sessions(self):
+        c = self.screen()
+        # Mode guard in Annotate.
+        c.request("mode.set", {"mode": "annotate"})
+        err = c.request("icon_palettes.open")
+        self.assertFalse(err["ok"])
+        self.assertIn("Paint", err["error"])
+        c.request("mode.set", {"mode": "paint"})
+
+        # Open shows built-in Shapes first and its icons as drawn items.
+        opened = c.request("icon_palettes.open")["value"]
+        self.assertTrue(opened["builtin"])
+        self.assertGreater(len(opened["icons"]), 0)
+        arrows = c.request("icon_palettes.state", {"paletteId": "ipal_arrows"})["value"]
+        self.assertGreater(len(arrows["iconDefs"]), 0)
+
+        # + offer on built-in does not duplicate until confirmed.
+        ask = c.request("icon_palettes.new_icon")["value"]
+        self.assertIn("askBuiltin", ask)
+        self.assertIn("Make an editable copy", ask["askBuiltin"]["text"])
+        got = c.request("icon_palettes.new_icon", {"copyBuiltin": True})["value"]
+        pid = got["paletteId"]
+        self.assertEqual(self.on_engine(lambda e: e.doc.active_icon_palette), pid)
+
+        # Draft session: Cancel adds nothing; OK adds 1 icon at end in 1 undo step.
+        n0 = len(self.on_engine(lambda e: e.doc.icon_palette(pid).icons))
+        u0 = len(self.on_engine(lambda e: e.doc.history.undo_stack))
+        d1 = c.request("editor.open_palette_icon_draft", {"paletteId": pid, "draft": got["draft"]})["value"]
+        c.request("editor.icon_rename", {"sid": d1["sid"], "name": "Dropped"})
+        c.request("editor.close", {"sid": d1["sid"], "ok": False})
+        self.assertEqual(len(self.on_engine(lambda e: e.doc.icon_palette(pid).icons)), n0)
+
+        d2 = c.request("editor.open_palette_icon_draft", {"paletteId": pid, "draft": got["draft"]})["value"]
+        c.request("editor.icon_rename", {"sid": d2["sid"], "name": "Camp"})
+        c.request("editor.icon_keep", {"sid": d2["sid"], "keep": True})
+        c.request("editor.icon_tags", {"sid": d2["sid"], "tags": ["t_forest"]})
+        res = c.request("editor.close", {"sid": d2["sid"], "ok": True})["value"]["result"]
+        self.assertEqual(res["palette"], pid)
+        new_iid = res["icon"]
+        self.assertEqual(len(self.on_engine(lambda e: e.doc.history.undo_stack)), u0 + 1)
+        ic = self.on_engine(lambda e: e.doc.palette_icon(new_iid))
+        self.assertEqual((ic.name, ic.keeps_position, ic.carried_tags), ("Camp", True, ["t_forest"]))
+
+        # Live session + ask_to_link on an unlinked hex copy of the palette icon.
+        from hexmap.icons import Icon
+        h = self.on_engine(lambda e: e.doc.view_order[0])
+        self.on_engine(lambda e: e.doc.place_icon([h], Icon(shape=ic.shape, fill=ic.fill,
+                                                        outline=ic.outline)))
+        live = c.request("editor.open_palette_icon", {"paletteId": pid, "iconId": new_iid})["value"]
+        ask_link = c.request("editor.icon_tags", {"sid": live["sid"], "tags": ["t_forest", "t_town"]})["value"]
+        self.assertIn("ask", ask_link)
+        c.request("editor.icon_tags", {"sid": live["sid"], "tags": ["t_forest", "t_town"], "link": True})
+        self.assertIn("t_town", self.on_engine(lambda e: e.doc.effective_tags(e.doc.cells[h], h=h)))
+        c.request("editor.close", {"sid": live["sid"], "ok": False})
+
+        # Palette rename, rename icon, move icon, remove icon, delete palette.
+        c.request("icon_palettes.rename", {"paletteId": pid, "name": "Campaign Icons"})
+        self.assertEqual(self.on_engine(lambda e: e.doc.icon_palette(pid).name), "Campaign Icons")
+        c.request("icon_palettes.rename_icon", {"paletteId": pid, "iconId": new_iid, "name": "Tent"})
+        self.assertEqual(self.on_engine(lambda e: e.doc.palette_icon(new_iid).name), "Tent")
+        c.request("icon_palettes.remove_icon", {"paletteId": pid, "iconId": new_iid})
+        self.assertIsNone(self.on_engine(lambda e: e.doc.palette_icon(new_iid)))
+        c.request("icon_palettes.delete", {"paletteId": pid})
+        self.assertIsNone(self.on_engine(lambda e: e.doc.icon_palette(pid)))
+
+
 if __name__ == "__main__":
     unittest.main()

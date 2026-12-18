@@ -835,3 +835,18 @@ body.hx-popout-window { display: flex; flex-direction: column; background: var(-
 .hx-pal-sw-btns { display: flex; gap: 4px; flex-wrap: wrap; }
 .hx-pal-tag-head { margin-top: 2px; }
 .hx-pal-tag-note { font-size: 12px; }
+
+/* Edit > Icon Palettes... (15.12) */
+.hx-icon-palettes-window .hx-float-body { display: flex; flex-direction: column; overflow-y: auto;
+  max-height: 86vh; padding: 10px 14px 8px; }
+.hx-ipal-wrap { border: 1px solid var(--hx-borders); background: var(--hx-fields); height: 224px;
+  overflow-y: auto; padding: 4px; box-sizing: border-box; }
+.hx-ipal-grid { display: grid; grid-template-columns: repeat(8, 44px); gap: 4px; outline: none; }
+.hx-ipal-tile { position: relative; width: 40px; height: 40px; padding: 2px; cursor: default;
+  border: 2px solid transparent; box-sizing: content-box; }
+.hx-ipal-tile.hx-selected { border-color: var(--hx-accent); }
+.hx-ipal-tile > canvas, .hx-ipal-tile > .hx-icon { position: absolute; left: 2px; top: 2px; }
+.hx-ipal-tile .hx-icon, .hx-ipal-tile .hx-icon svg { width: 40px; height: 40px; }
+.hx-ipal-label { font-size: 12px; min-height: 16px; }
+.hx-ed-ic-keep { grid-column: 1 / -1; justify-self: start; }
+.hx-icon-row .hx-combo { width: auto; flex: 0 5 112px; min-width: 36px; }

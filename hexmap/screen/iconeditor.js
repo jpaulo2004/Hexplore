@@ -738,6 +738,72 @@ function createEditorCore(ctx, initialData, opts = {}) {
     };
   }
 
+  let iconPanel = null;
+  if (initialData.extra && initialData.extra.mode === "icon") {
+    const g = el("div", "hx-ed-sw-grid");
+    const nameIn = el("input", "hx-entry hx-ed-sw-name");
+    nameIn.type = "text";
+    nameIn.spellcheck = false;
+    if (initialData.extra.draft) takeTyping(nameIn);
+    frame.tips.add(nameIn, "Name: type here");
+    const sendName = () => {
+      if (!closed && state.extra && state.extra.editable && nameIn.value.trim() !== (state.extra.name || "")) {
+        runOp("editor.icon_rename", { name: nameIn.value });
+      }
+    };
+    nameIn.addEventListener("keydown", (e) => { if (e.key === "Enter") sendName(); });
+    nameIn.addEventListener("blur", () => sendName());
+    nameIn.addEventListener("input", () => {
+      if (state.extra && state.extra.draft) runOp("editor.icon_rename", { name: nameIn.value });
+    });
+
+    const keepBox = frame.checkbox("Keep its position", () => {
+      if (!closed && state.extra && state.extra.editable) {
+        runOp("editor.icon_keep", { keep: !(state.extra && state.extra.keep) });
+      }
+    });
+    keepBox.el.classList.add("hx-ed-ic-keep");
+    frame.tips.add(keepBox.el, "\u201cKeep its position\u201d: tick to turn it on, untick to turn it off");
+
+    const tagPicker = new TagPicker(ctx.tagPiece, {
+      rows: 5,
+      onChange: async (tags) => {
+        if (closed) return;
+        const r = await ctx.ask("editor.icon_tags", { sid, tags });
+        let val = r && r.ok ? r.value : null;
+        if (val && val.ask) {
+          const link = await askYesNo(val.ask.title, val.ask.text);
+          const r2 = await ctx.ask("editor.icon_tags", { sid, tags, link });
+          val = r2 && r2.ok ? r2.value : null;
+        }
+        if (val && val.tell) await tellBox(val.tell.title, val.tell.text);
+        else if (val && val.sid) applyState(val);
+        else await runOp("editor.state");
+      },
+    });
+    const icNote = initialData.finishable ? null : el("div", "hx-muted hx-small-text hx-ed-sw-note");
+    g.append(
+      el("div", "hx-ed-prop-lbl", "Name"), nameIn,
+      keepBox.el,
+      el("div", "hx-ed-prop-lbl hx-ed-sw-tlabel", "Tags"), tagPicker.el,
+    );
+    extraLeft.appendChild(g);
+    if (icNote) extraLeft.appendChild(icNote);
+    iconPanel = {
+      picker: tagPicker,
+      load(ex) {
+        if (!ex) return;
+        if (document.activeElement !== nameIn) nameIn.value = ex.name || "";
+        nameIn.disabled = !ex.editable;
+        keepBox.set(!!ex.keep);
+        keepBox.el.disabled = !ex.editable;
+        tagPicker.setTags(ex.tags || []);
+        tagPicker.setEnabled(!!ex.editable);
+        if (icNote) icNote.textContent = ex.note || "";
+      },
+    };
+  }
+
   const applyState = (next) => {
     if (!next || next.exists === false) {
       if (!closed) {
@@ -782,6 +848,7 @@ function createEditorCore(ctx, initialData, opts = {}) {
     }
 
     if (swatchPanel) swatchPanel.load(state.extra);
+    if (iconPanel) iconPanel.load(state.extra);
 
     if (state.scopes) {
       scopeRadios.copies.label.textContent = `All copies (${state.copyCount} on this map)`;
@@ -899,12 +966,16 @@ function createEditorCore(ctx, initialData, opts = {}) {
     extraLeft,
     refresh: () => runOp("editor.state"),
     redraw: () => drawCanvas(),
-    cleanup: () => { if (swatchPanel && swatchPanel.picker) swatchPanel.picker.close(); },
+    cleanup: () => {
+      if (swatchPanel && swatchPanel.picker) swatchPanel.picker.close();
+      if (iconPanel && iconPanel.picker) iconPanel.picker.close();
+    },
     finish: async (ok) => {
       closed = true;
       await flushDrag();
       const r = await ctx.ask("editor.close", { sid, ok: !!ok });
       if (swatchPanel && swatchPanel.picker) swatchPanel.picker.close();
+      if (iconPanel && iconPanel.picker) iconPanel.picker.close();
       return r && r.ok && r.value ? r.value.result : null;
     },
     getState: () => state,
@@ -923,15 +994,17 @@ export async function openIconEditor(ctx, openOp, openArgs = {}, opts = {}) {
     let core = null;
     let settled = false;
     const isSwatch = initData.extra && initData.extra.mode === "swatch";
+    const isIcon = initData.extra && initData.extra.mode === "icon";
+    const isCompact = isSwatch || isIcon;
     const win = new ToolWindow(ctx.windows, {
       key: "icon-editor",
       title: initData.title,
       width: 780,
       minWidth: 680,
-      place: opts.place || (isSwatch ? new Spot(0, 10, "center", "top") : undefined),
+      place: opts.place || (isCompact ? new Spot(0, 10, "center", "top") : undefined),
       allowModes: initData.allowModes || ["paint", "annotate"],
       cls: "hx-icon-editor-window"
-        + (isSwatch ? " hx-swatch-editor-window" : "")
+        + (isCompact ? " hx-swatch-editor-window" : "")
         + (initData.finishable ? " hx-draft-editor" : ""),
       onMap: (_m, kind) => {
         if (core && (kind === "snapshot" || kind === "change")) core.refresh();
