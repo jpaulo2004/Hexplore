@@ -592,5 +592,95 @@ class Step1505ThemesScreenTest(ScreenCase):
         p.wait("hexplore.theme.id === 'color-no-216-190-216'")
 
 
+@unittest.skipIf(CHROME is None, NO_CHROME)
+class Step1506NamingScreenTest(ScreenCase):
+    """15.06: Edit > Placeholder Names... window, live examples, debounce, and Paint-only gate."""
+
+    size = (1280, 820)
+
+    def prepare(self, engine):
+        self.hs = inventory_map(engine.doc)
+
+    def open_naming(self):
+        p = self.page
+        p.eval("(hexplore.frame.menubar.invoke(['Edit', 'Placeholder Names...']), true)")
+        p.wait("!!document.querySelector('.hx-naming-window .hx-nm-entry')")
+        p.settle()
+
+    def test_words_as_today(self):
+        from hexmap.naming import DEFAULT_TEMPLATE
+        p = self.page
+        self.open_naming()
+        self.assertEqual(p.eval("document.querySelector('.hx-naming-window .hx-float-title').textContent"),
+                         "Placeholder names")
+        differs = {
+            "New tags are made in Hex details or the Tags section.":
+                "removed in Stage 15 (prompt note: TagPicker in tags.js does both)",
+            "Fold the description to one line":
+                "fold tooltip for the removed TagPicker note above (two descriptions keep it)",
+            "Select a hex on the map to see it here.":
+                "second line of live selected hex column sits below data-words='list' top row (y1=top+1)",
+        }
+        for label in ("New...", "New top-level tag", "Child...", "New child tag under the chosen tag",
+                      "Rename...", "Rename the chosen tag", "Edit...",
+                      "Edit the chosen tag (name, fields, Advanced)", "Move...",
+                      "Change the chosen tag's parent", "Delete...", "Delete the chosen tag"):
+            differs[label] = "TagPicker's six buttons (15.06)"
+        as_today(p, "placeholder-names-window", ".hx-naming-window .hx-float-body", differs=differs)
+        self.assertEqual(p.eval("document.querySelectorAll('.hx-nm-sel-words > div')[1].textContent"),
+                         "Select a hex on the map to see it here.")
+        self.assertEqual(p.eval("document.querySelector('.hx-naming-window .hx-nm-entry').value"),
+                         DEFAULT_TEMPLATE)
+
+    def test_live_examples_debounce_save_and_paint_only(self):
+        p = self.page
+        self.open_naming()
+
+        # Selecting a hex on the map updates "The selected hex" live example.
+        q, r = self.hs[20]
+        p.eval(f"hexplore.link.request('select', {{how: 'click', h: [{q}, {r}]}}).then(res => hexplore.select.load(res.value))")
+        p.wait("document.querySelector('.hx-nm-sel-words .hx-nm-big').textContent.includes('Ironhold')")
+
+        # Ticking a tag in the test hex TagPicker updates the test hex placeholder live.
+        p.eval("""(() => { [...document.querySelectorAll('.hx-naming-window .hx-tag-row')]
+            .find(r => r.textContent === 'settlement').click(); return true; })()""")
+        p.wait("document.querySelector('.hx-nm-test-title').textContent !== ''")
+
+        # Rapid typing only applies the latest preview after the short pause and validates errors.
+        p.click_element(".hx-naming-window .hx-nm-entry")
+        p.key("Ctrl+a")
+        p.type_text("{missing:1}")
+        p.wait("document.querySelector('.hx-nm-error').textContent.includes('No top-level tag')")
+        self.assertTrue(p.eval("""[...document.querySelectorAll('.hx-naming-window .hx-window-buttons button')]
+            .find(b => b.textContent === 'Save').disabled"""))
+
+        # Valid template for "This map only" with "As typed" capitalization saves as an undo step.
+        p.click_element(".hx-naming-window [data-scope='map']")
+        p.click_element(".hx-naming-window [data-cap='raw']")
+        p.click_element(".hx-naming-window .hx-nm-entry")
+        p.key("Ctrl+a")
+        p.type_text("Area: {swatch} | Blank Hex")
+        p.wait("document.querySelector('.hx-nm-error').classList.contains('hx-hidden')")
+        p.wait("![...document.querySelectorAll('.hx-naming-window .hx-window-buttons button')].find(b => b.textContent === 'Save').disabled")
+        before = self.on_engine(lambda e: len(e.doc.history.undo_stack))
+        p.eval("""(() => { [...document.querySelectorAll('.hx-naming-window .hx-window-buttons button')]
+            .find(b => b.textContent === 'Save').click(); return true; })()""")
+        p.wait("!document.querySelector('.hx-naming-window')")
+        self.assertEqual(self.on_engine(lambda e: len(e.doc.history.undo_stack)), before + 1)
+        self.assertEqual(self.on_engine(lambda e: e.doc.naming),
+                         {"template": "Area: {swatch} | Blank Hex", "title": False})
+
+        # Paint only: switching to Annotate closes an open window and disables menu item.
+        self.open_naming()
+        p.key("F2")
+        p.wait("hexplore.modes.mode === 'annotate'")
+        p.wait("!document.querySelector('.hx-naming-window')")
+        edit_menu = p.eval("hexplore.frame.menubar.read(['Edit'])")
+        ph = next(it for it in edit_menu if isinstance(it, list) and it[0] == "Placeholder Names...")
+        self.assertFalse(ph[3])
+        p.key("F1")
+        p.wait("hexplore.modes.mode === 'paint'")
+
+
 if __name__ == "__main__":
     unittest.main()

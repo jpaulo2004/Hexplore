@@ -236,5 +236,55 @@ class Step1505ThemesEngineTest(EngineCase, unittest.TestCase):
         self.assertEqual(self.on_engine(lambda e: e.theme().id), themes.DEFAULT_THEME)
 
 
+class Step1506NamingEngineTest(EngineCase, unittest.TestCase):
+    """15.06: Edit > Placeholder Names... engine ops, live preview, scopes, and undo."""
+
+    def test_preview_problems_scopes_and_undo(self):
+        from stage12_helpers import inventory_map
+        hs = self.on_engine(lambda e: inventory_map(e.doc))
+        c = self.screen()
+
+        st = c.request("naming.state")["value"]
+        self.assertEqual(st["scope"], "all")
+        self.assertIsNone(st["mapNaming"])
+
+        # Preview with selected hex, testTags, and sample rows.
+        pv = c.request("naming.preview", {
+            "template": "{biome:3} | {biome:2} | {swatch} | Hex",
+            "title": False,
+            "testTags": ["t_forest"],
+            "anchor": list(hs[0]),
+        })["value"]
+        self.assertEqual(pv["problem"], "")
+        self.assertEqual(pv["selected"]["q"], hs[0][0])
+        self.assertEqual(pv["testName"], "forest")
+        self.assertGreaterEqual(len(pv["samples"]), 2)
+
+        # Problematic template reports error and blocks save.
+        bad = c.request("naming.preview", {"template": "{nowhere:1}", "title": True})["value"]
+        self.assertIn("No top-level tag", bad["problem"])
+        self.assertEqual(bad["testName"], "Fix the template first.")
+        self.assertFalse(c.request("naming.save", {"scope": "map", "template": "{unclosed",
+                                                    "title": True})["ok"])
+
+        # Saving "This map only" creates one undo step on doc.naming.
+        before = self.on_engine(lambda e: len(e.doc.history.undo_stack))
+        c.request("naming.save", {"scope": "map", "template": "Custom | Hex", "title": True})
+        self.assertEqual(self.on_engine(lambda e: len(e.doc.history.undo_stack)), before + 1)
+        self.assertEqual(self.on_engine(lambda e: e.doc.naming["template"]), "Custom | Hex")
+
+        # Saving "All maps" writes setting `placeholder` and resets doc.naming to default.
+        c.request("naming.save", {"scope": "all", "template": "{swatch} | Tile", "title": False})
+        self.assertEqual(self.on_engine(lambda e: e.settings.get("placeholder")),
+                         {"template": "{swatch} | Tile", "title": False})
+        self.assertIsNone(self.on_engine(lambda e: e.doc.naming))
+        self.assertTrue(c.numbered[-1].get("names"))
+
+        # Paint-only enforcement in Annotate.
+        c.request("mode.set", {"mode": "annotate"})
+        self.assertFalse(c.request("naming.state")["ok"])
+        self.assertIn("Paint mode", c.request("mode.refused", {"cid": "edit.placeholder"})["value"]["note"])
+
+
 if __name__ == "__main__":
     unittest.main()

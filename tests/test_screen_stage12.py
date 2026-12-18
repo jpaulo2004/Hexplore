@@ -1802,14 +1802,15 @@ class Step1211FileEditTest(FrameCase):
         imports = [["Import Image...", "", None, True], "-"] if p.eval(
             "hexplore.pieces.images.built") else []
         # So does Find... once Find is built.
-        finds = ["-", ["Find...", "Ctrl+F", None, True]] if p.eval("hexplore.pieces.find.built") else []
+        finds = [["Find...", "Ctrl+F", None, True]] if p.eval("hexplore.pieces.find.built") else []
         self.assertEqual(p.eval("hexplore.frame.menubar.read(['File'])"), [
             ["New Map", "", None, True], ["Open Map...", "", None, True],
             ["Save", "Ctrl+S", None, True], ["Save As...", "Ctrl+Shift+S", None, True], "-",
             *imports, ["Quit", "", None, True]])
         self.assertEqual(p.eval("hexplore.frame.menubar.read(['Edit'])"), [
             ["Undo", "Ctrl+Z", None, False], ["Redo", "Ctrl+Y", None, False], "-",
-            ["Clear Paint", "", None, True], ["Clear Selection", "Esc", None, True], *finds,
+            ["Clear Paint", "", None, True], ["Clear Selection", "Esc", None, True], "-",
+            ["Placeholder Names...", "", None, True], *finds,
             "-", ["Shortcuts...", "", None, True]])
         self.paint()
         p.wait("hexplore.mapInfo.undo === 'Fill'")

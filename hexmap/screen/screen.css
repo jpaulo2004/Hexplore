@@ -647,6 +647,30 @@ body.hx-dragging-icon, body.hx-dragging-icon * { cursor: cell !important; }
 .hx-te-preview { display: block; margin: 4px 0 6px 0; border: 1px solid var(--hx-borders); }
 .hx-te-warning { max-width: 340px; color: var(--hx-warning); font-size: 12px; white-space: pre-line; }
 
+/* Edit > Placeholder Names... (15.06). */
+.hx-naming-window .hx-window-content { display: flex; flex-direction: column; gap: 6px; }
+.hx-nm-row { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+.hx-nm-row-label { margin-right: 4px; }
+.hx-nm-sub { font-size: 12px; font-weight: 600; color: var(--hx-muted); margin-top: 4px; }
+.hx-nm-entry { width: 100%; box-sizing: border-box; font-family: ui-monospace, Consolas, monospace; }
+.hx-nm-error { color: var(--hx-warning); font-size: 12px; margin-top: 2px; }
+.hx-nm-examples { display: flex; gap: 18px; align-items: flex-start; }
+.hx-nm-col { flex: 1 1 0; min-width: 0; display: flex; flex-direction: column; gap: 4px; }
+.hx-nm-sel-row { display: flex; align-items: flex-start; gap: 10px; }
+.hx-nm-hex { flex: none; display: block; }
+.hx-nm-sel-words { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.hx-nm-big { font-size: 15px; font-weight: 600; word-break: break-word; }
+.hx-nm-test-title { margin-top: 4px; }
+.hx-nm-table { border: 1px solid var(--hx-borders); background: var(--hx-fields); }
+.hx-nm-table-head { display: flex; background: var(--hx-buttons); color: var(--hx-muted);
+  border-bottom: 1px solid var(--hx-borders); padding: 4px 8px; font-size: 12px; }
+.hx-nm-table-body { max-height: 145px; overflow-y: auto; }
+.hx-nm-table-row { display: flex; padding: 3px 8px; }
+.hx-nm-col-hex { flex: 0 0 20%; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.hx-nm-col-tags { flex: 0 0 42%; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  padding-right: 8px; box-sizing: border-box; }
+.hx-nm-col-name { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
 /* Pop-outs (14.11): a section out of the left panel shows whole, without its own header
    (the pop-out's names it); Hex details keeps its own scrolling sides. */
 .hx-side-body { position: relative; }

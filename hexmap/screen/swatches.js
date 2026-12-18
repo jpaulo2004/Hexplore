@@ -34,11 +34,11 @@ export function hexPath(g, cx, cy, r) {
   g.closePath();
 }
 
-// The pointy hexagon of radius 1, for the patterns' clip (icons.js asks the map).
-export function unitHex(clip) {
+// The hexagon of radius 1, for the patterns' clip (icons.js asks the map).
+export function unitHex(clip, pointy = true) {
   const p = new Path2D();
   for (let i = 0; i < 6; i++) {
-    const a = (60 * i - 30) * Math.PI / 180;
+    const a = (60 * i - (pointy ? 30 : 0)) * Math.PI / 180;
     if (i) p.lineTo(clip * Math.cos(a), clip * Math.sin(a));
     else p.moveTo(clip * Math.cos(a), clip * Math.sin(a));
   }
@@ -52,11 +52,11 @@ export function unitHex(clip) {
 // Icons drawn on a chip (a canvas `g` scaled by dpr) with the map's icon code: each
 // [id, color] of the icon table at cx, cy, on a pointy hex of radius r (patterns cut
 // to it).
-export function chipIcons(layer, g, icons, cx, cy, r, dpr) {
+export function chipIcons(layer, g, icons, cx, cy, r, dpr, pointy = true) {
   const map = layer.map;
   const saved = { wt: map.wt, hexShape: map.hexShape };
   map.wt = { dpr, rect: [0, 0, 0, 0] };
-  map.hexShape = (clip) => unitHex(clip);
+  map.hexShape = (clip) => unitHex(clip, pointy);
   try {
     for (const [id, color] of icons) {
       const d = layer.table.get(id);

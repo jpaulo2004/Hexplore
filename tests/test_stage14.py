@@ -831,7 +831,7 @@ class Step1409ModesTest(EngineCase, unittest.TestCase):
 
     def test_what_each_mode_holds_back(self):
         self.assertEqual(self.snap["modeRules"], {
-            "paintOnly": ["view.labels", "edit.clear_paint"],
+            "paintOnly": ["view.labels", "edit.clear_paint", "edit.placeholder"],
             "showcaseOff": ["edit.redo", "edit.undo", "file.export", "file.new", "file.open",
                             "file.save", "file.save_as"]})
         self.assertIsNone(self.ask("mode.refused", {"cid": "view.labels"}))

@@ -44,6 +44,7 @@ import * as helpMenu from "./help.js";
 import { openShortcuts } from "./shortcuts.js";
 import { openShading } from "./shading.js";
 import { openThemes } from "./themes.js";
+import { openNaming } from "./naming.js";
 import { iconsLoading } from "./uiicons.js";
 import { HOVER_OUTLINE } from "./colors.js";
 
@@ -149,6 +150,7 @@ const select = new SelectTool({
     if (select.overlays.range) refreshRange();
     refreshDetails();   // Hex details follows the selection (14.07)
     if (modes.mode === "showcase") modes.selectionChanged();   // a new selection brings the card back
+    if (windows) windows.notifyMap({ selection: true }, "selection");
   },
 });
 // The marks, bottom first: the selection, the line from it, the hover outline, the box.
@@ -724,7 +726,7 @@ link.on("change", (m) => {
   }
   map.change(m);
   if (m.map) statusRight();
-  if (m.looks || m.map) hover.refresh();   // the hex hovered may say something else now
+  if (m.looks || m.map || m.names) hover.refresh();   // the hex hovered may say something else now
   loadPanels(m.panels);
   if (m.tags) tagPiece.load(m.tags);
   if (m.mode) modes.apply(m.mode);
@@ -800,6 +802,12 @@ commands.add("edit.shortcuts", () => {
 });
 commands.add("view.themes", () => openThemes({
   windows, frame, ask: (op, args) => ask(op, args), settings: () => settings,
+}));
+commands.add("edit.placeholder", () => openNaming({
+  windows, frame, ask: (op, args) => ask(op, args),
+  tagPiece, iconLayer: icons,
+  anchor: () => select.sel.anchor,
+  emptyColor: () => (theme && theme.empty) || "#262b35",
 }));
 commands.add("file.new", () => newMap());
 commands.add("file.open", () => openMap());
@@ -966,7 +974,8 @@ frame.menubar.add("Edit", [
   { sep: true },
   { label: "Clear Paint", enabled: inPaint, run: () => clearPaint() },
   { label: "Clear Selection", cid: "edit.clear_selection", run: () => clearSelection(false) },
-  { sep: true, shown: () => find.BUILT },
+  { sep: true },
+  { label: "Placeholder Names...", cid: "edit.placeholder", enabled: inPaint, run: run("edit.placeholder") },
   { label: "Find...", cid: "find.focus", shown: () => find.BUILT, run: run("find.focus") },
   { sep: true },
   { label: "Shortcuts...", cid: "edit.shortcuts", run: run("edit.shortcuts") },

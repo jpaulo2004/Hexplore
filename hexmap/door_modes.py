@@ -10,7 +10,7 @@ from . import describe
 from .door_tools import ToolError as RequestError
 from .looks import parse_hex
 from .panel_layout import DEFAULT_SECTION_ORDER, DEFAULT_STASHED_SECTIONS
-from .modes import (EDIT_CLEAR, ORDER, PAINT, SHOWCASE, allows, blocked_message,
+from .modes import (EDIT_CLEAR, EDIT_LIBRARY, ORDER, PAINT, SHOWCASE, allows, blocked_message,
                     command_allowed, startup_mode)
 
 # The commands a mode turns off, by the names modes.command_allowed knows them by (the
@@ -20,7 +20,7 @@ from .modes import (EDIT_CLEAR, ORDER, PAINT, SHOWCASE, allows, blocked_message,
 MODE_NAMES = {"file.new": "new", "file.open": "open", "file.save": "save",
               "file.save_as": "save_as", "file.export": "export", "edit.undo": "undo",
               "edit.redo": "redo"}
-PAINT_ONLY = ("view.labels", "edit.clear_paint")
+PAINT_ONLY = ("view.labels", "edit.clear_paint", "edit.placeholder")
 
 
 def start_mode(engine):
@@ -52,6 +52,8 @@ def refused(engine, screen, cid):
         return "Coordinate labels are hidden in Annotate and Showcase."
     if cid == "edit.clear_paint" and not allows(mode, EDIT_CLEAR):
         return blocked_message(mode, EDIT_CLEAR)
+    if cid == "edit.placeholder" and not allows(mode, EDIT_LIBRARY):
+        return blocked_message(mode, EDIT_LIBRARY)
     if mode != SHOWCASE:
         return None
     if cid.startswith("tool.") and cid != "tool.select":
