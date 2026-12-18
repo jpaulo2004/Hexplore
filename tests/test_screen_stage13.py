@@ -889,6 +889,7 @@ class Step1306PortalToolTest(ToolCase):
         layer = self.on_engine(lambda e: e.doc.sheet.layer)
         p.click(*self.center(a))
         p.wait("!!(hexplore.portalTool.data.start)")
+        p.settle()
         self.assertTrue(p.eval("document.querySelector('.hx-status-left').textContent").startswith("Portal from "))
         # The first hex's dot, in the accent color; the line follows the pointer, and the
         # map isn't drawn again.

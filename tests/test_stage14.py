@@ -162,9 +162,9 @@ class Step1401GeminiSetupTest(unittest.TestCase):
     def test_agents_md_and_the_setup_notes(self):
         agents = read("AGENTS.md")
         notes = read("docs", "planning", "stage-14-gemini.md")
+        self.assertIn("docs/planning/stage-14-gemini.md", agents)
         for path in self.FIND + self.IMAGES:
-            self.assertIn(path, agents)
-            self.assertIn(path.split("/")[-1], notes)
+            self.assertIn(path, notes)
         for hook in self.HOOKUPS:
             self.assertIn(hook, notes)
         for text in ("docs/planning/standing-rules.md", "330095434+jpaulo2004@users.noreply.github.com",

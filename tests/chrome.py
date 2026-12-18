@@ -164,12 +164,16 @@ class Browser:
 
     def __init__(self, headless=True, app_url=None, size=(1366, 768), extra=()):
         self.profile = tempfile.mkdtemp(prefix="hexplore-chrome-")
+        flags = [
+            f + (",BackForwardCache" if headless and f.startswith("--disable-features=") else "")
+            for f in app_window.QUIET_FLAGS
+        ]
         args = [CHROME, f"--user-data-dir={self.profile}", "--remote-debugging-port=0",
                 "--no-sandbox", f"--window-size={size[0]},{size[1]}", "--hide-scrollbars",
                 "--force-device-scale-factor=1", "--disable-gpu-shader-disk-cache",
-                *app_window.QUIET_FLAGS, *extra]
+                *flags, *extra]
         if headless:
-            args += ["--headless=new", "about:blank"]
+            args += ["--headless=new", "--app=data:text/html,"]
         else:
             args += [f"--app={app_url}", "--window-position=0,0"]
         self.proc = subprocess.Popen(args, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE)
@@ -183,6 +187,16 @@ class Browser:
         self._sessions = {}
         self._lock = threading.Lock()
         threading.Thread(target=self._read, daemon=True).start()
+        # Headless Edge keeps browser-tab shortcuts (Ctrl+Shift+S for Web Capture)
+        # unless the page runs in the initial --app window, matching app_window.py.
+        # BackForwardCache is turned off so navigating back to data:text/html, on
+        # Page.close() closes the WebSocket at once instead of parking the page.
+        self._app_target = None
+        self._app_busy = False
+        if headless:
+            t = next((t for t in self.targets() if t["type"] == "page"), None)
+            if t:
+                self._app_target = t["targetId"]
 
     def _devtools_url(self, wait=60):
         """The address of the browser's DevTools, from the line it prints on its error
@@ -258,6 +272,9 @@ class Browser:
         return self.send("Target.getTargets")["targetInfos"]
 
     def new_page(self, url, size=(1366, 768)):
+        if self._app_target and not self._app_busy:
+            self._app_busy = True
+            return self.attach(self._app_target, url, size)
         tid = self.send("Target.createTarget", {"url": "about:blank",
                                                 "newWindow": True, "width": size[0],
                                                 "height": size[1]})["targetId"]
@@ -494,6 +511,20 @@ class Page:
         return pixel(self.screenshot(clip=(x, y, 1, 1)), 0, 0)
 
     def close(self):
+        if self.target == self.b._app_target:
+            try:
+                self.send("Page.navigate", {"url": "data:text/html,"}, timeout=10)
+                self.wait("location.protocol === 'data:' && document.readyState === 'complete'",
+                          timeout=5)
+            except Exception:
+                pass
+            try:
+                self.b.send("Target.detachFromTarget", {"sessionId": self.session}, timeout=10)
+            except Exception:
+                pass
+            self.b._sessions.pop(self.session, None)
+            self.b._app_busy = False
+            return
         try:
             self.b.send("Target.closeTarget", {"targetId": self.target}, timeout=10)
         except Exception:
