@@ -17,6 +17,7 @@ from .icon_palettes import MY_ICONS, default_tag_icon, make_palette_icon
 from .icons import (
     ICON_BASE,
     ICON_TAGS,
+    IMAGE,
     KEEP_POSITION,
     MAX_SCALE,
     MIN_SCALE,
@@ -34,7 +35,7 @@ from .model import EDIT_ICON_PALETTES, EDIT_ICONS, EDIT_LIBRARY, EDIT_PAINT, EDI
 from .modes import allows, blocked_message
 from .palettes import Swatch
 from .patterns import DARKER, LIGHTER, name_of
-from .photos import MODES, PhotoFill, fill_color, import_photo
+from .photos import MAP_PREFIX, MODES, PhotoFill, fill_color, import_photo, import_picture
 from .themes import empty_hex
 
 CANVAS_SIZE = 430
@@ -286,6 +287,9 @@ class BaseEditorSession:
                     "patternColor": pattern_color(ic, base) if ic.shape == PATTERN else None,
                     "workedChoice": ((DARKER if ic.side == DARKER else LIGHTER)
                                      if ic.shape == PATTERN and not ic.fill else "own"),
+                    "picture": ic.picture,
+                    "pictureName": ic.picture_name,
+                    "pictureTransparent": ic.picture_transparent,
                     "def": _def_with_pattern_color(ic, base, pointy),
                     "rawDef": _clip_preview_def(ic, base, pointy) if ic.clip else None,
                     "unclippedR": (math.hypot(ic.x, ic.y) + ic.scale * 1.05
@@ -386,6 +390,9 @@ class BaseEditorSession:
                 "patternColor": pattern_color(ic, base) if ic.shape == PATTERN else None,
                 "workedChoice": ((DARKER if ic.side == DARKER else LIGHTER)
                                  if ic.shape == PATTERN and not ic.fill else "own"),
+                "picture": ic.picture,
+                "pictureName": ic.picture_name,
+                "pictureTransparent": ic.picture_transparent,
             }
 
         return {
@@ -992,9 +999,9 @@ def _clean_props(props):
             out[k] = val
         elif k in ("x", "y", "rotation", "outline_width", "opacity"):
             out[k] = float(v)
-        elif k in ("flip_h", "flip_v", "shadow", "clip"):
+        elif k in ("flip_h", "flip_v", "shadow", "clip", "picture_transparent"):
             out[k] = bool(v)
-        elif k in ("shape", "fill", "outline", "side", "mode"):
+        elif k in ("shape", "fill", "outline", "side", "mode", "picture", "picture_name"):
             out[k] = v
     return out
 
@@ -1149,6 +1156,10 @@ def op_set(engine, screen, args):
         ic = sess.icon_by_id(iid)
         if ic is not None and ic.name and ic.name == SHAPE_LABELS.get(ic.shape):
             props["name"] = SHAPE_LABELS[props["shape"]]
+        if props["shape"] != IMAGE:
+            props.setdefault("picture", None)
+            props.setdefault("picture_name", None)
+            props.setdefault("picture_transparent", True)
     merge = bool(args.get("merge", True))
     key_name = args.get("propKey") or tuple(sorted(props))
     merge_key = ("icon", iid, key_name, sess.scope) if merge else None
@@ -1225,6 +1236,11 @@ def op_save_palette(engine, screen, args):
     if not sess.can_edit(screen.mode, iid):
         raise RequestError(sess.refusal(screen.mode, iid))
     name = str(args.get("name") or "").strip()
+    ic = sess.icon_by_id(iid)
+    if ic is not None and ic.picture and engine.files is not None:
+        data = engine.files.photo_store.read(ic.picture)
+        if data is not None:
+            engine.files.photo_store.write(ic.picture, data)
     sess.save_to_palette(iid, name, keep_position=bool(args.get("keepPosition")))
     data = sess.state(screen.mode)
     data["sid"] = sid
@@ -1397,6 +1413,48 @@ def op_swatch_photo(engine, screen, args):
     return {**sess.state(screen.mode), "sid": sid}
 
 
+def op_choose_picture(engine, screen, args):
+    """Choose a picture file for an icon with shape 'image' (15.14)."""
+    sid, sess = _require_session(engine, args)
+    if not sess.exists():
+        return {"sid": sid, "exists": False}
+    iid = args.get("id") or sess.selected
+    if not iid or iid == PHOTO_ID or iid.startswith((COLOR_PREFIX, TAG_PREFIX)):
+        return {**sess.state(screen.mode), "sid": sid}
+    if not sess.can_edit(screen.mode, iid):
+        raise RequestError(sess.refusal(screen.mode, iid))
+    if not deps.pillow_available():
+        return door_pillow.needed(engine)
+    path = args.get("path")
+    if not path:
+        if engine.native is None:
+            raise RequestError("A file is needed.")
+        path = engine.native.ask_photo_path()
+        if not path:
+            return None
+    try:
+        name, data, transparent = import_picture(path)
+        if engine.files is not None:
+            engine.files.photo_store.write(name, data)
+        else:
+            engine.doc.assets[MAP_PREFIX + name] = data
+    except (OSError, ValueError) as exc:
+        return {"tell": {"title": "Image", "text": f"Could not use this image:\n{exc}"}}
+    ic = sess.icon_by_id(iid)
+    props = {
+        "shape": IMAGE,
+        "picture": name,
+        "picture_name": os.path.basename(path),
+        "picture_transparent": transparent,
+    }
+    if ic is not None and ic.name and (
+        ic.name == SHAPE_LABELS.get(ic.shape) or (ic.picture_name and ic.name == ic.picture_name)
+    ):
+        props["name"] = props["picture_name"]
+    sess.update(iid, props, sess.scope, sess.scope_tags, merge_key=None)
+    return {**sess.state(screen.mode), "sid": sid}
+
+
 def op_swatch_tags(engine, screen, args):
     sid, sess = _require_session(engine, args)
     if not isinstance(sess, SwatchSession) or not sess.exists():
@@ -1488,6 +1546,7 @@ OPS = {
     "editor.swatch_color": op_swatch_color,
     "editor.swatch_photo": op_swatch_photo,
     "editor.swatch_tags": op_swatch_tags,
+    "editor.choose_picture": op_choose_picture,
     "editor.open_palette_icon": op_open_palette_icon,
     "editor.open_palette_icon_draft": op_open_palette_icon_draft,
     "editor.icon_rename": op_icon_rename,

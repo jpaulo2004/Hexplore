@@ -36,7 +36,11 @@ export async function openIconPalettes(ctx) {
         }
       },
       onTheme: () => applyState(state),
+      onClose: () => { if (unsubPic) unsubPic(); },
     });
+    const unsubPic = ctx.onPicture ? ctx.onPicture(() => {
+      if (!win.closed && state) applyState(state);
+    }) : null;
 
     const cols = el("div", "hx-pal-cols");
     const left = el("div", "hx-pal-left");

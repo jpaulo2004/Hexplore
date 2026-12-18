@@ -717,6 +717,14 @@ function drawIcon(piece, canvas, n, state) {
   if (!layer || !n.iconShown) return;
   if (n.iconDefs && Object.keys(n.iconDefs).length) layer.add(n.iconDefs);
   chipIcons(layer, g, [[n.iconShown]], s / 2, s / 2, s * 0.47, dpr);
+  if (layer.onPicture && !canvas._hxPicWatch) {
+    canvas._hxPicWatch = true;
+    const off = layer.onPicture(() => {
+      if (!canvas.isConnected) { off(); return; }
+      if (canvas._hxRedraw) canvas._hxRedraw();
+    });
+  }
+  canvas._hxRedraw = () => drawIcon(piece, canvas, n, state);
 }
 
 // dialogs.FieldDialog: a field's Name, Type and (to pick from a list) Options, checked

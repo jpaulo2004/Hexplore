@@ -19,10 +19,12 @@ SHAPES = (
     ("diamond", "Diamond"), ("hexagon", "Hexagon"), ("star", "Star"), ("plus", "Cross"),
     ("x", "X"), ("ring", "Ring"), ("crescent", "Crescent"), ("arrow", "Arrow"),
     ("double_arrow", "Double arrow"), ("line", "Line"), ("text", "Text"),
+    ("image", "Image"),
 )
 # Pattern icons (11.14) are a shape of their own, not in the list above (the icon
 # editor's Shape box): they come from the pattern icon palettes.
 PATTERN = "pattern"
+IMAGE = "image"
 SHAPE_LABELS = dict(SHAPES, **{PATTERN: "Pattern"})
 
 ICON_BASE = 0.45          # icon radius at scale 1, as a fraction of the hex radius
@@ -38,7 +40,8 @@ KEEP_POSITION = "keep_position"
 # has them; placed icons don't carry the key (they follow their palette icon live).
 ICON_TAGS = "tags"
 # What doesn't count as an icon's look: where it is, what it is called and linked to.
-_NOT_LOOK = ("id", "link", "name", "x", "y", KEEP_POSITION, ICON_TAGS)
+_NOT_LOOK = ("id", "link", "name", "x", "y", KEEP_POSITION, ICON_TAGS,
+             "picture_name", "picture_transparent")
 
 
 def new_icon_id():
@@ -57,12 +60,13 @@ class Icon:
 
     KNOWN = ("id", "shape", "text", "x", "y", "scale", "rotation", "flip_h", "flip_v", "fill",
              "outline", "outline_width", "opacity", "shadow", "clip", "link", "name",
-             "pattern", "side")
+             "pattern", "side", "picture", "picture_name", "picture_transparent")
 
     def __init__(self, id=None, shape="circle", text="", x=0.0, y=0.0, scale=1.0, rotation=0.0,
                  flip_h=False, flip_v=False, fill=DEFAULT_FILL, outline=DEFAULT_OUTLINE,
                  outline_width=1.0, opacity=1.0, shadow=False, clip=False, link=None, name="",
-                 pattern=None, side=None, extra=None):
+                 pattern=None, side=None, picture=None, picture_name="",
+                 picture_transparent=True, extra=None):
         self.id = id or new_icon_id()
         self.shape = shape if shape in SHAPE_LABELS else "circle"
         if self.shape == PATTERN:
@@ -72,6 +76,14 @@ class Icon:
             self.side = side if side in SIDES else (known.side if known else SIDES[0])
         else:
             self.pattern = self.side = None
+        if self.shape == IMAGE:
+            self.picture = str(picture or "")
+            self.picture_name = str(picture_name or "")
+            self.picture_transparent = True if picture_transparent is None else bool(picture_transparent)
+        else:
+            self.picture = ""
+            self.picture_name = ""
+            self.picture_transparent = True
         self.text = text
         self.x = float(x)
         self.y = float(y)
@@ -123,6 +135,8 @@ class Icon:
         if self.shape == PATTERN and not self.name:
             from .patterns import name_of
             return name_of(self.pattern)
+        if self.shape == IMAGE and not self.name:
+            return self.picture_name or SHAPE_LABELS[self.shape]
         return self.name or SHAPE_LABELS[self.shape]
 
     def placed_copy(self, x=None, y=None):
@@ -140,8 +154,22 @@ class Icon:
         d = {k: getattr(self, k) for k in self.KNOWN}
         if self.shape == PATTERN:   # an empty text icon to older builds (see the class)
             d["shape"], d["text"] = "text", ""
+            d.pop("picture", None)
+            d.pop("picture_name", None)
+            d.pop("picture_transparent", None)
+        elif self.shape == IMAGE:   # an empty text icon to older builds (15.14)
+            d["shape"], d["text"] = "text", ""
+            del d["pattern"], d["side"]
+            d["picture"] = self.picture or ""
+            if not self.picture_name:
+                d.pop("picture_name", None)
+            if self.picture_transparent:
+                d.pop("picture_transparent", None)
         else:
             del d["pattern"], d["side"]
+            d.pop("picture", None)
+            d.pop("picture_name", None)
+            d.pop("picture_transparent", None)
         for k, v in self.extra.items():
             d.setdefault(k, v)
         return d
@@ -149,11 +177,24 @@ class Icon:
     @classmethod
     def from_dict(cls, d):
         kw = {k: d[k] for k in cls.KNOWN if k in d}
-        if isinstance(kw.get("pattern"), str) and kw["pattern"]:
+        if kw.get("shape") == IMAGE:
+            kw.pop("pattern", None)
+            kw.pop("side", None)
+        elif isinstance(kw.get("pattern"), str) and kw["pattern"] and kw.get("shape") in (None, "text", PATTERN):
             kw["shape"] = PATTERN
+            kw.pop("picture", None)
+            kw.pop("picture_name", None)
+            kw.pop("picture_transparent", None)
+        elif isinstance(kw.get("picture"), str) and kw.get("shape") in (None, "text") and not kw.get("text"):
+            kw["shape"] = IMAGE
+            kw.pop("pattern", None)
+            kw.pop("side", None)
         else:
             kw.pop("pattern", None)
             kw.pop("side", None)
+            kw.pop("picture", None)
+            kw.pop("picture_name", None)
+            kw.pop("picture_transparent", None)
         extra = {k: copy.deepcopy(v) for k, v in d.items() if k not in cls.KNOWN}
         try:
             return cls(**kw, extra=extra)
@@ -253,8 +294,9 @@ def unit_contours(shape):
     elif shape == "double_arrow":
         got = [[(-1.0, 0.0), (-0.38, -0.52), (-0.38, -0.17), (0.38, -0.17), (0.38, -0.52),
                 (1.0, 0.0), (0.38, 0.52), (0.38, 0.17), (-0.38, 0.17), (-0.38, 0.52)]]
-    elif shape == "line":
-        got = [[(-1.0, -0.07), (1.0, -0.07), (1.0, 0.07), (-1.0, 0.07)]]
+    elif shape in ("line", IMAGE):
+        got = [[(-1.0, -1.0), (1.0, -1.0), (1.0, 1.0), (-1.0, 1.0)]] if shape == IMAGE else \
+              [[(-1.0, -0.07), (1.0, -0.07), (1.0, 0.07), (-1.0, 0.07)]]
     else:  # text: its box, used for handles and hit testing
         got = []
     _SHAPE_CACHE[shape] = got

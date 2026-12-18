@@ -6,6 +6,7 @@
 
 import { SQRT3, hexToPixel } from "./hexmath.js";
 import { LABEL_FONT } from "./map.js";
+import { Pictures } from "./pictures.js";
 
 export const ICON_MIN_SIZE = 11;    // below this hex radius icons are too small to read
 const SHADOW_ALPHA = 0.55;          // a drop shadow: black at this share of the icon's opacity
@@ -19,10 +20,25 @@ export class IconLayer {
     this.map = map;
     this.table = new Map();   // id -> the icon (looks.icon_def)
     this.paths = new Map();   // id -> {fill, shadow, lines, dots}: Path2Ds in hex radii
+    this.picStamps = new Map(); // cached transformed picture canvases
+    this.picListeners = new Set();
+    this.pictures = (map && map.pictures) || new Pictures();
+    if (this.pictures.listen) this.pictures.listen(() => this.notifyPictures());
     this.reach = 1.2;         // how far any icon reaches from its hex's centre (hex radii)
     this.workAlpha = 1;
     map.layers.icons = (ctx, r) => this.draw(ctx, r);
     map.layers.markers = (ctx, r) => this.drawMarkers(ctx, r);
+  }
+
+  onPicture(fn) {
+    this.picListeners.add(fn);
+    return () => this.picListeners.delete(fn);
+  }
+
+  notifyPictures() {
+    for (const fn of [...this.picListeners]) {
+      try { fn(); } catch (err) { console.error(err); }
+    }
   }
 
   // Portal markers (12.07): each hex's, along its top (legacy_ui/render._draw_hex_icons), faded
@@ -88,6 +104,7 @@ export class IconLayer {
     for (const [id, d] of Object.entries(icons || {})) {
       this.table.set(id, d);
       this.paths.delete(id);
+      if (d && d.k === "i" && d.p && this.pictures) this.pictures.get(d.p);
       if (d.r > this.reach) this.reach = d.r;
     }
   }
@@ -175,20 +192,21 @@ export class IconLayer {
     const opacity = d.a * alpha;
     if (opacity <= 0) return;
     // An icon drawn see-through is drawn whole first, then laid on at its opacity,
-    // so its outline doesn't show through its fill (legacy_ui/render.draw_icon mixes each color
-    // with what is under it once).
-    if (opacity < 1 && d.k !== "p") {
-      this.drawGroup(ctx, d, id, x, y, size, opacity);
+    // so its outline or shadow doesn't show through (legacy_ui/render.draw_icon mixes
+    // each color with what is under it once).
+    if (opacity < 1 && d.k !== "p" && (d.k !== "i" || d.sh)) {
+      this.drawGroup(ctx, d, id, x, y, size, opacity, clip);
       return;
     }
-    ctx.globalAlpha = d.k === "p" ? opacity : 1;
+    ctx.globalAlpha = (d.k === "p" || d.k === "i") ? opacity : 1;
     if (d.k === "g") this.drawShape(ctx, d, id, x, y, size);
     else if (d.k === "t") this.drawText(ctx, d, x, y, size);
+    else if (d.k === "i") this.drawImageIcon(ctx, d, x, y, size, clip);
     else this.drawPattern(ctx, d, id, x, y, size, color, clip);
     ctx.globalAlpha = 1;
   }
 
-  drawGroup(ctx, d, id, x, y, size, opacity) {
+  drawGroup(ctx, d, id, x, y, size, opacity, clip = 1) {
     const reach = Math.ceil(size * (d.r + 0.2)) + 2;
     const dpr = this.map.wt.dpr;
     const side = Math.ceil(2 * reach * dpr);
@@ -201,7 +219,9 @@ export class IconLayer {
     // Draw into the scratch with a world of its own, centred on the hex.
     const saved = this.map.wt;
     this.map.wt = { dpr, rect: [x - reach, y - reach, x + reach, y + reach] };
+    g.globalAlpha = 1;
     if (d.k === "g") this.drawShape(g, d, id, x, y, size);
+    else if (d.k === "i") this.drawImageIcon(g, d, x, y, size, clip);
     else this.drawText(g, d, x, y, size);
     this.map.wt = saved;
     ctx.setTransform(1, 0, 0, 1, 0, 0);
@@ -209,6 +229,73 @@ export class IconLayer {
     ctx.drawImage(sc, 0, 0, side, side, (x - reach - saved.rect[0]) * dpr,
       (y - reach - saved.rect[1]) * dpr, side, side);
     ctx.globalAlpha = 1;
+  }
+
+  // Offscreen stamp cache for picture icons: drawn once per asset, size, turn and
+  // reflection, plus a tinted shadow stamp when needed, then reused across hexes.
+  pictureStamp(asset, img, bw, bh, dpr, rot, fh, fv, wantShadow) {
+    const pxW = Math.max(1, Math.round(bw * dpr));
+    const pxH = Math.max(1, Math.round(bh * dpr));
+    const deg = Math.round((((rot % 360) + 360) % 360) * 100) / 100;
+    const key = `${asset}|${pxW}|${pxH}|${deg}|${fh ? 1 : 0}|${fv ? 1 : 0}`;
+    let entry = this.picStamps.get(key);
+    if (!entry) {
+      if (this.picStamps.size >= 256) {
+        this.picStamps.delete(this.picStamps.keys().next().value);
+      }
+      const rad = (deg * Math.PI) / 180;
+      const c = Math.abs(Math.cos(rad)), sn = Math.abs(Math.sin(rad));
+      const cw = Math.max(1, Math.ceil(pxW * c + pxH * sn));
+      const ch = Math.max(1, Math.ceil(pxW * sn + pxH * c));
+      const canvas = new OffscreenCanvas(cw, ch);
+      const sg = canvas.getContext("2d");
+      sg.translate(cw / 2, ch / 2);
+      if (rad) sg.rotate(rad);
+      if (fh || fv) sg.scale(fh ? -1 : 1, fv ? -1 : 1);
+      sg.drawImage(img, -pxW / 2, -pxH / 2, pxW, pxH);
+      entry = { canvas, shadow: null, w: cw / dpr, h: ch / dpr };
+      this.picStamps.set(key, entry);
+    }
+    if (wantShadow && !entry.shadow) {
+      const sh = new OffscreenCanvas(entry.canvas.width, entry.canvas.height);
+      const shg = sh.getContext("2d");
+      shg.drawImage(entry.canvas, 0, 0);
+      shg.globalCompositeOperation = "source-in";
+      shg.fillStyle = "#000000";
+      shg.fillRect(0, 0, sh.width, sh.height);
+      entry.shadow = sh;
+    }
+    return entry;
+  }
+
+  drawImageIcon(ctx, d, x, y, size, clip = 1) {
+    if (!d.p || !this.pictures) return;
+    const img = this.pictures.get(d.p);
+    if (!img) return;
+    const nw = img.naturalWidth || img.width, nh = img.naturalHeight || img.height;
+    if (!nw || !nh) return;
+    const pr = d.s * size;
+    const fit = Math.min((2 * pr) / nw, (2 * pr) / nh);
+    const bw = nw * fit, bh = nh * fit;
+    const w = this.map.wt, dpr = w.dpr;
+    const stamp = this.pictureStamp(d.p, img, bw, bh, dpr, d.rot || 0, !!d.fh, !!d.fv, !!d.sh);
+    const cx = x + d.x * size, cy = y + d.y * size;
+    const alpha = ctx.globalAlpha;
+    const clipped = !!(d.cl && this.map && this.map.hexShape);
+    if (clipped) {
+      ctx.save();
+      this.place(ctx, x, y, size);
+      ctx.clip(this.map.hexShape(Math.min(clip || 1, 0.985)));
+    }
+    ctx.setTransform(dpr, 0, 0, dpr, -w.rect[0] * dpr, -w.rect[1] * dpr);
+    if (d.sh && stamp.shadow) {
+      ctx.globalAlpha = alpha * SHADOW_ALPHA;
+      ctx.drawImage(stamp.shadow, cx + SHADOW_OFFSET[0] * size - stamp.w / 2,
+        cy + SHADOW_OFFSET[1] * size - stamp.h / 2, stamp.w, stamp.h);
+    }
+    ctx.globalAlpha = alpha;
+    ctx.drawImage(stamp.canvas, cx - stamp.w / 2, cy - stamp.h / 2, stamp.w, stamp.h);
+    if (clipped) ctx.restore();
   }
 
   drawShape(ctx, d, id, x, y, size) {

@@ -34,7 +34,7 @@ portal markers, routes and image layers.
 
 from . import patterns, shadows
 from .colors import CELL, blend
-from .icons import ICON_BASE, PATTERN, SHADOW_OFFSET, icon_contours, text_half_width
+from .icons import ICON_BASE, IMAGE, PATTERN, SHADOW_OFFSET, icon_contours, text_half_width
 from .photos import AIR, VOID, PhotoFill
 from .sheets import sheet_key
 
@@ -115,6 +115,23 @@ def icon_def(icon, pointy):
         if icon.fill:
             d["f"] = icon.fill
         d["r"] = 1.0   # cut to the hex
+        return d
+    if icon.shape == IMAGE:
+        d["k"] = "i"
+        d["p"] = icon.picture
+        d["x"] = icon.x
+        d["y"] = icon.y
+        d["s"] = s
+        d["rot"] = icon.rotation
+        if icon.flip_h:
+            d["fh"] = 1
+        if icon.flip_v:
+            d["fv"] = 1
+        if icon.shadow:
+            d["sh"] = 1
+        if icon.clip:
+            d["cl"] = 1
+        d["r"] = round(abs(icon.x) + abs(icon.y) + s * 1.42 + 0.15, 3)
         return d
     d["f"] = icon.fill
     d["o"] = icon.outline

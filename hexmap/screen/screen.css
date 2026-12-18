@@ -775,6 +775,10 @@ body.hx-popout-window { display: flex; flex-direction: column; background: var(-
 .hx-ed-prop-lbl { color: var(--hx-muted); font-size: 12px; white-space: nowrap; }
 .hx-ed-prop-val { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; min-width: 0; }
 .hx-ed-shape, .hx-ed-mode { min-width: 140px; }
+.hx-ed-img-row { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; min-width: 0; }
+.hx-ed-img-name { max-width: 170px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px; }
+.hx-ed-img-notes { grid-column: 1 / -1; display: flex; flex-direction: column; gap: 2px; max-width: 310px; }
+.hx-ed-img-note { line-height: 1.3; }
 .hx-ed-text { width: 170px; }
 .hx-ed-spin { width: 72px; }
 .hx-ed-swatch { width: 20px; height: 20px; padding: 0; border: 1px solid var(--hx-borders);

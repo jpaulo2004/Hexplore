@@ -179,6 +179,9 @@ export class SwatchTool {
     this.drawn = 0;         // chips drawn, for the perf rows and the tests
     this.pictures = new Pictures(() => this.photosCame());
     this.buildRow();
+    if (ctx.iconLayer && ctx.iconLayer.onPicture) {
+      ctx.iconLayer.onPicture(() => this.photosCame());
+    }
   }
 
   // ------------------------------------------------------------ the options row
@@ -399,7 +402,9 @@ export class SwatchTool {
   }
 
   photosCame() {
+    this.chips.clear();
     this.render();
+    this.drawCurrent();
   }
 
   drawCurrent() {

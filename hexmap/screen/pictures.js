@@ -5,8 +5,15 @@
 export class Pictures {
   constructor(onLoad) {
     this.onLoad = onLoad;     // called (once per frame at most) when pictures arrive
+    this.listeners = new Set();
+    if (onLoad) this.listeners.add(onLoad);
     this.items = new Map();   // name -> {img, ready, failed}
     this.pending = false;
+  }
+
+  listen(fn) {
+    this.listeners.add(fn);
+    return () => this.listeners.delete(fn);
   }
 
   get(name) {
@@ -33,7 +40,7 @@ export class Pictures {
     this.pending = true;
     requestAnimationFrame(() => {
       this.pending = false;
-      this.onLoad();
+      for (const fn of [...this.listeners]) fn();
     });
   }
 

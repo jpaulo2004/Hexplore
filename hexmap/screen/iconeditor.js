@@ -173,6 +173,30 @@ function createEditorCore(ctx, initialData, opts = {}) {
   });
   addPropRow("Shape", shapeSel, { group: "iconOnly" });
 
+  // Image row and guidance lines (15.14), shown when Shape is "Image".
+  const imgNameEl = el("span", "hx-ed-img-name hx-muted", "(none chosen)");
+  const imgChooseBtn = makeSmallButton("Choose...", "Choose a picture file for this icon", frame, "hx-ed-img-choose", async () => {
+    if (loading || closed) return;
+    const v = await runOp("editor.choose_picture");
+    const val = v && v.ok ? v.value : null;
+    if (val && val.pillow && ctx.needPillow) {
+      ctx.needPillow(val.pillow, () => !closed && imgChooseBtn.click());
+    } else if (val && val.tell) {
+      await tellBox(val.tell.title, val.tell.text);
+    }
+  });
+  const imgRowEl = el("div", "hx-ed-img-row");
+  imgRowEl.append(imgNameEl, imgChooseBtn);
+  addPropRow("Image", imgRowEl, { group: "imageOnly" });
+
+  const imgNotesWrap = el("div", "hx-ed-img-notes");
+  const imgNote1 = el("div", "hx-ed-img-note hx-muted hx-small-text", "Make sure to download a transparent image!");
+  const imgNote2 = el("div", "hx-ed-img-note hx-muted hx-small-text",
+    "Pictures draw a little slower than shapes, so many on one map can slow panning.");
+  imgNotesWrap.append(imgNote1, imgNote2);
+  propsGrid.appendChild(imgNotesWrap);
+  allRows.push({ lbl: imgNotesWrap, val: null, group: "imageOnly" });
+
   const textIn = el("input", "hx-entry hx-ed-text");
   textIn.type = "text";
   textIn.spellcheck = false;
@@ -289,7 +313,7 @@ function createEditorCore(ctx, initialData, opts = {}) {
   const fxRow = el("div", "hx-ed-fx-row");
   fxRow.append(shadowBox.el, clipBox.el);
   propsGrid.appendChild(fxRow);
-  allRows.push({ lbl: fxRow, val: null, group: "plainOnly" });
+  allRows.push({ lbl: fxRow, val: null, group: "fxOnly" });
 
   // Scopes ("Apply edits to")
   const scopesWrap = el("div", "hx-ed-scopes");
@@ -576,6 +600,7 @@ function createEditorCore(ctx, initialData, opts = {}) {
 
       const isPhoto = !!sel && sel.kind === "photo";
       const isPattern = !!sel && sel.kind === "own" && sel.shape === "pattern";
+      const isImage = !!sel && sel.kind === "own" && sel.shape === "image";
       const isText = !!sel && sel.kind === "own" && sel.shape === "text";
 
       for (const rec of allRows) {
@@ -585,10 +610,12 @@ function createEditorCore(ctx, initialData, opts = {}) {
         } else if (sel) {
           if (rec.group === "photoOnly") show = false;
           else if (rec.group === "textOnly") show = isText;
+          else if (rec.group === "imageOnly") show = isImage;
           else if (rec.group === "patternOnly") show = isPattern;
-          else if (rec.group === "plainOnly") show = !isPattern;
+          else if (rec.group === "plainOnly") show = !isPattern && !isImage;
+          else if (rec.group === "fxOnly") show = !isPattern;
         } else {
-          show = rec.group === "all" || rec.group === "iconOnly" || rec.group === "plainOnly";
+          show = rec.group === "all" || rec.group === "iconOnly" || rec.group === "plainOnly" || rec.group === "fxOnly";
         }
         rec.lbl.classList.toggle("hx-hidden", !show);
         if (rec.val) rec.val.classList.toggle("hx-hidden", !show);
@@ -627,6 +654,13 @@ function createEditorCore(ctx, initialData, opts = {}) {
           shapeSel.value = sel.shape;
           shapeSel.disabled = false;
           textIn.value = sel.text || "";
+          imgNameEl.textContent = sel.pictureName || "(none chosen)";
+          imgNameEl.classList.toggle("hx-muted", !sel.pictureName);
+          const opaque = !!(sel.picture && sel.pictureTransparent === false);
+          imgNote1.textContent = opaque
+            ? "This picture has no transparent background, so it shows as a box. Make sure to download a transparent image!"
+            : "Make sure to download a transparent image!";
+          imgNote1.className = "hx-ed-img-note hx-small-text " + (opaque ? "hx-warn" : "hx-muted");
           setSwatchLook(swatches.fill.chip, sel.fill);
           setSwatchLook(swatches.outline.chip, sel.outline);
         }
@@ -961,12 +995,17 @@ function createEditorCore(ctx, initialData, opts = {}) {
 
   applyState(state);
 
+  const unsubPic = ctx.iconLayer && ctx.iconLayer.onPicture
+    ? ctx.iconLayer.onPicture(() => !closed && drawCanvas())
+    : null;
+
   return {
     el: root,
     extraLeft,
     refresh: () => runOp("editor.state"),
     redraw: () => drawCanvas(),
     cleanup: () => {
+      if (unsubPic) unsubPic();
       if (swatchPanel && swatchPanel.picker) swatchPanel.picker.close();
       if (iconPanel && iconPanel.picker) iconPanel.picker.close();
     },

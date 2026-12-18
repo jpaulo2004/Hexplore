@@ -134,9 +134,19 @@ def op_new(engine, screen, args):
     return _state(engine, screen, pid, None)
 
 
+def _keep_pictures(engine, pal):
+    if engine.files is None:
+        return
+    for name in pal.photos():
+        data = engine.files.photo_store.read(name)
+        if data is not None:
+            engine.files.photo_store.write(name, data)
+
+
 def op_duplicate(engine, screen, args):
     _require_paint(screen)
     pal = _palette(engine.doc, args)
+    _keep_pictures(engine, pal)
     pid = engine.doc.duplicate_icon_palette(pal.id)
     engine.doc.use_icon_palette(pid)
     return _state(engine, screen, pid, None)
@@ -183,6 +193,7 @@ def op_move_palette(engine, screen, args):
 def op_keep(engine, screen, args):
     _require_paint(screen)
     pal = _palette(engine.doc, args)
+    _keep_pictures(engine, pal)
     try:
         engine.doc.promote_icon_palette(pal.id)
     except TagError as exc:

@@ -767,5 +767,178 @@ class Step1513RoutePalettesEngineTest(EngineCase, unittest.TestCase):
         self.assertIsNone(self.on_engine(lambda e: e.doc.route_palette(npid)))
 
 
+class Step1514PictureIconsEngineTest(EngineCase, unittest.TestCase):
+    """15.14: Picture icons (Image shape), alpha preservation, save compatibility,
+    needPillow check, and full map + user-data round trip."""
+
+    def _make_png(self, path, rgba, size=(64, 64)):
+        from PIL import Image
+        im = Image.new("RGBA", size, (0, 0, 0, 0))
+        if isinstance(rgba, list):
+            for (xy, color) in rgba:
+                im.putpixel(xy, color)
+        else:
+            im = Image.new("RGBA", size, rgba)
+        im.save(path, "PNG")
+        return path
+
+    def test_icon_shape_dict_compat_and_import(self):
+        from hexmap.icons import IMAGE, SHAPES, Icon
+        from hexmap.looks import icon_def
+        from hexmap.model import MARKER_SHAPES
+        from hexmap.photos import MAX_SIDE, import_picture
+
+        self.assertEqual(SHAPES[-1], ("image", "Image"))
+        self.assertNotIn("image", MARKER_SHAPES)
+
+        trans_path = self._make_png(
+            os.path.join(self.tmp, "hero.png"),
+            [((x, y), (220, 40, 180, 255)) for x in range(10, 40) for y in range(10, 40)],
+        )
+        opaque_path = self._make_png(os.path.join(self.tmp, "box.png"), (20, 120, 220, 255))
+        big_path = self._make_png(os.path.join(self.tmp, "big.png"), (10, 200, 100, 0), size=(1400, 700))
+
+        t_name, t_bytes, t_alpha = import_picture(trans_path)
+        o_name, _o_bytes, o_alpha = import_picture(opaque_path)
+        _b_name, b_bytes, b_alpha = import_picture(big_path)
+        self.assertTrue(t_alpha)
+        self.assertFalse(o_alpha)
+        self.assertTrue(b_alpha)
+        self.assertTrue(t_name.endswith(".png"))
+        self.assertNotEqual(t_name, o_name)
+
+        import io
+        from PIL import Image
+        with Image.open(io.BytesIO(b_bytes)) as shrunk:
+            self.assertLessEqual(max(shrunk.size), MAX_SIDE)
+            self.assertEqual(shrunk.mode, "RGBA")
+
+        ic = Icon(shape=IMAGE, picture=t_name, picture_name="hero.png",
+                  picture_transparent=True, rotation=45, flip_h=True, shadow=True, clip=True)
+        d = ic.to_dict()
+        # Written as empty text icon with picture key so older builds keep it without drawing it.
+        self.assertEqual(d["shape"], "text")
+        self.assertEqual(d["text"], "")
+        self.assertEqual(d["picture"], t_name)
+        again = Icon.from_dict(d)
+        self.assertEqual(again.shape, IMAGE)
+        self.assertEqual(again.picture, t_name)
+        self.assertEqual(again.picture_name, "hero.png")
+        self.assertTrue(again.picture_transparent)
+
+        look = icon_def(ic, True)
+        self.assertEqual(look["k"], "i")
+        self.assertEqual(look["p"], t_name)
+        self.assertEqual(look["rot"], 45.0)
+        self.assertEqual(look.get("fh"), 1)
+        self.assertEqual(look.get("sh"), 1)
+        self.assertEqual(look.get("cl"), 1)
+
+    def test_choose_picture_pillow_gate_and_empty_user_data_round_trip(self):
+        import tempfile
+        from hexmap.door import Engine
+        from hexmap.icons import IMAGE, Icon
+        from hexmap.photos import import_picture
+        from hexmap.storage import read_map
+
+        c = self.screen()
+        self.on_engine(lambda e: e.doc.set_paint((0, 0), "#335577"))
+        ed = c.request("editor.open_hex", {"h": [0, 0]})["value"]
+        sid = ed["sid"]
+        self.assertEqual(ed["shapes"][-1], ["image", "Image"])
+
+        # Add an icon, switch shape to "image".
+        c.request("editor.add", {"sid": sid, "paletteId": "ipal_shapes", "iconId": "p_star"})
+        st = c.request("editor.set", {"sid": sid, "props": {"shape": "image"}})["value"]
+        self.assertEqual(st["selected"]["shape"], "image")
+
+        # Without Pillow, editor.choose_picture offers to install Pillow.
+        with mock.patch.object(deps, "pillow_available", return_value=False):
+            need = c.request("editor.choose_picture", {"sid": sid})["value"]
+            self.assertIn("pillow", need)
+
+        # Choose opaque picture, then transparent picture.
+        opaque_path = self._make_png(os.path.join(self.tmp, "opaque.png"), (230, 120, 30, 255))
+        trans_path = self._make_png(
+            os.path.join(self.tmp, "tree.png"),
+            [((x, y), (40, 210, 90, 255)) for x in range(16, 48) for y in range(12, 52)],
+        )
+        st_op = c.request("editor.choose_picture", {"sid": sid, "path": opaque_path})["value"]
+        self.assertFalse(st_op["selected"]["pictureTransparent"])
+        self.assertEqual(st_op["selected"]["pictureName"], "opaque.png")
+
+        st_tr = c.request("editor.choose_picture", {"sid": sid, "path": trans_path})["value"]
+        pic_asset = st_tr["selected"]["picture"]
+        self.assertTrue(st_tr["selected"]["pictureTransparent"])
+        self.assertEqual(st_tr["selected"]["pictureName"], "tree.png")
+        self.assertIsNotNone(self.on_engine(lambda e: e.files.photo_store.read(pic_asset)))
+
+        # Adjust transforms + save to icon palette (becomes global "My icons").
+        c.request("editor.set", {"sid": sid, "props": {
+            "x": 0.15, "y": -0.1, "scale": 140, "rotation": 30,
+            "flip_h": True, "opacity": 80, "shadow": True, "clip": True,
+        }})
+        c.request("editor.save_palette", {"sid": sid, "name": "Pine Tree"})
+        c.request("editor.close", {"sid": sid, "ok": True})
+
+        # Also put a picture icon on a map tag so photo_refs includes tag icons.
+        tag_pic_path = self._make_png(
+            os.path.join(self.tmp, "crest.png"),
+            [((x, y), (200, 50, 50, 255)) for x in range(20, 44) for y in range(20, 44)],
+        )
+        tag_asset, tag_bytes, _ = import_picture(tag_pic_path)
+        self.on_engine(lambda e: e.files.photo_store.write(tag_asset, tag_bytes))
+        self.on_engine(lambda e: e.doc.update_tag(
+            "t_forest", icon=Icon(shape=IMAGE, picture=tag_asset, picture_name="crest.png"),
+        ))
+        self.on_engine(lambda e: (
+            e.doc.set_paint((1, 0), "#336633"),
+            e.doc.assign_tag([(1, 0)], "t_forest"),
+        ))
+
+        self.assertTrue(self.on_engine(lambda e: e.doc.cells[(0, 0)].icons[0].picture))
+
+        map_path = os.path.join(self.tmp, "pictures_roundtrip.hexmap")
+        self.on_engine(lambda e: e.save(map_path))
+
+        # Open saved map in a brand-new Engine + Door with EMPTY user_data!
+        from hexmap.server import Door
+        from stage12_helpers import ScreenClient
+        empty_ud = tempfile.mkdtemp(dir=self.tmp)
+        old_env = os.environ.get("HEXMAP_USER_DATA")
+        os.environ["HEXMAP_USER_DATA"] = empty_ud
+        e2 = Engine(path=map_path).start()
+        d2 = Door(e2).start()
+        c2 = ScreenClient(d2)
+        try:
+            data, _notice = read_map(map_path)
+            self.assertIn("assets/photos/" + pic_asset, data.assets)
+            self.assertIn("assets/photos/" + tag_asset, data.assets)
+            got_pic = e2.picture(pic_asset)
+            got_tag = e2.picture(tag_asset)
+            self.assertIsNotNone(got_pic)
+            self.assertIsNotNone(got_tag)
+            self.assertEqual(got_pic[1], "image/png")
+            ic2 = e2.doc.cells[(0, 0)].icons[0]
+            self.assertEqual(ic2.shape, IMAGE)
+            self.assertEqual(ic2.picture, pic_asset)
+            self.assertEqual(ic2.picture_name, "tree.png")
+            self.assertTrue(ic2.shadow)
+            self.assertTrue(ic2.clip)
+            self.assertTrue(ic2.flip_h)
+            self.assertAlmostEqual(ic2.opacity, 0.8)
+            snap = c2.hello()
+            self.assertTrue(any(d.get("k") == "i" and d.get("p") == pic_asset
+                                for d in snap["icons"].values()))
+        finally:
+            c2.close()
+            d2.stop()
+            e2.stop()
+            if old_env is None:
+                os.environ.pop("HEXMAP_USER_DATA", None)
+            else:
+                os.environ["HEXMAP_USER_DATA"] = old_env
+
+
 if __name__ == "__main__":
     unittest.main()

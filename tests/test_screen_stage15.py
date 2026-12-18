@@ -1631,5 +1631,245 @@ class Step1513RoutePalettesScreenTest(ScreenCase):
         p.wait("hexplore.modes.mode === 'paint'")
 
 
+@unittest.skipIf(CHROME is None, NO_CHROME)
+class Step1514PictureIconsScreenTest(ScreenCase):
+    """15.14: Picture icons in Icon Editor, strips, preview card, Showcase,
+    transparency warning wording, async loading, and empty-user_data map round trip."""
+
+    right_panel = True
+
+    def prepare(self, engine):
+        self.hs = inventory_map(engine.doc)
+        self.target = self.hs[0]
+        engine.doc.set_paint(self.target, "#334455")
+
+    def _make_png(self, name, rgba, pattern=False):
+        from PIL import Image
+        path = os.path.join(self.tmp, name)
+        im = Image.new("RGBA", (64, 64), (0, 0, 0, 0) if pattern else rgba)
+        if pattern:
+            for x in range(14, 50):
+                for y in range(14, 50):
+                    im.putpixel((x, y), rgba)
+        im.save(path, "PNG")
+        return path
+
+    def test_image_shape_editor_warning_pixels_and_round_trip(self):
+        p = self.page
+        h = self.target
+        opaque_path = self._make_png("opaque_box.png", (230, 140, 20, 255), pattern=False)
+        trans_path = self._make_png("magenta_gem.png", (220, 40, 200, 255), pattern=True)
+
+        # Open Icon Editor on target hex via Details -> Edit icons...
+        p.click(*p.eval(f"hexplore.map.centerOf({h[0]}, {h[1]})"))
+        p.wait(f"hexplore.details.data && hexplore.details.data.targets.length === 1 && "
+               f"hexplore.details.data.targets[0][0] === {h[0]} && hexplore.details.data.targets[0][1] === {h[1]}")
+        p.eval("""(() => { [...document.querySelectorAll('.hx-details-section[data-section="Icons"] button')]
+            .find(b => b.textContent === 'Edit icons...').click(); return true; })()""")
+        p.wait("!!document.querySelector('.hx-icon-editor-window .hx-ed-shape')")
+        p.settle()
+
+        # Shape dropdown has "Image" last.
+        opts = p.eval("[...document.querySelectorAll('.hx-icon-editor-window .hx-ed-shape option')].map(o => [o.value, o.textContent])")
+        self.assertEqual(opts[-1], ["image", "Image"])
+
+        # Add Star via editor's Add menu -> Shapes -> Star.
+        p.click_element(".hx-icon-editor-window .hx-ed-add")
+        p.wait("!!document.querySelector('.hx-menu .hx-menu-item')")
+        p.eval("""(() => {
+            const shapes = [...document.querySelectorAll('.hx-menu .hx-menu-item')]
+                .find(el => el.textContent.includes('Shapes'));
+            shapes.dispatchEvent(new PointerEvent('pointerenter', { bubbles: true }));
+            shapes.dispatchEvent(new MouseEvent('mouseenter', { bubbles: true }));
+            shapes.dispatchEvent(new PointerEvent('pointermove', { bubbles: true }));
+            return true;
+        })()""")
+        p.wait("document.querySelectorAll('.hx-menu').length >= 2")
+        p.eval("""(() => {
+            const menus = document.querySelectorAll('.hx-menu');
+            const star = [...menus[1].querySelectorAll('.hx-menu-item')]
+                .find(el => el.textContent.includes('Star'));
+            star.dispatchEvent(new PointerEvent('pointerup', { button: 0, bubbles: true }));
+            return true;
+        })()""")
+        p.wait("document.querySelectorAll('.hx-icon-editor-window .hx-ed-layer').length >= 1")
+        p.settle()
+
+        # Select "image" in Shape dropdown.
+        p.eval("""(() => {
+            const sel = document.querySelector('.hx-icon-editor-window .hx-ed-shape');
+            sel.value = 'image';
+            sel.dispatchEvent(new Event('change', { bubbles: true }));
+            return true;
+        })()""")
+        p.wait("!document.querySelector('.hx-ed-img-row').parentElement.classList.contains('hx-hidden')")
+        p.settle()
+
+        # Verify exact lines when no picture chosen yet, and Fill/Outline hidden while fx kept.
+        notes = p.eval("[...document.querySelectorAll('.hx-ed-img-note')].map(e => e.textContent)")
+        self.assertEqual(notes, [
+            "Make sure to download a transparent image!",
+            "Pictures draw a little slower than shapes, so many on one map can slow panning.",
+        ])
+        fill_hidden = p.eval("""(() => {
+            const lbl = [...document.querySelectorAll('.hx-ed-props .hx-ed-prop-lbl')]
+                .find(e => e.textContent === 'Fill');
+            return lbl.classList.contains('hx-hidden');
+        })()""")
+        fx_hidden = p.eval("document.querySelector('.hx-ed-fx-row').classList.contains('hx-hidden')")
+        self.assertTrue(fill_hidden)
+        self.assertFalse(fx_hidden)
+
+        # Mock native picker on engine and click Choose... for an opaque PNG -> warning text!
+        class FakeNative:
+            def __init__(self, paths):
+                self.paths = list(paths)
+            def ask_photo_path(self):
+                return self.paths.pop(0) if self.paths else None
+
+        fake = FakeNative([opaque_path, trans_path])
+        self.on_engine(lambda e: setattr(e, "native", fake))
+
+        p.click_element(".hx-ed-img-choose")
+        p.wait("document.querySelector('.hx-ed-img-name').textContent === 'opaque_box.png'")
+        p.wait("hexplore.map.pictures.idle()")
+        p.settle()
+        warn_text = p.eval("document.querySelector('.hx-ed-img-note').textContent")
+        self.assertEqual(
+            warn_text,
+            "This picture has no transparent background, so it shows as a box. "
+            "Make sure to download a transparent image!",
+        )
+        self.assertTrue(p.eval("document.querySelector('.hx-ed-img-note').classList.contains('hx-warn')"))
+
+        # Capture opaque warning screenshot in Light theme, then switch back to Dark.
+        brain_scratch = (r"C:\Users\jpaul\.gemini\antigravity\brain"
+                         r"\83349ba0-8fbb-43e8-b938-59f5c5032da7\scratch")
+        out_dir = brain_scratch if os.path.isdir(os.path.dirname(brain_scratch)) else self.tmp
+        os.makedirs(out_dir, exist_ok=True)
+        p.eval("""(() => {
+            const lt = hexplore.themes.find(t => t.light);
+            if (lt) hexplore.frame.setSetting('theme', lt.id);
+            return true;
+        })()""")
+        p.wait("hexplore.theme && hexplore.theme.light === true")
+        p.settle()
+        p.screenshot(os.path.join(out_dir, "step1514_light.png"), whole=True)
+        p.eval("""(() => {
+            const dk = hexplore.themes.find(t => !t.light);
+            if (dk) hexplore.frame.setSetting('theme', dk.id);
+            return true;
+        })()""")
+        p.wait("hexplore.theme && hexplore.theme.light === false")
+        p.settle()
+
+        # Now click Choose... for transparent PNG -> warning reverts to normal note.
+        p.click_element(".hx-ed-img-choose")
+        p.wait("document.querySelector('.hx-ed-img-name').textContent === 'magenta_gem.png'")
+        p.wait("hexplore.map.pictures.idle()")
+        p.settle()
+        self.assertEqual(
+            p.eval("document.querySelector('.hx-ed-img-note').textContent"),
+            "Make sure to download a transparent image!",
+        )
+        self.assertFalse(p.eval("document.querySelector('.hx-ed-img-note').classList.contains('hx-warn')"))
+
+        # Toggle Drop shadow + save to palette so strips & Showcase also exercise picture icons.
+        p.eval("""(() => {
+            const box = [...document.querySelectorAll('.hx-ed-fx-row .hx-check')]
+                .find(e => e.textContent.includes('Drop shadow'));
+            box.click();
+            return true;
+        })()""")
+        p.settle()
+
+        # Verify pixels drawn in both Icon Editor canvas and main Map canvas!
+        ed_rgb = p.eval("""(() => {
+            const c = document.querySelector('.hx-ed-canvas');
+            const g = c.getContext('2d');
+            const d = g.getImageData(Math.round(c.width / 2), Math.round(c.height / 2), 1, 1).data;
+            return [d[0], d[1], d[2], d[3]];
+        })()""")
+        self.assertGreater(ed_rgb[0], 170)
+        self.assertLess(ed_rgb[1], 90)
+        self.assertGreater(ed_rgb[2], 150)
+
+        # Save dark screenshot of the open Icon Editor with transparent picture icon.
+        p.screenshot(os.path.join(out_dir, "step1514_dark.png"), whole=True)
+
+        # Save to icon palette -> close editor cleanly -> Icon Tool strip & Details & Showcase.
+        p.eval("""(() => {
+            const btn = [...document.querySelectorAll('.hx-ed-pbtns button')]
+                .find(b => b.textContent.includes('Save to icon palette'));
+            btn.click();
+            return true;
+        })()""")
+        p.wait("!!document.querySelector('.hx-dialog')")
+        p.eval("""(() => { [...document.querySelectorAll('.hx-dialog-buttons button')]
+            .find(b => b.textContent === 'OK').click(); return true; })()""")
+        p.wait("!document.querySelector('.hx-dialog')")
+        p.eval("hexplore.windows.close('icon-editor'); true")
+        p.wait("!document.querySelector('.hx-icon-editor-window')")
+        p.wait("hexplore.map.pictures.idle()")
+        p.settle()
+
+        # Verify Details lists it and My icons palette holds it + Icon Tool strip draws it.
+        details_icons = p.eval("[...document.querySelectorAll('.hx-details-section[data-section=\"Icons\"] .hx-icon-list div')].map(e => e.textContent)")
+        self.assertTrue(any("magenta_gem.png" in t or "Image" in t for t in details_icons), details_icons)
+        my_pid = self.on_engine(lambda e: next(pal.id for pal in e.doc.icon_palettes if pal.name == "My icons"))
+        p.eval(f"hexplore.ask('icon_palettes.use', {{paletteId: {my_pid!r}}})")
+        p.wait(f"hexplore.iconTool.strip.active === {my_pid!r}")
+        p.wait("hexplore.map.pictures.idle()")
+        p.settle()
+        strip_item = p.eval("hexplore.iconTool.strip.items.find(i => (i.name || i.label || '').includes('magenta_gem'))")
+        self.assertIsNotNone(strip_item)
+
+        # Switch to Showcase (F3) and confirm map keeps showing the picture icon cleanly, then back to F1.
+        p.key("F3")
+        p.wait("hexplore.modes.mode === 'showcase'")
+        p.settle()
+        p.key("F1")
+        p.wait("hexplore.modes.mode === 'paint'")
+        p.settle()
+
+        # Main map screenshot draws the magenta picture icon at target hex center!
+        map_hex = self.hex_pixels([h])[h]
+        map_rgb = tuple(int(map_hex[i:i + 2], 16) for i in (1, 3, 5))
+        self.assertGreater(map_rgb[0], 170)
+        self.assertLess(map_rgb[1], 90)
+        self.assertGreater(map_rgb[2], 150)
+
+        # Icon Tool strip chip ALSO draws the magenta picture icon!
+        chip_rgb = p.eval(f"""(() => {{
+            const chip = document.querySelector('.hx-tool-row[data-tool=stamp] .hx-icon-chip[data-icon="{strip_item["id"]}"] canvas');
+            const g = chip.getContext('2d');
+            const d = g.getImageData(Math.round(chip.width / 2), Math.round(chip.height / 2), 1, 1).data;
+            return [d[0], d[1], d[2], d[3]];
+        }})()""")
+        self.assertGreater(chip_rgb[0], 170)
+        self.assertLess(chip_rgb[1], 90)
+        self.assertGreater(chip_rgb[2], 150)
+
+        # Round-trip check in the browser: save map, wipe photo_store folder & doc.assets, reload saved map.
+        import tempfile
+        map_path = os.path.join(self.tmp, "screen_picture_roundtrip.hexmap")
+        self.on_engine(lambda e: e.save(map_path))
+        empty_ud = tempfile.mkdtemp(dir=self.tmp)
+        self.on_engine(lambda e: (
+            setattr(e.files.photo_store, "folder", empty_ud),
+            e.doc.assets.clear(),
+            e.load_path(map_path),
+        ))
+        self.open_screen()
+        p = self.page
+        p.wait("hexplore.map.pictures.idle()")
+        p.settle()
+        rt_hex = self.hex_pixels([h])[h]
+        rt_rgb = tuple(int(rt_hex[i:i + 2], 16) for i in (1, 3, 5))
+        self.assertGreater(rt_rgb[0], 170)
+        self.assertLess(rt_rgb[1], 90)
+        self.assertGreater(rt_rgb[2], 150)
+
+
 if __name__ == "__main__":
     unittest.main()

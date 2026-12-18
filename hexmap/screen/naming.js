@@ -73,6 +73,7 @@ export function openNaming(ctx) {
     let closed = false;
     let tagPicker = null;
     let saveBtn = null;
+    let unsubPic = null;
 
     const win = new ToolWindow(ctx.windows, {
       key: "placeholder-names",
@@ -90,6 +91,7 @@ export function openNaming(ctx) {
         lastPreview ? lastPreview.pointy : true, ctx),
       onClose: () => {
         closed = true;
+        if (unsubPic) unsubPic();
         if (timer !== null) clearTimeout(timer);
         if (tagPicker) tagPicker.close();
       },
@@ -211,6 +213,10 @@ export function openNaming(ctx) {
     });
 
     entry.addEventListener("input", () => schedulePreview(DEBOUNCE_MS));
+
+    unsubPic = ctx.iconLayer && ctx.iconLayer.onPicture
+      ? ctx.iconLayer.onPicture(() => lastPreview && drawSelectedHex(hexCanvas, lastPreview.selected, lastPreview.pointy, ctx))
+      : null;
 
     const applyPreview = (pv) => {
       lastPreview = pv;

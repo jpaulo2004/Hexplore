@@ -36,6 +36,14 @@ export class IconTool {
     this.dragging = null;    // an icon dragged from the strip toward the map
     this.center = true;      // "Stamp at the hex center" (the Icons section, 14.06)
     this.buildRow();
+    if (ctx.iconLayer && ctx.iconLayer.onPicture) {
+      ctx.iconLayer.onPicture(() => this.picturesCame());
+    }
+  }
+
+  picturesCame() {
+    this.chips.clear();
+    if (this.strip) this.render();
   }
 
   buildRow() {

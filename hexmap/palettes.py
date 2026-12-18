@@ -110,7 +110,13 @@ class Palette:
         return f"Palette({self.name!r}, {len(self.swatches)} swatches)"
 
     def photos(self):
-        return [a for s in self.swatches for a in photos_in_fill(s.fill)]
+        out = []
+        for s in self.swatches:
+            out.extend(photos_in_fill(s.fill))
+            for ic in s.icons:
+                if ic.picture:
+                    out.append(ic.picture)
+        return out
 
     def to_dict(self, include_scope=False):
         d = {"id": self.id, "name": self.name, "swatches": [s.to_dict() for s in self.swatches]}

@@ -176,6 +176,22 @@ def import_photo(path):
     return photo_name(data), data, f"#{r:02x}{g:02x}{b:02x}"
 
 
+def import_picture(path):
+    """Read an image file for a picture icon with Pillow (15.14).
+    Returns (name, png bytes, transparent), preserving alpha so see-through icons
+    stay see-through. Shrunk to fit MAX_SIDE and named by its content."""
+    from PIL import Image, ImageOps
+
+    with Image.open(path) as im:
+        im = ImageOps.exif_transpose(im).convert("RGBA")
+    im.thumbnail((MAX_SIDE, MAX_SIDE))
+    lo, _hi = im.getchannel("A").getextrema()
+    buf = io.BytesIO()
+    im.save(buf, "PNG", optimize=True)
+    data = buf.getvalue()
+    return photo_name(data), data, lo < 255
+
+
 def photo_name(data):
     return hashlib.sha1(data).hexdigest()[:16] + ".png"
 

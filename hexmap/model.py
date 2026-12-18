@@ -32,7 +32,7 @@ from .route_palettes import (BUILTIN_ROUTE_IDS, BUILTIN_ROUTE_PALETTES, DEFAULT_
                              new_route_palette_id)
 from .rules import F_ELEVATION, F_OBSTRUCTED, RuleEngine, new_rule_id
 from .icons import SHAPES as ICON_SHAPES
-from .icons import ICON_TAGS, KEEP_POSITION, PATTERN, Icon
+from .icons import IMAGE, ICON_TAGS, KEEP_POSITION, PATTERN, Icon
 from .icon_palettes import (BUILTIN_ICON_IDS, BUILTIN_ICON_PALETTES, DEFAULT_ICON_PALETTE,
                             LANDMARK_TAG, LANDMARK_TAGS, MY_ICONS, PATTERN_TAGS,
                             IconPalette, new_icon_palette_id, new_palette_icon_id,
@@ -628,7 +628,7 @@ class Cell:
 
 
 LINK_BOTH, LINK_OUT, LINK_IN = "both", "out", "in"
-MARKER_SHAPES = tuple(k for k, _label in ICON_SHAPES if k != "text")   # what a marker can be
+MARKER_SHAPES = tuple(k for k, _label in ICON_SHAPES if k not in ("text", IMAGE))   # what a marker can be
 MARKER_DEFAULT = {"shape": "circle", "color": "#4fc3f7", "random": True}
 
 
@@ -4134,19 +4134,27 @@ class Document:
         return [p.copy() for p in self.palettes if p.scope == SCOPE_GLOBAL]
 
     def photo_refs(self):
-        """Names of every photo this map needs: in hex paint, in-map tags and the
-        palettes saved with it."""
+        """Names of every photo or icon picture this map needs: in hex paint, placed
+        icons, in-map tags, and the palettes saved with it."""
         names = set()
         for _layer, _h, cell in self.all_layer_cells():
             if isinstance(cell.paint, PhotoFill):
                 names.add(cell.paint.asset)
+            for ic in cell.icons:
+                if ic.shape == IMAGE and ic.picture:
+                    names.add(ic.picture)
         for t in self.walk():
             tag = self.tags[t]
-            if tag.photo is not None and self.is_in_map(t):
-                names.add(tag.photo.asset)
+            if self.is_in_map(t):
+                if tag.photo is not None:
+                    names.add(tag.photo.asset)
+                if tag.icon is not None and tag.icon.shape == IMAGE and tag.icon.picture:
+                    names.add(tag.icon.picture)
         for p in self.palettes:
             if p.id in self.map_palettes:
                 names.update(p.photos())
+        for p in self.map_icon_palettes_for_save():
+            names.update(p.photos())
         return names
 
     # ------------------------------------------------------------ tag edits

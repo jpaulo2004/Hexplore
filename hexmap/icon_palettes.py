@@ -54,6 +54,9 @@ class IconPalette:
     def icon(self, iid):
         return next((i for i in self.icons if i.id == iid), None)
 
+    def photos(self):
+        return [i.picture for i in self.icons if i.picture]
+
     def to_dict(self, include_scope=False):
         d = {"id": self.id, "name": self.name, "icons": [i.to_dict() for i in self.icons]}
         if include_scope:

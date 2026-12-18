@@ -870,6 +870,7 @@ commands.add("edit.palettes", () => openPalettes({
 commands.add("edit.icon_palettes", () => openIconPalettes({
   windows, frame, ask: (op, args) => ask(op, args),
   addIcons: (defs) => icons.add(defs),
+  onPicture: (fn) => icons.onPicture(fn),
   iconThumb: (it, size, active) => iconTool.thumb(it, size, active),
   openPaletteIcon: (paletteId, iconId) => openIconEditor(editorCtx(), "editor.open_palette_icon", { paletteId, iconId }),
   openPaletteIconDraft: (paletteId, draft, onDone) => openIconEditor(editorCtx(), "editor.open_palette_icon_draft", { paletteId, draft }, { onDone }),

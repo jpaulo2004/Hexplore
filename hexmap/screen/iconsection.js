@@ -68,6 +68,12 @@ export class IconsSection {
   picture(it, size) {
     const box = el("span", "hx-menu-picture");
     box.appendChild(this.ctx.iconTool.chip(it, size));
+    if (this.ctx.iconLayer && this.ctx.iconLayer.onPicture) {
+      const off = this.ctx.iconLayer.onPicture(() => {
+        if (!box.isConnected) { off(); return; }
+        box.replaceChildren(this.ctx.iconTool.chip(it, size));
+      });
+    }
     return box;
   }
 
