@@ -1,5 +1,6 @@
-// Edit > Auto-tag Rules... (15.07 builder; 15.08 adds library, Advanced mode, commit question).
-import { tellBox } from "./dialogs.js";
+// Edit > Auto-tag Rules... (15.07, 15.08): live rule session, builder, library,
+// Advanced mode, Apply, and the Commit confirmation on close / mode / new / open / quit.
+import { messageBox, tellBox } from "./dialogs.js";
 import { ToolWindow, el } from "./windows.js";
 
 const LIVE_DELAY = 250;
@@ -35,13 +36,25 @@ function groupModeOf(group, modes) {
   return hit ? hit.label : modes[0].label;
 }
 
+function askYesNo(title, text) {
+  return messageBox(title, text, [
+    { label: "Yes", value: true, main: true },
+    { label: "No", value: false, cancel: true },
+  ], { plain: true });
+}
+
 export function openRules(ctx) {
   return ctx.windows.open("rules", () => {
     const frame = ctx.frame;
     let state = null;
     let selectedId = null;
+    let libSelectedId = null;
     let draft = null;
     let timer = null;
+    let textTimer = null;
+    let advanced = false;
+    let fillingText = false;
+    let textDirty = false;
     let building = false;
     let closing = false;
     let closed = false;
@@ -54,13 +67,14 @@ export function openRules(ctx) {
       allowModes: ["paint"],
       cls: "hx-rules-window",
       onMap: (_m, kind) => {
-        if (closed || timer !== null) return;
+        if (closed || timer !== null || textTimer !== null) return;
         if (kind === "snapshot" || kind === "change") refreshFromEngine();
       },
-      onBeforeClose: () => requestClose(true),
+      onBeforeClose: () => askAndClose(),
       onClose: () => {
         closed = true;
         if (timer !== null) clearTimeout(timer);
+        if (textTimer !== null) clearTimeout(textTimer);
       },
     });
 
@@ -70,7 +84,7 @@ export function openRules(ctx) {
     cols.append(left, right);
     win.content.appendChild(cols);
 
-    // Left: THIS MAP'S RULES table + 5 buttons
+    // Left top: THIS MAP'S RULES table + 5 buttons
     left.appendChild(el("div", "hx-rules-head", "THIS MAP'S RULES"));
     const table = el("div", "hx-rules-table");
     table.dataset.words = "list";
@@ -96,9 +110,25 @@ export function openRules(ctx) {
       listBtnsRow.appendChild(b);
       listButtons[label] = b;
     }
-    left.append(table, listBtnsRow);
 
-    // Right: Empty note or rule builder editor
+    // Left bottom: RULE LIBRARY (ALL MAPS) + 3 buttons
+    left.append(table, listBtnsRow);
+    left.appendChild(el("div", "hx-rules-head hx-rules-lib-head", "RULE LIBRARY (ALL MAPS)"));
+    const libList = el("div", "hx-rules-lib");
+    libList.dataset.words = "list";
+    libList.tabIndex = 0;
+    frame.tips.add(libList, "RULE LIBRARY (ALL MAPS): click one to pick it");
+
+    const libBtnsRow = el("div", "hx-rules-lbtns");
+    libBtnsRow.append(
+      makeButton("Add to map", "Copy the rule picked into this map", frame, "hx-small", () => addFromLibrary()),
+      makeButton("Save rule to library", "Keep the rule in your library, for every map", frame, "hx-small",
+        () => saveToLibrary()),
+      makeButton("Remove", "Take the one picked away", frame, "hx-small", () => removeFromLibrary()),
+    );
+    left.append(libList, libBtnsRow);
+
+    // Right: Empty note or editor (Builder or Advanced text)
     const emptyMsg = el("div", "hx-muted hx-rules-empty", "Choose a rule on the left, or make a New one.");
     const editorEl = el("div", "hx-rules-editor");
 
@@ -114,15 +144,31 @@ export function openRules(ctx) {
       applyDraft(true);
     });
     frame.tips.add(onCheck.el, "\u201cOn\u201d: tick to turn it on, untick to turn it off");
-    topRow.append(nameLabel, nameInput, onCheck.el);
+    const advCheck = frame.checkbox("Advanced mode?", () => toggleAdvanced());
+    advCheck.el.classList.add("hx-rules-adv-check");
+    frame.tips.add(advCheck.el, "\u201cAdvanced mode?\u201d: tick to turn it on, untick to turn it off");
+    topRow.append(nameLabel, nameInput, onCheck.el, advCheck.el);
 
+    const builderPart = el("div", "hx-rules-builder-part");
     const whenLabel = el("div", "hx-rules-head hx-rules-when-head", "WHEN");
     const condScroll = el("div", "hx-rules-when");
-
     const thenRow = el("div", "hx-rules-then-row");
     thenRow.appendChild(el("span", "hx-rules-then-label", "THEN add tag"));
     const thenHolder = el("span", "hx-rules-then-holder");
     thenRow.appendChild(thenHolder);
+    builderPart.append(whenLabel, condScroll, thenRow);
+
+    const textPart = el("div", "hx-rules-text-part hx-hidden");
+    const textArea = el("textarea", "hx-entry hx-rules-textarea");
+    textArea.rows = 12;
+    textArea.spellcheck = false;
+    const textBar = el("div", "hx-rules-text-bar");
+    const textNote = el("span", "hx-muted hx-rules-text-note");
+    const syntaxBtn = makeButton("Syntax help", null, frame, "hx-small",
+      () => ctx.openRuleSyntax && ctx.openRuleSyntax());
+    textBar.append(textNote, syntaxBtn);
+    const textErrors = el("div", "hx-rules-warn hx-hidden");
+    textPart.append(textArea, textBar, textErrors);
 
     const statusEl = el("div", "hx-muted hx-rules-status");
     const warnEl = el("div", "hx-rules-warn hx-hidden");
@@ -130,16 +176,35 @@ export function openRules(ctx) {
     const footRow = el("div", "hx-rules-foot");
     const pendingEl = el("span", "hx-muted hx-rules-pending");
     const footBtns = el("div", "hx-rules-foot-btns");
-    footBtns.appendChild(makeButton("Close", "Close this window", frame, "", () => win.requestClose()));
+    footBtns.append(
+      makeButton("Apply", "Use the changes now", frame, "", () => doApply()),
+      makeButton("Close", "Close this window", frame, "", () => win.requestClose()),
+    );
     footRow.append(pendingEl, footBtns);
 
-    editorEl.append(topRow, whenLabel, condScroll, thenRow, statusEl);
+    editorEl.append(topRow, builderPart, textPart, statusEl);
     right.append(emptyMsg, editorEl, warnEl, footRow);
+
+    win.sayPending = (msg) => {
+      win.bringToFront();
+      warnEl.textContent = msg;
+      warnEl.classList.toggle("hx-hidden", !msg);
+    };
 
     nameInput.addEventListener("input", () => {
       if (building || !draft) return;
       draft.name = nameInput.value.trim() || "Rule";
       scheduleApply();
+    });
+
+    textArea.addEventListener("input", () => {
+      if (fillingText || !draft) return;
+      textDirty = true;
+      if (textTimer !== null) clearTimeout(textTimer);
+      textTimer = setTimeout(() => {
+        textTimer = null;
+        checkText();
+      }, LIVE_DELAY);
     });
 
     const tagChoices = () => (state ? state.tags : []);
@@ -160,7 +225,15 @@ export function openRules(ctx) {
       }, LIVE_DELAY);
     };
 
-    const flushDraft = async () => {
+    const flushPending = async () => {
+      if (textTimer !== null) {
+        clearTimeout(textTimer);
+        textTimer = null;
+      }
+      if (advanced && textDirty && draft) {
+        textDirty = false;
+        await checkText();
+      }
       if (timer !== null) {
         clearTimeout(timer);
         timer = null;
@@ -170,25 +243,24 @@ export function openRules(ctx) {
 
     const applyDraft = async (redrawListAndStatus = true) => {
       if (!draft || closed) return;
-      const r = await ctx.ask("rules.update", {
-        id: draft.id,
-        name: draft.name,
-        enabled: draft.enabled,
-        add: draft.add,
-        when: draft.when,
-      });
+      const args = { id: draft.id, enabled: draft.enabled };
+      if (!advanced) {
+        args.name = draft.name;
+        args.add = draft.add;
+        args.when = draft.when;
+      }
+      const r = await ctx.ask("rules.update", args);
       if (!r || !r.ok || !r.value || closed) return;
       state = r.value;
       const updated = state.rules.find((x) => x.id === draft.id);
       if (updated) {
         selectedId = updated.id;
-        // Keep local draft references while typing unless list toggled it.
         if (redrawListAndStatus) renderChrome();
       }
     };
 
     const doListOp = async (op, args) => {
-      await flushDraft();
+      await flushPending();
       const r = await ctx.ask(op, args);
       if (!r || !r.ok || !r.value || closed) return;
       loadState(r.value, true);
@@ -201,6 +273,126 @@ export function openRules(ctx) {
       const changedRemotely = !cur || JSON.stringify(cur) !== JSON.stringify(
         state && state.rules.find((x) => x.id === selectedId));
       loadState(r.value, changedRemotely);
+    };
+
+    const fillText = async (rule) => {
+      if (!rule) return;
+      const r = await ctx.ask("rules.text_of", { id: rule.id });
+      if (!r || !r.ok || !r.value || closed) return;
+      fillingText = true;
+      textArea.value = r.value.text;
+      textDirty = false;
+      textErrors.textContent = "";
+      textErrors.classList.add("hx-hidden");
+      textArea.classList.remove("hx-error");
+      fillingText = false;
+    };
+
+    const setAdvancedMode = async (on, noteText = "") => {
+      advanced = !!on;
+      advCheck.set(advanced);
+      nameLabel.classList.toggle("hx-hidden", advanced);
+      nameInput.classList.toggle("hx-hidden", advanced);
+      builderPart.classList.toggle("hx-hidden", advanced);
+      textPart.classList.toggle("hx-hidden", !advanced);
+      textNote.textContent = noteText;
+      if (draft) {
+        if (advanced) await fillText(draft);
+        else loadBuilder();
+      }
+      renderChrome();
+      win.layout();
+    };
+
+    const checkText = async () => {
+      if (!draft || closed) return null;
+      textDirty = false;
+      const r = await ctx.ask("rules.parse_text", { id: draft.id, text: textArea.value });
+      if (!r || !r.ok || !r.value || closed) return null;
+      const v = r.value;
+      textErrors.textContent = v.errorText || "";
+      textErrors.classList.toggle("hx-hidden", !v.errorText);
+      textArea.classList.toggle("hx-error", !v.ok);
+      if (!v.ok) return null;
+      if (v.state) {
+        state = v.state;
+        const cur = state.rules.find((x) => x.id === draft.id);
+        if (cur) draft = cloneObj(cur);
+        renderChrome();
+      }
+      return v;
+    };
+
+    const toggleAdvanced = async () => {
+      const want = !advanced;
+      if (want) {
+        await flushPending();
+        await setAdvancedMode(true, "");
+        return;
+      }
+      if (!draft) {
+        await setAdvancedMode(false, "");
+        return;
+      }
+      const checked = await checkText();
+      if (!checked || !checked.ok) {
+        advCheck.set(true);
+        textNote.textContent = "Fix the errors below first; then the builder can show the rule.";
+      } else if (!checked.fitsBuilder) {
+        advCheck.set(true);
+        textNote.textContent = "This rule has groups inside groups, which the builder can't show: keep editing it here.";
+      } else {
+        await setAdvancedMode(false, "");
+      }
+    };
+
+    // Library actions
+    const addFromLibrary = async () => {
+      if (!libSelectedId) {
+        warnEl.textContent = "Choose a rule in the library list first.";
+        warnEl.classList.remove("hx-hidden");
+        return;
+      }
+      await flushPending();
+      const r = await ctx.ask("rules.lib_add", { libId: libSelectedId });
+      if (r && r.ok && r.value && !closed) loadState(r.value, true);
+    };
+
+    const saveToLibrary = async () => {
+      if (!draft) return;
+      await flushPending();
+      let r = await ctx.ask("rules.lib_save", { id: draft.id });
+      if (!r || !r.ok || !r.value || closed) return;
+      if (r.value.confirm) {
+        const yes = await askYesNo("Rule library", r.value.confirm);
+        if (!yes || closed) return;
+        r = await ctx.ask("rules.lib_save", { id: draft.id, confirmed: true });
+      }
+      if (r && r.ok && r.value && !closed) {
+        libSelectedId = null;
+        loadState(r.value, false);
+      }
+    };
+
+    const removeFromLibrary = async () => {
+      if (!libSelectedId) return;
+      let r = await ctx.ask("rules.lib_remove", { libId: libSelectedId, selectedId });
+      if (!r || !r.ok || !r.value || closed) return;
+      if (r.value.confirm) {
+        const yes = await askYesNo("Rule library", r.value.confirm);
+        if (!yes || closed) return;
+        r = await ctx.ask("rules.lib_remove", { libId: libSelectedId, selectedId, confirmed: true });
+      }
+      if (r && r.ok && r.value && !closed) {
+        libSelectedId = null;
+        loadState(r.value, false);
+      }
+    };
+
+    const doApply = async () => {
+      await flushPending();
+      const r = await ctx.ask("rules.apply", { selectedId });
+      if (r && r.ok && r.value && !closed) loadState(r.value, false);
     };
 
     const renderChrome = () => {
@@ -224,6 +416,19 @@ export function openRules(ctx) {
       }
       tBody.replaceChildren(frag);
 
+      const libFrag = document.createDocumentFragment();
+      for (const lr of state.library || []) {
+        const lrow = el("div", "hx-rules-lib-row" + (lr.id === libSelectedId ? " hx-selected" : ""),
+          lr.name + (lr.inMap ? "  (in this map)" : ""));
+        lrow.dataset.libId = lr.id;
+        lrow.addEventListener("click", () => {
+          libSelectedId = lr.id;
+          renderChrome();
+        });
+        libFrag.appendChild(lrow);
+      }
+      libList.replaceChildren(libFrag);
+
       const hasPick = !!draft;
       listButtons.Duplicate.disabled = !hasPick;
       listButtons.Delete.disabled = !hasPick;
@@ -233,7 +438,7 @@ export function openRules(ctx) {
       statusEl.textContent = state.status || "";
       warnEl.textContent = state.warning || "";
       warnEl.classList.toggle("hx-hidden", !state.warning);
-      pendingEl.textContent = state.pending ? "Changes not committed yet: Close keeps them for now." : "";
+      pendingEl.textContent = state.pending ? "Changes not committed yet: Apply, or Close to choose." : "";
     };
 
     const buildThen = () => {
@@ -457,11 +662,7 @@ export function openRules(ctx) {
       condScroll.replaceChildren(buildGroup(null, draft.when, true));
     };
 
-    const loadEditor = () => {
-      const has = !!draft;
-      emptyMsg.classList.toggle("hx-hidden", has);
-      editorEl.classList.toggle("hx-hidden", !has);
-      if (!has) return;
+    const loadBuilder = () => {
       building = true;
       nameInput.value = draft.name;
       onCheck.set(draft.enabled);
@@ -470,13 +671,33 @@ export function openRules(ctx) {
       building = false;
     };
 
-    const loadState = (newState, reloadEditor = true) => {
+    const loadEditor = async () => {
+      const has = !!draft;
+      emptyMsg.classList.toggle("hx-hidden", has);
+      editorEl.classList.toggle("hx-hidden", !has);
+      if (!has) return;
+      if (!advanced && !draft.fitsBuilder) {
+        await setAdvancedMode(true,
+          "This rule has groups inside groups, which the builder can't show: edit it here, in Advanced mode.");
+        return;
+      }
+      if (advanced) {
+        building = true;
+        onCheck.set(draft.enabled);
+        building = false;
+        await fillText(draft);
+        return;
+      }
+      loadBuilder();
+    };
+
+    const loadState = async (newState, reloadEditor = true) => {
       state = newState;
       selectedId = state.selectedId;
       const cur = state.rules.find((r) => r.id === selectedId);
       if (reloadEditor) {
         draft = cur ? cloneObj(cur) : null;
-        loadEditor();
+        await loadEditor();
       } else if (cur && draft && cur.id === draft.id) {
         draft.tag_names = cur.tag_names;
       }
@@ -486,17 +707,39 @@ export function openRules(ctx) {
 
     const pickRule = async (rid) => {
       if (rid === selectedId) return;
-      await flushDraft();
+      await flushPending();
       const r = await ctx.ask("rules.state", { selectedId: rid });
       if (r && r.ok && r.value && !closed) loadState(r.value, true);
     };
 
-    const requestClose = async (keep) => {
+    const askAndClose = async () => {
       if (closing) return false;
       closing = true;
       try {
-        await flushDraft();
-        await ctx.ask("rules.end", { keep: !!keep });
+        await flushPending();
+        const st = await ctx.ask("rules.state", { selectedId });
+        if (st && st.ok && st.value) state = st.value;
+        if (state && state.pending) {
+          const since = state.applied ? "when you last pressed Apply." : "when this window opened.";
+          const ans = await messageBox(
+            "Auto-tag rules",
+            "Commit these changes?\n\nYes keeps them (one undo step). "
+            + `No puts the rules, the map and the rule library back as they were ${since}`,
+            [
+              { label: "Yes", value: "yes", main: true },
+              { label: "No", value: "no" },
+              { label: "Cancel", value: null, cancel: true },
+            ],
+            { plain: true },
+          );
+          if (ans === null) {
+            win.bringToFront();
+            return false;
+          }
+          await ctx.ask("rules.end", { keep: ans === "yes" });
+        } else {
+          await ctx.ask("rules.end", { keep: false });
+        }
         win.close();
         return true;
       } catch (_e) {

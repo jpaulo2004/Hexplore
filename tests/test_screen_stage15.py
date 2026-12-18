@@ -331,7 +331,8 @@ class Step1503ShortcutsScreenTest(ScreenCase):
 
         # Reopen via command (edit.shortcuts) and assign a custom key to verify it works on the map.
         p.eval("hexplore.commands.run('edit.shortcuts'); true")
-        p.wait("!!document.querySelector('.hx-shortcuts-window')")
+        p.wait("!!document.querySelector('.hx-shortcuts-window .hx-sc-cmd')")
+        p.settle()
         self.select_cmd("tool.paint")
         self.btn("Set...")
         p.wait("!!document.querySelector('.hx-key-capture')")
@@ -774,9 +775,13 @@ class Step1507RulesBuilderScreenTest(ScreenCase):
         p.eval("document.querySelectorAll('.hx-rules-on-cell')[1].click(); true")
         p.wait("document.querySelectorAll('.hx-rules-on-cell')[1].textContent === 'on'")
 
-        # Close commits in 15.07 as 1 undo step, and Annotate disables menu item.
+        # Close asks Commit these changes? Yes commits as 1 undo step, and Annotate disables menu item.
         p.eval("""(() => { [...document.querySelectorAll('.hx-rules-foot-btns button')]
             .find(b => b.textContent === 'Close').click(); return true; })()""")
+        p.wait("!!document.querySelector('.hx-dialog')")
+        p.eval("""(() => { [...document.querySelectorAll('.hx-dialog-buttons button')]
+            .find(b => b.textContent === 'Yes').click(); return true; })()""")
+        p.wait("!document.querySelector('.hx-dialog')")
         p.wait("!document.querySelector('.hx-rules-window')")
         self.assertEqual(self.on_engine(lambda e: len(e.doc.history.undo_stack)), before + 1)
 
@@ -787,6 +792,163 @@ class Step1507RulesBuilderScreenTest(ScreenCase):
         self.assertFalse(rules_item[3])
         p.key("F1")
         p.wait("hexplore.modes.mode === 'paint'")
+
+
+@unittest.skipIf(CHROME is None, NO_CHROME)
+class Step1508RulesFullScreenTest(ScreenCase):
+    """15.08: full words_as_today, rule library, Advanced mode, and every commit question path."""
+
+    size = (1280, 820)
+
+    def prepare(self, engine):
+        self.hs = inventory_map(engine.doc)
+
+    def open_rules(self):
+        p = self.page
+        p.eval("(hexplore.frame.menubar.invoke(['Edit', 'Auto-tag Rules...']), true)")
+        p.wait("!!document.querySelector('.hx-rules-window .hx-rules-row')")
+        p.settle()
+
+    def test_words_as_today(self):
+        from collections import Counter
+        from stage12_helpers import new_words, old_words
+        p = self.page
+        self.open_rules()
+        self.assertEqual(p.eval("hexplore.frame.tips.textOf(document.querySelector('.hx-rules-then'))"),
+                         "The tag this rule adds.")
+        status_now = p.eval("document.querySelector('.hx-rules-status').textContent")
+        status_old = "Adds “ruins” to 10 hexes now. All rules checked 108 hexes in 1 ms."
+        old_tip = "The tag this rule adds. New tags are made in Hex details or the Tags section."
+        new_tip = "The tag this rule adds."
+        lib_tip = "RULE LIBRARY (ALL MAPS): click one to pick it"
+        self.assertEqual(p.eval("hexplore.frame.tips.textOf(document.querySelector('.hx-rules-lib'))"),
+                         lib_tip)
+
+        old = old_words("auto-tag-rules-window")
+        new = new_words(p, ".hx-rules-window .hx-float-body")
+        skip = (status_old, status_now, old_tip, new_tip, lib_tip)
+        c_old, c_new = Counter(w for w in old if w not in skip), Counter(w for w in new if w not in skip)
+        self.assertEqual(c_new - c_old, Counter())
+        self.assertEqual(c_old - c_new, Counter())
+
+        # Verify section headings, condition builder order, library, and footer in visual order.
+        differs = {
+            status_old: "live rule evaluation timing varies by run",
+            status_now: "live rule evaluation timing varies by run",
+            old_tip: "prompt 15.07: tooltip ends after 'The tag this rule adds.'",
+            new_tip: "prompt 15.07: tooltip ends after 'The tag this rule adds.'",
+            **{k: "clean CSS flex row order vs Tk y0 baseline interleaving / footer placement" for k in (
+                "all of", "Match: pick one from the list", "these conditions",
+                "+ Condition", "+ Group",
+                "RULE LIBRARY (ALL MAPS)", "Coast", "Open sea",
+                "RULE LIBRARY (ALL MAPS): click one to pick it",
+                "Apply", "Use the changes now", "Close", "Close this window",
+            )},
+        }
+        as_today(p, "auto-tag-rules-window", ".hx-rules-window .hx-float-body", differs=differs)
+
+    def test_library_advanced_mode_and_commit_paths(self):
+        p = self.page
+        self.open_rules()
+
+        # Library: Add to map, Save rule to library, Remove.
+        p.eval("document.querySelector('.hx-rules-lib-row').click(); true")
+        p.eval("""(() => { [...document.querySelectorAll('.hx-rules-left button')]
+            .find(b => b.textContent === 'Add to map').click(); return true; })()""")
+        p.wait("document.querySelectorAll('.hx-rules-row').length === 2")
+        self.assertTrue(p.eval("document.querySelector('.hx-rules-lib-row').textContent.includes('(in this map)')"))
+
+        # Cancel Commit on Close keeps window open; No discards everything cleanly.
+        p.eval("""(() => { [...document.querySelectorAll('.hx-rules-foot-btns button')]
+            .find(b => b.textContent === 'Close').click(); return true; })()""")
+        p.wait("!!document.querySelector('.hx-dialog')")
+        self.assertIn("Commit these changes?", p.eval("document.querySelector('.hx-dialog-text').textContent"))
+        p.eval("""(() => { [...document.querySelectorAll('.hx-dialog-buttons button')]
+            .find(b => b.textContent === 'Cancel').click(); return true; })()""")
+        p.wait("!document.querySelector('.hx-dialog')")
+        self.assertTrue(p.eval("!!document.querySelector('.hx-rules-window')"))
+
+        p.eval("""(() => { [...document.querySelectorAll('.hx-rules-foot-btns button')]
+            .find(b => b.textContent === 'Close').click(); return true; })()""")
+        p.wait("!!document.querySelector('.hx-dialog')")
+        p.eval("""(() => { [...document.querySelectorAll('.hx-dialog-buttons button')]
+            .find(b => b.textContent === 'No').click(); return true; })()""")
+        p.wait("!document.querySelector('.hx-rules-window')")
+        self.assertEqual(self.on_engine(lambda e: len(e.doc.rules)), 1)
+
+        # Advanced mode: error prevents leaving; nested group stays in text; Syntax help opens.
+        self.open_rules()
+        p.eval("""(() => { [...document.querySelectorAll('.hx-rules-top [role=checkbox]')]
+            .find(c => c.textContent.includes('Advanced mode?')).click(); return true; })()""")
+        p.wait("!document.querySelector('.hx-rules-text-part').classList.contains('hx-hidden')")
+        p.click_element(".hx-rules-textarea")
+        p.key("Ctrl+a")
+        p.type_text("WHEN bad syntax\nTHEN add ruins")
+        p.wait("document.querySelector('.hx-rules-text-part .hx-rules-warn').textContent.includes('Line 1:')")
+        p.eval("""(() => { [...document.querySelectorAll('.hx-rules-top [role=checkbox]')]
+            .find(c => c.textContent.includes('Advanced mode?')).click(); return true; })()""")
+        p.wait("document.querySelector('.hx-rules-text-note').textContent.includes('Fix the errors below first')")
+
+        p.eval("""(() => {
+            const ta = document.querySelector('.hx-rules-textarea');
+            ta.value = 'RULE Wet\\nWHEN ALL OF:\\n    ANY OF:\\n        ALL OF:\\n            this hex has forest\\nTHEN add tag ruins';
+            ta.dispatchEvent(new Event('input'));
+            return true;
+        })()""")
+        p.wait("document.querySelector('.hx-rules-text-part .hx-rules-warn').classList.contains('hx-hidden')")
+        p.eval("""(() => { [...document.querySelectorAll('.hx-rules-top [role=checkbox]')]
+            .find(c => c.textContent.includes('Advanced mode?')).click(); return true; })()""")
+        p.wait("document.querySelector('.hx-rules-text-note').textContent.includes('groups inside groups')")
+
+        p.eval("""(() => { [...document.querySelectorAll('.hx-rules-text-bar button')]
+            .find(b => b.textContent === 'Syntax help').click(); return true; })()""")
+        p.wait("!!document.querySelector('.hx-help-window')")
+        p.eval("hexplore.windows.close('help-syntax'); true")
+        p.wait("!document.querySelector('.hx-help-window')")
+
+        # Apply saves changes and resets pending baseline cleanly.
+        before = self.on_engine(lambda e: len(e.doc.history.undo_stack))
+        p.eval("""(() => { [...document.querySelectorAll('.hx-rules-foot-btns button')]
+            .find(b => b.textContent === 'Apply').click(); return true; })()""")
+        p.wait("document.querySelector('.hx-rules-pending').textContent === ''")
+        self.assertEqual(self.on_engine(lambda e: len(e.doc.history.undo_stack)), before + 1)
+
+        # Make a new change -> Mode switch (F2) asks Commit -> Cancel stays in Paint; No switches to Annotate.
+        p.eval("""(() => { [...document.querySelectorAll('.hx-rules-lbtns button')]
+            .find(b => b.textContent === 'New').click(); return true; })()""")
+        p.wait("document.querySelector('.hx-rules-pending').textContent !== ''")
+        p.key("F2")
+        p.wait("!!document.querySelector('.hx-dialog')")
+        self.assertIn("when you last pressed Apply.", p.eval("document.querySelector('.hx-dialog-text').textContent"))
+        p.eval("""(() => { [...document.querySelectorAll('.hx-dialog-buttons button')]
+            .find(b => b.textContent === 'Cancel').click(); return true; })()""")
+        p.wait("!document.querySelector('.hx-dialog')")
+        self.assertEqual(p.eval("hexplore.modes.mode"), "paint")
+        self.assertTrue(p.eval("!!document.querySelector('.hx-rules-window')"))
+
+        # New Map with pending rules asks Commit -> Cancel keeps window open & aborts New Map.
+        p.eval("(hexplore.newMap(), true)")
+        p.wait("!!document.querySelector('.hx-dialog')")
+        p.eval("""(() => { [...document.querySelectorAll('.hx-dialog-buttons button')]
+            .find(b => b.textContent === 'Cancel').click(); return true; })()""")
+        p.wait("!document.querySelector('.hx-dialog')")
+        self.assertTrue(p.eval("!!document.querySelector('.hx-rules-window')"))
+
+        # Quit with pending rules asks Commit -> Cancel aborts Quit & keeps window open.
+        p.eval("(hexplore.quit(), true)")
+        p.wait("!!document.querySelector('.hx-dialog')")
+        p.eval("""(() => { [...document.querySelectorAll('.hx-dialog-buttons button')]
+            .find(b => b.textContent === 'Cancel').click(); return true; })()""")
+        p.wait("!document.querySelector('.hx-dialog')")
+        self.assertTrue(p.eval("!!document.querySelector('.hx-rules-window')"))
+
+        # Open Map... with pending rules asks Commit -> Yes commits then calls native open (aborted cleanly).
+        p.eval("(hexplore.openMap(), true)")
+        p.wait("!!document.querySelector('.hx-dialog')")
+        p.eval("""(() => { [...document.querySelectorAll('.hx-dialog-buttons button')]
+            .find(b => b.textContent === 'Yes').click(); return true; })()""")
+        p.wait("!document.querySelector('.hx-rules-window')")
+        self.assertEqual(self.on_engine(lambda e: len(e.doc.history.undo_stack)), before + 2)
 
 
 if __name__ == "__main__":

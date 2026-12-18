@@ -408,7 +408,13 @@ const modes = new ModeScreen({ frame, link, map, ask: (op, args) => ask(op, args
   }),
   routeSample: (r) => routeSample(r, 16),
   leaveShowcase: () => clearSelection(),
-  leaving: () => { if (imagePiece) imagePiece.leaving(); },
+  leaving: async (nextMode) => {
+    if (nextMode !== "paint" && windows && windows.get("rules")) {
+      if (!(await windows.get("rules").requestClose())) return false;
+    }
+    if (imagePiece) imagePiece.leaving();
+    return true;
+  },
   placed: () => { if (annotateBar) annotateBar.sync(); },
   onMode: (mode) => {
     // A search that is already highlighting hexes keeps its bar open (OverlayPanels.set_mode).
@@ -791,8 +797,18 @@ commands.add("tool.link", () => frame.setTool("link"));
 // of it ends it.
 const freeze = new HoverFreeze({ keys, map, frame, card, tips: frame.tips, routeTool, hover });
 commands.add(FREEZE, () => freeze.start());
-commands.add("edit.undo", () => ask("undo"));
-commands.add("edit.redo", () => ask("redo"));
+commands.add("edit.undo", () => ask("undo").then((r) => {
+  if (r && !r.ok && r.error && windows.get("rules") && windows.get("rules").sayPending) {
+    windows.get("rules").sayPending(r.error);
+  }
+  return r;
+}));
+commands.add("edit.redo", () => ask("redo").then((r) => {
+  if (r && !r.ok && r.error && windows.get("rules") && windows.get("rules").sayPending) {
+    windows.get("rules").sayPending(r.error);
+  }
+  return r;
+}));
 commands.add("edit.clear_selection", () => clearSelection());
 commands.add("edit.shortcuts", () => {
   if (modes.mode === "showcase") {
@@ -812,6 +828,7 @@ commands.add("edit.placeholder", () => openNaming({
 }));
 commands.add("edit.rules", () => openRules({
   windows, frame, ask: (op, args) => ask(op, args),
+  openRuleSyntax: () => helpMenu.openRuleSyntax(helpCtx),
 }));
 commands.add("file.new", () => newMap());
 commands.add("file.open", () => openMap());
@@ -827,6 +844,8 @@ commands.add("view.auto_expand", () => {
 // The old screen's questions before losing changes (app.confirm_discard): true to go on.
 let asking = false;
 async function confirmDiscard() {
+  const rwin = windows && windows.get("rules");
+  if (rwin && !(await rwin.requestClose())) return false;
   if (!mapInfo || !mapInfo.dirty) return true;
   const answer = await askSaveChanges(mapInfo.name);
   if (answer === "save") return saveMap(false);

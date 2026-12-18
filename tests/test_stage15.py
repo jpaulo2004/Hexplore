@@ -356,5 +356,68 @@ class Step1507RulesEngineTest(EngineCase, unittest.TestCase):
         self.assertFalse(c.request("rules.open")["ok"])
 
 
+class Step1508RulesFullEngineTest(EngineCase, unittest.TestCase):
+    """15.08: rule library persistence, Advanced mode parsing, Apply and commit."""
+
+    def test_library_advanced_and_apply_rollback(self):
+        from stage12_helpers import inventory_map
+        self.on_engine(lambda e: inventory_map(e.doc))
+        c = self.screen()
+
+        before_steps = self.on_engine(lambda e: len(e.doc.history.undo_stack))
+        st = c.request("rules.open")["value"]
+        lib_ids = [r["id"] for r in st["library"]]
+        self.assertIn("r_coast", lib_ids)
+
+        # Add library rule to map and save a custom rule to working library (not saved to disk yet).
+        st2 = c.request("rules.lib_add", {"libId": "r_coast"})["value"]
+        self.assertEqual(len(st2["rules"]), 2)
+        st3 = c.request("rules.new")["value"]
+        nid = st3["selectedId"]
+        c.request("rules.update", {"id": nid, "name": "Deep Woods", "add": "t_forest",
+                                   "when": {"type": "group", "op": "and", "negate": False,
+                                            "items": [{"type": "tag", "tag": "t_biome", "negate": False}]}})
+        c.request("rules.lib_save", {"id": nid})
+        # Discard restores library and map to opening state.
+        c.request("rules.end", {"keep": False})
+        self.assertEqual(len(self.on_engine(lambda e: e.files.rule_library)), 2)
+        self.assertEqual(self.on_engine(lambda e: len(e.doc.rules)), 1)
+        self.assertEqual(self.on_engine(lambda e: len(e.doc.history.undo_stack)), before_steps)
+
+        # Re-open, add library rule + Advanced nested group rule + save to library + Apply.
+        c.request("rules.open")
+        st_new = c.request("rules.new")["value"]
+        nid2 = st_new["selectedId"]
+        txt = c.request("rules.text_of", {"id": nid2})["value"]["text"]
+        self.assertIn("THEN add", txt)
+
+        bad = c.request("rules.parse_text", {"id": nid2, "text": "WHEN broken line\nTHEN add forest"})["value"]
+        self.assertFalse(bad["ok"])
+        self.assertIn("Line 1:", bad["errorText"])
+
+        nested_text = (
+            "RULE NestedRule\n"
+            "WHEN ALL OF:\n"
+            "    ANY OF:\n"
+            "        ALL OF:\n"
+            "            this hex has forest\n"
+            "THEN add tag ruins"
+        )
+        ok = c.request("rules.parse_text", {"id": nid2, "text": nested_text})["value"]
+        self.assertTrue(ok["ok"])
+        self.assertFalse(ok["fitsBuilder"])
+
+        c.request("rules.lib_save", {"id": nid2})
+        ap = c.request("rules.apply")["value"]
+        self.assertTrue(ap["applied"])
+        self.assertEqual(self.on_engine(lambda e: len(e.doc.history.undo_stack)), before_steps + 1)
+        self.assertEqual(len(self.on_engine(lambda e: e.files.rule_library)), 3)
+
+        # Remove from library and keep on close.
+        c.request("rules.lib_remove", {"libId": nid2, "confirmed": True})
+        c.request("rules.end", {"keep": True})
+        self.assertEqual(len(self.on_engine(lambda e: e.files.rule_library)), 2)
+
+
 if __name__ == "__main__":
     unittest.main()

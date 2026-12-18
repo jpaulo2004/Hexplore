@@ -3,7 +3,7 @@
 from .door_tools import ToolError as RequestError
 from .model import STANDARD, STANDARD_FIELDS
 from .modes import EDIT_LIBRARY, allows, blocked_message
-from .rule_text import fits_builder
+from .rule_text import fits_builder, parse_rule, rule_to_text
 from .rules import (
     ELEV_LABELS,
     ELEV_OPS,
@@ -312,15 +312,137 @@ def op_update(engine, screen, args):
     return state_data(engine, updated.id)
 
 
+def op_apply(engine, screen, args):
+    """Commit pending rule + library changes now and open a fresh rule session."""
+    _ensure_paint(screen)
+    doc = engine.doc
+    s = _sess(engine)
+    if _lib_changed(s):
+        engine.files.rule_library[:] = [r.copy() for r in s["lib_working"]]
+        try:
+            engine.files.rule_library_file.save(engine.files.rule_library)
+        except OSError as exc:
+            raise RequestError(f"The rule library could not be saved ({exc}).") from exc
+        s["lib_start"] = [r.to_dict() for r in s["lib_working"]]
+    doc.end_rule_session(True)
+    doc.start_rule_session()
+    s["active"] = True
+    s["applied"] = True
+    return state_data(engine, args.get("selectedId"))
+
+
+def op_lib_add(engine, screen, args):
+    """Copy a rule from the working library into this map."""
+    _ensure_paint(screen)
+    doc = engine.doc
+    s = _sess(engine)
+    lid = args.get("libId")
+    r = next((x for x in s["lib_working"] if x.id == lid), None)
+    if r is None:
+        raise RequestError("Choose a rule in the library list first.")
+    with doc.in_rule_session():
+        copy = doc.add_rule_copy(r)
+    return state_data(engine, copy.id)
+
+
+def op_lib_save(engine, screen, args):
+    """Save the picked map rule into the working library."""
+    _ensure_paint(screen)
+    doc = engine.doc
+    s = _sess(engine)
+    r = doc.rule(args.get("id"))
+    if r is None:
+        raise RequestError("Choose a rule first.")
+    entry = r.copy()
+    entry.id = r.source or r.id
+    entry.source = None
+    entry.tag_names = {t: doc.tags[t].name for t in r.tags() if t in doc.tags}
+    lib = s["lib_working"]
+    existing_idx = next((i for i, old in enumerate(lib) if old.id == entry.id), None)
+    if existing_idx is not None:
+        if not args.get("confirmed"):
+            return {"confirm": f"Replace \u201c{lib[existing_idx].name}\u201d in the library with this version?"}
+        lib[existing_idx] = entry
+    else:
+        lib.append(entry)
+    if r.source != entry.id:
+        linked = r.copy()
+        linked.source = entry.id
+        rules = [linked if x.id == r.id else x for x in doc.rules]
+        with doc.in_rule_session():
+            doc.set_rules(rules, label="Link rule to library")
+    return state_data(engine, r.id)
+
+
+def op_lib_remove(engine, screen, args):
+    """Remove a rule from the working library."""
+    _ensure_paint(screen)
+    s = _sess(engine)
+    lid = args.get("libId")
+    r = next((x for x in s["lib_working"] if x.id == lid), None)
+    if r is None:
+        raise RequestError("Choose a rule in the library list first.")
+    if not args.get("confirmed"):
+        return {"confirm": f"Remove \u201c{r.name}\u201d from the library? Maps that use it keep their own copy."}
+    s["lib_working"] = [x for x in s["lib_working"] if x.id != lid]
+    return state_data(engine, args.get("selectedId"))
+
+
+def op_text_of(engine, screen, args):
+    """Serialize rule `id` to rule text for Advanced mode."""
+    _ensure_paint(screen)
+    doc = engine.doc
+    r = doc.rule(args.get("id"))
+    if r is None:
+        raise RequestError("That rule isn't here.")
+    return {"id": r.id, "text": rule_to_text(r, doc)}
+
+
+def op_parse_text(engine, screen, args):
+    """Parse edited rule text: return line errors, or apply valid changes inside the session."""
+    _ensure_paint(screen)
+    doc = engine.doc
+    r = doc.rule(args.get("id"))
+    if r is None:
+        raise RequestError("That rule isn't here.")
+    rule, errors = parse_rule(str(args.get("text") or ""), doc, base=r)
+    if rule is None:
+        return {
+            "ok": False,
+            "fitsBuilder": False,
+            "errors": [[ln, msg] for ln, msg in errors],
+            "errorText": "\n".join(f"Line {ln}: {msg}" for ln, msg in errors),
+        }
+    if rule != r:
+        rules = [rule if x.id == r.id else x for x in doc.rules]
+        with doc.in_rule_session():
+            doc.set_rules(rules, label=f"Edit rule {rule.name}", merge_key=("rule", rule.id))
+    return {
+        "ok": True,
+        "fitsBuilder": fits_builder(rule),
+        "errors": [],
+        "errorText": "",
+        "state": state_data(engine, rule.id),
+    }
+
+
 def op_end(engine, screen, args):
-    """Commit (`keep=True`) or discard (`keep=False`) the open rule session."""
+    """Commit (`keep=True`) or discard (`keep=False`) pending rule and library changes."""
     doc = engine.doc
     s = _sess(engine)
     keep = bool(args.get("keep"))
+    if keep and _lib_changed(s):
+        engine.files.rule_library[:] = [r.copy() for r in s["lib_working"]]
+        try:
+            engine.files.rule_library_file.save(engine.files.rule_library)
+        except OSError as exc:
+            raise RequestError(f"The rule library could not be saved ({exc}).") from exc
     doc.end_rule_session(keep)
     s["active"] = False
     s["applied"] = False
-    return {"kept": keep}
+    s["lib_working"] = [r.copy() for r in engine.files.rule_library]
+    s["lib_start"] = [r.to_dict() for r in s["lib_working"]]
+    return {"kept": keep, "dirty": doc.dirty}
 
 
 OPS = {
@@ -332,5 +454,11 @@ OPS = {
     "rules.move": op_move,
     "rules.toggle": op_toggle,
     "rules.update": op_update,
+    "rules.apply": op_apply,
+    "rules.lib_add": op_lib_add,
+    "rules.lib_save": op_lib_save,
+    "rules.lib_remove": op_lib_remove,
+    "rules.text_of": op_text_of,
+    "rules.parse_text": op_parse_text,
     "rules.end": op_end,
 }

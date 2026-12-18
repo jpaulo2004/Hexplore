@@ -709,6 +709,20 @@ body.hx-dragging-icon, body.hx-dragging-icon * { cursor: cell !important; }
 .hx-rules-foot { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex: none; }
 .hx-rules-foot-btns { display: flex; gap: 8px; }
 .hx-rules-pending { font-size: 12px; }
+.hx-rules-lib-head { margin-top: 8px; flex: none; }
+.hx-rules-lib { height: 105px; flex: none; overflow-y: auto; border: 1px solid var(--hx-borders);
+  background: var(--hx-fields); padding: 2px 0; outline: none; }
+.hx-rules-lib-row { padding: 3px 8px; cursor: default; user-select: none; white-space: nowrap;
+  overflow: hidden; text-overflow: ellipsis; }
+.hx-rules-lib-row.hx-selected { background: var(--hx-accent); color: var(--hx-on-accent); }
+.hx-rules-adv-check { margin-left: auto; }
+.hx-rules-builder-part { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; gap: 6px; }
+.hx-rules-text-part { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; gap: 6px; }
+.hx-rules-textarea { flex: 1 1 auto; min-height: 180px; width: 100%; box-sizing: border-box;
+  resize: vertical; font-family: ui-monospace, Consolas, monospace; padding: 8px; line-height: 1.35; }
+.hx-rules-textarea.hx-error { border-color: var(--hx-warning); }
+.hx-rules-text-bar { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex: none; }
+.hx-rules-text-note { font-size: 12px; }
 
 /* Pop-outs (14.11): a section out of the left panel shows whole, without its own header
    (the pop-out's names it); Hex details keeps its own scrolling sides. */

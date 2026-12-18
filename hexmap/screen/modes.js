@@ -58,13 +58,14 @@ export class ModeScreen {
   }
 
   // ------------------------------------------------------------ the mode
-  set(mode) {
-    if (!ORDER.includes(mode)) return Promise.resolve(null);
-    if (mode !== this.mode && this.ctx.leaving) this.ctx.leaving();
-    return this.ctx.ask("mode.set", { mode }).then((r) => {
-      if (r && r.ok && r.value) this.apply(r.value.mode);
-      return r;
-    });
+  async set(mode) {
+    if (!ORDER.includes(mode)) return null;
+    if (mode !== this.mode && this.ctx.leaving) {
+      if ((await this.ctx.leaving(mode)) === false) return null;
+    }
+    const r = await this.ctx.ask("mode.set", { mode });
+    if (r && r.ok && r.value) this.apply(r.value.mode);
+    return r;
   }
 
   step(delta) {

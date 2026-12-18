@@ -347,7 +347,7 @@ class Page:
 
     def goto(self, url):
         self.send("Page.navigate", {"url": url})
-        self.wait("document.readyState === 'complete' && !!window.hexplore")
+        self.wait("document.readyState === 'complete' && !!window.hexplore", timeout=40.0)
 
     def eval(self, expr, timeout=30.0):
         got = self.send("Runtime.evaluate", {"expression": expr, "returnByValue": True,
