@@ -45,6 +45,7 @@ import { openShortcuts } from "./shortcuts.js";
 import { openShading } from "./shading.js";
 import { openThemes } from "./themes.js";
 import { openNaming } from "./naming.js";
+import { openRules } from "./rules.js";
 import { iconsLoading } from "./uiicons.js";
 import { HOVER_OUTLINE } from "./colors.js";
 
@@ -809,6 +810,9 @@ commands.add("edit.placeholder", () => openNaming({
   anchor: () => select.sel.anchor,
   emptyColor: () => (theme && theme.empty) || "#262b35",
 }));
+commands.add("edit.rules", () => openRules({
+  windows, frame, ask: (op, args) => ask(op, args),
+}));
 commands.add("file.new", () => newMap());
 commands.add("file.open", () => openMap());
 commands.add("file.save", () => saveMap(false));
@@ -976,6 +980,7 @@ frame.menubar.add("Edit", [
   { label: "Clear Selection", cid: "edit.clear_selection", run: () => clearSelection(false) },
   { sep: true },
   { label: "Placeholder Names...", cid: "edit.placeholder", enabled: inPaint, run: run("edit.placeholder") },
+  { label: "Auto-tag Rules...", cid: "edit.rules", enabled: inPaint, run: run("edit.rules") },
   { label: "Find...", cid: "find.focus", shown: () => find.BUILT, run: run("find.focus") },
   { sep: true },
   { label: "Shortcuts...", cid: "edit.shortcuts", run: run("edit.shortcuts") },

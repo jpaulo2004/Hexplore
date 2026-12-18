@@ -45,8 +45,8 @@ from .shadows import LIGHTS as _SHADING_LIGHTS
 from .sheets import sheet_key
 from .visibility import THE_DM, sight_for
 from . import (door_details, door_find, door_help, door_icons, door_images, door_layers,
-               door_modes, door_naming, door_pillow, door_shading, door_shortcuts, door_tags,
-               door_themes, door_tools)
+               door_modes, door_naming, door_pillow, door_rules, door_shading, door_shortcuts,
+               door_tags, door_themes, door_tools)
 
 LOG_KEEP = 2000            # numbered messages kept per screen for catching up
 CLOSE_WAIT = 0.8           # seconds after a page's goodbye before its window counts as closed
@@ -1293,6 +1293,9 @@ def op_fill(engine, screen, args):
 
 
 def op_undo(engine, screen, args):
+    if engine.doc.rule_session_pending():
+        raise RequestError("Undo and Redo wait until these rule changes are committed: "
+                           "press Apply, or Close and choose.")
     if screen.stroke is not None:
         engine._end_stroke(screen)
     edit = engine.doc.undo()
@@ -1300,6 +1303,9 @@ def op_undo(engine, screen, args):
 
 
 def op_redo(engine, screen, args):
+    if engine.doc.rule_session_pending():
+        raise RequestError("Undo and Redo wait until these rule changes are committed: "
+                           "press Apply, or Close and choose.")
     if screen.stroke is not None:
         engine._end_stroke(screen)
     edit = engine.doc.redo()
@@ -1721,5 +1727,6 @@ OPS = {
     **door_shading.OPS,    # View > Elevation Shading... (15.04)
     **door_themes.OPS,     # View > Theme > Edit Themes... (15.05)
     **door_naming.OPS,     # Edit > Placeholder Names... (15.06)
+    **door_rules.OPS,      # Edit > Auto-tag Rules... (15.07, 15.08)
 }
 

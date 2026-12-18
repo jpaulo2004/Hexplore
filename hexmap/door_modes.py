@@ -20,7 +20,7 @@ from .modes import (EDIT_CLEAR, EDIT_LIBRARY, ORDER, PAINT, SHOWCASE, allows, bl
 MODE_NAMES = {"file.new": "new", "file.open": "open", "file.save": "save",
               "file.save_as": "save_as", "file.export": "export", "edit.undo": "undo",
               "edit.redo": "redo"}
-PAINT_ONLY = ("view.labels", "edit.clear_paint", "edit.placeholder")
+PAINT_ONLY = ("view.labels", "edit.clear_paint", "edit.placeholder", "edit.rules")
 
 
 def start_mode(engine):
@@ -53,6 +53,8 @@ def refused(engine, screen, cid):
     if cid == "edit.clear_paint" and not allows(mode, EDIT_CLEAR):
         return blocked_message(mode, EDIT_CLEAR)
     if cid == "edit.placeholder" and not allows(mode, EDIT_LIBRARY):
+        return blocked_message(mode, EDIT_LIBRARY)
+    if cid == "edit.rules" and not allows(mode, EDIT_LIBRARY):
         return blocked_message(mode, EDIT_LIBRARY)
     if mode != SHOWCASE:
         return None

@@ -286,5 +286,75 @@ class Step1506NamingEngineTest(EngineCase, unittest.TestCase):
         self.assertIn("Paint mode", c.request("mode.refused", {"cid": "edit.placeholder"})["value"]["note"])
 
 
+class Step1507RulesEngineTest(EngineCase, unittest.TestCase):
+    """15.07: Edit > Auto-tag Rules... builder ops inside a rule session."""
+
+    def test_builder_ops_and_rule_session(self):
+        from stage12_helpers import inventory_map
+        hs = self.on_engine(lambda e: inventory_map(e.doc))
+        c = self.screen()
+
+        before_steps = self.on_engine(lambda e: len(e.doc.history.undo_stack))
+        st = c.request("rules.open")["value"]
+        self.assertEqual(len(st["rules"]), 1)
+        self.assertEqual(st["rules"][0]["name"], "Wet")
+        self.assertIn("Adds \u201cruins\u201d to 10 hexes now.", st["status"])
+
+        # Add a new rule using Field + Elevation + Neighbors + Group, all inside rule session.
+        st2 = c.request("rules.new")["value"]
+        nid = st2["selectedId"]
+        self.assertEqual(len(st2["rules"]), 2)
+        self.assertTrue(st2["pending"])
+        self.assertEqual(self.on_engine(lambda e: len(e.doc.history.undo_stack)), before_steps)
+
+        # Undo waits while rule changes are pending.
+        self.assertFalse(c.request("undo")["ok"])
+
+        when = {
+            "type": "group", "op": "or", "negate": False,
+            "items": [
+                {"type": "neighbors", "quant": "atleast", "count": 2, "tag": "t_deep_ocean", "negate": False},
+                {"type": "field", "field": "f_population", "op": "gt", "value": "500"},
+                {"type": "elevation", "op": "ge", "value": 0},
+                {"type": "group", "op": "and", "negate": True, "items": [{"type": "tag", "tag": "t_city", "negate": False}]},
+            ],
+        }
+        st3 = c.request("rules.update", {
+            "id": nid, "name": "City Watch", "enabled": True, "add": "t_forest", "when": when,
+        })["value"]
+        self.assertIn("Adds \u201cforest\u201d", st3["status"])
+        # No undo step yet; live map updated (`doc.auto`).
+        self.assertEqual(self.on_engine(lambda e: len(e.doc.history.undo_stack)), before_steps)
+        self.assertTrue(self.on_engine(lambda e: any("t_forest" in tags for tags in e.doc.auto.values())))
+
+        # Toggle, duplicate, move, delete.
+        c.request("rules.toggle", {"id": nid})
+        self.assertFalse(c.request("rules.state", {"selectedId": nid})["value"]["rules"][1]["enabled"])
+        c.request("rules.toggle", {"id": nid})
+        st4 = c.request("rules.duplicate", {"id": nid})["value"]
+        did = st4["selectedId"]
+        self.assertEqual(len(st4["rules"]), 3)
+        st5 = c.request("rules.move", {"id": did, "delta": -1})["value"]
+        self.assertEqual(st5["rules"][1]["id"], did)
+        c.request("rules.delete", {"id": did})
+        self.assertEqual(len(c.request("rules.state")["value"]["rules"]), 2)
+
+        # Ending with keep=False restores everything with zero undo steps.
+        c.request("rules.end", {"keep": False})
+        self.assertEqual(self.on_engine(lambda e: len(e.doc.history.undo_stack)), before_steps)
+        self.assertEqual(self.on_engine(lambda e: len(e.doc.rules)), 1)
+
+        # Re-open, add, end with keep=True -> 1 undo step.
+        c.request("rules.open")
+        c.request("rules.new")
+        c.request("rules.end", {"keep": True})
+        self.assertEqual(self.on_engine(lambda e: len(e.doc.history.undo_stack)), before_steps + 1)
+        self.assertEqual(self.on_engine(lambda e: len(e.doc.rules)), 2)
+
+        # Annotate mode blocks rules.open.
+        c.request("mode.set", {"mode": "annotate"})
+        self.assertFalse(c.request("rules.open")["ok"])
+
+
 if __name__ == "__main__":
     unittest.main()

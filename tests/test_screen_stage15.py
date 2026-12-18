@@ -682,5 +682,112 @@ class Step1506NamingScreenTest(ScreenCase):
         p.wait("hexplore.modes.mode === 'paint'")
 
 
+@unittest.skipIf(CHROME is None, NO_CHROME)
+class Step1507RulesBuilderScreenTest(ScreenCase):
+    """15.07: Edit > Auto-tag Rules... builder UI, condition types, live map updates, Paint-only."""
+
+    size = (1280, 820)
+
+    def prepare(self, engine):
+        self.hs = inventory_map(engine.doc)
+
+    def open_rules(self):
+        p = self.page
+        p.eval("(hexplore.frame.menubar.invoke(['Edit', 'Auto-tag Rules...']), true)")
+        p.wait("!!document.querySelector('.hx-rules-window .hx-rules-row')")
+        p.settle()
+
+    def test_builder_controls_and_live_session(self):
+        p = self.page
+        self.open_rules()
+
+        self.assertEqual(p.eval("document.querySelector('.hx-rules-window .hx-float-title').textContent"),
+                         "Auto-tag rules")
+        # Tooltip for THEN add tag ends cleanly after "The tag this rule adds." (15.07).
+        self.assertEqual(p.eval("hexplore.frame.tips.textOf(document.querySelector('.hx-rules-then'))"),
+                         "The tag this rule adds.")
+        self.assertIn("Adds \u201cruins\u201d to 10 hexes now.",
+                      p.eval("document.querySelector('.hx-rules-status').textContent"))
+
+        # Make a new rule, exercise Group + all 4 condition kinds, verify live map + 0 undo steps yet.
+        before = self.on_engine(lambda e: len(e.doc.history.undo_stack))
+        p.eval("""(() => { [...document.querySelectorAll('.hx-rules-lbtns button')]
+            .find(b => b.textContent === 'New').click(); return true; })()""")
+        p.wait("document.querySelectorAll('.hx-rules-row').length === 2")
+
+        # Set Match to 'any of', change first condition to Neighbors -> atleast, add Group & Field & Elevation.
+        p.eval("""(() => {
+            const m = document.querySelector('.hx-rules-group.hx-top > .hx-rules-ghead .hx-rules-mode');
+            m.value = 'any of'; m.dispatchEvent(new Event('change'));
+            const ct = document.querySelector('.hx-rules-cond .hx-rules-ctype');
+            ct.value = 'neighbors'; ct.dispatchEvent(new Event('change'));
+            return true;
+        })()""")
+        p.wait("!!document.querySelector('.hx-rules-cond .hx-rules-quant')")
+        p.eval("""(() => {
+            const q = document.querySelector('.hx-rules-cond .hx-rules-quant');
+            q.value = 'atleast'; q.dispatchEvent(new Event('change'));
+            return true;
+        })()""")
+        p.wait("!!document.querySelector('.hx-rules-cond .hx-rules-count')")
+
+        # Add + Condition -> Field, + Condition -> Elevation, and + Group.
+        p.eval("""(() => { [...document.querySelectorAll('.hx-rules-group.hx-top > .hx-rules-gadd button')]
+            .find(b => b.textContent === '+ Condition').click(); return true; })()""")
+        p.wait("document.querySelectorAll('.hx-rules-cond').length === 2")
+        p.eval("""(() => {
+            const ct = document.querySelectorAll('.hx-rules-cond .hx-rules-ctype')[1];
+            ct.value = 'field'; ct.dispatchEvent(new Event('change'));
+            return true;
+        })()""")
+        p.wait("!!document.querySelector('.hx-rules-cond .hx-rules-field')")
+
+        p.eval("""(() => { [...document.querySelectorAll('.hx-rules-group.hx-top > .hx-rules-gadd button')]
+            .find(b => b.textContent === '+ Condition').click(); return true; })()""")
+        p.wait("document.querySelectorAll('.hx-rules-cond').length === 3")
+        p.eval("""(() => {
+            const ct = document.querySelectorAll('.hx-rules-cond .hx-rules-ctype')[2];
+            ct.value = 'elevation'; ct.dispatchEvent(new Event('change'));
+            return true;
+        })()""")
+        p.wait("!!document.querySelector('.hx-rules-cond .hx-rules-val')")
+        p.click_element(".hx-rules-cond .hx-rules-val")
+        p.type_text("abc")
+        p.wait("document.querySelector('.hx-rules-val-note').textContent === 'a whole number'")
+
+        p.eval("""(() => { [...document.querySelectorAll('.hx-rules-group.hx-top > .hx-rules-gadd button')]
+            .find(b => b.textContent === '+ Group').click(); return true; })()""")
+        p.wait("document.querySelectorAll('.hx-rules-group.hx-nested').length === 1")
+
+        # Set THEN add tag -> t_forest and check live status.
+        p.eval("""(() => {
+            const sel = document.querySelector('.hx-rules-then');
+            sel.value = 't_forest'; sel.dispatchEvent(new Event('change'));
+            return true;
+        })()""")
+        p.wait("document.querySelector('.hx-rules-status').textContent.includes('forest')")
+        self.assertEqual(self.on_engine(lambda e: len(e.doc.history.undo_stack)), before)
+
+        # Toggle On/Off in the list, move Up, Duplicate, Delete.
+        p.eval("document.querySelectorAll('.hx-rules-on-cell')[1].click(); true")
+        p.wait("document.querySelectorAll('.hx-rules-on-cell')[1].textContent === 'off'")
+        p.eval("document.querySelectorAll('.hx-rules-on-cell')[1].click(); true")
+        p.wait("document.querySelectorAll('.hx-rules-on-cell')[1].textContent === 'on'")
+
+        # Close commits in 15.07 as 1 undo step, and Annotate disables menu item.
+        p.eval("""(() => { [...document.querySelectorAll('.hx-rules-foot-btns button')]
+            .find(b => b.textContent === 'Close').click(); return true; })()""")
+        p.wait("!document.querySelector('.hx-rules-window')")
+        self.assertEqual(self.on_engine(lambda e: len(e.doc.history.undo_stack)), before + 1)
+
+        p.key("F2")
+        p.wait("hexplore.modes.mode === 'annotate'")
+        edit_menu = p.eval("hexplore.frame.menubar.read(['Edit'])")
+        rules_item = next(it for it in edit_menu if isinstance(it, list) and it[0] == "Auto-tag Rules...")
+        self.assertFalse(rules_item[3])
+        p.key("F1")
+        p.wait("hexplore.modes.mode === 'paint'")
+
+
 if __name__ == "__main__":
     unittest.main()

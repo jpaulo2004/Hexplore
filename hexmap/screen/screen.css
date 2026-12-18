@@ -671,6 +671,45 @@ body.hx-dragging-icon, body.hx-dragging-icon * { cursor: cell !important; }
   padding-right: 8px; box-sizing: border-box; }
 .hx-nm-col-name { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
+/* Edit > Auto-tag Rules... (15.07, 15.08). */
+.hx-rules-window .hx-window-content { display: flex; flex-direction: column; overflow: hidden; }
+.hx-rules-cols { display: flex; gap: 16px; flex: 1 1 auto; min-height: 360px; max-height: 68vh; }
+.hx-rules-left { width: 310px; flex: none; display: flex; flex-direction: column; gap: 6px; min-height: 0; }
+.hx-rules-right { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; gap: 8px; min-height: 0; }
+.hx-rules-head { font-size: 11px; font-weight: 600; color: var(--hx-muted); text-transform: uppercase;
+  letter-spacing: 0.04em; }
+.hx-rules-then-label { font-size: 11px; font-weight: 600; color: var(--hx-muted); letter-spacing: 0.04em; }
+.hx-rules-table { flex: 1 1 auto; min-height: 150px; display: flex; flex-direction: column;
+  border: 1px solid var(--hx-borders); background: var(--hx-fields); }
+.hx-rules-thead { display: flex; background: var(--hx-buttons); color: var(--hx-muted); font-size: 12px;
+  border-bottom: 1px solid var(--hx-borders); padding: 4px 8px; flex: none; }
+.hx-rules-tbody { flex: 1 1 auto; min-height: 0; overflow-y: auto; }
+.hx-rules-row { display: flex; align-items: center; padding: 3px 8px; cursor: default; user-select: none; }
+.hx-rules-row.hx-selected { background: var(--hx-accent); color: var(--hx-on-accent); }
+.hx-rules-col-name { flex: 1 1 130px; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.hx-rules-col-on { flex: 0 0 36px; text-align: center; }
+.hx-rules-on-cell { background: none; border: none; color: inherit; font: inherit; cursor: pointer; padding: 0; }
+.hx-rules-col-adds { flex: 0 0 100px; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.hx-rules-lbtns { display: flex; gap: 4px; flex: none; flex-wrap: wrap; }
+.hx-rules-editor { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; gap: 6px; }
+.hx-rules-top { display: flex; align-items: center; gap: 8px; flex: none; }
+.hx-rules-name-box { width: 220px; }
+.hx-rules-when-head { margin-top: 4px; flex: none; }
+.hx-rules-when { flex: 1 1 auto; min-height: 140px; overflow-y: auto; padding-right: 4px; }
+.hx-rules-group { display: flex; flex-direction: column; gap: 4px; }
+.hx-rules-group.hx-nested { padding: 4px 0 4px 16px; }
+.hx-rules-ghead, .hx-rules-gadd, .hx-rules-cond { display: flex; align-items: center; gap: 5px; flex-wrap: wrap; }
+.hx-rules-count { width: 46px; }
+.hx-rules-val { width: 64px; }
+.hx-rules-fval { width: 110px; }
+.hx-rules-ctag, .hx-rules-then { max-width: 240px; }
+.hx-rules-then-row { display: flex; align-items: center; gap: 8px; flex: none; margin-top: 4px; }
+.hx-rules-status { font-size: 12px; flex: none; }
+.hx-rules-warn { font-size: 12px; color: var(--hx-warning); white-space: pre-line; flex: none; }
+.hx-rules-foot { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex: none; }
+.hx-rules-foot-btns { display: flex; gap: 8px; }
+.hx-rules-pending { font-size: 12px; }
+
 /* Pop-outs (14.11): a section out of the left panel shows whole, without its own header
    (the pop-out's names it); Hex details keeps its own scrolling sides. */
 .hx-side-body { position: relative; }
