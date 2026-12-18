@@ -127,5 +127,48 @@ class Step1503ShortcutsEngineTest(EngineCase, unittest.TestCase):
                          "All shortcuts are already the defaults.")
 
 
+class Step1504ShadingEngineTest(EngineCase, unittest.TestCase):
+    """15.04: View > Elevation Shading... engine requests and settings."""
+
+    def test_state_preview_and_settings(self):
+        from hexmap import shadows
+        from hexmap.model import GridSpec
+        c = self.screen()
+        st = c.request("shading.state")["value"]
+        self.assertTrue(st["pointy"])
+        self.assertEqual(len(st["spots"]), 13)
+        self.assertEqual(len(st["preview"]["hexes"]), 19)
+        self.assertEqual(st["pickerKeys"], {"specs": ["a", "d"], "text": "A and D"})
+
+        # Enable elevation shading and turn light to 3 ("Right"): preview and map get shadows.
+        r1 = c.request("shading.set", {"key": "elevation_shading", "value": True})["value"]
+        self.assertTrue(r1["settings"]["elevation_shading"])
+        self.assertGreater(len(r1["preview"]["shadows"]), 0)
+
+        r2 = c.request("shading.set", {"key": "shadow_light", "value": 3})["value"]
+        self.assertEqual(self.on_engine(lambda e: e.settings.get("shadow_light")), 3)
+        self.assertGreater(len(r2["preview"]["shadows"]), 0)
+
+        # Invalid value refused.
+        bad = c.request("shading.set", {"key": "shadow_light", "value": 99})
+        self.assertFalse(bad["ok"])
+
+        # Tree shading and Southpaw picker keys.
+        c.request("shading.set", {"key": "tree_shading", "value": "unique"})
+        c.request("shading.set", {"key": "tree_light", "value": "above"})
+        c.request("shading.set", {"key": "tree_width", "value": "same"})
+        self.on_engine(lambda e: e.set_setting("shortcut_layout", "southpaw"))
+        st2 = c.request("shading.state")["value"]
+        self.assertEqual(st2["pickerKeys"], {"specs": ["k", "semicolon"], "text": "K and ;"})
+        self.assertEqual(st2["settings"]["tree_light"], shadows.ABOVE)
+
+        # Flat-top orientation updates spot names and preview.
+        self.on_engine(lambda e: e.doc.new_map(GridSpec("Rectangle", False, 8, 6)))
+        st3 = c.request("shading.state")["value"]
+        self.assertFalse(st3["pointy"])
+        names = {s["light"]: s["name"] for s in st3["spots"]}
+        self.assertEqual(names[2], "Upper right side")
+
+
 if __name__ == "__main__":
     unittest.main()

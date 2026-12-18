@@ -41,10 +41,11 @@ from .looks import (DEFAULT_LOOK, Colors, Fills, IconTable, LookBuilder, hex_key
 from .model import EDIT_PAINT, EditBlocked, Selection
 from .modes import PAINT, allows, blocked_message
 from .photos import AIR, VOID
+from .shadows import LIGHTS as _SHADING_LIGHTS
 from .sheets import sheet_key
 from .visibility import THE_DM, sight_for
 from . import (door_details, door_find, door_help, door_icons, door_images, door_layers,
-               door_modes, door_pillow, door_shortcuts, door_tags, door_tools)
+               door_modes, door_pillow, door_shading, door_shortcuts, door_tags, door_tools)
 
 LOG_KEEP = 2000            # numbered messages kept per screen for catching up
 CLOSE_WAIT = 0.8           # seconds after a page's goodbye before its window counts as closed
@@ -80,9 +81,9 @@ SCREEN_SETTINGS = ("gaps", "theme", "screen_window_size", "screen_window_zoomed"
                    "images_other_scales", "other_routes", "other_portals",
                    "show_around", "auto_expand", "dont_ask") + SHADING_SETTINGS + FRAME_SETTINGS \
     + HOVER_SETTINGS + CARD_SETTINGS
-SCREEN_SETTABLE = ("gaps", "elevation_shading", "images_other_scales", "other_routes",
-                   "other_portals", "auto_expand", "theme") + FRAME_SETTINGS + HOVER_SETTINGS \
-    + CARD_SETTINGS
+SCREEN_SETTABLE = ("gaps", "images_other_scales", "other_routes",
+                   "other_portals", "auto_expand", "theme") + SHADING_SETTINGS + FRAME_SETTINGS \
+    + HOVER_SETTINGS + CARD_SETTINGS
 AIR_STRENGTH = 1.0 - 0.72   # a Level seen through air (marks.AIR_FADE)
 
 
@@ -1479,6 +1480,13 @@ SETTING_CHECKS = {
     "hover_endpoints": lambda v: isinstance(v, bool),
     "collapsed_sections": lambda v: isinstance(v, list) and len(v) < 100 and all(
         isinstance(k, str) and len(k) < 100 for k in v),
+    "elevation_shading": lambda v: isinstance(v, bool),
+    "shadow_light": lambda v: not isinstance(v, bool) and v in _SHADING_LIGHTS,
+    "shadow_width": lambda v: v in ("grows", "same"),
+    "tree_shadows": lambda v: isinstance(v, bool),
+    "tree_shading": lambda v: v in ("same", "unique"),
+    "tree_light": lambda v: not isinstance(v, bool) and v in _SHADING_LIGHTS,
+    "tree_width": lambda v: v in ("grows", "same"),
 }
 
 
@@ -1697,5 +1705,6 @@ OPS = {
     **door_pillow.OPS,   # the offer to install Pillow (14b)
     **door_help.OPS,     # Help menu windows and actions (15.02)
     **door_shortcuts.OPS,  # Edit > Shortcuts... (15.03)
+    **door_shading.OPS,    # View > Elevation Shading... (15.04)
 }
 

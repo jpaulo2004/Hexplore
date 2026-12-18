@@ -1395,7 +1395,7 @@ class Step1210FrameTest(FrameCase):
         self.assertEqual([v if isinstance(v, str) else v[0] for v in view], [
             "Fit Grid to Window", "Zoom In", "Zoom Out", "-", "Coordinate Labels",
             "Axial Coordinates", "Cube Coordinates", "Offset Coordinates", "Hex Borders",
-            "Elevation Shading", "Show Images on Other Scales", "Routes from Other Levels",
+            "Elevation Shading", "Elevation Shading...", "Show Images on Other Scales", "Routes from Other Levels",
             "Portals from Other Levels", "-", "Left Panel", "Right Panel", "Hover Window",
             "Routes in the Hover Window", "Show Other Levels", "Reset Panel Layout", "-",
             "Auto-expand Canvas", "-", "Theme"])

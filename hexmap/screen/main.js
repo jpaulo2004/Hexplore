@@ -42,6 +42,7 @@ import { PillowOffer } from "./pillow.js";
 import { WindowManager } from "./windows.js";
 import * as helpMenu from "./help.js";
 import { openShortcuts } from "./shortcuts.js";
+import { openShading } from "./shading.js";
 import { iconsLoading } from "./uiicons.js";
 import { HOVER_OUTLINE } from "./colors.js";
 
@@ -100,6 +101,10 @@ const guard = new Guard((e, typing) => {
     return;
   }
   if (dialogOpen()) return;       // so does a question
+  if (e.target && e.target.hxKey && e.target.hxKey(e)) {
+    e.preventDefault();
+    return;
+  }
   if (e.key === "Escape" && !e.ctrlKey && !e.altKey && !e.shiftKey && !e.metaKey
       && windows && windows.closeTop()) {
     e.preventDefault();
@@ -972,6 +977,8 @@ frame.menubar.add("View", [
     enabled: inPaint, run: () => map.setCoordMode(mode) })),
   { label: "Hex Borders", cid: "view.gaps", check: () => map.gaps, run: run("view.gaps") },
   { label: "Elevation Shading", check: () => !!settings.elevation_shading, run: run("view.elevation_shading") },
+  { label: "Elevation Shading...", run: () => openShading({ windows, frame, settings: () => settings,
+    ask: (op, args) => ask(op, args) }) },
   { label: "Show Images on Other Scales", check: () => !!settings.images_other_scales,
     run: () => toggleSetting("images_other_scales") },
   { label: "Routes from Other Levels", cid: "view.other_routes", check: () => !!settings.other_routes,

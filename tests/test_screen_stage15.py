@@ -344,5 +344,112 @@ class Step1503ShortcutsScreenTest(ScreenCase):
         p.wait("hexplore.frame.tool === 'paint'")
 
 
+@unittest.skipIf(CHROME is None, NO_CHROME)
+class Step1504ShadingScreenTest(ScreenCase):
+    """15.04: View > Elevation Shading... in the browser."""
+
+    def prepare(self, engine):
+        self.hs = inventory_map(engine.doc)
+
+    def open_shading(self):
+        p = self.page
+        p.eval("(hexplore.frame.menubar.invoke(['View', 'Elevation Shading...']), true)")
+        p.wait("!!document.querySelector('.hx-shading-window .hx-light-picker')")
+        p.settle()
+
+    def test_words_as_today(self):
+        p = self.page
+        p.wait("hexplore.settings.elevation_shading === true")
+        self.open_shading()
+        self.assertEqual(p.eval("document.querySelector('.hx-shading-window .hx-float-title').textContent"),
+                         "Elevation Shading")
+        # In the old Tk grid, the preview canvas's midpoint fell next to Shadow width,
+        # whereas in flex columns its top aligns with the top row.
+        as_today(p, "elevation-shading-window", ".hx-shading-window .hx-float-body",
+                 differs={"Meadow, forest, hills, mountain and high peaks, shaded as these settings shade the map":
+                          "preview canvas tooltip sits in the top row of the two-column flex layout"})
+
+    def test_picker_drag_keys_unique_and_settings(self):
+        p = self.page
+        self.open_shading()
+
+        # Show elevation shading starts on; toggling it off disables controls, and on re-enables.
+        p.wait("hexplore.settings.elevation_shading === true")
+        p.click_element(".hx-shading-window [role=checkbox]")
+        p.wait("hexplore.settings.elevation_shading === false")
+        p.wait("document.querySelector('.hx-shading-window .hx-light-picker').classList.contains('hx-disabled')")
+        p.click_element(".hx-shading-window [role=checkbox]")
+        p.wait("hexplore.settings.elevation_shading === true")
+        p.wait("!document.querySelector('.hx-shading-window .hx-light-picker').classList.contains('hx-disabled')")
+        p.settle()
+
+        # Click middle of picker -> All sides (from above).
+        p.click_element(".hx-shading-window .hx-light-picker", dx=0.5, dy=0.5)
+        p.wait("hexplore.settings.shadow_light === 'above'")
+        self.assertEqual(p.eval("document.querySelector('.hx-shading-window .hx-shading-light-label').textContent"),
+                         "All sides (from above)")
+
+        # Focus picker and step with D -> Top (0), then D -> 1, then A -> 0.
+        p.key("d")
+        p.wait("hexplore.settings.shadow_light === 0")
+        p.key("d")
+        p.wait("hexplore.settings.shadow_light === 1")
+        p.key("a")
+        p.wait("hexplore.settings.shadow_light === 0")
+
+        # Drag sun across several spots on the picker: latest place wins.
+        box = p.eval("(() => { const r = document.querySelector('.hx-shading-window .hx-light-picker')"
+                     ".getBoundingClientRect(); return [r.left + r.width/2, r.top + r.height/2]; })()")
+        cx, cy = box
+        p.move(cx, cy - 34, origin=(0, 0))
+        p.press(cx, cy - 34, origin=(0, 0))
+        p.move(cx + 34, cy, buttons=1, origin=(0, 0))
+        p.move(cx, cy + 34, buttons=1, origin=(0, 0))
+        p.release_mouse(cx, cy + 34, origin=(0, 0))
+        p.wait("hexplore.settings.shadow_light === 6")
+        self.assertEqual(p.eval("document.querySelector('.hx-shading-window .hx-shading-light-label').textContent"),
+                         "Bottom")
+
+        # Unique tree shading reveals second picker and width controls.
+        p.eval("""(() => { [...document.querySelectorAll('.hx-shading-window [role=radio]')]
+            .find(b => b.textContent === 'Unique').click(); return true; })()""")
+        p.wait("hexplore.settings.tree_shading === 'unique'")
+        p.wait("document.querySelectorAll('.hx-shading-window .hx-light-picker:not(.hx-hidden)').length === 2")
+        self.assertFalse(p.eval("document.querySelector('.hx-shading-unique').classList.contains('hx-hidden')"))
+
+        # Shadow width and Obstructed View shading? toggles update settings and disable tree controls.
+        p.eval("""(() => { [...document.querySelectorAll('.hx-shading-window [role=radio]')]
+            .find(b => b.dataset.width === 'same' && b.textContent === 'Same everywhere').click(); return true; })()""")
+        p.wait("hexplore.settings.shadow_width === 'same'")
+        p.eval("""(() => { [...document.querySelectorAll('.hx-shading-window [role=checkbox]')]
+            .find(b => b.textContent.includes('Obstructed View')).click(); return true; })()""")
+        p.wait("hexplore.settings.tree_shadows === false")
+        p.wait("document.querySelector('.hx-shading-kinds').classList.contains('hx-hidden')")
+        self.assertTrue(p.eval("document.querySelector('.hx-shading-unique').classList.contains('hx-hidden')"))
+        p.eval("""(() => { [...document.querySelectorAll('.hx-shading-window [role=checkbox]')]
+            .find(b => b.textContent.includes('Obstructed View')).click(); return true; })()""")
+        p.wait("hexplore.settings.tree_shadows === true")
+        p.wait("!document.querySelector('.hx-shading-unique').classList.contains('hx-hidden')")
+
+        # Southpaw keys K and ; step the focused picker.
+        self.on_engine(lambda e: e.set_setting("shortcut_layout", "southpaw"))
+        p.wait("hexplore.frame.tips.textOf(document.querySelector('.hx-shading-window .hx-light-picker'))"
+               ".includes('K and ;')")
+        p.eval("document.querySelector('.hx-shading-window .hx-light-picker').focus(); true")
+        p.key("semicolon")
+        p.wait("hexplore.settings.shadow_light === 7")
+        p.key("k")
+        p.wait("hexplore.settings.shadow_light === 6")
+
+        # Turning off elevation shading disables controls.
+        p.eval("hexplore.commands.run('view.elevation_shading'); true")
+        p.wait("hexplore.settings.elevation_shading === false")
+        p.wait("document.querySelector('.hx-shading-window .hx-light-picker').classList.contains('hx-disabled')")
+
+        # Light theme renders cleanly.
+        p.eval("hexplore.frame.setSetting('theme', hexplore.themes.find(t => t.light).id); true")
+        p.settle()
+
+
 if __name__ == "__main__":
     unittest.main()

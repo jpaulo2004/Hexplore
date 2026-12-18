@@ -597,6 +597,21 @@ body.hx-dragging-icon, body.hx-dragging-icon * { cursor: cell !important; }
 .hx-sc-message, .hx-sc-reserved { flex: none; min-height: 16px; font-size: 12px; }
 .hx-sc-reset-all { margin-right: auto; }
 
+/* View > Elevation Shading... (15.04). */
+.hx-shading-cols { display: flex; align-items: flex-start; gap: 18px; }
+.hx-shading-left { display: flex; flex-direction: column; align-items: flex-start; min-width: 205px; }
+.hx-shading-light-label { margin-top: 8px; font-size: 12px; color: var(--hx-muted); }
+.hx-light-picker { display: block; margin-top: 2px; cursor: pointer; outline: 1px solid transparent; }
+.hx-light-picker:focus { outline-color: var(--hx-accent); }
+.hx-light-picker.hx-disabled { cursor: default; }
+.hx-shading-sub { margin-top: 6px; }
+.hx-shading-sep { width: 100%; margin: 10px 0; }
+.hx-shading-kinds { display: flex; gap: 12px; margin-top: 4px; }
+.hx-shading-unique { display: flex; flex-direction: column; align-items: flex-start; }
+.hx-shading-right { display: flex; align-items: flex-start; }
+.hx-shading-preview { display: block; border: 1px solid var(--hx-borders); }
+.hx-check.hx-disabled { color: var(--hx-disabled); }
+
 /* Pop-outs (14.11): a section out of the left panel shows whole, without its own header
    (the pop-out's names it); Hex details keeps its own scrolling sides. */
 .hx-side-body { position: relative; }
