@@ -39,6 +39,8 @@ import { IconsSection } from "./iconsection.js";
 import { DetailsForm, DetailsWindow } from "./details.js";
 import { markerWindow } from "./markerwindow.js";
 import { PillowOffer } from "./pillow.js";
+import { WindowManager } from "./windows.js";
+import * as helpMenu from "./help.js";
 import { iconsLoading } from "./uiicons.js";
 import { HOVER_OUTLINE } from "./colors.js";
 
@@ -90,12 +92,18 @@ frame.popCtx = {
 commands.currentTool = () => frame.tool;
 dialogTips(frame.tips);   // the windows' buttons have tooltips, as today (14.05)
 const dialogOpen = () => !!document.querySelector(".hx-shade");
+let windows = null;
 const guard = new Guard((e, typing) => {
   if (frame.menubar.isOpen()) {   // an open menu takes the keys
     frame.menubar.key(e);
     return;
   }
   if (dialogOpen()) return;       // so does a question
+  if (e.key === "Escape" && !e.ctrlKey && !e.altKey && !e.shiftKey && !e.metaKey
+      && windows && windows.closeTop()) {
+    e.preventDefault();
+    return;
+  }
   // F10 opens the first menu, as Tk does today, unless the person gave F10 a command
   // (Southpaw's Showcase mode is F10).
   if (!typing && e.key === "F10" && !e.ctrlKey && !e.altKey && !e.shiftKey && !e.metaKey
@@ -372,6 +380,7 @@ Object.assign(detailsCtx, {
   markerWindow: (w) => markerWindow({ link, iconLayer: icons, menus: frame.menubar,
     emptyColor: () => (theme && theme.empty) || "#262b35" }, w),
 });
+windows = new WindowManager(frame);
 const details = new DetailsForm(detailsCtx);
 // Annotate's floating toolbar (14.10), made once the tools' rows are.
 let annotateBar = null;
@@ -397,6 +406,7 @@ const modes = new ModeScreen({ frame, link, map, ask: (op, args) => ask(op, args
     if (imagePiece) imagePiece.modeChanged(mode);   // its handles show in Paint only
     if (annotateBar) annotateBar.setMode(mode);
     for (const p of frame.popouts.values()) p.refresh();   // pop-outs are Paint's (7.28)
+    windows.setMode(mode);
     hover.place();
     for (const sec of sections()) sec.place();
     frame.stash.refresh();
@@ -592,6 +602,7 @@ function settingsChanged(old) {
       }
     }
   }
+  windows.notifySettings(settings, old);
 }
 
 link.on("snapshot", (m) => {
@@ -647,6 +658,7 @@ link.on("snapshot", (m) => {
   if (m.modeRules) modeRules = m.modeRules;
   if (m.mode) modes.apply(m.mode);
   refreshDetails();
+  windows.notifyMap(m, "snapshot");
   tellPieces(m, "snapshot");
 });
 link.on("change", (m) => {
@@ -665,6 +677,11 @@ link.on("change", (m) => {
     theme = m.theme;
     applyTheme(m.theme);
     map.setTheme(m.theme);
+    windows.notifyTheme(m.theme);
+  }
+  if (m.keys) {
+    keys.load(m.keys);
+    windows.notifyKeys(m.keys);
   }
   if (m.icons) icons.add(m.icons);
   if (m.strip || m.paint !== undefined) {
@@ -705,6 +722,7 @@ link.on("change", (m) => {
   refreshDetails();   // what the hexes have may have changed
   if (modes.mode === "showcase") modes.refreshCard();
   if (select.overlays.range && (m.looks || m.map)) refreshRange(true);   // costs may have changed
+  windows.notifyMap(m, "change");
   tellPieces(m, "change");
 });
 
@@ -983,6 +1001,15 @@ frame.menubar.add("Mode", [
   { label: "Next Mode", cid: "mode.next", run: run("mode.next") },
   { label: "Previous Mode", cid: "mode.previous", run: run("mode.previous") },
 ]);
+const helpCtx = { windows, ask: (op, args) => ask(op, args), needPillow };
+frame.menubar.add("Help", [
+  { label: "Controls", run: () => helpMenu.openControls(helpCtx) },
+  { label: "Auto-tag Rule Syntax", run: () => helpMenu.openRuleSyntax(helpCtx) },
+  { label: "Install Pillow...", run: () => helpMenu.installPillow(helpCtx) },
+  { label: "Show Warnings Again", run: () => helpMenu.showWarningsAgain(helpCtx) },
+  { sep: true },
+  { label: "About", run: () => helpMenu.showAbout(helpCtx) },
+]);
 
 // View > Theme (12.13): a "Dark" heading over the dark themes (the built-ins in their
 // order, then the user's own dark ones after a line), a line, and a "Light" heading over
@@ -1049,7 +1076,7 @@ window.hexplore = {
   select, overlays, swatches, iconTool, moveTool, routeTool, eraseTool, portalTool, card, freeze,
   mods, pieces, layersSection, scalesSection, viewSection, gridSection, tagPiece, tagsSection,
   prioritySection, iconsSection, details, detailsForms, openDetailsWindow, modes, annotateBar,
-  detailsPop, sections,
+  detailsPop, sections, windows,
   get detailsWindow() { return detailsWindow; },
   newMap, openMap, saveMap, quit, clearPaint,
   get mapInfo() { return mapInfo; },

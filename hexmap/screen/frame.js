@@ -443,6 +443,7 @@ export class Frame {
     this.setSetting("collapsed_sections", folds.filter((t) => !titles.has(t)));
     const places = Object.assign({}, this.settings().floating || {});
     for (const f of this.floaters) {
+      if (f.opts && f.opts.inApp) continue;
       f.reset();
       delete places[f.key];
     }
@@ -466,8 +467,13 @@ export class Frame {
     for (const f of this.floaters) f.layout();
   }
 
-  // The floating panel pressed comes over the others.
+  // The floating panel or window pressed comes over the others in its layer.
   raise(floater) {
+    if (floater.el.classList.contains("hx-app-window")) {
+      this.appTopZ = (this.appTopZ || 200) + 1;
+      floater.el.style.zIndex = String(this.appTopZ);
+      return;
+    }
     this.topZ = (this.topZ || 20) + 1;
     floater.el.style.zIndex = String(this.topZ);
   }

@@ -99,6 +99,7 @@ export class Floater {
     this.title = title;
     this.opts = opts;
     this.width = opts.width || null;
+    this.bounds = opts.bounds || (opts.inApp ? () => [window.innerWidth, window.innerHeight] : () => frame.mapSize());
     this.place = opts.place || new Spot(MARGIN, MARGIN, "right", "top");
     this.spot = null;        // null while at its default place
     this.visible = false;
@@ -106,13 +107,13 @@ export class Floater {
     this.drag = null;
     this.size = null;        // [w, h] once a resizable panel has been sized by hand
     const el = this.el = document.createElement("div");
-    el.className = "hx-float";
+    el.className = "hx-float" + (opts.inApp ? " hx-app-window" : "");
     el.dataset.panel = key;
     const head = this.header = document.createElement("div");
     head.className = "hx-float-head";
     const name = document.createElement("span");
     name.className = "hx-float-title";
-    name.textContent = title.toUpperCase();
+    name.textContent = opts.rawTitle ? title : title.toUpperCase();
     const grip = document.createElement("span");
     grip.className = "hx-float-grip";
     grip.appendChild(uiIcon("grip-row"));
@@ -143,7 +144,7 @@ export class Floater {
       c.addEventListener("pointerdown", (e) => this.sizePress(e));
       el.appendChild(c);
     }
-    frame.mapHost.appendChild(el);
+    (opts.host || (opts.inApp ? document.body : frame.mapHost)).appendChild(el);
     frame.floaters.push(this);
     this.readSpot();
     // Placed again when its content changes size (a name gets longer, a font arrives), so
@@ -189,10 +190,10 @@ export class Floater {
     return this.spot || this.place;
   }
 
-  // Place the panel at its spot, kept inside the map.
+  // Place the panel at its spot, kept inside its container.
   layout() {
     if (!this.visible) return;
-    const [cw, ch] = this.frame.mapSize();
+    const [cw, ch] = this.bounds();
     const el = this.el;
     const width = this.size ? this.size[0] : this.width;
     el.style.width = width ? `${Math.min(cw, width)}px` : "";
@@ -236,9 +237,9 @@ export class Floater {
     this.save();
   }
 
-  // Move the panel's top left corner to (left, top) on the map (kept inside).
+  // Move the panel's top left corner to (left, top) in its container (kept inside).
   moveTo(left, top) {
-    const [cw, ch] = this.frame.mapSize();
+    const [cw, ch] = this.bounds();
     const [x0, y0, x1, y1] = this.rect;
     this.spot = Spot.at(left, top, x1 - x0, y1 - y0, cw, ch);
     this.layout();
@@ -255,7 +256,7 @@ export class Floater {
     const [left, top, right, bottom] = this.rect;
     const least = this.minWidth || 120;
     follow(e, (ev) => {
-      const [cw, ch] = this.frame.mapSize();
+      const [cw, ch] = this.bounds();
       const w = Math.max(least, Math.min(cw - left, right - left + ev.clientX - x0));
       const h = Math.max(80, Math.min(ch - top, bottom - top + ev.clientY - y0));
       this.size = [Math.round(w), Math.round(h)];
@@ -274,13 +275,14 @@ export class Floater {
 
   save() {
     if (!this.spot) return;
+    const entry = Object.assign(this.spot.toDict(),
+      this.size ? { w: this.size[0], h: this.size[1] } : {});
     if (this.opts.save) {
-      this.opts.save(this.spot.toDict());
+      this.opts.save(entry);
       return;
     }
     const places = Object.assign({}, this.frame.settings().floating || {});
-    places[this.key] = Object.assign(this.spot.toDict(),
-      this.size ? { w: this.size[0], h: this.size[1] } : {});
+    places[this.key] = entry;
     this.frame.setSetting("floating", places);
   }
 }

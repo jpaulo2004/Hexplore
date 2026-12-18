@@ -1797,7 +1797,7 @@ class Step1211FileEditTest(FrameCase):
     def test_the_menus(self):
         p = self.page
         names = p.eval("hexplore.frame.menubar.menus.map(m => m.label)")
-        self.assertEqual(names, ["File", "Edit", "View", "Mode"])   # Mode: 14.09
+        self.assertEqual(names, ["File", "Edit", "View", "Mode", "Help"])   # Mode: 14.09, Help: 15.02
         # Import Image... shows once image layers' piece is built (14.01, Stage 14b).
         imports = [["Import Image...", "", None, True], "-"] if p.eval(
             "hexplore.pieces.images.built") else []

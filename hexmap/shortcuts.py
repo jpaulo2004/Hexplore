@@ -501,3 +501,84 @@ SOUTHPAW_DEFAULTS = {cid: tuple(mirror_spec(k, cid in DIRECTIONAL) for k in keys
 STAGE9_SOUTHPAW = {cid: tuple(mirror_spec(k, cid in DIRECTIONAL) for k in keys)
                    for cid, keys in STAGE9_DEFAULTS.items()}
 LAYOUT_DEFAULTS = {ORTHODOX: DEFAULTS, SOUTHPAW: SOUTHPAW_DEFAULTS}
+
+
+def light_keys(layout):
+    """(counterclockwise, clockwise) key specs in the elevation light picker."""
+    keys = ("a", "d")
+    if layout == SOUTHPAW:
+        keys = tuple(mirror_spec(k, directional=True) for k in keys)
+    return keys
+
+
+def controls_text(sc, mac=False):
+    """Help > Controls text built from `sc` (Shortcuts), matching today's Help window."""
+    acc = "Cmd" if mac else "Ctrl"
+    alt = "Option" if mac else "Alt"
+    picker_keys = " and ".join(display(k, mac) for k in light_keys(sc.layout))
+    lines = [
+        "Mouse",
+        "  Left click: use the current tool",
+        "  Left drag: paint / stamp icons / erase (pans with Select)",
+        f"  {acc}+click: add or remove a hex from the selection",
+        f"  {acc}+drag with Select: add every hex the drag passes over",
+        f"  Shift+drag: box-select ({acc}+Shift+drag adds)",
+        "  Double-click: open the hex in a details window",
+        f"  {alt}+click: see the hex at the next smaller Scale (not with Erase)",
+        "  Right or middle drag: pan",
+        "  Mouse wheel: zoom around the cursor",
+        "  Shift+click with the Swatch Tool: fill the connected area of the same color",
+        "  Shift+wheel with the Swatch Tool: the previous (up) or next (down) swatch",
+        "  Shift+wheel with the Icon Tool: the previous or next icon in its strip",
+        "  Drag the hover window by its header",
+        "  Shift+click with the Icon Tool: remove an icon",
+        "  Drag an icon from the Icon Tool's strip onto the map: place it there",
+        "  Move tool: drag a hex, or the selection, to a new place; when you let go,",
+        f"    nothing held moves it, Shift swaps it with the hexes there, {acc} duplicates",
+        "    it; Esc cancels",
+        "  Route Tool: drag to draw a route in the style picked in its strip (the",
+        "    route palette picked beside it), Between hexes (corner to corner along the",
+        "    edges) or Through hexes (center to center); going back takes the last point",
+        "    off; start on a route's end to extend it, end on another route's end to",
+        "    join them; Shift+wheel: the previous or next style; Esc cancels; the route",
+        "    under the pointer lights up (a quarter of a hex either side counts);",
+        "    right-click a route: Rename..., Change style. Erase deletes routes",
+        "  Portal Tool: click a hex, then another, for a portal between them, Two-way",
+        "    or One-way (from the first to the second), with the marker in its options;",
+        "    a line follows the pointer after the first click; change Level between",
+        "    the clicks for a portal across Levels; Esc cancels",
+        "  An image picked in Layers: drag it to move it, a corner to resize it (Shift",
+        "    keeps its shape), the round knob to turn it (Shift: 15 degree steps); Esc",
+        "    goes back to the Level",
+        "  Crop mode (Crop in Layers, or double-click the picture): drag a black bar",
+        "    to move that side or corner, inside the frame to slide it; Enter, Crop",
+        "    or a click outside the picture keeps the crop, Esc goes back",
+        "  View > Elevation Shading...: click a side, a corner or the middle of a",
+        "    light picker, or drag its sun there; with the picker focused, "
+        f"{picker_keys} step",
+        "    the light counterclockwise and clockwise",
+        "  Erase: click erases paint (with the tags and icons its color brings);",
+        f"    {acc} changes nothing",
+        "    Shift+click: the hex's own icons (with the tags they bring)",
+        f"    {alt}+click on a route: deletes the whole route; {alt}+drag: erases the",
+        "      sections of routes it crosses; hexes stay (the route lights up first)",
+        f"    {acc}+{alt}+click: paint and icons (name, notes and hand tags stay)",
+        f"    {acc}+Shift+{alt}+click: everything, leaving a blank hex (hand tags, name,",
+        "      notes, fields, attachment, Keep and Block, portals), and every route",
+        "      touching it, whole",
+        "",
+        f"Keyboard: the {LAYOUT_NAMES[sc.layout]} layout "
+        "(change keys and layout in Edit > Shortcuts...)",
+    ]
+    for group in GROUPS:
+        rows = [(sc.label(cid, mac, ", "), label)
+                for cid, label, g, _ in COMMANDS if g == group]
+        rows = [r for r in rows if r[0]]
+        if not rows:
+            continue
+        lines.append(f"  {group}")
+        lines += [f"    {keys}: {label}" for keys, label in rows]
+    if RESERVED:
+        free = ", ".join(sorted({display(k, mac) for k in RESERVED}))
+        lines += ["", f"Kept free for commands still to come: {free}."]
+    return "\n".join(lines)

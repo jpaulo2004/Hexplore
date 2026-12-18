@@ -565,6 +565,17 @@ body.hx-dragging-icon, body.hx-dragging-icon * { cursor: cell !important; }
   cursor: nwse-resize; touch-action: none; z-index: 1; }
 .hx-float-corner .hx-icon { width: 14px; height: 14px; }
 
+/* Non-blocking windows built over Floater (15.02). */
+.hx-app-window { position: fixed; z-index: 200; box-shadow: 0 6px 20px rgba(0, 0, 0, 0.35); }
+.hx-window .hx-float-body { display: flex; flex-direction: column; overflow: hidden; padding: 12px;
+  box-sizing: border-box; gap: 8px; }
+.hx-window-content { flex: 1 1 auto; min-height: 0; overflow: auto; }
+.hx-window-buttons { flex: none; display: flex; justify-content: flex-end; gap: 8px; }
+.hx-window-buttons:empty { display: none; }
+.hx-help-window .hx-window-content { display: flex; flex-direction: column; overflow: hidden; }
+.hx-help-box { flex: 1 1 auto; min-height: 120px; height: 530px; width: 100%; box-sizing: border-box;
+  resize: none; padding: 8px 10px; line-height: 1.35; overflow-y: auto; }
+
 /* Pop-outs (14.11): a section out of the left panel shows whole, without its own header
    (the pop-out's names it); Hex details keeps its own scrolling sides. */
 .hx-side-body { position: relative; }

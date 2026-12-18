@@ -1,0 +1,206 @@
+"""Stage 15: the new screen's windows in Google Chrome / Edge, one class per step."""
+
+import os
+import unittest
+from unittest import mock
+
+import helpers  # noqa: F401
+from chrome import CHROME, NO_CHROME, ScreenCase
+from stage12_helpers import as_today, inventory_map
+from test_pillow_offer import StandInPip
+
+from hexmap import deps
+
+
+@unittest.skipIf(CHROME is None, NO_CHROME)
+class Step1502WindowsAndHelpTest(ScreenCase):
+    """15.02: the window piece (hexmap/screen/windows.js) and the Help menu."""
+
+    right_panel = True
+
+    def prepare(self, engine):
+        self.hs = inventory_map(engine.doc)
+
+    def open_help(self, label):
+        p = self.page
+        p.eval(f"(hexplore.frame.menubar.invoke(['Help', {label!r}]), true)")
+
+    def test_help_menu_items(self):
+        p = self.page
+        self.assertEqual(p.eval("hexplore.frame.menubar.menus.map(m => m.label)"),
+                         ["File", "Edit", "View", "Mode", "Help"])
+        items = p.eval("hexplore.frame.menubar.read(['Help'])")
+        self.assertEqual(items, [
+            ["Controls", "", None, True],
+            ["Auto-tag Rule Syntax", "", None, True],
+            ["Install Pillow...", "", None, True],
+            ["Show Warnings Again", "", None, True],
+            "-",
+            ["About", "", None, True],
+        ])
+
+    def test_controls_window_words_as_today(self):
+        p = self.page
+        self.open_help("Controls")
+        p.wait("!!document.querySelector('.hx-controls-window .hx-help-box') && "
+               "document.querySelector('.hx-controls-window .hx-help-box').value.length > 0")
+        p.settle()
+        self.assertEqual(p.eval("document.querySelector('.hx-controls-window .hx-float-title').textContent"),
+                         "Controls")
+        as_today(p, "help-window", ".hx-controls-window .hx-float-body",
+                 differs={"type here": "read-only help text box, not an editable field"})
+
+    def test_window_piece_drag_focus_esc_resize_and_modes(self):
+        p = self.page
+        # Select a hex so we can verify Esc closes the window without clearing selection.
+        h = self.hs[0]
+        p.click(*p.eval(f"hexplore.map.centerOf({h[0]}, {h[1]})"))
+        p.wait("hexplore.select.sel.hexes.size === 1")
+
+        self.open_help("Controls")
+        p.wait("!!document.querySelector('.hx-controls-window .hx-help-box') && "
+               "document.querySelector('.hx-controls-window .hx-help-box').value.length > 0")
+        self.open_help("Auto-tag Rule Syntax")
+        p.wait("!!document.querySelector('.hx-syntax-window .hx-help-box') && "
+               "document.querySelector('.hx-syntax-window .hx-help-box').value.length > 0")
+        # Both are open (one of each); opening Controls again brings it to the front.
+        self.open_help("Controls")
+        p.settle()
+        self.assertEqual(p.eval("document.querySelectorAll('.hx-controls-window').length"), 1)
+        z_ctrl = p.eval("Number(document.querySelector('.hx-controls-window').style.zIndex)")
+        z_syn = p.eval("Number(document.querySelector('.hx-syntax-window').style.zIndex)")
+        self.assertGreater(z_ctrl, z_syn)
+
+        # Drag Controls by its header and verify it stays inside the app window and keeps its spot.
+        r0 = p.eval("(() => { const r = document.querySelector('.hx-controls-window .hx-float-head')"
+                    ".getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2]; })()")
+        p.move(r0[0], r0[1], origin=(0, 0))
+        p.press(r0[0], r0[1], origin=(0, 0))
+        p.move(r0[0] + 120, r0[1] + 40, buttons=1, origin=(0, 0))
+        p.release_mouse(r0[0] + 120, r0[1] + 40, origin=(0, 0))
+        p.settle()
+        moved = p.eval("(() => { const r = document.querySelector('.hx-controls-window').getBoundingClientRect(); "
+                       "return [Math.round(r.left), Math.round(r.top), Math.round(r.right), Math.round(r.bottom)]; })()")
+        self.assertGreaterEqual(moved[0], 0)
+        self.assertGreaterEqual(moved[1], 0)
+        self.assertLessEqual(moved[2], self.size[0])
+        self.assertLessEqual(moved[3], self.size[1])
+
+        # Esc closes the topmost window (Controls), leaving Syntax open and selection intact.
+        p.key("Escape")
+        p.wait("!document.querySelector('.hx-controls-window')")
+        self.assertTrue(p.eval("!!document.querySelector('.hx-syntax-window')"))
+        self.assertEqual(p.eval("hexplore.select.sel.hexes.size"), 1)
+
+        # Reopening Controls restores its dragged place.
+        self.open_help("Controls")
+        p.wait("!!document.querySelector('.hx-controls-window')")
+        p.settle()
+        reopened = p.eval("(() => { const r = document.querySelector('.hx-controls-window').getBoundingClientRect(); "
+                          "return [Math.round(r.left), Math.round(r.top)]; })()")
+        self.assertEqual(reopened, moved[:2])
+
+        # At 1280 x 500 (small app window), Controls shrinks to fit and Close stays inside.
+        p.send("Emulation.setDeviceMetricsOverride", {
+            "width": 1280, "height": 500, "deviceScaleFactor": 1, "mobile": False})
+        p.eval("window.dispatchEvent(new Event('resize')); true")
+        p.settle()
+        box = p.eval("(() => { const w = document.querySelector('.hx-controls-window').getBoundingClientRect(); "
+                     "const b = document.querySelector('.hx-controls-window .hx-window-buttons button').getBoundingClientRect(); "
+                     "const ta = document.querySelector('.hx-controls-window .hx-help-box'); "
+                     "return {wTop: w.top, wBot: w.bottom, bBot: b.bottom, scroll: ta.scrollHeight > ta.clientHeight}; })()")
+        self.assertGreaterEqual(box["wTop"], 0)
+        self.assertLessEqual(box["wBot"], 500)
+        self.assertLessEqual(box["bBot"], 500)
+        self.assertTrue(box["scroll"])
+
+        # Restore size, test Close button, light theme, and mode notifications.
+        p.send("Emulation.setDeviceMetricsOverride", {
+            "width": self.size[0], "height": self.size[1], "deviceScaleFactor": 1, "mobile": False})
+        p.eval("window.dispatchEvent(new Event('resize')); true")
+        p.settle()
+        p.click_element(".hx-controls-window .hx-window-buttons button")
+        p.wait("!document.querySelector('.hx-controls-window')")
+
+        # Open a mode-restricted window directly to verify mode closing + refresh hooks.
+        p.eval("""import('./windows.js').then(({ ToolWindow }) => {
+            window.__winEvents = [];
+            hexplore.windows.open('test-paint-only', (mgr) => new ToolWindow(mgr, {
+                key: 'test-paint-only', title: 'Test Paint Only', allowModes: ['paint'],
+                onMap: (_m, k) => window.__winEvents.push('map:' + k),
+                onSettings: () => window.__winEvents.push('settings'),
+                onTheme: () => window.__winEvents.push('theme'),
+            }));
+            return true;
+        })""")
+        p.wait("!!hexplore.windows.get('test-paint-only')")
+        p.eval("hexplore.frame.setSetting('theme', hexplore.themes.find(t => t.light).id); true")
+        p.settle()
+        evs = p.eval("window.__winEvents")
+        self.assertIn("settings", evs)
+        self.assertIn("theme", evs)
+        p.key("F2")
+        p.wait("hexplore.modes.mode === 'annotate'")
+        p.wait("!hexplore.windows.get('test-paint-only')")
+        # Help windows stay open across mode changes.
+        self.assertTrue(p.eval("!!document.querySelector('.hx-syntax-window')"))
+        p.key("F1")
+        p.wait("hexplore.modes.mode === 'paint'")
+
+    def test_controls_follows_shortcut_layout_while_open(self):
+        p = self.page
+        self.open_help("Controls")
+        p.wait("document.querySelector('.hx-controls-window .hx-help-box').value.includes('Orthodox layout')")
+        self.on_engine(lambda e: e.set_setting("shortcut_layout", "southpaw"))
+        p.wait("document.querySelector('.hx-controls-window .hx-help-box').value.includes('Southpaw layout')")
+        text = p.eval("document.querySelector('.hx-controls-window .hx-help-box').value")
+        self.assertIn("0: Select tool", text)
+        self.assertIn("K and ; step", text)
+
+    def test_install_pillow_and_warnings_and_about(self):
+        p = self.page
+        # Warnings & About.
+        self.on_engine(lambda e: e.set_setting("dont_ask", ["clear_paint"]))
+        self.open_help("Show Warnings Again")
+        p.wait("document.querySelector('.hx-status-left').textContent === "
+               "'Questions you chose not to see will be asked again.'")
+        self.assertEqual(self.on_engine(lambda e: e.settings.get("dont_ask")), [])
+
+        self.open_help("About")
+        p.wait("!!document.querySelector('.hx-dialog')")
+        self.assertEqual(p.eval("document.querySelector('.hx-dialog-title').textContent"), "About")
+        about = p.eval("document.querySelector('.hx-dialog-text').textContent")
+        self.assertTrue(about.startswith("Hexplore\n"))
+        self.assertIn("odd-r for pointy-top and odd-q for flat-top", about)
+        p.click_element(".hx-dialog-buttons button")
+        p.wait("!document.querySelector('.hx-dialog')")
+
+        # Install Pillow when already installed.
+        with mock.patch.object(deps, "pillow_available", return_value=True), \
+                mock.patch.object(deps, "pillow_version", return_value="13.0.0"):
+            self.open_help("Install Pillow...")
+            p.wait("!!document.querySelector('.hx-dialog')")
+            self.assertEqual(p.eval("document.querySelector('.hx-dialog-title').textContent"), "Pillow")
+            self.assertEqual(p.eval("document.querySelector('.hx-dialog-text').textContent"),
+                             "Pillow is already installed (13.0.0).")
+            p.click_element(".hx-dialog-buttons button")
+            p.wait("!document.querySelector('.hx-dialog')")
+
+        # Install Pillow when missing (uses StandInPip, no real pip).
+        pip = StandInPip(self.tmp, "installed")
+        self.addCleanup(pip.stop)
+        self.open_help("Install Pillow...")
+        p.wait("!!document.querySelector('.hx-install')")
+        pip.go()
+        p.wait("!document.querySelector('.hx-install') && !!document.querySelector('.hx-dialog')")
+        self.assertEqual(p.eval("document.querySelector('.hx-dialog-title').textContent"),
+                         "Pillow installed")
+        msg = p.eval("document.querySelector('.hx-dialog-text').textContent")
+        self.assertRegex(msg, r"^Pillow \S+ is installed\.$")
+        self.assertNotIn("PNG export", msg)
+        p.click_element(".hx-dialog-buttons button")
+        p.wait("!document.querySelector('.hx-dialog')")
+
+
+if __name__ == "__main__":
+    unittest.main()

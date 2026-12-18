@@ -43,8 +43,8 @@ from .modes import PAINT, allows, blocked_message
 from .photos import AIR, VOID
 from .sheets import sheet_key
 from .visibility import THE_DM, sight_for
-from . import (door_details, door_find, door_icons, door_images, door_layers, door_modes, door_pillow,
-               door_tags, door_tools)
+from . import (door_details, door_find, door_help, door_icons, door_images, door_layers,
+               door_modes, door_pillow, door_tags, door_tools)
 
 LOG_KEEP = 2000            # numbered messages kept per screen for catching up
 CLOSE_WAIT = 0.8           # seconds after a page's goodbye before its window counts as closed
@@ -112,6 +112,7 @@ class Screen:
         self.sent = {}               # hex -> the look last sent
         self.sent_map = None         # the map info last sent
         self.sent_settings = None    # the settings last sent
+        self.sent_keys = None        # the shortcut table last sent (15.02)
         self.icons = IconTable()     # the icons it has been sent (12.05)
         # Routes (12.07): drawn by the engine at the zoom the screen asked for, sent again
         # when they change; route_joints keeps the units it can give back.
@@ -536,11 +537,12 @@ class Engine:
     def _flush(self):
         changes, self._changes = self._changes, []
         settings = self.screen_settings() if self.files is not None else None
+        keys = self.key_table() if self.files is not None else None
         for screen in list(self.screens.values()):
             if screen.needs_snapshot:
                 self._snapshot(screen)
-            elif (changes or settings != screen.sent_settings or screen.routes_wanted
-                  or screen.tools_dirty
+            elif (changes or settings != screen.sent_settings or keys != screen.sent_keys
+                  or screen.routes_wanted or screen.tools_dirty
                   or self.selection_of(screen) != screen.sent_selection
                   or self.paint_of(screen) != screen.sent_paint):
                 self._update(screen, changes)
@@ -647,6 +649,10 @@ class Engine:
         if settings != screen.sent_settings:
             screen.sent_settings = settings
             msg["settings"] = settings
+        keys = self.key_table()
+        if keys != screen.sent_keys:
+            screen.sent_keys = keys
+            msg["keys"] = keys
         if len(msg) > 1:
             self._numbered(screen, msg)
 
@@ -993,10 +999,11 @@ class Engine:
         screen.sent_map = info = self.map_info(screen)
         sel = screen.selection
         screen.sent_settings = settings = self.screen_settings()
+        screen.sent_keys = keys = self.key_table()
         msg = {"t": "snapshot", "map": info,
                "theme": self.theme_message(), "themes": self.theme_list(),
                "settings": settings,
-               "keys": self.key_table(),
+               "keys": keys,
                "view": {"sheet": list(key), "pan": screen.pan, "zoom": screen.zoom,
                         "selection": [list(h) for h in sel.hexes],
                         "anchor": list(sel.anchor) if sel.anchor else None,
@@ -1688,5 +1695,6 @@ OPS = {
     **door_find.OPS,
     **door_images.OPS,
     **door_pillow.OPS,   # the offer to install Pillow (14b)
+    **door_help.OPS,     # Help menu windows and actions (15.02)
 }
 

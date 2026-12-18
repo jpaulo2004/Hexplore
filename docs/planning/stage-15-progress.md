@@ -11,15 +11,19 @@ date in every step's commit.
   - Two clicks making a portal (`test_screen_stage13.Step1306PortalToolTest.test_two_clicks_make_a_portal`): failed intermittently when `start` arrived before `portal.click`'s reply flashed the status bar; added `p.settle()` after `p.wait("!!(hexplore.portalTool.data.start)")`.
   - Launcher's icon (`test_stage12.Step1217LauncherTest`): passed on Windows as-is.
   - Setup doc test (`test_stage14.Step1401GeminiSetupTest.test_agents_md_and_the_setup_notes`): commit `c1ed370` updated `AGENTS.md` for Stage 15 and moved Stage 14b's file list pointer to `docs/planning/stage-14-gemini.md`; updated the test to check `AGENTS.md` points there and `stage-14-gemini.md` lists all paths.
+- **15.02 The window piece, and the Help menu**: `Ran 1020 tests in 1102.911s` -> `OK (skipped=1)` (8 new tests in `test_stage15.py` and `test_screen_stage15.py`). Built `ToolWindow` and `WindowManager` in `hexmap/screen/windows.js` over `Floater` (`inApp` fixed over app window), `hexmap/door_help.py`, `controls_text` / `light_keys` in `hexmap/shortcuts.py`, key-table broadcast in `hexmap/door.py`, and `hexmap/screen/help.js` with the `Help` menu. Checked dark and light theme screenshots at 1,280 x 720.
 
 ## Next
-- 15.02 The window piece, and the Help menu
+- 15.03 Edit > Shortcuts...
 
 ## For the hand-off
 - `tests/chrome.py` runs headless browsers with `--app=data:text/html,` and `BackForwardCache` disabled so Microsoft Edge behaves like the real `--app` window for `Ctrl+Shift+S` and closes its WebSocket on `Page.close()`.
 - `tests/test_screen_stage13.py` (`test_two_clicks_make_a_portal`) calls `p.settle()` after `start` appears so the status-bar flash from the `portal.click` reply has arrived.
 - `tests/test_stage14.py` (`test_agents_md_and_the_setup_notes`) checks `docs/planning/stage-14-gemini.md` for the Stage 14b file paths and checks `AGENTS.md` references that doc.
+- Help > Controls omits the old screen's `"type here"` tooltip on the read-only text box; every line of `help_text` stays true for the new screen. Help > Install Pillow... ends at `"Pillow <version> is installed."` instead of `"PNG export is ready."`.
+- Non-blocking Stage 15 windows (`ToolWindow` in `windows.js`) live in the app window (`position: fixed` over `Floater`) rather than inside the map host, so they keep full size at 1,280 x 720 even with both side panels open and keep their dragged place while the app is open.
 
 ## Notes
 - `.venv` has Python 3.13.17 with `pillow`, `pefile`, `ziglang`; `.venv/` and `.test-out/` are listed in `.git/info/exclude`.
 - Microsoft Edge (`C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe`) is picked first by `app_window.find_browser()`. Full suite takes ~13 minutes on this PC.
+- `WindowManager` (`hexplore.windows`) handles `ToolWindow` registration, mode closing (`allowModes`), `Esc` on the topmost window, and `onMap` / `onSettings` / `onTheme` / `onKeys` refreshes.
