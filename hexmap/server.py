@@ -17,13 +17,14 @@ Addresses, all under /s/<secret>/:
     ws                          the WebSocket to the engine
 """
 
+import json
 import mimetypes
 import os
 import secrets
 import socket
 import threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
-from urllib.parse import unquote, urlsplit
+from urllib.parse import parse_qs, unquote, urlsplit
 
 from . import websocket
 
@@ -149,8 +150,51 @@ class _Handler(BaseHTTPRequestHandler):
     def do_HEAD(self):
         self._refuse(405)
 
+    def _drain_small_post(self):
+        try:
+            length = int(self.headers.get("Content-Length", "0"))
+        except ValueError:
+            length = 0
+        if 0 < length <= 65536:
+            self.rfile.read(length)
+
     def do_POST(self):
-        self._refuse(405)
+        rest = self._checked_path(False)
+        if rest is None:
+            self._drain_small_post()
+            self._refuse()
+            return
+        if rest != "export":
+            self._drain_small_post()
+            self._refuse(404)
+            return
+        query = parse_qs(urlsplit(self.path).query)
+        token = (query.get("token") or [""])[0]
+        if not token:
+            self._drain_small_post()
+            self._refuse(400)
+            return
+        try:
+            length = int(self.headers.get("Content-Length", "-1"))
+        except ValueError:
+            self._refuse(400)
+            return
+        from .door_export import MAX_UPLOAD_BYTES
+        if length <= 0 or length > MAX_UPLOAD_BYTES:
+            if 0 < length <= 65536:
+                self.rfile.read(length)
+            self._refuse(413 if length > MAX_UPLOAD_BYTES else 400)
+            return
+        data = self.rfile.read(length)
+        if len(data) != length:
+            self._refuse(400)
+            return
+        ok, status, msg = self.door.engine.write_export(token, data)
+        if not ok:
+            self._refuse(status)
+            return
+        body = json.dumps({"ok": True, "name": msg}).encode("utf-8")
+        self._send_bytes(body, "application/json", "no-store")
 
     def _send_bytes(self, data, ctype, cache):
         self.send_response(200)

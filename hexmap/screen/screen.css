@@ -881,3 +881,15 @@ body.hx-popout-window { display: flex; flex-direction: column; background: var(-
 .hx-rstyle-radios { gap: 10px; flex-wrap: wrap; }
 .hx-rstyle-side { flex: none; display: flex; flex-direction: column; gap: 4px; }
 .hx-rstyle-preview { display: block; border: 1px solid var(--hx-borders); }
+.hx-export-body { display: flex; flex-direction: column; gap: 10px; min-width: 390px; }
+.hx-export-grid { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 8px 14px; align-items: start; }
+.hx-export-lbl { font-size: 13px; color: var(--hx-text); padding-top: 2px; white-space: nowrap; }
+.hx-export-val { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.hx-export-qual-lbl { font-size: 13px; color: var(--hx-text); margin-left: 2px; }
+.hx-export-qual { width: 58px; }
+.hx-export-checks { flex-direction: column; align-items: flex-start; gap: 4px; }
+.hx-export-sizes { flex-direction: column; align-items: flex-start; gap: 5px; }
+.hx-export-size-line { display: flex; align-items: center; gap: 6px; }
+.hx-export-size-line .hx-radio { min-width: 105px; }
+.hx-export-spin { width: 78px; }
+.hx-export-status { font-size: 13px; min-height: 18px; }

@@ -44,10 +44,10 @@ from .photos import AIR, VOID
 from .shadows import LIGHTS as _SHADING_LIGHTS
 from .sheets import sheet_key
 from .visibility import THE_DM, sight_for
-from . import (door_details, door_editor, door_find, door_help, door_icon_palettes, door_icons,
-               door_images, door_layers, door_modes, door_naming, door_palettes, door_pillow,
-               door_route_palettes, door_rules, door_shading, door_shortcuts, door_tags,
-               door_themes, door_tools)
+from . import (door_details, door_editor, door_export, door_find, door_help, door_icon_palettes,
+               door_icons, door_images, door_layers, door_modes, door_naming, door_palettes,
+               door_pillow, door_route_palettes, door_rules, door_shading, door_shortcuts,
+               door_tags, door_themes, door_tools)
 
 LOG_KEEP = 2000            # numbered messages kept per screen for catching up
 CLOSE_WAIT = 0.8           # seconds after a page's goodbye before its window counts as closed
@@ -195,6 +195,7 @@ class Engine:
         self.notices = []            # (title, text) for the first screen: the start's map
         self.notes = []              # (screen id, words) for a request's reply (12.16)
         self.last_missing = 0        # photos a save couldn't find (12.11)
+        self._pending_exports = {}   # single-use token -> {path, fmt} for /export (15.15)
 
     # ------------------------------------------------------------ the thread
     def start(self):
@@ -505,7 +506,7 @@ class Engine:
             except EditBlocked as exc:
                 reply.update(ok=False, error=blocked_message(screen.mode, exc.kind),
                              blocked=exc.kind)
-            except (RequestError, door_tools.ToolError) as exc:
+            except (RequestError, door_tools.ToolError, door_export.ExportError) as exc:
                 reply.update(ok=False, error=str(exc))
             except Exception as exc:
                 traceback.print_exc()
@@ -1160,6 +1161,10 @@ class Engine:
             return None
         return data, _picture_type(data)
 
+    def write_export(self, token, data):
+        """Write a finished image export uploaded from a screen (15.15)."""
+        return self.call(lambda engine: door_export.write_export(engine, token, data))
+
 
 def _picture_type(data):
     if data[:8] == b"\x89PNG\r\n\x1a\n":
@@ -1734,5 +1739,6 @@ OPS = {
     **door_palettes.OPS,   # Edit > Palettes... (15.10)
     **door_icon_palettes.OPS,  # Edit > Icon Palettes... (15.12)
     **door_route_palettes.OPS,  # Edit > Route Palettes... (15.13)
+    **door_export.OPS,     # File > Export Image... (15.15)
 }
 

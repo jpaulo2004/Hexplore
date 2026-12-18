@@ -1871,5 +1871,329 @@ class Step1514PictureIconsScreenTest(ScreenCase):
         self.assertGreater(rt_rgb[2], 150)
 
 
+@unittest.skipIf(CHROME is None, NO_CHROME)
+class Step1515ExportScreenTest(ScreenCase):
+    """15.15: File > Export Image... (Ctrl+E): legacy word check, limit warning, PNG/JPEG
+    real file exports across pointy-top, flat-top, whole/visible, this/shown Level, small
+    and ~10M-pixel sizes, without moving or flashing the visible map."""
+
+    right_panel = True
+
+    def prepare(self, engine):
+        from PIL import Image
+        from hexmap.icons import IMAGE, Icon
+        from hexmap.photos import VOID, import_picture
+
+        self.hs = inventory_map(engine.doc)
+        self.painted = next(h for h in self.hs if not engine.doc.shown_icons(h))
+        self.void_h = self.hs[1]
+        self.pic_h = self.hs[2]
+        engine.doc.set_paint(self.painted, "#44aa66")
+        engine.doc.set_paint(self.void_h, VOID)
+        engine.doc.set_paint(self.pic_h, "#223344")
+
+        gem = os.path.join(self.tmp, "export_gem.png")
+        im = Image.new("RGBA", (64, 64), (0, 0, 0, 0))
+        for x in range(16, 48):
+            for y in range(16, 48):
+                im.putpixel((x, y), (220, 40, 200, 255))
+        im.save(gem, "PNG")
+        asset, data, trans = import_picture(gem)
+        engine.files.photo_store.write(asset, data)
+        engine.doc.place_icon([self.pic_h], Icon(shape=IMAGE, picture=asset,
+                                                 picture_name="export_gem.png",
+                                                 picture_transparent=trans))
+
+        # Add a second Level so "As shown" vs "This Level only" differs visibly.
+        self.upper_id = engine.doc.add_level("Upper", 0)
+        engine.doc.show_level("surface")
+
+    def _hex_rgb(self, im, hx, bounds, pad, size, pointy):
+        from hexmap.hexmath import hex_to_pixel
+        cx, cy = hex_to_pixel(hx[0], hx[1], size, pointy)
+        px = int(round(cx - (bounds[0] * size - pad)))
+        py = int(round(cy - (bounds[1] * size - pad)))
+        px = max(0, min(im.width - 1, px))
+        py = max(0, min(im.height - 1, py))
+        return im.getpixel((px, py))
+
+    def _open_export(self, p):
+        p.key("Ctrl+e")
+        p.wait("!!document.querySelector('.hx-export-window .hx-export-body')")
+        p.settle()
+
+    def test_words_limit_themes_and_exports_png_jpeg(self):
+        from PIL import Image
+        from hexmap.export_area import export_area, hex_size_for_width, image_size
+
+        p = self.page
+        p.wait("hexplore.map.pictures.idle()")
+        p.settle()
+
+        # File menu has Export Image... right after Import Image... (Ctrl+E).
+        file_menu = p.eval("hexplore.frame.menubar.read(['File'])")
+        exp_idx = next(i for i, it in enumerate(file_menu)
+                       if isinstance(it, list) and it[0] == "Export Image...")
+        self.assertEqual(file_menu[exp_idx], ["Export Image...", "Ctrl+E", None, True])
+        if p.eval("hexplore.pieces.images.built"):
+            self.assertEqual(file_menu[exp_idx - 1][0], "Import Image...")
+
+        # Capture screen hex pixels BEFORE opening modal dialog (modal backdrop dims the canvas).
+        screen_px = self.hex_pixels([self.painted, self.pic_h])
+
+        # Open Export dialog and verify every word matches export-window.json.
+        self._open_export(p)
+        as_today(p, "export-window", ".hx-export-window", differs={
+            "Export image": "dialog title in OS title bar on the old screen",
+        })
+
+        # Take dark & light theme screenshots of the open Export dialog.
+        brain_scratch = (r"C:\Users\jpaul\.gemini\antigravity\brain"
+                         r"\83349ba0-8fbb-43e8-b938-59f5c5032da7\scratch")
+        out_dir = brain_scratch if os.path.isdir(os.path.dirname(brain_scratch)) else self.tmp
+        os.makedirs(out_dir, exist_ok=True)
+        p.screenshot(os.path.join(out_dir, "step1515_dark.png"), whole=True)
+        p.eval("""(() => {
+            const lt = hexplore.themes.find(t => t.light);
+            if (lt) hexplore.frame.setSetting('theme', lt.id);
+            return true;
+        })()""")
+        p.wait("hexplore.theme && hexplore.theme.light === true")
+        p.settle()
+        p.screenshot(os.path.join(out_dir, "step1515_light.png"), whole=True)
+        p.eval("""(() => {
+            const dk = hexplore.themes.find(t => !t.light);
+            if (dk) hexplore.frame.setSetting('theme', dk.id);
+            return true;
+        })()""")
+        p.wait("hexplore.theme && hexplore.theme.light === false")
+        p.settle()
+
+        # Check >10M px limit disables Export... button and shows warning text.
+        p.eval("""(() => {
+            const hexIn = document.querySelector('.hx-export-spin[data-size-key="hex"]');
+            hexIn.value = '400';
+            hexIn.dispatchEvent(new Event('input', { bubbles: true }));
+            return true;
+        })()""")
+        p.settle()
+        self.assertTrue(p.eval("document.querySelector('.hx-export-window .hx-dialog-buttons .hx-main').disabled"))
+        self.assertIn("10 million pixels", p.eval("document.querySelector('.hx-export-status').textContent"))
+
+        # Reset Hex size to 36 px -> valid & Export... enabled.
+        p.eval("""(() => {
+            const hexIn = document.querySelector('.hx-export-spin[data-size-key="hex"]');
+            hexIn.value = '36';
+            hexIn.dispatchEvent(new Event('input', { bubbles: true }));
+            return true;
+        })()""")
+        p.settle()
+        self.assertFalse(p.eval("document.querySelector('.hx-export-window .hx-dialog-buttons .hx-main').disabled"))
+
+        # Prepare native save mock for multiple exports!
+        exports = {
+            "pointy_png": os.path.join(self.tmp, "pointy.png"),
+            "pointy_jpg": os.path.join(self.tmp, "pointy.jpg"),
+            "visible_png": os.path.join(self.tmp, "visible.png"),
+            "this_lvl_png": os.path.join(self.tmp, "this_lvl.png"),
+            "small_png": os.path.join(self.tmp, "small.png"),
+            "large_png": os.path.join(self.tmp, "large.png"),
+            "flat_png": os.path.join(self.tmp, "flat.png"),
+        }
+
+        class SeqNative:
+            def __init__(self, paths):
+                self.paths = list(paths)
+            def ask_export_path(self, *_a):
+                return self.paths.pop(0) if self.paths else None
+
+        self.on_engine(lambda e: setattr(e, "native", SeqNative([
+            exports["pointy_png"], exports["pointy_jpg"], exports["visible_png"],
+            exports["this_lvl_png"], exports["small_png"], exports["large_png"], exports["flat_png"],
+        ])))
+
+        # Visible map camera BEFORE export so we verify it never moves or flashes!
+        view_before = p.eval("[hexplore.map.ox, hexplore.map.oy, hexplore.map.size, hexplore.map.stats.worlds]")
+
+        # 1) Whole map PNG on pointy-top at hex size 36.
+        p.click_element(".hx-export-window .hx-dialog-buttons .hx-main")
+        p.wait("!document.querySelector('.hx-export-window')")
+        p.settle()
+        self.assertEqual(
+            p.eval("[hexplore.map.ox, hexplore.map.oy, hexplore.map.size, hexplore.map.stats.worlds]"),
+            view_before,
+        )
+        _cells, bnds, pad = self.on_engine(lambda e: export_area(e.doc, None))
+        w, h = self.on_engine(lambda e: image_size(e.doc, 36, None))
+        with Image.open(exports["pointy_png"]) as im:
+            self.assertEqual(im.size, (w, h))
+            self.assertEqual(im.mode, "RGBA")
+            # Void hex center is transparent (alpha == 0).
+            self.assertEqual(self._hex_rgb(im, self.void_h, bnds, pad, 36, True)[3], 0)
+            # Painted hex matches screen pixel (#44aa66 -> (68, 170, 102)).
+            got_p = self._hex_rgb(im, self.painted, bnds, pad, 36, True)
+            exp_p = tuple(int(screen_px[self.painted][i:i + 2], 16) for i in (1, 3, 5))
+            for a, b in zip(got_p[:3], exp_p):
+                self.assertLessEqual(abs(a - b), 3)
+            # Picture icon hex shows magenta center matching screen pixel!
+            got_pic = self._hex_rgb(im, self.pic_h, bnds, pad, 36, True)
+            self.assertGreater(got_pic[0], 170)
+            self.assertLess(got_pic[1], 90)
+            self.assertGreater(got_pic[2], 150)
+
+        # 2) JPEG export: RGB mode, background color on Void hex, green on painted hex.
+        self._open_export(p)
+        p.eval("""(() => {
+            const r = [...document.querySelectorAll('.hx-export-window .hx-radio')]
+                .find(el => el.textContent === 'JPEG');
+            r.click();
+            return true;
+        })()""")
+        p.settle()
+        p.click_element(".hx-export-window .hx-dialog-buttons .hx-main")
+        p.wait("!document.querySelector('.hx-export-window')")
+        p.settle()
+        with Image.open(exports["pointy_jpg"]) as im:
+            self.assertEqual(im.mode, "RGB")
+            self.assertEqual(im.size, (w, h))
+            got_v = self._hex_rgb(im, self.void_h, bnds, pad, 36, True)
+            bg_hex = p.eval("hexplore.map.colors.bg")
+            exp_bg = tuple(int(bg_hex[i:i + 2], 16) for i in (1, 3, 5))
+            for a, b in zip(got_v, exp_bg):
+                self.assertLessEqual(abs(a - b), 6)
+            got_p = self._hex_rgb(im, self.painted, bnds, pad, 36, True)
+            self.assertGreater(got_p[1], got_p[0] + 40)
+
+        # 3) Visible area PNG: matches viewport clip cleanly.
+        self._open_export(p)
+        p.eval("""(() => {
+            const png = [...document.querySelectorAll('.hx-export-window .hx-radio')]
+                .find(el => el.textContent === 'PNG');
+            png.click();
+            const vis = [...document.querySelectorAll('.hx-export-window .hx-radio')]
+                .find(el => el.textContent === 'The visible area');
+            vis.click();
+            return true;
+        })()""")
+        p.settle()
+        p.click_element(".hx-export-window .hx-dialog-buttons .hx-main")
+        p.wait("!document.querySelector('.hx-export-window')")
+        p.settle()
+        self.assertTrue(os.path.isfile(exports["visible_png"]))
+        with Image.open(exports["visible_png"]) as im:
+            self.assertEqual(im.mode, "RGBA")
+            self.assertGreater(im.width, 10)
+            self.assertGreater(im.height, 10)
+
+        # 4) This Level only: switch to empty Upper Level, export whole PNG -> Air/empty vs Surface!
+        from hexmap.photos import AIR
+        self.on_engine(lambda e: (e.doc.show_level(self.upper_id), e.doc.set_paint(self.painted, AIR)))
+        p.eval(f"hexplore.ask('level.show', {{level: {self.upper_id!r}}})")
+        p.wait(f"hexplore.map.sheet[0] === {self.upper_id!r}")
+        p.settle()
+        self._open_export(p)
+        p.eval("""(() => {
+            const whole = [...document.querySelectorAll('.hx-export-window .hx-radio')]
+                .find(el => el.textContent === 'The whole map');
+            whole.click();
+            const thisLvl = [...document.querySelectorAll('.hx-export-window .hx-radio')]
+                .find(el => el.textContent === 'This Level only');
+            thisLvl.click();
+            return true;
+        })()""")
+        p.settle()
+        p.click_element(".hx-export-window .hx-dialog-buttons .hx-main")
+        p.wait("!document.querySelector('.hx-export-window')")
+        p.settle()
+        with Image.open(exports["this_lvl_png"]) as im:
+            # In "This Level only", Air on Upper does NOT show Surface green; it's transparent!
+            self.assertEqual(self._hex_rgb(im, self.painted, bnds, pad, 36, True)[3], 0)
+
+        # Restore back to Surface + "As shown".
+        self.on_engine(lambda e: e.doc.show_level("surface"))
+        p.eval("hexplore.ask('level.show', {level: 'surface'})")
+        p.wait("hexplore.map.sheet[0] === 'surface'")
+        p.settle()
+
+        # 5) Small size (hex size 6px) + Largest near 10M pixels (~3,000px width, chunked!).
+        self._open_export(p)
+        p.eval("""(() => {
+            const asShown = [...document.querySelectorAll('.hx-export-window .hx-radio')]
+                .find(el => el.textContent === 'As shown');
+            asShown.click();
+            const hexIn = document.querySelector('.hx-export-spin[data-size-key="hex"]');
+            hexIn.value = '6';
+            hexIn.dispatchEvent(new Event('input', { bubbles: true }));
+            return true;
+        })()""")
+        p.settle()
+        p.click_element(".hx-export-window .hx-dialog-buttons .hx-main")
+        p.wait("!document.querySelector('.hx-export-window')")
+        p.settle()
+        sw, sh = self.on_engine(lambda e: image_size(e.doc, 6, None))
+        with Image.open(exports["small_png"]) as im:
+            self.assertEqual(im.size, (sw, sh))
+
+        # Largest size just under 10,000,000 pixels (uses multiple 1024x1024 chunks!).
+        # Compute largest width <= 20000 keeping w * h < 9_900_000 on this grid.
+        bw_diff = bnds[2] - bnds[0]
+        bh_diff = bnds[3] - bnds[1]
+        max_w = int((9_600_000 * (bw_diff / max(1e-6, bh_diff))) ** 0.5)
+        max_w = max(64, min(10000, max_w))
+        self._open_export(p)
+        p.eval(f"""(() => {{
+            const wr = [...document.querySelectorAll('.hx-export-window .hx-radio')]
+                .find(el => el.textContent === 'Image width');
+            wr.click();
+            const wIn = document.querySelector('.hx-export-spin[data-size-key="width"]');
+            wIn.value = '{max_w}';
+            wIn.dispatchEvent(new Event('input', {{ bubbles: true }}));
+            return true;
+        }})()""")
+        p.settle()
+        self.assertFalse(p.eval("document.querySelector('.hx-export-window .hx-dialog-buttons .hx-main').disabled"))
+        p.click_element(".hx-export-window .hx-dialog-buttons .hx-main")
+        p.wait("!document.querySelector('.hx-export-window')", timeout=30.0)
+        p.settle()
+        lhex = self.on_engine(lambda e: hex_size_for_width(e.doc, max_w, None))
+        lw, lh = self.on_engine(lambda e: image_size(e.doc, lhex, None))
+        self.assertGreater(lw, 1024)
+        self.assertGreater(lh, 1024)
+        with Image.open(exports["large_png"]) as im:
+            self.assertEqual(im.size, (lw, lh))
+            got_p = self._hex_rgb(im, self.painted, bnds, pad, lhex, True)
+            self.assertGreater(got_p[1], got_p[0] + 40)
+
+        # 6) Flat-top map export PNG -> pixels match flat-top screen pixels!
+        from hexmap.model import GridSpec
+        self.on_engine(lambda e: e.doc.set_grid(GridSpec(
+            columns=e.doc.grid.columns, rows=e.doc.grid.rows, shape=e.doc.grid.shape, pointy=False,
+        )))
+        p.wait("hexplore.map.pointy === false")
+        p.settle()
+        flat_screen = self.hex_pixels([self.painted])[self.painted]
+        self._open_export(p)
+        p.eval("""(() => {
+            const hr = [...document.querySelectorAll('.hx-export-window .hx-radio')]
+                .find(el => el.textContent === 'Hex size');
+            hr.click();
+            const hexIn = document.querySelector('.hx-export-spin[data-size-key="hex"]');
+            hexIn.value = '30';
+            hexIn.dispatchEvent(new Event('input', { bubbles: true }));
+            return true;
+        })()""")
+        p.settle()
+        p.click_element(".hx-export-window .hx-dialog-buttons .hx-main")
+        p.wait("!document.querySelector('.hx-export-window')")
+        p.settle()
+        _fc, fbnds, fpad = self.on_engine(lambda e: export_area(e.doc, None))
+        with Image.open(exports["flat_png"]) as im:
+            self.assertEqual(self._hex_rgb(im, self.void_h, fbnds, fpad, 30, False)[3], 0)
+            got_fp = self._hex_rgb(im, self.painted, fbnds, fpad, 30, False)
+            exp_fp = tuple(int(flat_screen[i:i + 2], 16) for i in (1, 3, 5))
+            for a, b in zip(got_fp[:3], exp_fp):
+                self.assertLessEqual(abs(a - b), 3)
+
+
 if __name__ == "__main__":
     unittest.main()

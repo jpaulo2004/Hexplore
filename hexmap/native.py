@@ -147,6 +147,20 @@ class Native:
                     filetypes=[("Hex palette", "*.hexpalette"), ("All files", "*.*")]) or None
         return self.ask(run)
 
+    def ask_export_path(self, initial, fmt="png", start=None):
+        """File > Export Image... (15.15): the system's Save window; a path or None."""
+        jpeg = fmt == "jpeg"
+        ext = ".jpg" if jpeg else ".png"
+        types = [("JPEG image", "*.jpg *.jpeg")] if jpeg else [("PNG image", "*.png")]
+
+        def run(root):
+            from tkinter import filedialog
+            with _in_front(root) as parent:
+                return filedialog.asksaveasfilename(
+                    parent=parent, title="Export image", defaultextension=ext,
+                    initialfile=initial, initialdir=start or None, filetypes=types) or None
+        return self.ask(run)
+
 
 class _in_front:
     """The parent for the system's Open and Save windows. On Windows, a program that

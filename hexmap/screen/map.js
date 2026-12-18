@@ -84,6 +84,7 @@ export class MapView {
     this.gaps = true;
     this.showLabels = false;
     this.coordMode = "Axial";
+    this.transparentHoles = false;
     this.colors = { bg: "#0d0f13", empty: CELL };
     this.autoFit = true;
     this.tiles = null;       // {size, dpr, pointy, map: "i,j" -> tile, labelPx}
@@ -881,16 +882,21 @@ export class MapView {
   drawPaint(ctx, r) {
     const size = this.size, pointy = this.pointy, rad = this.fillRadius();
     const solid = new Map();   // color -> [[x, y]]: one opaque fill drawn in one go
+    const holes = [];
     const rest = [];
     for (const h of r.hexes) {
       const look = this.look(hexKey(h[0], h[1]));
       const [x, y] = hexToPixel(h[0], h[1], size, pointy);
       const s = look.s;
       if (typeof s === "string" && s[0] !== "@") {
-        const c = this.resolve(s);
-        let list = solid.get(c);
-        if (!list) solid.set(c, list = []);
-        list.push([x, y]);
+        if (this.transparentHoles && s === "H") {
+          holes.push([x, y]);
+        } else {
+          const c = this.resolve(s);
+          let list = solid.get(c);
+          if (!list) solid.set(c, list = []);
+          list.push([x, y]);
+        }
       } else {
         rest.push([h, x, y, look]);
       }
@@ -908,6 +914,13 @@ export class MapView {
         for (const [x, y] of pts) ctx.fill(this.placeHex(ctx, x, y, size));
       }
     }
+    if (holes.length) {
+      ctx.save();
+      ctx.globalCompositeOperation = "destination-out";
+      ctx.fillStyle = "#000000";
+      for (const [x, y] of holes) ctx.fill(this.placeHex(ctx, x, y, size));
+      ctx.restore();
+    }
     this.worldTransform(ctx);
     for (const [, x, y, look] of rest) {
       const layers = typeof look.s === "string" ? [[look.s, 1]] : look.s;
@@ -918,7 +931,7 @@ export class MapView {
       if (!look.w && !look.d) continue;
       const [x, y] = hexToPixel(h[0], h[1], size, pointy);
       if (look.w) this.drawPieces(ctx, x, y, look.w);
-      if (look.d) {
+      if (look.d && !(this.transparentHoles && look.s === "H")) {
         ctx.beginPath();
         this.hexPath(ctx, x, y, rad);
         ctx.globalAlpha = AROUND_AMOUNT;
@@ -1047,9 +1060,21 @@ export class MapView {
     ctx.lineWidth = this.gapWidth();
     ctx.lineJoin = "round";
     ctx.strokeStyle = this.colors.bg;
+    const holes = [];
     for (const h of r.hexes) {
       const [x, y] = hexToPixel(h[0], h[1], size, pointy);
+      if (this.transparentHoles && this.look(hexKey(h[0], h[1])).s === "H") {
+        holes.push([x, y]);
+        continue;
+      }
       ctx.stroke(this.placeHex(ctx, x, y, size));
+    }
+    if (holes.length) {
+      ctx.save();
+      ctx.globalCompositeOperation = "destination-out";
+      ctx.fillStyle = "#000000";
+      for (const [x, y] of holes) ctx.fill(this.placeHex(ctx, x, y, size));
+      ctx.restore();
     }
     this.worldTransform(ctx);
   }

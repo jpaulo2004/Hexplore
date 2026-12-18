@@ -940,5 +940,135 @@ class Step1514PictureIconsEngineTest(EngineCase, unittest.TestCase):
                 os.environ["HEXMAP_USER_DATA"] = old_env
 
 
+class Step1515ExportEngineTest(EngineCase, unittest.TestCase):
+    """15.15: File > Export Image... (door_export, settings persistence, Showcase guard,
+    SingleLevelBuilder, and /export upload security checks)."""
+
+    def _post(self, path, data, headers=None):
+        import urllib.error
+        import urllib.request
+        req = urllib.request.Request(
+            f"http://127.0.0.1:{self.door.port}{path}",
+            data=data,
+            headers=headers or {},
+            method="POST",
+        )
+        try:
+            with urllib.request.urlopen(req, timeout=10) as r:
+                return r.status, r.read()
+        except urllib.error.HTTPError as e:
+            return e.code, e.read()
+
+    def test_export_open_start_modes_and_upload_security(self):
+        from hexmap.door_export import DEFAULTS, MAX_UPLOAD_BYTES
+        from hexmap.photos import AIR, VOID
+
+        c = self.screen()
+        self.on_engine(lambda e: (
+            e.doc.set_paint((0, 0), "#33aa55"),
+            e.doc.set_paint((1, 0), VOID),
+        ))
+
+        opened = c.request("export.open", {})["value"]
+        self.assertEqual(opened["what"], "Exports the Base Scale, whole.")
+        self.assertEqual(opened["choices"], DEFAULTS)
+
+        # Showcase refuses export.
+        c.request("mode.set", {"mode": "showcase"})
+        denied = c.request("export.open", {})
+        self.assertFalse(denied["ok"])
+        c.request("mode.set", {"mode": "paint"})
+
+        # Over 10 million pixels is refused by export.start.
+        from hexmap.model import GridSpec
+        self.on_engine(lambda e: e.doc.set_grid(GridSpec(columns=20, rows=20)))
+        over2 = c.request("export.start", {"choices": dict(DEFAULTS, size_by="hex", hex_px=400)})
+        self.assertFalse(over2["ok"])
+
+        # Cancel in native Save window -> returns None, no pending export token.
+        class CancelNative:
+            def ask_export_path(self, *_a):
+                return None
+
+        self.on_engine(lambda e: setattr(e, "native", CancelNative()))
+        cancelled = c.request("export.start", {"choices": dict(DEFAULTS, hex_px=30)})
+        self.assertTrue(cancelled["ok"])
+        self.assertIsNone(cancelled.get("value"))
+
+        # Picked path in Save window: client-supplied path in args is ignored!
+        picked = os.path.join(self.tmp, "picked_export.png")
+        rogue = os.path.join(self.tmp, "rogue_export.png")
+
+        class PickNative:
+            def __init__(self, p):
+                self.path = p
+            def ask_export_path(self, *_a):
+                return self.path
+
+        self.on_engine(lambda e: setattr(e, "native", PickNative(picked)))
+        started = c.request("export.start", {
+            "choices": dict(DEFAULTS, format="png", hex_px=32, labels=True),
+            "path": rogue,
+        })["value"]
+        token = started["token"]
+        scene = started["scene"]
+        self.assertEqual(scene["format"], "png")
+        self.assertEqual(self.on_engine(lambda e: e.settings.get("export")["hex_px"]), 32)
+
+        # Security checks on POST /s/<secret>/export:
+        png_bytes = b"\x89PNG\r\n\x1a\n" + b"0" * 32
+        secret = self.door.secret
+        st, _ = self._post(f"/s/wrongsecret/export?token={token}", png_bytes)
+        self.assertEqual(st, 403)
+        st, _ = self._post(f"/s/{secret}/export?token={token}", png_bytes,
+                           headers={"Host": "evil.example:80"})
+        self.assertEqual(st, 403)
+        st, _ = self._post(f"/s/{secret}/export?token={token}", png_bytes,
+                           headers={"Origin": "http://evil.example"})
+        self.assertEqual(st, 403)
+        st, _ = self._post(f"/s/{secret}/export?token={token}", png_bytes,
+                           headers={"Sec-Fetch-Site": "cross-site"})
+        self.assertEqual(st, 403)
+        # Oversized upload (> MAX_UPLOAD_BYTES) is rejected (413) cleanly without writing.
+        import socket as _sock
+        with _sock.create_connection(("127.0.0.1", self.door.port), timeout=5) as s:
+            s.sendall((
+                f"POST /s/{secret}/export?token={token} HTTP/1.1\r\n"
+                f"Host: 127.0.0.1:{self.door.port}\r\n"
+                f"Content-Length: {MAX_UPLOAD_BYTES + 1}\r\n"
+                "Connection: close\r\n\r\n"
+            ).encode("ascii"))
+            head = s.recv(512).decode("latin-1")
+        self.assertIn("413", head)
+        st, _ = self._post(f"/s/{secret}/export?token=badtoken", png_bytes)
+        self.assertEqual(st, 404)
+
+        # Invalid PNG magic consumes token cleanly with 400 and does not write file.
+        st, _ = self._post(f"/s/{secret}/export?token={token}", b"notapng")
+        self.assertEqual(st, 400)
+        self.assertFalse(os.path.exists(picked))
+        self.assertFalse(os.path.exists(rogue))
+
+        # Re-start and POST valid PNG -> writes ONLY to `picked`.
+        started2 = c.request("export.start", {"choices": dict(DEFAULTS, format="png", hex_px=32)})["value"]
+        tok2 = started2["token"]
+        st, _ = self._post(f"/s/{secret}/export?token={tok2}", png_bytes)
+        self.assertEqual(st, 200)
+        self.assertTrue(os.path.isfile(picked))
+        self.assertFalse(os.path.exists(rogue))
+        with open(picked, "rb") as f:
+            self.assertEqual(f.read(), png_bytes)
+        # Reusing consumed token fails with 404.
+        st, _ = self._post(f"/s/{secret}/export?token={tok2}", png_bytes)
+        self.assertEqual(st, 404)
+
+        # This Level only turns AIR into HOLE ("H").
+        lid2 = self.on_engine(lambda e: e.doc.add_level("Upper", 0))
+        self.on_engine(lambda e: (e.doc.show_level(lid2), e.doc.set_paint((0, 0), AIR)))
+        c.request("level.show", {"level": lid2})
+        st_this = c.request("export.start", {"choices": dict(DEFAULTS, levels="this", hex_px=32)})["value"]
+        self.assertEqual(st_this["scene"]["looks"]["0,0"]["s"], "H")
+
+
 if __name__ == "__main__":
     unittest.main()

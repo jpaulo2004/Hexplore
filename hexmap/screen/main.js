@@ -51,6 +51,7 @@ import { openPalettes } from "./palettes.js";
 import { openIconPalettes } from "./iconpalettes.js";
 import { openRoutePalettes, newRouteStyle, editRouteStyle, renameRouteStyle,
   deleteRouteStyle } from "./routepalettes.js";
+import { openExportDialog } from "./export.js";
 import { iconsLoading } from "./uiicons.js";
 import { HOVER_OUTLINE } from "./colors.js";
 
@@ -886,6 +887,9 @@ commands.add("file.new", () => newMap());
 commands.add("file.open", () => openMap());
 commands.add("file.save", () => saveMap(false));
 commands.add("file.save_as", () => saveMap(true));
+commands.add("file.export", () => openExportDialog({
+  frame, map, ask: (op, args) => ask(op, args), note: (t) => note(t),
+}));
 commands.add("view.auto_expand", () => {
   const on = !settings.auto_expand;
   frame.setSetting("auto_expand", on);
@@ -1035,9 +1039,10 @@ frame.menubar.add("File", [
   { label: "Open Map...", cid: "file.open", run: run("file.open") },
   { label: "Save", cid: "file.save", run: run("file.save") },
   { label: "Save As...", cid: "file.save_as", run: run("file.save_as") },
-  { sep: true, shown: () => imageHandles.BUILT },
+  { sep: true },
   { label: "Import Image...", cid: "file.import_image", shown: () => imageHandles.BUILT, enabled: inPaint,
     run: run("file.import_image") },
+  { label: "Export Image...", cid: "file.export", run: run("file.export") },
   { sep: true },
   { label: "Quit", run: () => quit() },
 ]);

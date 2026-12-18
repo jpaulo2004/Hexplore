@@ -1799,14 +1799,14 @@ class Step1211FileEditTest(FrameCase):
         names = p.eval("hexplore.frame.menubar.menus.map(m => m.label)")
         self.assertEqual(names, ["File", "Edit", "View", "Mode", "Help"])   # Mode: 14.09, Help: 15.02
         # Import Image... shows once image layers' piece is built (14.01, Stage 14b).
-        imports = [["Import Image...", "", None, True], "-"] if p.eval(
+        imports = [["Import Image...", "", None, True]] if p.eval(
             "hexplore.pieces.images.built") else []
         # So does Find... once Find is built.
         finds = [["Find...", "Ctrl+F", None, True]] if p.eval("hexplore.pieces.find.built") else []
         self.assertEqual(p.eval("hexplore.frame.menubar.read(['File'])"), [
             ["New Map", "", None, True], ["Open Map...", "", None, True],
             ["Save", "Ctrl+S", None, True], ["Save As...", "Ctrl+Shift+S", None, True], "-",
-            *imports, ["Quit", "", None, True]])
+            *imports, ["Export Image...", "Ctrl+E", None, True], "-", ["Quit", "", None, True]])
         self.assertEqual(p.eval("hexplore.frame.menubar.read(['Edit'])"), [
             ["Undo", "Ctrl+Z", None, False], ["Redo", "Ctrl+Y", None, False], "-",
             ["Clear Paint", "", None, True], ["Clear Selection", "Esc", None, True], "-",
@@ -2039,9 +2039,10 @@ ORTHODOX_KEYS = {"tool.select": "1", "tool.paint": "2", "view.labels": "c", "vie
 # What Stage 13 builds, step by step (13.01 on): the toolbar's tools, and the commands
 # that now do something (their keys are tested in test_screen_stage13).
 TOOLS_BUILT = ["Select", "Swatches", "Icons", "Move", "Erase", "Routes", "Portals"]
-# Built in Stage 13 (the tools) and 14.09 (the modes): tested there.
+# Built in Stage 13 (the tools), 14.09 (the modes), and 15.15 (Export): tested there.
 COMMANDS_BUILT_LATER = {"tool.stamp", "tool.move", "tool.path", "tool.erase", "tool.link",
-                        "mode.paint", "mode.annotate", "mode.showcase", "mode.next"}
+                        "mode.paint", "mode.annotate", "mode.showcase", "mode.next",
+                        "file.export"}
 
 SOUTHPAW_KEYS = dict(ORTHODOX_KEYS, **{
     "tool.select": "0", "tool.paint": "9", "view.labels": "comma", "view.gaps": "m",
