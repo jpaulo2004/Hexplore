@@ -44,7 +44,7 @@ from .photos import AIR, VOID
 from .sheets import sheet_key
 from .visibility import THE_DM, sight_for
 from . import (door_details, door_find, door_help, door_icons, door_images, door_layers,
-               door_modes, door_pillow, door_tags, door_tools)
+               door_modes, door_pillow, door_shortcuts, door_tags, door_tools)
 
 LOG_KEEP = 2000            # numbered messages kept per screen for catching up
 CLOSE_WAIT = 0.8           # seconds after a page's goodbye before its window counts as closed
@@ -1696,5 +1696,6 @@ OPS = {
     **door_images.OPS,
     **door_pillow.OPS,   # the offer to install Pillow (14b)
     **door_help.OPS,     # Help menu windows and actions (15.02)
+    **door_shortcuts.OPS,  # Edit > Shortcuts... (15.03)
 }
 

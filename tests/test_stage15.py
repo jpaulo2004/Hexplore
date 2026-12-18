@@ -73,5 +73,59 @@ class Step1502HelpEngineTest(EngineCase, unittest.TestCase):
         self.assertIn(folder, ra["value"]["text"])
 
 
+class Step1503ShortcutsEngineTest(EngineCase, unittest.TestCase):
+    """15.03: Edit > Shortcuts... engine requests and persistence."""
+
+    def test_state_layout_assign_conflict_clear_reset(self):
+        c = self.screen()
+        st = c.request("shortcuts.state")["value"]
+        self.assertEqual(st["layout"], "orthodox")
+        self.assertTrue(st["isDefault"])
+        self.assertEqual(st["groups"][0]["commands"][0]["shortcut"], "1")
+
+        # Layout switch
+        r = c.request("shortcuts.layout", {"layout": "southpaw"})["value"]
+        self.assertEqual(r["state"]["layout"], "southpaw")
+        self.assertEqual(r["state"]["groups"][0]["commands"][0]["shortcut"], "0")
+        self.assertIn("Southpaw layout", r["message"])
+        self.assertEqual(self.on_engine(lambda e: e.settings.get("shortcut_layout")), "southpaw")
+
+        # Check conflict when assigning "9" (used by Swatch Tool in Southpaw) to Select tool
+        chk = c.request("shortcuts.check", {"cid": "tool.select", "spec": "9", "replace": True})["value"]
+        self.assertIsNotNone(chk["conflict"])
+        self.assertTrue(chk["conflict"]["canSwap"])
+        self.assertIn("Swatch Tool", chk["conflict"]["text"])
+
+        # Swap
+        ra = c.request("shortcuts.assign", {"cid": "tool.select", "spec": "9", "replace": True, "swap": True})["value"]
+        self.assertIn("Select tool", ra["message"])
+        cmds = {cmd["id"]: cmd for g in ra["state"]["groups"] for cmd in g["commands"]}
+        self.assertEqual(cmds["tool.select"]["shortcut"], "9")
+        self.assertEqual(cmds["tool.paint"]["shortcut"], "0")
+        self.assertEqual(self.on_engine(lambda e: e.settings.get("shortcuts")),
+                         {"tool.select": ["9"], "tool.paint": ["0"]})
+
+        # Add a second key, Clear, Reset, Reset all
+        radd = c.request("shortcuts.assign", {"cid": "tool.select", "spec": "r", "replace": False})["value"]
+        cmds = {cmd["id"]: cmd for g in radd["state"]["groups"] for cmd in g["commands"]}
+        self.assertEqual((cmds["tool.select"]["shortcut"], cmds["tool.select"]["also"]), ("9", "R"))
+
+        rclr = c.request("shortcuts.clear", {"cid": "tool.select"})["value"]
+        self.assertIn("has no key now", rclr["message"])
+        cmds = {cmd["id"]: cmd for g in rclr["state"]["groups"] for cmd in g["commands"]}
+        self.assertEqual(cmds["tool.select"]["shortcut"], "")
+
+        rrst = c.request("shortcuts.reset", {"cid": "tool.select"})["value"]
+        cmds = {cmd["id"]: cmd for g in rrst["state"]["groups"] for cmd in g["commands"]}
+        self.assertEqual(cmds["tool.select"]["shortcut"], "0")
+        self.assertEqual(cmds["tool.paint"]["shortcut"], "")  # 0 was taken back from Swatch Tool
+
+        rall = c.request("shortcuts.reset_all")["value"]
+        self.assertEqual(rall["message"], "All shortcuts are back to their defaults.")
+        self.assertTrue(rall["state"]["isDefault"])
+        self.assertEqual(c.request("shortcuts.reset_all")["value"]["message"],
+                         "All shortcuts are already the defaults.")
+
+
 if __name__ == "__main__":
     unittest.main()

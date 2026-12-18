@@ -576,6 +576,27 @@ body.hx-dragging-icon, body.hx-dragging-icon * { cursor: cell !important; }
 .hx-help-box { flex: 1 1 auto; min-height: 120px; height: 530px; width: 100%; box-sizing: border-box;
   resize: none; padding: 8px 10px; line-height: 1.35; overflow-y: auto; }
 
+/* Edit > Shortcuts... (15.03). */
+.hx-shortcuts-window .hx-window-content { display: flex; flex-direction: column; gap: 8px; overflow: hidden; }
+.hx-sc-win-top { display: flex; align-items: center; gap: 10px; flex: none; }
+.hx-sc-tree-wrap { display: flex; flex-direction: column; flex: 1 1 auto; min-height: 180px; height: 390px;
+  border: 1px solid var(--hx-borders); background: var(--hx-fields); }
+.hx-sc-tree-head { display: flex; background: var(--hx-buttons); color: var(--hx-muted); font-size: 12px;
+  border-bottom: 1px solid var(--hx-borders); padding: 4px 18px 4px 8px; flex: none; }
+.hx-sc-tree-head span { text-align: center; }
+.hx-sc-tree-body { flex: 1 1 auto; min-height: 0; overflow-y: auto; }
+.hx-sc-row { display: flex; align-items: center; padding: 3px 8px; cursor: default; user-select: none; }
+.hx-sc-row.hx-picked { background: var(--hx-accent); color: var(--hx-on-accent); }
+.hx-sc-group-cell { display: flex; align-items: center; gap: 4px; }
+.hx-sc-group-cell .hx-icon { width: 14px; height: 14px; }
+.hx-sc-cmd .hx-sc-col-cmd { padding-left: 18px; box-sizing: border-box; }
+.hx-sc-col-cmd { flex: 0 0 260px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.hx-sc-col-key { flex: 0 0 130px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.hx-sc-col-also { flex: 1 1 auto; min-width: 100px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.hx-sc-actions { display: flex; gap: 6px; flex: none; }
+.hx-sc-message, .hx-sc-reserved { flex: none; min-height: 16px; font-size: 12px; }
+.hx-sc-reset-all { margin-right: auto; }
+
 /* Pop-outs (14.11): a section out of the left panel shows whole, without its own header
    (the pop-out's names it); Hex details keeps its own scrolling sides. */
 .hx-side-body { position: relative; }

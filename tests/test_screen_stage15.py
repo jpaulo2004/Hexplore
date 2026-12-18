@@ -202,5 +202,147 @@ class Step1502WindowsAndHelpTest(ScreenCase):
         p.wait("!document.querySelector('.hx-dialog')")
 
 
+@unittest.skipIf(CHROME is None, NO_CHROME)
+class Step1503ShortcutsScreenTest(ScreenCase):
+    """15.03: Edit > Shortcuts... in the browser."""
+
+    def prepare(self, engine):
+        self.hs = inventory_map(engine.doc)
+
+    def open_shortcuts(self):
+        p = self.page
+        p.eval("(hexplore.frame.menubar.invoke(['Edit', 'Shortcuts...']), true)")
+        p.wait("!!document.querySelector('.hx-shortcuts-window .hx-sc-cmd')")
+        p.settle()
+
+    def select_cmd(self, cid):
+        p = self.page
+        p.eval(f'document.querySelector(\'.hx-sc-cmd[data-cid="{cid}"]\').click(); true')
+        p.wait(f'document.querySelector(\'.hx-sc-cmd[data-cid="{cid}"]\').classList.contains("hx-picked")')
+
+    def btn(self, label):
+        p = self.page
+        p.eval(f"""(() => {{
+            const b = [...document.querySelectorAll('.hx-shortcuts-window button')]
+                .find(x => x.textContent === {label!r});
+            b.click();
+            return true;
+        }})()""")
+
+    def test_words_as_today(self):
+        p = self.page
+        self.open_shortcuts()
+        self.assertEqual(p.eval("document.querySelector('.hx-shortcuts-window .hx-float-title').textContent"),
+                         "Shortcuts")
+        as_today(p, "shortcuts-window", ".hx-shortcuts-window .hx-float-body")
+
+    def test_layout_set_capture_tab_f5_conflict_add_clear_reset_and_modes(self):
+        p = self.page
+        # Open Controls too so we verify live updates from Shortcuts.
+        p.eval("(hexplore.frame.menubar.invoke(['Help', 'Controls']), true)")
+        p.wait("!!document.querySelector('.hx-controls-window .hx-help-box') && "
+               "document.querySelector('.hx-controls-window .hx-help-box').value.length > 0")
+        self.open_shortcuts()
+
+        # Switch to Southpaw and back.
+        p.click_element(".hx-shortcuts-window [data-layout='southpaw']")
+        p.wait("document.querySelector('.hx-sc-cmd[data-cid=\"tool.select\"] .hx-sc-col-key').textContent === '0'")
+        p.wait("document.querySelector('.hx-controls-window .hx-help-box').value.includes('Southpaw layout')")
+        p.click_element(".hx-shortcuts-window [data-layout='orthodox']")
+        p.wait("document.querySelector('.hx-sc-cmd[data-cid=\"tool.select\"] .hx-sc-col-key').textContent === '1'")
+
+        # Set... with Escape cancels.
+        self.select_cmd("view.fit")
+        self.btn("Set...")
+        p.wait("!!document.querySelector('.hx-key-capture')")
+        p.key("Escape")
+        p.wait("!document.querySelector('.hx-key-capture')")
+        self.assertEqual(p.eval("document.querySelector('.hx-sc-cmd[data-cid=\"view.fit\"] .hx-sc-col-key').textContent"), "F")
+
+        # Set... captures Tab without moving focus or switching mode, and F5 without reloading.
+        p.eval("window.__mark = 42; true")
+        self.btn("Set...")
+        p.wait("!!document.querySelector('.hx-key-capture')")
+        p.key("Tab")
+        p.wait("!document.querySelector('.hx-key-capture') && !!document.querySelector('.hx-shortcut-conflict')")
+        # Cancel conflict with Next mode.
+        p.eval("""(() => { [...document.querySelectorAll('.hx-shortcut-conflict button')]
+            .find(b => b.textContent === 'Cancel').click(); return true; })()""")
+        p.wait("!document.querySelector('.hx-shortcut-conflict')")
+        self.assertEqual(p.eval("hexplore.modes.mode"), "paint")
+
+        self.btn("Set...")
+        p.wait("!!document.querySelector('.hx-key-capture')")
+        p.key("F5")
+        p.wait("!document.querySelector('.hx-key-capture')")
+        p.wait("document.querySelector('.hx-sc-cmd[data-cid=\"view.fit\"] .hx-sc-col-key').textContent === 'F5'")
+        self.assertEqual(p.eval("window.__mark"), 42)   # never reloaded
+        view_menu = {r[0]: r[1] for r in p.eval("hexplore.frame.menubar.read(['View'])") if r != "-"}
+        self.assertEqual(view_menu["Fit Grid to Window"], "F5")
+
+        # Swap conflict: assign "2" (Swatch Tool) to Select tool.
+        self.select_cmd("tool.select")
+        self.btn("Set...")
+        p.wait("!!document.querySelector('.hx-key-capture')")
+        p.key("2")
+        p.wait("!!document.querySelector('.hx-shortcut-conflict')")
+        p.eval("""(() => { [...document.querySelectorAll('.hx-shortcut-conflict button')]
+            .find(b => b.textContent === 'Swap').click(); return true; })()""")
+        p.wait("!document.querySelector('.hx-shortcut-conflict')")
+        p.wait("document.querySelector('.hx-sc-cmd[data-cid=\"tool.select\"] .hx-sc-col-key').textContent === '2'")
+        self.assertEqual(p.eval("document.querySelector('.hx-sc-cmd[data-cid=\"tool.paint\"] .hx-sc-col-key').textContent"), "1")
+
+        # Add... a second key, verify Also column and that it runs after closing Shortcuts.
+        self.btn("Add...")
+        p.wait("!!document.querySelector('.hx-key-capture')")
+        p.key("r")
+        p.wait("!document.querySelector('.hx-key-capture')")
+        p.wait("document.querySelector('.hx-sc-cmd[data-cid=\"tool.select\"] .hx-sc-col-also').textContent === 'R'")
+        # Tooltip reflects updated keys.
+        self.assertEqual(p.eval("hexplore.frame.tips.textOf(document.querySelector('.hx-toolbutton[data-tool=\"select\"]'))"),
+                         "Select (2 or R)")
+
+        # Clear, Reset, Reset all.
+        self.btn("Clear")
+        p.wait("document.querySelector('.hx-sc-cmd[data-cid=\"tool.select\"] .hx-sc-col-key').textContent === ''")
+        self.assertTrue(p.eval("[...document.querySelectorAll('.hx-shortcuts-window button')]"
+                               ".find(b => b.textContent === 'Clear').disabled"))
+        self.btn("Reset")
+        p.wait("document.querySelector('.hx-sc-cmd[data-cid=\"tool.select\"] .hx-sc-col-key').textContent === '1'")
+        self.btn("Reset all to defaults")
+        p.wait("!!document.querySelector('.hx-dialog')")
+        p.eval("""(() => { [...document.querySelectorAll('.hx-dialog-buttons button')]
+            .find(b => b.textContent === 'Yes').click(); return true; })()""")
+        p.wait("!document.querySelector('.hx-dialog')")
+        p.wait("document.querySelector('.hx-sc-cmd[data-cid=\"view.fit\"] .hx-sc-col-key').textContent === 'F'")
+
+        # Close Controls so Esc targets Shortcuts, or test mode closing in Annotate -> Showcase.
+        p.eval("hexplore.windows.close('help-controls'); true")
+        p.key("F2")
+        p.wait("hexplore.modes.mode === 'annotate'")
+        self.assertTrue(p.eval("!!document.querySelector('.hx-shortcuts-window')"))  # stays in Annotate
+        p.key("F3")
+        p.wait("hexplore.modes.mode === 'showcase'")
+        p.wait("!document.querySelector('.hx-shortcuts-window')")  # closes in Showcase
+        p.key("Escape")
+        p.wait("hexplore.modes.mode === 'annotate'")
+        p.key("F1")
+        p.wait("hexplore.modes.mode === 'paint'")
+
+        # Reopen via command (edit.shortcuts) and assign a custom key to verify it works on the map.
+        p.eval("hexplore.commands.run('edit.shortcuts'); true")
+        p.wait("!!document.querySelector('.hx-shortcuts-window')")
+        self.select_cmd("tool.paint")
+        self.btn("Set...")
+        p.wait("!!document.querySelector('.hx-key-capture')")
+        p.key("r")
+        p.wait("!document.querySelector('.hx-key-capture')")
+        p.wait('document.querySelector(\'.hx-sc-cmd[data-cid="tool.paint"] .hx-sc-col-key\').textContent === "R"')
+        p.key("Escape")
+        p.wait("!document.querySelector('.hx-shortcuts-window')")
+        p.key("r")
+        p.wait("hexplore.frame.tool === 'paint'")
+
+
 if __name__ == "__main__":
     unittest.main()

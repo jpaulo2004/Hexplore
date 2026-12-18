@@ -78,7 +78,7 @@ export class Guard {
       this.onKey(e, "box");
       return;
     }
-    if (e.key === "Tab" && inDialog) {   // Tab moves through a dialog's buttons
+    if (e.key === "Tab" && inDialog && !e.target.closest(".hx-key-capture")) {   // Tab moves through a dialog's buttons
       this.note(e, typing);
       return;
     }

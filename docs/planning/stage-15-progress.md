@@ -12,9 +12,10 @@ date in every step's commit.
   - Launcher's icon (`test_stage12.Step1217LauncherTest`): passed on Windows as-is.
   - Setup doc test (`test_stage14.Step1401GeminiSetupTest.test_agents_md_and_the_setup_notes`): commit `c1ed370` updated `AGENTS.md` for Stage 15 and moved Stage 14b's file list pointer to `docs/planning/stage-14-gemini.md`; updated the test to check `AGENTS.md` points there and `stage-14-gemini.md` lists all paths.
 - **15.02 The window piece, and the Help menu**: `Ran 1020 tests in 1102.911s` -> `OK (skipped=1)` (8 new tests in `test_stage15.py` and `test_screen_stage15.py`). Built `ToolWindow` and `WindowManager` in `hexmap/screen/windows.js` over `Floater` (`inApp` fixed over app window), `hexmap/door_help.py`, `controls_text` / `light_keys` in `hexmap/shortcuts.py`, key-table broadcast in `hexmap/door.py`, and `hexmap/screen/help.js` with the `Help` menu. Checked dark and light theme screenshots at 1,280 x 720.
+- **15.03 Edit > Shortcuts...**: `Ran 1023 tests in 807.478s` -> `OK (skipped=1)` (3 new tests in `test_stage15.py` and `test_screen_stage15.py`). Built `hexmap/door_shortcuts.py`, `hexmap/screen/shortcuts.js` (`Shortcuts` window, `captureKey`, `askConflict`), `Tab` capture exception in `hexmap/screen/guard.js`, and `Edit > Shortcuts...` (`edit.shortcuts`) in `hexmap/screen/main.js`. `as_today` passed with zero `differs`; checked dark and light theme screenshots at 1,280 x 720.
 
 ## Next
-- 15.03 Edit > Shortcuts...
+- 15.04 View > Elevation Shading...
 
 ## For the hand-off
 - `tests/chrome.py` runs headless browsers with `--app=data:text/html,` and `BackForwardCache` disabled so Microsoft Edge behaves like the real `--app` window for `Ctrl+Shift+S` and closes its WebSocket on `Page.close()`.
@@ -27,3 +28,4 @@ date in every step's commit.
 - `.venv` has Python 3.13.17 with `pillow`, `pefile`, `ziglang`; `.venv/` and `.test-out/` are listed in `.git/info/exclude`.
 - Microsoft Edge (`C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe`) is picked first by `app_window.find_browser()`. Full suite takes ~13 minutes on this PC.
 - `WindowManager` (`hexplore.windows`) handles `ToolWindow` registration, mode closing (`allowModes`), `Esc` on the topmost window, and `onMap` / `onSettings` / `onTheme` / `onKeys` refreshes.
+- `guard.js` intercepts `Tab` when focus is inside `.hx-key-capture` so `KeyCapture` captures `Tab` without moving dialog focus. `test_screen_stage12.py` (`Step1210FrameTest`) was updated for `Help` and `Shortcuts...` in the menus.

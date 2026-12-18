@@ -41,6 +41,7 @@ import { markerWindow } from "./markerwindow.js";
 import { PillowOffer } from "./pillow.js";
 import { WindowManager } from "./windows.js";
 import * as helpMenu from "./help.js";
+import { openShortcuts } from "./shortcuts.js";
 import { iconsLoading } from "./uiicons.js";
 import { HOVER_OUTLINE } from "./colors.js";
 
@@ -681,6 +682,7 @@ link.on("change", (m) => {
   }
   if (m.keys) {
     keys.load(m.keys);
+    iconsSection.load(iconTool.strip);
     windows.notifyKeys(m.keys);
   }
   if (m.icons) icons.add(m.icons);
@@ -782,6 +784,13 @@ commands.add(FREEZE, () => freeze.start());
 commands.add("edit.undo", () => ask("undo"));
 commands.add("edit.redo", () => ask("redo"));
 commands.add("edit.clear_selection", () => clearSelection());
+commands.add("edit.shortcuts", () => {
+  if (modes.mode === "showcase") {
+    note("Showcase is view-only. Press Esc to leave it.");
+    return;
+  }
+  openShortcuts({ windows, frame, ask: (op, args) => ask(op, args) });
+});
 commands.add("file.new", () => newMap());
 commands.add("file.open", () => openMap());
 commands.add("file.save", () => saveMap(false));
@@ -949,6 +958,8 @@ frame.menubar.add("Edit", [
   { label: "Clear Selection", cid: "edit.clear_selection", run: () => clearSelection(false) },
   { sep: true, shown: () => find.BUILT },
   { label: "Find...", cid: "find.focus", shown: () => find.BUILT, run: run("find.focus") },
+  { sep: true },
+  { label: "Shortcuts...", cid: "edit.shortcuts", run: run("edit.shortcuts") },
 ]);
 frame.menubar.add("View", [
   { label: "Fit Grid to Window", cid: "view.fit", run: run("view.fit") },
