@@ -419,5 +419,100 @@ class Step1508RulesFullEngineTest(EngineCase, unittest.TestCase):
         self.assertEqual(len(self.on_engine(lambda e: e.files.rule_library)), 2)
 
 
+class Step1509EditorEngineTest(EngineCase, unittest.TestCase):
+    """15.09: Icon editor engine session — hex icons, copies/tag scopes, inherited toggle,
+    drag move/scale/rotate, Save to palette, Unlink, and ValueSession for tags."""
+
+    def test_hex_session_layers_scopes_drag_and_tag_value(self):
+        from stage12_helpers import inventory_map
+        hs = self.on_engine(lambda e: inventory_map(e.doc))
+        c = self.screen()
+
+        # hs[40] has p_star (copied on hs[41]); hs[20] has inherited t_city icon.
+        st = c.request("editor.open_hex", {"h": list(hs[40])})["value"]
+        sid = st["sid"]
+        self.assertEqual(st["layers"][0]["label"], "Star")
+        self.assertEqual(st["copyCount"], 2)
+        iid = st["selectedId"]
+
+        # Duplicate + Move + Delete own icon -> 1 undo step each.
+        before = self.on_engine(lambda e: len(e.doc.history.undo_stack))
+        st_dup = c.request("editor.duplicate", {"sid": sid, "id": iid})["value"]
+        self.assertEqual(len(st_dup["layers"]), 2)
+        dup_id = st_dup["selectedId"]
+        c.request("editor.move", {"sid": sid, "id": dup_id, "delta": -1})
+        st_del = c.request("editor.delete", {"sid": sid, "id": dup_id})["value"]
+        self.assertEqual(len(st_del["layers"]), 1)
+        self.assertEqual(self.on_engine(lambda e: len(e.doc.history.undo_stack)), before + 3)
+
+        # Scope "copies" edits both hs[40] and hs[41].
+        c.request("editor.select", {"sid": sid, "id": iid})
+        c.request("editor.scope", {"sid": sid, "scope": "copies"})
+        c.request("editor.set", {"sid": sid, "id": iid, "props": {"rotation": 45.0, "scale": 150},
+                                 "merge": False, "percent": True})
+        rot41 = self.on_engine(lambda e: e.doc.cells[hs[41]].icons[0].rotation)
+        self.assertAlmostEqual(rot41, 45.0)
+
+        # Unlink separates hs[40]'s icon from hs[41].
+        st_un = c.request("editor.unlink", {"sid": sid, "id": iid})["value"]
+        self.assertEqual(st_un["copyCount"], 1)
+
+        # Save to icon palette adds a copy to "My icons" (with position or without).
+        from hexmap.icon_palettes import MY_ICONS
+        c.request("editor.save_palette", {"sid": sid, "id": iid, "name": "Gold Star", "keepPosition": True})
+        pal_mine = self.on_engine(lambda e: next(p for p in e.doc.all_icon_palettes() if p.name == MY_ICONS).icons)
+        self.assertTrue(any(ic.name == "Gold Star" for ic in pal_mine))
+
+        # Drag move/scale/rotate via press -> drag_move -> drag_end creates 1 undo step.
+        before_drag = self.on_engine(lambda e: len(e.doc.history.undo_stack))
+        pr = c.request("editor.press", {"sid": sid, "x": 215.0, "y": 215.0})["value"]
+        self.assertIsNotNone(pr["drag"])
+        self.assertEqual(pr["drag"]["kind"], "move")
+        c.request("editor.drag_move", {"sid": sid, "id": iid, "props": {"x": 0.25, "y": -0.1}})
+        c.request("editor.drag_end", {"sid": sid})
+        self.assertEqual(self.on_engine(lambda e: len(e.doc.history.undo_stack)), before_drag + 1)
+        self.assertAlmostEqual(self.on_engine(lambda e: e.doc.cells[hs[40]].icons[0].x), 0.25)
+
+        # Pattern icon works with workedChoice (own/darker/lighter/fill).
+        pat_icon_id = self.on_engine(lambda e: e.doc.icon_palette("ipal_terrain_patterns").icons[0].id)
+        st_pat = c.request("editor.add", {"sid": sid, "paletteId": "ipal_terrain_patterns", "iconId": pat_icon_id})["value"]
+        pat_id = st_pat["selectedId"]
+        c.request("editor.set", {"sid": sid, "id": pat_id, "props": {"side": "lighter", "fill": None}, "merge": False})
+        st_pat2 = c.request("editor.state", {"sid": sid})["value"]
+        self.assertEqual(st_pat2["selected"]["workedChoice"], "lighter")
+        c.request("editor.close", {"sid": sid, "ok": True})
+
+        # Inherited icon on hs[20] (t_city): Delete hides it, Delete again brings it back.
+        from hexmap.icon_palettes import default_tag_icon
+        self.on_engine(lambda e: e.doc.update_tag("t_city", icon=default_tag_icon(), advanced=True))
+        st20 = c.request("editor.open_hex", {"h": list(hs[20])})["value"]
+        sid20 = st20["sid"]
+        inh_id = next(l["id"] for l in st20["layers"] if l["kind"] == "tag")
+        st20_off = c.request("editor.delete", {"sid": sid20, "id": inh_id})["value"]
+        self.assertTrue(next(l for l in st20_off["layers"] if l["id"] == inh_id)["hidden"])
+        st20_back = c.request("editor.delete", {"sid": sid20, "id": inh_id})["value"]
+        self.assertFalse(next(l for l in st20_back["layers"] if l["id"] == inh_id)["hidden"])
+        c.request("editor.close", {"sid": sid20, "ok": True})
+
+        # Showcase mode refuses hex icon edits.
+        c.request("mode.set", {"mode": "showcase"})
+        st_show = c.request("editor.open_hex", {"h": list(hs[40])})["value"]
+        self.assertFalse(c.request("editor.set", {"sid": st_show["sid"], "id": st_show["selectedId"],
+                                                  "props": {"scale": 120}})["ok"])
+        c.request("editor.close", {"sid": st_show["sid"], "ok": True})
+        c.request("mode.set", {"mode": "paint"})
+
+        # ValueSession edits a tag icon draft without touching map hexes until returned on close.
+        before_val = self.on_engine(lambda e: len(e.doc.history.undo_stack))
+        vst = c.request("editor.open_value", {"icon": None, "base": "#4f7fb8", "title": "Icon for tag: Hero"})["value"]
+        vsid = vst["sid"]
+        viid = vst["selectedId"]
+        c.request("editor.set", {"sid": vsid, "id": viid, "props": {"shape": "diamond", "fill": "#ffcc00"}, "merge": False})
+        res = c.request("editor.close", {"sid": vsid, "ok": True})["value"]["result"]
+        self.assertEqual(res["shape"], "diamond")
+        self.assertEqual(res["fill"], "#ffcc00")
+        self.assertEqual(self.on_engine(lambda e: len(e.doc.history.undo_stack)), before_val)
+
+
 if __name__ == "__main__":
     unittest.main()

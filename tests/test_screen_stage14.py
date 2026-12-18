@@ -839,9 +839,6 @@ LATER_1408["settlement"] = "the Fields section's heading (14.08); the Tags row g
 DETAILS_1408 = {
     FIELDS_HELP: "what a field is, on the Fields header, its name and the note (today's empty note's was read too)",
     "The hex's portals: pick one, then Go, Marker... or Remove": "the lists' tooltips (Tk's Listbox's weren't read)",
-    "The hex's icons, top first (the first is drawn on top)": "the same",
-    "Edit icons...": "the icon editor comes in Stage 15",
-    "Open the hex's icons in the icon editor": "the same",
 }
 NOTES_SIDE = {t: "the notes' side, checked on its own" for t in (
     "NOTES", "Line one Line two", "type here", "(mixed)")}
@@ -1022,7 +1019,7 @@ class Step1408DetailsTest(ScreenCase):
         differs = dict(DETAILS_1408, **NOTES_SIDE, **NAME_TIP)
         differs.update({
             "The hex's icons, top first (the first is drawn on top); double-click to edit them":
-                "the icon editor comes in Stage 15"})
+                "the icon list's tooltip (old screen read it here; new_words skips data-words='list' hxTip)"})
         # Its two sides read side by side, so their words interleave by height: the same
         # words as today's window, in another order.
         skip = {" ".join(k.split()) for k in differs}
@@ -1197,7 +1194,7 @@ class Step1409ModesTest(ScreenCase):
             "Annotate's floating Hex details doesn't pop out: pop-outs are Paint's (7.28)"
         differs["Close"] = "the close button's tooltip: today's said Close too, after Stash"
         differs["The hex's icons, top first (the first is drawn on top); double-click to edit them"] = \
-            "the icon editor (and the double-click that opens it) comes in Stage 15"
+            "the icon list's tooltip (old screen read it here; new_words skips data-words='list' hxTip)"
         differs["1200"] = differs["population: type here"] = \
             "a field's box and its tooltip: Tk read them after the + Field button, the page in their place"
         as_today(p, "annotate-hex-details", ".hx-annotate-details", differs=differs)

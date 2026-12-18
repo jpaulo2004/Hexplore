@@ -13,6 +13,7 @@ import time
 
 from . import deps, door_pillow
 from .door_tools import ToolError as RequestError
+from .icons import Icon
 from .looks import icon_def
 from .model import (EDIT_LIBRARY, FIELD_TYPE_LABELS, FIELD_TYPES, PATH_SEP, SCOPE_LIBRARY,
                     SCOPE_MAP, FieldDef, TagError, format_number, new_id, parse_number)
@@ -297,6 +298,7 @@ def op_window(engine, screen, args):
         "photo": tag.photo.to_dict() if tag and tag.photo else None,
         "photoModes": [list(m) for m in MODES],
         "hasIcon": bool(tag and tag.icon is not None),
+        "icon": tag.icon.to_dict() if tag and tag.icon is not None else None,
         "cost": format_number(move["cost"]) if move.get("cost") is not None else "",
         "passable": 0 if imp is None else (1 if imp else 2),
         "passChoices": list(PASS_CHOICES),
@@ -311,11 +313,16 @@ def op_window(engine, screen, args):
 
 
 def _own_icon(doc, args):
-    """The icon the window keeps: the tag's own, unless its None took it off."""
-    tid = args.get("tag")
-    if tid not in doc.tags or not args.get("hasIcon"):
+    """The icon the window keeps: the drafted one, the tag's own, or None."""
+    if not args.get("hasIcon"):
         return None
-    return doc.tags[tid].icon
+    raw = args.get("icon")
+    if isinstance(raw, dict):
+        return Icon.from_dict(raw)
+    tid = args.get("tag")
+    if tid in doc.tags:
+        return doc.tags[tid].icon
+    return None
 
 
 def op_notes(engine, screen, args):
@@ -434,8 +441,8 @@ def op_create(engine, screen, args):
     doc.begin("New tag", kind=EDIT_LIBRARY)
     try:
         tid, told = _run(doc.create_tag, v["name"], v["parent"], v["scope"], v["color"],
-                         v["fields"], None, v["photo"], v["movement"], v["advanced"],
-                         v["elevation"], v["obstructed"])
+                         v["fields"], _own_icon(doc, args), v["photo"], v["movement"],
+                         v["advanced"], v["elevation"], v["obstructed"])
         if tid and args.get("tick") and hexes:
             doc.assign_tag(hexes, tid)
     finally:

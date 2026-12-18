@@ -1,0 +1,855 @@
+// The icon editor (15.09; reused in 15.10, 15.12, 15.14).
+// Knows nothing of hexes, tags, swatches, or palettes: talks only to an engine session (`sid`).
+import { askText, messageBox } from "./dialogs.js";
+import { Description } from "./panels.js";
+import { uiIcon } from "./uiicons.js";
+import { ToolWindow, el } from "./windows.js";
+
+function cssVar(name, fallback) {
+  return getComputedStyle(document.documentElement).getPropertyValue(name).trim() || fallback;
+}
+
+function unitHex(clip, pointy = true) {
+  const p = new Path2D();
+  for (let i = 0; i < 6; i++) {
+    const a = ((60 * i - (pointy ? 30 : 0)) * Math.PI) / 180;
+    const x = clip * Math.cos(a);
+    const y = clip * Math.sin(a);
+    if (i) p.lineTo(x, y);
+    else p.moveTo(x, y);
+  }
+  p.closePath();
+  return p;
+}
+
+function hexPath(g, cx, cy, r, pointy) {
+  g.beginPath();
+  for (let i = 0; i < 6; i++) {
+    const a = ((60 * i - (pointy ? 30 : 0)) * Math.PI) / 180;
+    const x = cx + r * Math.cos(a);
+    const y = cy + r * Math.sin(a);
+    if (i) g.lineTo(x, y);
+    else g.moveTo(x, y);
+  }
+  g.closePath();
+}
+
+function makeSelect(options, tipText, frame, cls, onChange) {
+  const s = el("select", "hx-select" + (cls ? ` ${cls}` : ""));
+  for (const [v, l] of options) {
+    const o = document.createElement("option");
+    o.value = v;
+    o.textContent = l;
+    s.appendChild(o);
+  }
+  if (tipText) frame.tips.add(s, tipText);
+  s.addEventListener("change", () => onChange(s.value));
+  return s;
+}
+
+function makeSmallButton(label, tipText, frame, cls, onClick) {
+  const b = el("button", "hx-button hx-small" + (cls ? ` ${cls}` : ""), label);
+  b.type = "button";
+  if (tipText) frame.tips.add(b, tipText);
+  b.addEventListener("click", onClick);
+  return b;
+}
+
+function chooseTagsDialog(choices, chosen) {
+  const picked = new Set(chosen || []);
+  return messageBox("Choose tags", "Edits reach linked copies on hexes with any of:", [
+    { label: "Cancel", value: null, cancel: true },
+    { label: "OK", value: true, main: true },
+  ], {
+    plain: true,
+    body: () => {
+      const box = el("div", "hx-ed-tag-choices");
+      for (const [tid, path] of choices) {
+        const row = el("div", "hx-ed-tag-opt" + (picked.has(tid) ? " hx-selected" : ""), path);
+        row.dataset.tid = tid;
+        row.addEventListener("click", () => {
+          if (picked.has(tid)) picked.delete(tid);
+          else picked.add(tid);
+          row.classList.toggle("hx-selected", picked.has(tid));
+        });
+        box.appendChild(row);
+      }
+      return { el: box, value: () => choices.map(([tid]) => tid).filter((t) => picked.has(t)) };
+    },
+  });
+}
+
+function createEditorCore(ctx, initialData, opts = {}) {
+  const frame = ctx.frame;
+  let state = initialData;
+  const sid = initialData.sid;
+  let seq = 0;
+  let closed = false;
+  let loading = false;
+  let drag = null;
+  let dragInFlight = false;
+  let dragQueued = null;
+  let photoImg = null;
+  let photoAsset = null;
+
+  const root = el("div", "hx-ed-cols");
+  const left = el("div", "hx-ed-left");
+  const right = el("div", "hx-ed-right");
+  root.append(left, right);
+
+  // Canvas & background controls (left)
+  const canvas = el("canvas", "hx-ed-canvas");
+  const cSize = state.canvasSize || 430;
+  canvas.style.width = `${cSize}px`;
+  canvas.style.height = `${cSize}px`;
+
+  const plainBox = frame.checkbox("Plain background", () => {
+    const next = !state.plain;
+    state.plain = next;
+    frame.setSetting("editor_plain", next);
+    drawCanvas();
+  });
+  plainBox.el.classList.add("hx-ed-plain");
+  frame.tips.add(plainBox.el, "\u201cPlain background\u201d: tick to turn it on, untick to turn it off");
+
+  const helpDesc = new Description(frame, "icon_editor.help");
+  helpDesc.set([
+    "Drag an icon to move it, a corner to scale it, the knob to turn it.",
+    "Hold Shift while turning to snap to 15\u00b0.",
+  ]);
+  const extraLeft = el("div", "hx-ed-extra-left");
+  left.append(canvas, plainBox.el, helpDesc.el, extraLeft);
+
+  // Layers (right top)
+  const layersWrap = el("div", "hx-ed-layers-wrap");
+  const layersHead = el("div", "hx-ed-sub", "Layers (top first)");
+  const layersList = el("div", "hx-ed-layers");
+  layersList.dataset.words = "list";
+  layersList.tabIndex = 0;
+  frame.tips.add(layersList, "Layers (top first): click one to pick it");
+
+  const lbtnRow = el("div", "hx-ed-lbtns");
+  const addBtn = el("button", "hx-button hx-small hx-ed-add", "Add");
+  addBtn.type = "button";
+  addBtn.appendChild(uiIcon("chevron-down-10", { muted: true }));
+  frame.tips.add(addBtn, "Add: opens a menu");
+  const dupBtn = makeSmallButton("Duplicate", "Make a copy of the one picked", frame, "", () => runOp("editor.duplicate"));
+  const delBtn = makeSmallButton("Delete", null, frame, "", () => runOp("editor.delete"));
+  frame.tips.add(delBtn, () => {
+    if (!state) return "Delete the selected icon";
+    const lyr = state.layers.find((l) => l.id === state.selectedId);
+    if (lyr && (lyr.kind === "color" || lyr.kind === "tag")) {
+      return lyr.hidden ? "Show this icon on this hex again"
+        : "Take this icon off this hex only: its tag, swatch and color stay";
+    }
+    return "Delete the selected icon";
+  });
+  const upBtn = makeSmallButton("Up", "Move it up the list", frame, "", () => runOp("editor.move", { delta: 1 }));
+  const downBtn = makeSmallButton("Down", "Move it down the list", frame, "", () => runOp("editor.move", { delta: -1 }));
+  lbtnRow.append(addBtn, dupBtn, delBtn, upBtn, downBtn);
+  layersWrap.append(layersHead, layersList, lbtnRow);
+
+  // Properties grid
+  const propsGrid = el("div", "hx-ed-props");
+  const allRows = [];
+  const addPropRow = (lblText, content, { cls = "", group = "all" } = {}) => {
+    const lbl = el("div", "hx-ed-prop-lbl" + (cls ? ` ${cls}` : ""), lblText);
+    const val = el("div", "hx-ed-prop-val" + (cls ? ` ${cls}` : ""));
+    if (Array.isArray(content)) val.append(...content);
+    else val.appendChild(content);
+    propsGrid.append(lbl, val);
+    const rec = { lbl, val, group };
+    allRows.push(rec);
+    return rec;
+  };
+
+  const shapeSel = makeSelect(state.shapes, "Shape: pick one from the list", frame, "hx-ed-shape", (val) => {
+    if (!loading) setProp({ shape: val }, false);
+  });
+  addPropRow("Shape", shapeSel, { group: "iconOnly" });
+
+  const textIn = el("input", "hx-entry hx-ed-text");
+  textIn.type = "text";
+  textIn.spellcheck = false;
+  frame.tips.add(textIn, "Text: type here");
+  textIn.addEventListener("input", () => {
+    if (!loading) setProp({ text: textIn.value }, true, "text");
+  });
+  const textRow = addPropRow("Text", textIn, { group: "textOnly" });
+
+  const modeSel = makeSelect(state.photoModes, "Photo: pick one from the list", frame, "hx-ed-mode", (val) => {
+    if (!loading) setProp({ mode: val }, false);
+  });
+  const modeRow = addPropRow("Photo", modeSel, { group: "photoOnly" });
+
+  const spinInputs = {};
+  const makeSpin = (labelText, prop, { min, max, step, fmt, group = "all" }) => {
+    const inp = el("input", "hx-entry hx-ed-spin");
+    inp.type = "number";
+    inp.min = String(min);
+    inp.max = String(max);
+    inp.step = String(step);
+    frame.tips.add(inp, `${labelText}: type a number, or click the arrows`);
+    const sendVal = (merge) => {
+      if (loading) return;
+      const n = parseFloat(inp.value);
+      if (Number.isNaN(n)) return;
+      setProp({ [prop]: n }, merge, prop);
+    };
+    inp.addEventListener("input", () => sendVal(true));
+    inp.addEventListener("change", () => sendVal(false));
+    spinInputs[prop] = { inp, fmt };
+    return addPropRow(labelText, inp, { group });
+  };
+
+  makeSpin("Move X", "x", { min: -2, max: 2, step: 0.05, fmt: (v) => v.toFixed(2) });
+  makeSpin("Move Y", "y", { min: -2, max: 2, step: 0.05, fmt: (v) => v.toFixed(2) });
+  makeSpin("Scale %", "scale", { min: 5, max: 600, step: 5, fmt: (v) => String(Math.round(v)) });
+  makeSpin("Rotate \u00b0", "rotation", { min: -360, max: 360, step: 15, fmt: (v) => v.toFixed(1) });
+
+  const flipH = frame.checkbox("Left-right", () => !loading && setProp({ flip_h: !curVal("flip_h") }, false));
+  const flipV = frame.checkbox("Up-down", () => !loading && setProp({ flip_v: !curVal("flip_v") }, false));
+  frame.tips.add(flipH.el, "\u201cLeft-right\u201d: tick to turn it on, untick to turn it off");
+  frame.tips.add(flipV.el, "\u201cUp-down\u201d: tick to turn it on, untick to turn it off");
+  addPropRow("Reflect", [flipH.el, flipV.el]);
+
+  // Pattern Color row
+  const patSel = makeSelect(state.workedChoices,
+    "The pattern's color: worked out from the hex's paint, darker or lighter, or a color of your own",
+    frame, "hx-ed-pat-sel", (val) => {
+      if (loading) return;
+      if (val === "own") {
+        patPicker.value = curVal("patternColor") || "#ffffff";
+        patPicker.click();
+        loadProps();
+      } else {
+        setProp({ fill: null, side: val }, false);
+      }
+    });
+  const patChip = el("button", "hx-ed-swatch");
+  patChip.type = "button";
+  frame.tips.add(patChip, "The color it has here; click to choose one of your own");
+  const patPicker = el("input", "hx-marker-picker");
+  patPicker.type = "color";
+  patChip.addEventListener("click", () => {
+    patPicker.value = curVal("patternColor") || "#ffffff";
+    patPicker.click();
+  });
+  patPicker.addEventListener("input", () => setProp({ fill: patPicker.value }, true, "fill"));
+  patPicker.addEventListener("change", () => setProp({ fill: patPicker.value }, false, "fill"));
+  addPropRow("Color", [patSel, patChip, patPicker], { group: "patternOnly" });
+
+  // Plain Fill & Outline rows
+  const swatches = {};
+  for (const [prop, lblText] of [["fill", "Fill"], ["outline", "Outline"]]) {
+    const chip = el("button", "hx-ed-swatch");
+    chip.type = "button";
+    const picker = el("input", "hx-marker-picker");
+    picker.type = "color";
+    const choose = makeSmallButton("Choose...", "Pick a color", frame, "", () => {
+      picker.value = curVal(prop) || "#ffffff";
+      picker.click();
+    });
+    const none = makeSmallButton("None", "No color", frame, "", () => setProp({ [prop]: null }, false));
+    chip.addEventListener("click", () => choose.click());
+    picker.addEventListener("input", () => setProp({ [prop]: picker.value }, true, prop));
+    picker.addEventListener("change", () => setProp({ [prop]: picker.value }, false, prop));
+    addPropRow(lblText, [chip, choose, none, picker], { group: "plainOnly" });
+    swatches[prop] = { chip, picker };
+  }
+
+  makeSpin("Outline width", "outline_width", { min: 0, max: 5, step: 0.5, fmt: (v) => v.toFixed(1),
+    group: "plainOnly" });
+
+  const opRange = el("input", "hx-ed-range");
+  opRange.type = "range";
+  opRange.min = "0";
+  opRange.max = "100";
+  frame.tips.add(opRange, () => `${opLabel.textContent || "100%"}: drag to change it`);
+  const opLabel = el("span", "hx-muted hx-ed-op-lbl", "100%");
+  opRange.addEventListener("input", () => {
+    if (loading) return;
+    opLabel.textContent = `${opRange.value}%`;
+    setProp({ opacity: Number(opRange.value) }, true, "opacity");
+  });
+  opRange.addEventListener("change", () => {
+    if (!loading) setProp({ opacity: Number(opRange.value) }, false, "opacity");
+  });
+  addPropRow("Opacity", [opRange, opLabel], { group: "iconOnly" });
+
+  const shadowBox = frame.checkbox("Drop shadow", () => !loading && setProp({ shadow: !curVal("shadow") }, false));
+  const clipBox = frame.checkbox("Clip to hex", () => !loading && setProp({ clip: !curVal("clip") }, false));
+  frame.tips.add(shadowBox.el, "\u201cDrop shadow\u201d: tick to turn it on, untick to turn it off");
+  frame.tips.add(clipBox.el, "\u201cClip to hex\u201d: tick to turn it on, untick to turn it off");
+  const fxRow = el("div", "hx-ed-fx-row");
+  fxRow.append(shadowBox.el, clipBox.el);
+  propsGrid.appendChild(fxRow);
+  allRows.push({ lbl: fxRow, val: null, group: "plainOnly" });
+
+  // Scopes ("Apply edits to")
+  const scopesWrap = el("div", "hx-ed-scopes");
+  scopesWrap.appendChild(el("div", "hx-ed-sub", "Apply edits to"));
+  const scopeRadios = {};
+  for (const [val, labelText] of [
+    ["hex", "This hex only"],
+    ["copies", "All copies (0 on this map)"],
+    ["tags", "All hexes with these tags:"],
+  ]) {
+    const r = frame.radio(labelText, () => setScope(val));
+    r.label = r.el.querySelector(":scope > span:last-child");
+    r.el.dataset.scope = val;
+    frame.tips.add(r.el, () => `Choose \u201c${r.label.textContent}\u201d`);
+    scopesWrap.appendChild(r.el);
+    scopeRadios[val] = r;
+  }
+  const tagsRow = el("div", "hx-ed-scope-tags");
+  const chooseTagsBtn = makeSmallButton("Choose tags...", "Pick the tags", frame, "", async () => {
+    const got = await chooseTagsDialog(state.mapTags || [], state.scopeTags || []);
+    if (got !== null && !closed) {
+      await runOp("editor.scope", { tagIds: got, autoTagsScope: got.length > 0 });
+    }
+  });
+  const tagsLabel = el("span", "hx-muted hx-ed-tags-lbl", "(none chosen)");
+  tagsRow.append(chooseTagsBtn, tagsLabel);
+  scopesWrap.appendChild(tagsRow);
+
+  const noteEl = el("div", "hx-ed-note hx-hidden");
+
+  const palBtnsWrap = el("div", "hx-ed-pbtns");
+  const palRowTop = el("div", "hx-ed-pbtn-row");
+  const savePalBtn = makeSmallButton("Save to icon palette...",
+    "Save to icon palette (opens a window)", frame, "", () => saveToPalette(false));
+  const unlinkBtn = makeSmallButton("Unlink from copies",
+    "Make this icon its own, apart from its copies", frame, "", () => runOp("editor.unlink"));
+  palRowTop.append(savePalBtn, unlinkBtn);
+  const savePalPosBtn = makeSmallButton("Save to icon palette (including position)...",
+    "Save to icon palette (including position) (opens a window)", frame, "", () => saveToPalette(true));
+  palBtnsWrap.append(palRowTop, savePalPosBtn);
+
+  right.append(layersWrap, propsGrid, scopesWrap, noteEl, palBtnsWrap);
+
+  const curVal = (k) => (state && state.selected ? state.selected[k] : undefined);
+
+  const runOp = async (op, args = {}) => {
+    if (closed) return null;
+    const r = await ctx.ask(op, Object.assign({ sid }, args));
+    if (r && r.ok && r.value && !closed) applyState(r.value);
+    return r;
+  };
+
+  const setProp = (props, merge, propKey = null) => {
+    runOp("editor.set", { id: state.selectedId, props, merge, propKey, percent: true });
+  };
+
+  const setScope = (scope) => {
+    runOp("editor.scope", { scope });
+  };
+
+  const saveToPalette = async (keepPosition) => {
+    const lyr = state.layers.find((l) => l.id === state.selectedId);
+    if (!lyr || lyr.kind !== "own") return;
+    const where = state.savePaletteWhere || "My icons";
+    const title = keepPosition ? "Save icon with its position" : "Save icon to palette";
+    const defName = (lyr.icon && (lyr.icon.name || lyr.label)) || "Icon";
+    const name = await askText(title, `Icon name (it goes in \u201c${where}\u201d):`, defName);
+    if (name !== null && !closed) {
+      await runOp("editor.save_palette", { id: lyr.id, name, keepPosition });
+    }
+  };
+
+  addBtn.addEventListener("click", (e) => {
+    e.stopPropagation();
+    const r = addBtn.getBoundingClientRect();
+    const items = (state.addPalettes || []).map((pal) => ({
+      label: pal.name,
+      items: pal.icons.map((ic) => ({
+        label: ic.label,
+        run: () => runOp("editor.add", { paletteId: pal.id, iconId: ic.id }),
+      })),
+    }));
+    frame.menubar.popup(items, r.left, r.bottom + 2, addBtn);
+  });
+
+  // Canvas drawing via IconLayer + Image photo
+  const drawCanvas = () => {
+    if (!state) return;
+    const dpr = window.devicePixelRatio || 1;
+    const s = state.canvasSize || 430;
+    const cx = s / 2;
+    const cy = s / 2;
+    const r = state.radius || 165;
+    const px = Math.round(s * dpr);
+    if (canvas.width !== px || canvas.height !== px) {
+      canvas.width = px;
+      canvas.height = px;
+    }
+    const g = canvas.getContext("2d");
+    g.setTransform(dpr, 0, 0, dpr, 0, 0);
+    g.fillStyle = cssVar("--hx-fields", "#252a33");
+    g.fillRect(0, 0, s, s);
+
+    const iconLayer = ctx.iconLayer;
+    const tmpLayer = iconLayer ? Object.create(iconLayer) : null;
+    let seqId = 0;
+    let savedWt = null;
+    let savedHexShape = null;
+    if (tmpLayer && iconLayer.map) {
+      tmpLayer.paths = new Map();
+      savedWt = iconLayer.map.wt;
+      savedHexShape = iconLayer.map.hexShape;
+      iconLayer.map.wt = { dpr, rect: [0, 0, 0, 0] };
+      iconLayer.map.hexShape = (clip) => unitHex(clip, state.pointy);
+    }
+
+    try {
+      // Neighbor fills
+      if (!state.plain) {
+        for (const n of state.neighbors || []) {
+          hexPath(g, cx + n.dx, cy + n.dy, r * 0.985, state.pointy);
+          g.fillStyle = n.fill;
+          g.fill();
+        }
+      }
+
+      // Main hex base + optional photo
+      hexPath(g, cx, cy, r, state.pointy);
+      g.fillStyle = state.base || "#262b35";
+      g.fill();
+
+      if (state.photo) {
+        if (photoAsset !== state.photo.asset) {
+          photoAsset = state.photo.asset;
+          photoImg = new Image();
+          photoImg.onload = () => drawCanvas();
+          photoImg.src = `pic/${encodeURIComponent(photoAsset)}`;
+        }
+        if (photoImg && photoImg.complete && photoImg.naturalWidth > 0) {
+          g.save();
+          hexPath(g, cx, cy, r, state.pointy);
+          g.clip();
+          const ph = state.photo;
+          const iw = photoImg.naturalWidth;
+          const ih = photoImg.naturalHeight;
+          const sc = ph.mode === "fit"
+            ? Math.min((2 * r) / iw, (2 * r) / ih) * ph.scale
+            : Math.max((2 * r) / iw, (2 * r) / ih) * ph.scale;
+          g.translate(cx + ph.x * r, cy + ph.y * r);
+          g.rotate((ph.rotation * Math.PI) / 180);
+          g.scale((ph.flip_h ? -1 : 1) * sc, (ph.flip_v ? -1 : 1) * sc);
+          g.drawImage(photoImg, -iw / 2, -ih / 2);
+          g.restore();
+        }
+      } else {
+        photoAsset = null;
+        photoImg = null;
+      }
+
+      const drawDef = (d, x, y, clip, alpha) => {
+        if (!tmpLayer || !d) return;
+        tmpLayer.drawIcon(g, d, `__ed_${++seqId}`, x, y, r, d.f || null, clip, alpha);
+      };
+
+      // Neighbor icons
+      if (!state.plain) {
+        for (const n of state.neighbors || []) {
+          for (const d of n.icons || []) {
+            drawDef(d, cx + n.dx, cy + n.dy, 1, 0.4);
+          }
+        }
+      }
+
+      const ownBottomFirst = [...state.layers].filter((l) => l.kind === "own").reverse();
+      const inhBottomFirst = [...state.layers].filter((l) => (l.kind === "color" || l.kind === "tag") && !l.hidden).reverse();
+
+      // Faint unclipped preview for clipped / pattern icons
+      for (const l of ownBottomFirst) {
+        if (l.unclippedR) drawDef(l.def, cx, cy, l.unclippedR, 0.25);
+        else if (l.rawDef) drawDef(l.rawDef, cx, cy, 1, 0.25);
+      }
+
+      // Inherited underneath
+      for (const l of inhBottomFirst) drawDef(l.def, cx, cy, 1, 1);
+
+      // Own icons
+      for (const l of ownBottomFirst) {
+        if (l.icon && l.icon.clip && l.def.k !== "p") {
+          g.save();
+          g.setTransform(r * dpr, 0, 0, r * dpr, cx * dpr, cy * dpr);
+          g.clip(unitHex(1, state.pointy));
+          g.setTransform(dpr, 0, 0, dpr, 0, 0);
+          drawDef(l.def, cx, cy, 1, 1);
+          g.restore();
+        } else {
+          drawDef(l.def, cx, cy, 1, 1);
+        }
+      }
+    } finally {
+      if (tmpLayer && iconLayer.map) {
+        iconLayer.map.wt = savedWt;
+        iconLayer.map.hexShape = savedHexShape;
+        g.setTransform(dpr, 0, 0, dpr, 0, 0);
+      }
+    }
+
+    // Main hex outline
+    hexPath(g, cx, cy, r, state.pointy);
+    g.lineWidth = 2;
+    g.strokeStyle = cssVar("--hx-borders", "#2e3440");
+    g.stroke();
+
+    // Underneath note
+    if (state.underneath) {
+      g.font = "11px 'Segoe UI', system-ui, sans-serif";
+      g.fillStyle = cssVar("--hx-muted", "#8b93a3");
+      g.textBaseline = "bottom";
+      g.textAlign = "left";
+      g.fillText(state.underneath, 8, s - 8);
+    }
+
+    // Handles on selected layer
+    if (state.handles) {
+      const { box, knob } = state.handles;
+      const accent = cssVar("--hx-accent", "#b59cff");
+      const onAccent = cssVar("--hx-on-accent", "#1c1a23");
+      g.strokeStyle = accent;
+      g.lineWidth = 1.5;
+      g.beginPath();
+      box.forEach(([bx, by], i) => (i ? g.lineTo(bx, by) : g.moveTo(bx, by)));
+      g.closePath();
+      g.stroke();
+
+      const tx = (box[0][0] + box[1][0]) / 2;
+      const ty = (box[0][1] + box[1][1]) / 2;
+      g.beginPath();
+      g.moveTo(tx, ty);
+      g.lineTo(knob[0], knob[1]);
+      g.stroke();
+
+      const hs = 4.5;
+      for (const [bx, by] of box) {
+        g.fillStyle = accent;
+        g.fillRect(bx - hs, by - hs, hs * 2, hs * 2);
+        g.strokeStyle = onAccent;
+        g.lineWidth = 1;
+        g.strokeRect(bx - hs, by - hs, hs * 2, hs * 2);
+      }
+
+      g.beginPath();
+      g.arc(knob[0], knob[1], 5, 0, Math.PI * 2);
+      g.fillStyle = onAccent;
+      g.fill();
+      g.lineWidth = 2;
+      g.strokeStyle = accent;
+      g.stroke();
+    }
+  };
+
+  const setSwatchLook = (chip, color) => {
+    chip.replaceChildren();
+    if (color) {
+      chip.style.background = color;
+    } else {
+      chip.style.background = "transparent";
+      chip.appendChild(uiIcon("no-color-chip"));
+    }
+  };
+
+  const loadProps = () => {
+    loading = true;
+    try {
+      const sel = state.selected;
+      const disabled = !sel;
+      propsGrid.classList.toggle("hx-disabled", disabled);
+      for (const elChild of propsGrid.querySelectorAll("input, select, button")) {
+        elChild.disabled = disabled;
+      }
+
+      const isPhoto = !!sel && sel.kind === "photo";
+      const isPattern = !!sel && sel.kind === "own" && sel.shape === "pattern";
+      const isText = !!sel && sel.kind === "own" && sel.shape === "text";
+
+      for (const rec of allRows) {
+        let show = true;
+        if (isPhoto) {
+          show = rec.group === "all" || rec.group === "photoOnly";
+        } else if (sel) {
+          if (rec.group === "photoOnly") show = false;
+          else if (rec.group === "textOnly") show = isText;
+          else if (rec.group === "patternOnly") show = isPattern;
+          else if (rec.group === "plainOnly") show = !isPattern;
+        } else {
+          show = rec.group === "all" || rec.group === "iconOnly" || rec.group === "plainOnly";
+        }
+        rec.lbl.classList.toggle("hx-hidden", !show);
+        if (rec.val) rec.val.classList.toggle("hx-hidden", !show);
+      }
+
+      if (!sel) return;
+
+      if (isPhoto) {
+        modeSel.value = sel.mode;
+      } else {
+        if (isPattern) {
+          shapeSel.innerHTML = "";
+          const o = document.createElement("option");
+          o.value = "pattern";
+          o.textContent = sel.shapeLabel;
+          shapeSel.appendChild(o);
+          shapeSel.value = "pattern";
+          shapeSel.disabled = true;
+          patSel.value = sel.workedChoice || "own";
+          setSwatchLook(patChip, sel.patternColor);
+        } else {
+          shapeSel.innerHTML = "";
+          for (const [k, l] of state.shapes) {
+            const o = document.createElement("option");
+            o.value = k;
+            o.textContent = l;
+            shapeSel.appendChild(o);
+          }
+          shapeSel.value = sel.shape;
+          shapeSel.disabled = false;
+          textIn.value = sel.text || "";
+          setSwatchLook(swatches.fill.chip, sel.fill);
+          setSwatchLook(swatches.outline.chip, sel.outline);
+        }
+        opRange.value = String(sel.opacity ?? 100);
+        opLabel.textContent = `${opRange.value}%`;
+        shadowBox.set(!!sel.shadow);
+        clipBox.set(!!sel.clip);
+      }
+
+      for (const [prop, rec] of Object.entries(spinInputs)) {
+        if (sel[prop] === undefined) continue;
+        if (document.activeElement !== rec.inp) {
+          rec.inp.value = rec.fmt(sel[prop]);
+        }
+      }
+      flipH.set(!!sel.flip_h);
+      flipV.set(!!sel.flip_v);
+    } finally {
+      loading = false;
+    }
+  };
+
+  const applyState = (next) => {
+    state = next;
+    plainBox.set(!!state.plain);
+
+    layersWrap.classList.toggle("hx-hidden", !state.editableLayers);
+    scopesWrap.classList.toggle("hx-hidden", !(state.editableLayers && state.scopes));
+    palBtnsWrap.classList.toggle("hx-hidden", !state.editableLayers);
+    unlinkBtn.classList.toggle("hx-hidden", !state.scopes);
+    savePalPosBtn.classList.toggle("hx-hidden", !state.scopes);
+
+    if (state.editableLayers) {
+      const frag = document.createDocumentFragment();
+      for (const lyr of state.layers) {
+        const row = el("div", "hx-ed-layer"
+          + (lyr.kind !== "own" ? " hx-muted" : "")
+          + (lyr.id === state.selectedId ? " hx-selected" : ""),
+          lyr.label);
+        row.dataset.id = lyr.id;
+        row.addEventListener("click", () => runOp("editor.select", { id: lyr.id }));
+        frag.appendChild(row);
+      }
+      layersList.replaceChildren(frag);
+      const picked = state.layers.find((l) => l.id === state.selectedId);
+      const ownPicked = picked && picked.kind === "own";
+      const inhPicked = picked && (picked.kind === "color" || picked.kind === "tag");
+      delBtn.textContent = inhPicked && picked.hidden ? "Bring back" : "Delete";
+      delBtn.disabled = !ownPicked && !inhPicked;
+      dupBtn.disabled = !ownPicked;
+      upBtn.disabled = !ownPicked;
+      downBtn.disabled = !ownPicked;
+      savePalBtn.disabled = !ownPicked;
+      unlinkBtn.disabled = !ownPicked;
+      savePalPosBtn.disabled = !ownPicked;
+    }
+
+    if (state.scopes) {
+      scopeRadios.copies.label.textContent = `All copies (${state.copyCount} on this map)`;
+      for (const [k, r] of Object.entries(scopeRadios)) {
+        r.set(state.scope === k);
+      }
+      tagsLabel.textContent = state.chosenTagNames || "(none chosen)";
+    }
+
+    noteEl.textContent = state.photoNote || "";
+    noteEl.classList.toggle("hx-hidden", !state.photoNote);
+
+    if (opts.onTitle) opts.onTitle(state.title);
+    loadProps();
+    drawCanvas();
+    if (opts.onLayout) opts.onLayout();
+  };
+
+  // Coalesced canvas pointer dragging
+  const sendDragMove = (props) => {
+    dragQueued = props;
+    if (!dragInFlight) flushDrag();
+  };
+
+  const flushDrag = async () => {
+    if (dragInFlight || !dragQueued || !drag) return;
+    dragInFlight = true;
+    while (dragQueued && drag) {
+      const nextProps = dragQueued;
+      dragQueued = null;
+      const r = await ctx.ask("editor.drag_move", { sid, id: drag.id, props: nextProps });
+      if (r && r.ok && r.value && !closed) applyState(r.value);
+    }
+    dragInFlight = false;
+  };
+
+  let pendingDrag = null;
+  const dragPropsFor = (d, x, y, shiftKey) => {
+    const r = d.r || 165;
+    if (d.kind === "move") {
+      return { x: d.ix + (x - d.x0) / r, y: d.iy + (y - d.y0) / r };
+    }
+    if (d.kind === "scale") {
+      const f = Math.hypot(x - d.ox, y - d.oy) / d.d0;
+      return { scale: Math.max(0.05, Math.min(6.0, d.scale0 * f)) };
+    }
+    let angle = (Math.atan2(y - d.oy, x - d.ox) * 180) / Math.PI + 90;
+    if (d.flip_v) angle += 180;
+    if (shiftKey) angle = Math.round(angle / 15) * 15;
+    return { rotation: ((angle % 360) + 360) % 360 };
+  };
+
+  canvas.addEventListener("pointerdown", async (e) => {
+    if (e.button !== 0 || closed) return;
+    const rect = canvas.getBoundingClientRect();
+    const x = e.clientX - rect.left;
+    const y = e.clientY - rect.top;
+    const mySeq = ++seq;
+    const pd = { seq: mySeq, moved: null, released: false };
+    pendingDrag = pd;
+    try { canvas.setPointerCapture(e.pointerId); } catch (_e) {}
+    const r = await ctx.ask("editor.press", { sid, x, y });
+    if (closed || !r || !r.ok || !r.value || mySeq !== seq) {
+      if (pendingDrag === pd) pendingDrag = null;
+      return;
+    }
+    applyState(r.value);
+    if (r.value.drag) {
+      drag = r.value.drag;
+      if (pd.moved) {
+        sendDragMove(dragPropsFor(drag, pd.moved.x, pd.moved.y, pd.moved.shiftKey));
+      }
+      if (pd.released) {
+        pendingDrag = null;
+        await endDrag();
+      }
+    } else if (pendingDrag === pd) {
+      pendingDrag = null;
+    }
+  });
+
+  canvas.addEventListener("pointermove", (e) => {
+    if (closed) return;
+    const rect = canvas.getBoundingClientRect();
+    const x = e.clientX - rect.left;
+    const y = e.clientY - rect.top;
+    if (drag) {
+      sendDragMove(dragPropsFor(drag, x, y, e.shiftKey));
+    } else if (pendingDrag && !pendingDrag.released) {
+      pendingDrag.moved = { x, y, shiftKey: e.shiftKey };
+    }
+  });
+
+  const endDrag = async () => {
+    if (closed) return;
+    if (pendingDrag && !drag) {
+      pendingDrag.released = true;
+      return;
+    }
+    pendingDrag = null;
+    if (!drag) return;
+    await flushDrag();
+    drag = null;
+    dragQueued = null;
+    await runOp("editor.drag_end");
+  };
+
+  canvas.addEventListener("pointerup", endDrag);
+  canvas.addEventListener("pointercancel", endDrag);
+
+  applyState(state);
+
+  return {
+    el: root,
+    extraLeft,
+    refresh: () => runOp("editor.state"),
+    redraw: () => drawCanvas(),
+    finish: async (ok) => {
+      closed = true;
+      await flushDrag();
+      const r = await ctx.ask("editor.close", { sid, ok: !!ok });
+      return r && r.ok && r.value ? r.value.result : null;
+    },
+    getState: () => state,
+  };
+}
+
+export async function openIconEditor(ctx, openOp, openArgs = {}) {
+  const existing = ctx.windows.get("icon-editor");
+  if (existing) existing.close();
+
+  const r = await ctx.ask(openOp, openArgs);
+  if (!r || !r.ok || !r.value) return null;
+  const initData = r.value;
+
+  return ctx.windows.open("icon-editor", () => {
+    let core = null;
+    const win = new ToolWindow(ctx.windows, {
+      key: "icon-editor",
+      title: initData.title,
+      width: 780,
+      minWidth: 680,
+      allowModes: initData.allowModes || ["paint", "annotate"],
+      cls: "hx-icon-editor-window",
+      onMap: (_m, kind) => {
+        if (core && (kind === "snapshot" || kind === "change")) core.refresh();
+      },
+      onTheme: () => core && core.redraw(),
+      onClose: () => core && core.finish(false),
+    });
+
+    core = createEditorCore(ctx, initData, {
+      onTitle: (t) => win.setTitle(t),
+      onLayout: () => win.layout(),
+    });
+    win.content.appendChild(core.el);
+    win.addButton("Close", () => win.close(), { tip: "Close this window" });
+    return win;
+  });
+}
+
+export async function openModalIconEditor(ctx, openOp, openArgs = {}) {
+  const r = await ctx.ask(openOp, openArgs);
+  if (!r || !r.ok || !r.value) return null;
+  const initData = r.value;
+  let core = null;
+  let result = null;
+  const buttons = initData.finishable
+    ? [
+      { label: "OK", value: true, main: true },
+      { label: "Cancel", value: null, cancel: true },
+    ]
+    : [{ label: "Done", value: true, main: true, cancel: true }];
+  const ok = await messageBox(initData.title, "", buttons, {
+    cls: "hx-icon-editor-dialog",
+    body: () => {
+      core = createEditorCore(ctx, initData);
+      return { el: core.el, value: () => result };
+    },
+    before: async () => {
+      if (core) result = await core.finish(true);
+      return true;
+    },
+  });
+  if (!ok && core) await core.finish(false);
+  return ok ? result : null;
+}

@@ -1,0 +1,914 @@
+"""The icon editor on the engine's side (15.09; reused by 15.10, 15.12, 15.14).
+
+The screen (`hexmap/screen/iconeditor.js`) knows nothing about hexes, tags, swatches,
+or palettes: it edits an open editor session (`sid`), whose subclass implements what the
+icons are, what can change, and how edits land.
+"""
+
+import math
+import uuid
+
+from .colors import CELL, blend
+from .door_tools import ToolError as RequestError
+from .hexmath import DIRECTIONS, hex_to_pixel
+from .icon_palettes import MY_ICONS, default_tag_icon
+from .icons import (
+    ICON_BASE,
+    MAX_SCALE,
+    MIN_SCALE,
+    PATTERN,
+    SHAPES,
+    SHAPE_LABELS,
+    Icon,
+    hit_test,
+    new_icon_id,
+    screen_box,
+)
+from .looks import icon_def
+from .marks import pattern_color
+from .model import EDIT_ICON_PALETTES, EDIT_ICONS, EDIT_LIBRARY, EDIT_PAINT
+from .modes import allows, blocked_message
+from .patterns import DARKER, LIGHTER, name_of
+from .photos import MODES, PhotoFill, fill_color
+from .themes import empty_hex
+
+CANVAS_SIZE = 430
+EDITOR_RADIUS = 165.0
+PHOTO_ID = "__photo__"
+COLOR_PREFIX = "color:"
+TAG_PREFIX = "tag:"
+PHOTO_PROPS = ("x", "y", "scale", "rotation", "flip_h", "flip_v", "mode")
+WORKED = ((DARKER, "Worked out (darker)"), (LIGHTER, "Worked out (lighter)"))
+OWN_COLOR = "Your own color"
+
+
+def _sessions(engine):
+    d = getattr(engine, "_editor_sessions", None)
+    if d is None or getattr(engine, "_editor_doc_id", None) != id(engine.doc):
+        d = {}
+        engine._editor_sessions = d
+        engine._editor_doc_id = id(engine.doc)
+    return d
+
+
+def _knob_pos(icon, cx, cy, r):
+    box = screen_box(icon, cx, cy, r)
+    tx = (box[0][0] + box[1][0]) / 2.0
+    ty = (box[0][1] + box[1][1]) / 2.0
+    ox = cx + icon.x * r
+    oy = cy + icon.y * r
+    d = math.hypot(tx - ox, ty - oy) or 1.0
+    ext = 26.0
+    return [tx + (tx - ox) / d * ext, ty + (ty - oy) / d * ext]
+
+
+def _def_with_pattern_color(icon, base, pointy):
+    d = icon_def(icon, pointy)
+    if icon.shape == PATTERN:
+        d["f"] = pattern_color(icon, base)
+    return d
+
+
+def _clip_preview_def(icon, base, pointy):
+    """Faint unclipped geometry for clipped/pattern icons in the editor."""
+    if icon.shape == PATTERN:
+        return None
+    whole = icon.copy()
+    whole.clip = False
+    whole.shadow = False
+    whole.outline = None
+    return icon_def(whole, pointy)
+
+
+class BaseEditorSession:
+    """Interface implemented by every icon-editor target (Hex, Value, Swatch, Palette)."""
+
+    editable_layers = True
+    scopes = True
+    finishable = False
+    allow_modes = ("paint", "annotate")
+
+    def __init__(self, engine):
+        self.engine = engine
+        self.doc = engine.doc
+        self.selected = None
+        self.scope = "hex"
+        self.scope_tags = []
+        self._drag_kind = None
+        self._drag_iid = None
+
+    def title(self):
+        return "Icons"
+
+    def icons(self):
+        return []
+
+    def inherited(self):
+        return []
+
+    def set_hidden(self, iid, hidden):
+        pass
+
+    def base(self):
+        return empty_hex(self.engine.theme())
+
+    def neighbors(self):
+        return []
+
+    def photo(self):
+        return (None, None)
+
+    def hex_world(self):
+        return (0.0, 0.0)
+
+    def pointy(self):
+        return self.doc.pointy
+
+    def kind(self, iid):
+        return EDIT_ICONS
+
+    def can_edit(self, mode, iid):
+        return allows(mode, self.kind(iid))
+
+    def refusal(self, mode, iid):
+        return blocked_message(mode, self.kind(iid))
+
+    def copies(self, iid):
+        return 1
+
+    def begin(self, label, iid):
+        pass
+
+    def commit(self):
+        pass
+
+    def update(self, iid, props, scope="hex", tag_ids=(), merge_key=None):
+        pass
+
+    def add(self, palette_icon):
+        return None
+
+    def remove(self, iid):
+        pass
+
+    def duplicate(self, iid):
+        return None
+
+    def move(self, iid, delta):
+        pass
+
+    def save_to_palette(self, iid, name, keep_position=False):
+        pass
+
+    def unlink(self, iid):
+        pass
+
+    def photo_note(self, selected_iid, mode):
+        return ""
+
+    def finish(self, ok):
+        return None
+
+    def _inherited_id(self, icon, src):
+        return (COLOR_PREFIX if src == "color" else TAG_PREFIX) + icon.id
+
+    def _find_inherited(self, iid):
+        for icon, src, _t, off in self.inherited():
+            if self._inherited_id(icon, src) == iid:
+                return icon, off
+        return None
+
+    def icon_by_id(self, iid):
+        if iid == PHOTO_ID:
+            fill = self.photo()[0]
+            if fill is None:
+                return None
+            return Icon(
+                id=PHOTO_ID,
+                shape="square",
+                x=fill.x,
+                y=fill.y,
+                scale=fill.scale / ICON_BASE,
+                rotation=fill.rotation,
+                flip_h=fill.flip_h,
+                flip_v=fill.flip_v,
+                fill=None,
+                outline=None,
+            )
+        return next((i for i in self.icons() if i.id == iid), None)
+
+    def layer_ids(self):
+        ids = [i.id for i in reversed(self.icons())]
+        ids += [self._inherited_id(i, src) for i, src, _t, _off in reversed(self.inherited())]
+        if self.photo()[0] is not None:
+            ids.append(PHOTO_ID)
+        return ids
+
+    def _add_palettes(self, pointy):
+        out = []
+        for pal in self.doc.all_icon_palettes():
+            items = []
+            for ic in pal.icons:
+                c = ic.copy()
+                c.x = c.y = 0.0
+                c.scale = 0.72 if c.shape == PATTERN else 1.0
+                items.append({
+                    "id": ic.id,
+                    "label": ic.name or ic.label(),
+                    "def": icon_def(c, pointy),
+                    "fill": pattern_color(c, CELL) if c.shape == PATTERN else c.fill,
+                })
+            out.append({"id": pal.id, "name": pal.name, "icons": items})
+        return out
+
+    def state(self, mode):
+        doc = self.doc
+        pointy = self.pointy()
+        base = self.base()
+        ids = self.layer_ids()
+        if self.selected not in ids:
+            self.selected = ids[0] if ids else None
+        if not self.can_edit(mode, None) and self.editable_layers:
+            pass
+
+        cx = cy = CANVAS_SIZE / 2.0
+        r = EDITOR_RADIUS
+
+        own_by_id = {i.id: i for i in self.icons()}
+        inherited_list = self.inherited()
+        inh_map = {self._inherited_id(i, src): (i, src, tag, off)
+                   for i, src, tag, off in inherited_list}
+        fill_photo, photo_src = self.photo()
+
+        layers = []
+        for iid in ids:
+            if iid == PHOTO_ID:
+                layers.append({
+                    "id": PHOTO_ID,
+                    "kind": "photo",
+                    "label": "Photo (base fill)",
+                    "hidden": False,
+                })
+            elif iid in inh_map:
+                ic, src, tag, off = inh_map[iid]
+                from_text = "color" if src == "color" else f"tag {doc.tags[tag].name}"
+                lbl = f"{ic.label()} (from {from_text}{', taken off' if off else ''})"
+                layers.append({
+                    "id": iid,
+                    "kind": "color" if src == "color" else "tag",
+                    "label": lbl,
+                    "hidden": off,
+                    "def": _def_with_pattern_color(ic, base, pointy),
+                })
+            elif iid in own_by_id:
+                ic = own_by_id[iid]
+                layers.append({
+                    "id": ic.id,
+                    "kind": "own",
+                    "label": ic.label(),
+                    "hidden": False,
+                    "icon": ic.to_dict(),
+                    "shapeLabel": (f"Pattern: {name_of(ic.pattern)}" if ic.shape == PATTERN
+                                   else SHAPE_LABELS[ic.shape]),
+                    "patternColor": pattern_color(ic, base) if ic.shape == PATTERN else None,
+                    "workedChoice": ((DARKER if ic.side == DARKER else LIGHTER)
+                                     if ic.shape == PATTERN and not ic.fill else "own"),
+                    "def": _def_with_pattern_color(ic, base, pointy),
+                    "rawDef": _clip_preview_def(ic, base, pointy) if ic.clip else None,
+                    "unclippedR": (math.hypot(ic.x, ic.y) + ic.scale * 1.05
+                                   if ic.shape == PATTERN else None),
+                })
+
+        # Underneath label for shown inherited tag icons (icon_editor.py:911-923).
+        tag_names = [f"'{doc.tags[tag].name}'" for _i, _src, tag, off in inherited_list
+                     if not off and tag is not None and tag in doc.tags]
+        underneath = ""
+        if tag_names:
+            pl = "s" if len(tag_names) > 1 else ""
+            underneath = f"Underneath: icon{pl} from tag{pl} {' and '.join(tag_names)}"
+
+        sel_icon = self.icon_by_id(self.selected) if self.selected else None
+        is_photo = self.selected == PHOTO_ID and fill_photo is not None
+        is_own = self.selected is not None and self.selected in own_by_id
+        handles = None
+        if sel_icon is not None:
+            box = screen_box(sel_icon, cx, cy, r)
+            handles = {
+                "box": [[round(x, 2), round(y, 2)] for x, y in box],
+                "knob": [round(v, 2) for v in _knob_pos(sel_icon, cx, cy, r)],
+                "ox": round(cx + sel_icon.x * r, 2),
+                "oy": round(cy + sel_icon.y * r, 2),
+            }
+
+        neighbors_out = []
+        for (dq, dr), nfill, nicons in self.neighbors():
+            nx, ny = hex_to_pixel(dq, dr, r, pointy)
+            neighbors_out.append({
+                "dx": nx,
+                "dy": ny,
+                "fill": blend(nfill, "#252a33", 0.6),
+                "rawFill": nfill,
+                "icons": [_def_with_pattern_color(ic, nfill, pointy) for ic in nicons],
+            })
+
+        photo_out = None
+        if fill_photo is not None:
+            hx, hy = self.hex_world()
+            photo_out = {
+                "asset": fill_photo.asset,
+                "mode": fill_photo.mode,
+                "x": fill_photo.x,
+                "y": fill_photo.y,
+                "scale": fill_photo.scale,
+                "rotation": fill_photo.rotation,
+                "flip_h": fill_photo.flip_h,
+                "flip_v": fill_photo.flip_v,
+                "avg": fill_photo.avg,
+                "hx": hx,
+                "hy": hy,
+            }
+
+        pal = doc.icon_palette(doc.active_icon_palette)
+        save_where = MY_ICONS if pal is None or pal.builtin else pal.name
+
+        scope_tags = [t for t in self.scope_tags if t in doc.tags]
+        self.scope_tags = scope_tags
+        chosen_names = ", ".join(doc.tags[t].name for t in scope_tags) or "(none chosen)"
+        copy_count = self.copies(self.selected) if (is_own or is_photo) else 0
+
+        selected_data = None
+        if is_photo:
+            selected_data = {
+                "id": PHOTO_ID,
+                "kind": "photo",
+                "mode": fill_photo.mode,
+                "x": round(fill_photo.x, 4),
+                "y": round(fill_photo.y, 4),
+                "scale": round((fill_photo.scale / ICON_BASE) * 100.0, 2),
+                "rotation": round(fill_photo.rotation, 2),
+                "flip_h": fill_photo.flip_h,
+                "flip_v": fill_photo.flip_v,
+            }
+        elif is_own:
+            ic = own_by_id[self.selected]
+            selected_data = {
+                "id": ic.id,
+                "kind": "own",
+                "shape": ic.shape,
+                "shapeLabel": (f"Pattern: {name_of(ic.pattern)}" if ic.shape == PATTERN
+                               else SHAPE_LABELS[ic.shape]),
+                "text": ic.text,
+                "x": round(ic.x, 4),
+                "y": round(ic.y, 4),
+                "scale": round(ic.scale * 100.0, 2),
+                "rotation": round(ic.rotation, 2),
+                "flip_h": ic.flip_h,
+                "flip_v": ic.flip_v,
+                "fill": ic.fill,
+                "outline": ic.outline,
+                "outline_width": round(ic.outline_width, 2),
+                "opacity": round(ic.opacity * 100.0),
+                "shadow": ic.shadow,
+                "clip": ic.clip,
+                "patternColor": pattern_color(ic, base) if ic.shape == PATTERN else None,
+                "workedChoice": ((DARKER if ic.side == DARKER else LIGHTER)
+                                 if ic.shape == PATTERN and not ic.fill else "own"),
+            }
+
+        return {
+            "title": self.title(),
+            "editableLayers": self.editable_layers,
+            "scopes": self.scopes,
+            "finishable": self.finishable,
+            "allowModes": list(self.allow_modes),
+            "pointy": pointy,
+            "base": base,
+            "plain": bool(self.engine.settings.get("editor_plain")),
+            "canvasSize": CANVAS_SIZE,
+            "radius": EDITOR_RADIUS,
+            "layers": layers,
+            "selectedId": self.selected,
+            "selected": selected_data,
+            "handles": handles,
+            "neighbors": neighbors_out,
+            "photo": photo_out,
+            "underneath": underneath,
+            "photoNote": self.photo_note(self.selected, mode),
+            "scope": self.scope,
+            "copyCount": copy_count,
+            "scopeTags": scope_tags,
+            "chosenTagNames": chosen_names,
+            "mapTags": [[t, doc.path(t)] for t in doc.walk() if doc.is_in_map(t)],
+            "shapes": [[k, lbl] for k, lbl in SHAPES],
+            "photoModes": [[k, lbl] for k, lbl in MODES],
+            "workedChoices": [[k, lbl] for k, lbl in WORKED] + [["own", OWN_COLOR]],
+            "addPalettes": self._add_palettes(pointy) if self.editable_layers else [],
+            "savePaletteWhere": save_where,
+            "inheritedHidden": (self._find_inherited(self.selected)[1]
+                                if self._find_inherited(self.selected) else False),
+        }
+
+
+class HexSession(BaseEditorSession):
+    """Edit the icons of one hex `h` live on the Document."""
+
+    def __init__(self, engine, h):
+        super().__init__(engine)
+        self.h = h
+        icons = self.icons()
+        if icons:
+            self.selected = icons[-1].id
+
+    def title(self):
+        return f"Icons: {self.doc.hex_title(self.h)[0]} ({self.h[0]}, {self.h[1]})"
+
+    def icons(self):
+        cell = self.doc.cells.get(self.h)
+        return list(cell.icons) if cell is not None else []
+
+    def inherited(self):
+        return [(i, src, tag, self.doc.icon_hidden(self.h, i))
+                for i, src, tag in self.doc.inherited_icons(self.h)]
+
+    def set_hidden(self, iid, hidden):
+        self.doc.hide_inherited_icon(self.h, iid, hidden)
+
+    def base(self):
+        return fill_color(self.doc.effective_fill(self.h)) or empty_hex(self.engine.theme())
+
+    def neighbors(self):
+        doc = self.doc
+        empty = empty_hex(self.engine.theme())
+        out = []
+        for dq, dr in DIRECTIONS:
+            n = (self.h[0] + dq, self.h[1] + dr)
+            if n in doc.view_set:
+                out.append(((dq, dr), fill_color(doc.effective_fill(n)) or empty,
+                            [i for i, _src in doc.shown_icons(n)]))
+        return out
+
+    def photo(self):
+        fill, src = self.doc.fill_info(self.h)
+        return (fill, src) if isinstance(fill, PhotoFill) and src != "inherited" else (None, None)
+
+    def photo_targets(self, scope, tag_ids=()):
+        fill, src = self.photo()
+        if fill is None or src != "paint":
+            return []
+        if scope == "hex":
+            return [self.h]
+        want = set(tag_ids)
+        out = []
+        for h, cell in self.doc.cells.items():
+            p = cell.paint
+            if isinstance(p, PhotoFill) and p.asset == fill.asset and p.mode == fill.mode:
+                if scope == "tags" and h != self.h and not (self.doc.effective_tags(cell) & want):
+                    continue
+                out.append(h)
+        return out
+
+    def hex_world(self):
+        return hex_to_pixel(self.h[0], self.h[1], 1.0, self.doc.pointy)
+
+    def kind(self, iid):
+        if iid == PHOTO_ID:
+            return EDIT_PAINT if self.photo()[1] == "paint" else EDIT_LIBRARY
+        return EDIT_ICONS
+
+    def copies(self, iid):
+        if iid == PHOTO_ID:
+            return len(self.photo_targets("copies"))
+        return len(self.doc.icon_targets(self.h, iid, "copies"))
+
+    def begin(self, label, iid):
+        self.doc.begin(label, kind=self.kind(iid))
+
+    def commit(self):
+        self.doc.commit()
+
+    def update(self, iid, props, scope="hex", tag_ids=(), merge_key=None):
+        if iid == PHOTO_ID:
+            changes = {k: v for k, v in props.items() if k in PHOTO_PROPS}
+            fill, src = self.photo()
+            if fill is None:
+                return
+            if src == "paint":
+                self.doc.update_photo_paint(self.photo_targets(scope, tag_ids), changes,
+                                            merge_key)
+            else:
+                self.doc.update_tag(src, photo=fill.with_changes(**changes),
+                                    label="Adjust tag photo")
+            return
+        targets = self.doc.icon_targets(self.h, iid, scope, tag_ids)
+        self.doc.update_icons(targets, props, merge_key=merge_key)
+
+    def add(self, palette_icon):
+        return self.doc.place_icon([self.h], palette_icon, label="Add icon")[0][1]
+
+    def remove(self, iid):
+        self.doc.remove_icons([(self.h, iid)])
+
+    def duplicate(self, iid):
+        icon = self.doc.find_icon(self.h, iid)[1]
+        return self.doc.place_icon([self.h], icon, at=(icon.x + 0.12, icon.y + 0.12),
+                                   label="Duplicate icon")[0][1]
+
+    def move(self, iid, delta):
+        self.doc.move_icon(self.h, iid, delta)
+
+    def save_to_palette(self, iid, name, keep_position=False):
+        icon = self.doc.find_icon(self.h, iid)[1]
+        _pid, new = self.doc.save_icon_to_palette(icon, name, keep_position,
+                                                  self.doc.active_icon_palette)
+        self.doc.update_icons([(self.h, iid)], {"link": new}, label="Link icon to palette icon")
+
+    def unlink(self, iid):
+        self.doc.update_icons([(self.h, iid)], {"link": new_icon_id()}, label="Unlink icon")
+
+    def photo_note(self, selected_iid, mode):
+        fill, src = self.photo()
+        from_tag = selected_iid == PHOTO_ID and src not in (None, "paint")
+        if from_tag:
+            where = ("Changes here change it on every hex with that tag."
+                     if self.doc.allows(EDIT_LIBRARY) else "Adjust it in Paint mode (F1).")
+            return f"This photo comes from the tag '{self.doc.tags[src].name}'. {where}"
+        if selected_iid and selected_iid.startswith(COLOR_PREFIX):
+            return ("This icon comes with the hex's color. Edit it in Edit > Palettes..., in "
+                    "the swatch.")
+        if selected_iid == PHOTO_ID and fill is not None and fill.mode == "tile":
+            return ("Tiled photos only line up across hexes that share the same settings; "
+                    "'All copies' keeps them together.")
+        return ""
+
+
+class ValueSession(BaseEditorSession):
+    """Single in-memory icon edited for a tag dialog (OK returns the Icon dict)."""
+
+    editable_layers = False
+    scopes = False
+    finishable = True
+    allow_modes = ("paint",)
+
+    def __init__(self, engine, icon_dict, base, title):
+        super().__init__(engine)
+        self.icon = (Icon.from_dict(icon_dict) if isinstance(icon_dict, dict)
+                     else default_tag_icon())
+        if self.icon is None:
+            self.icon = default_tag_icon()
+        self._base = base or empty_hex(engine.theme())
+        self._title = title or "Icon"
+        self.selected = self.icon.id
+
+    def title(self):
+        return self._title
+
+    def icons(self):
+        return [self.icon]
+
+    def base(self):
+        return self._base
+
+    def kind(self, iid):
+        return EDIT_LIBRARY
+
+    def update(self, iid, props, scope="hex", tag_ids=(), merge_key=None):
+        d = self.icon.to_dict()
+        d.update(props)
+        updated = Icon.from_dict(d)
+        if updated is not None:
+            self.icon = updated
+            self.selected = self.icon.id
+
+    def finish(self, ok):
+        return self.icon.to_dict() if ok else None
+
+
+def _require_session(engine, args):
+    sid = args.get("sid")
+    sess = _sessions(engine).get(sid)
+    if sess is None:
+        raise RequestError("That editor session has closed.")
+    return sid, sess
+
+
+def _clean_props(props):
+    out = {}
+    for k, v in (props or {}).items():
+        if k == "text":
+            out[k] = str(v or "")[:12]
+        elif k == "scale":
+            val = float(v)
+            # Screen sends percent for UI, fraction for drag_move; detect cleanly if > 10.
+            out[k] = val
+        elif k in ("x", "y", "rotation", "outline_width", "opacity"):
+            out[k] = float(v)
+        elif k in ("flip_h", "flip_v", "shadow", "clip"):
+            out[k] = bool(v)
+        elif k in ("shape", "fill", "outline", "side", "mode"):
+            out[k] = v
+    return out
+
+
+def op_open_hex(engine, screen, args):
+    h_raw = args.get("h")
+    try:
+        h = (int(h_raw[0]), int(h_raw[1]))
+    except (TypeError, ValueError, IndexError) as exc:
+        raise RequestError("A hex is needed.") from exc
+    if h not in engine.doc.view_set:
+        raise RequestError("That hex is not in this view.")
+    # Only one live hex editor session needed; replace stale hex session if desired.
+    sid = "ed_" + uuid.uuid4().hex[:10]
+    sess = HexSession(engine, h)
+    _sessions(engine)[sid] = sess
+    data = sess.state(screen.mode)
+    data["sid"] = sid
+    return data
+
+
+def op_open_value(engine, screen, args):
+    sid = "ed_" + uuid.uuid4().hex[:10]
+    sess = ValueSession(
+        engine,
+        args.get("icon"),
+        args.get("base"),
+        args.get("title") or "Icon",
+    )
+    _sessions(engine)[sid] = sess
+    data = sess.state(screen.mode)
+    data["sid"] = sid
+    return data
+
+
+def op_state(engine, screen, args):
+    _sid, sess = _require_session(engine, args)
+    data = sess.state(screen.mode)
+    data["sid"] = _sid
+    return data
+
+
+def op_select(engine, screen, args):
+    sid, sess = _require_session(engine, args)
+    iid = args.get("id")
+    if iid in sess.layer_ids() or iid is None:
+        sess.selected = iid
+    data = sess.state(screen.mode)
+    data["sid"] = sid
+    return data
+
+
+def op_scope(engine, screen, args):
+    sid, sess = _require_session(engine, args)
+    if args.get("scope") in ("hex", "copies", "tags"):
+        sess.scope = args["scope"]
+    if "tagIds" in args and isinstance(args["tagIds"], list):
+        sess.scope_tags = [str(t) for t in args["tagIds"] if str(t) in engine.doc.tags]
+        if sess.scope_tags and args.get("autoTagsScope"):
+            sess.scope = "tags"
+    data = sess.state(screen.mode)
+    data["sid"] = sid
+    return data
+
+
+def op_set(engine, screen, args):
+    sid, sess = _require_session(engine, args)
+    iid = args.get("id") or sess.selected
+    if iid is None:
+        return {**sess.state(screen.mode), "sid": sid}
+    if not sess.can_edit(screen.mode, iid):
+        raise RequestError(sess.refusal(screen.mode, iid))
+    props = _clean_props(args.get("props"))
+    if iid == PHOTO_ID and "scale" in props:
+        props["scale"] = float(props["scale"]) / 100.0 * ICON_BASE
+    elif "scale" in props and args.get("percent", True):
+        props["scale"] = float(props["scale"]) / 100.0
+    if "opacity" in props and args.get("percent", True):
+        props["opacity"] = float(props["opacity"]) / 100.0
+    if props.get("shape") == "text":
+        ic = sess.icon_by_id(iid)
+        if ic is not None and not ic.text and "text" not in props:
+            props["text"] = "A"
+    if "shape" in props and props["shape"] in SHAPE_LABELS:
+        ic = sess.icon_by_id(iid)
+        if ic is not None and ic.name and ic.name == SHAPE_LABELS.get(ic.shape):
+            props["name"] = SHAPE_LABELS[props["shape"]]
+    merge = bool(args.get("merge", True))
+    key_name = args.get("propKey") or tuple(sorted(props))
+    merge_key = ("icon", iid, key_name, sess.scope) if merge else None
+    sess.update(iid, props, sess.scope, sess.scope_tags, merge_key=merge_key)
+    data = sess.state(screen.mode)
+    data["sid"] = sid
+    return data
+
+
+def op_add(engine, screen, args):
+    sid, sess = _require_session(engine, args)
+    if not sess.can_edit(screen.mode, None):
+        raise RequestError(sess.refusal(screen.mode, None))
+    pid, iid = args.get("paletteId"), args.get("iconId")
+    pal = engine.doc.icon_palette(pid)
+    icon = next((ic for ic in (pal.icons if pal else ()) if ic.id == iid), None)
+    if icon is None:
+        raise RequestError("That palette icon is gone.")
+    sess.selected = sess.add(icon)
+    data = sess.state(screen.mode)
+    data["sid"] = sid
+    return data
+
+
+def op_duplicate(engine, screen, args):
+    sid, sess = _require_session(engine, args)
+    iid = args.get("id") or sess.selected
+    if not iid or iid == PHOTO_ID or iid.startswith((COLOR_PREFIX, TAG_PREFIX)):
+        return {**sess.state(screen.mode), "sid": sid}
+    if not sess.can_edit(screen.mode, iid):
+        raise RequestError(sess.refusal(screen.mode, iid))
+    sess.selected = sess.duplicate(iid)
+    data = sess.state(screen.mode)
+    data["sid"] = sid
+    return data
+
+
+def op_delete(engine, screen, args):
+    sid, sess = _require_session(engine, args)
+    iid = args.get("id") or sess.selected
+    got = sess._find_inherited(iid)
+    if got is not None:
+        sess.set_hidden(got[0].id, not got[1])
+    elif iid and iid != PHOTO_ID and not iid.startswith((COLOR_PREFIX, TAG_PREFIX)):
+        if not sess.can_edit(screen.mode, iid):
+            raise RequestError(sess.refusal(screen.mode, iid))
+        sess.remove(iid)
+        sess.selected = None
+    data = sess.state(screen.mode)
+    data["sid"] = sid
+    return data
+
+
+def op_move(engine, screen, args):
+    sid, sess = _require_session(engine, args)
+    iid = args.get("id") or sess.selected
+    if not iid or iid == PHOTO_ID or iid.startswith((COLOR_PREFIX, TAG_PREFIX)):
+        return {**sess.state(screen.mode), "sid": sid}
+    if not sess.can_edit(screen.mode, iid):
+        raise RequestError(sess.refusal(screen.mode, iid))
+    sess.move(iid, int(args.get("delta") or 0))
+    data = sess.state(screen.mode)
+    data["sid"] = sid
+    return data
+
+
+def op_save_palette(engine, screen, args):
+    sid, sess = _require_session(engine, args)
+    iid = args.get("id") or sess.selected
+    if not iid or iid == PHOTO_ID or iid.startswith((COLOR_PREFIX, TAG_PREFIX)):
+        return {**sess.state(screen.mode), "sid": sid}
+    if not allows(screen.mode, EDIT_ICON_PALETTES):
+        raise RequestError(blocked_message(screen.mode, EDIT_ICON_PALETTES))
+    if not sess.can_edit(screen.mode, iid):
+        raise RequestError(sess.refusal(screen.mode, iid))
+    name = str(args.get("name") or "").strip()
+    sess.save_to_palette(iid, name, keep_position=bool(args.get("keepPosition")))
+    data = sess.state(screen.mode)
+    data["sid"] = sid
+    return data
+
+
+def op_unlink(engine, screen, args):
+    sid, sess = _require_session(engine, args)
+    iid = args.get("id") or sess.selected
+    if not iid or iid == PHOTO_ID or iid.startswith((COLOR_PREFIX, TAG_PREFIX)):
+        return {**sess.state(screen.mode), "sid": sid}
+    if not sess.can_edit(screen.mode, iid):
+        raise RequestError(sess.refusal(screen.mode, iid))
+    sess.unlink(iid)
+    data = sess.state(screen.mode)
+    data["sid"] = sid
+    return data
+
+
+def op_press(engine, screen, args):
+    """Click on canvas: hit-test knob, corner, icon, or base photo, and begin drag if editable."""
+    sid, sess = _require_session(engine, args)
+    x = float(args.get("x") or 0)
+    y = float(args.get("y") or 0)
+    cx = cy = CANVAS_SIZE / 2.0
+    r = EDITOR_RADIUS
+    grab = 9.0
+
+    cur = sess.icon_by_id(sess.selected) if sess.selected else None
+    drag_kind = None
+    extra = {}
+    if cur is not None:
+        kx, ky = _knob_pos(cur, cx, cy, r)
+        ox, oy = cx + cur.x * r, cy + cur.y * r
+        if math.hypot(x - kx, y - ky) <= grab:
+            drag_kind = "rotate"
+            extra = {"ox": ox, "oy": oy, "flip_v": cur.flip_v}
+        else:
+            for bx, by in screen_box(cur, cx, cy, r):
+                if math.hypot(x - bx, y - by) <= grab:
+                    drag_kind = "scale"
+                    extra = {"ox": ox, "oy": oy, "d0": max(1.0, math.hypot(x - ox, y - oy)),
+                             "scale0": cur.scale}
+                    break
+
+    if drag_kind is None:
+        for cand in reversed(sess.icons()):
+            if hit_test(cand, cx, cy, r, x, y):
+                sess.selected = cand.id
+                drag_kind = "move"
+                extra = {"x0": x, "y0": y, "ix": cand.x, "iy": cand.y}
+                break
+
+    if drag_kind is None and sess.photo()[0] is not None and math.hypot(x - cx, y - cy) <= r:
+        sess.selected = PHOTO_ID
+        ph_ic = sess.icon_by_id(PHOTO_ID)
+        drag_kind = "move"
+        extra = {"x0": x, "y0": y, "ix": ph_ic.x, "iy": ph_ic.y}
+
+    if drag_kind is None:
+        sess.selected = None
+        return {**sess.state(screen.mode), "sid": sid, "drag": None}
+
+    if not sess.can_edit(screen.mode, sess.selected):
+        err = sess.refusal(screen.mode, sess.selected)
+        return {**sess.state(screen.mode), "sid": sid, "drag": None, "note": err}
+
+    labels = {"move": "Move icon", "scale": "Scale icon", "rotate": "Rotate icon"}
+    what = "photo" if sess.selected == PHOTO_ID else "icon"
+    sess.begin(labels[drag_kind].replace("icon", what), sess.selected)
+    sess._drag_kind = drag_kind
+    sess._drag_iid = sess.selected
+    return {
+        **sess.state(screen.mode),
+        "sid": sid,
+        "drag": {"kind": drag_kind, "id": sess.selected, "r": r, **extra},
+    }
+
+
+def op_drag_move(engine, screen, args):
+    sid, sess = _require_session(engine, args)
+    iid = args.get("id") or sess._drag_iid or sess.selected
+    if iid is None or not sess.can_edit(screen.mode, iid):
+        return {**sess.state(screen.mode), "sid": sid}
+    props = {}
+    for k in ("x", "y", "scale", "rotation"):
+        if k in (args.get("props") or {}):
+            props[k] = float(args["props"][k])
+    if "scale" in props:
+        if iid == PHOTO_ID:
+            props["scale"] = max(MIN_SCALE, min(MAX_SCALE, props["scale"])) * ICON_BASE
+        else:
+            props["scale"] = max(MIN_SCALE, min(MAX_SCALE, props["scale"]))
+    if "rotation" in props:
+        props["rotation"] = props["rotation"] % 360.0
+    sess.update(iid, props, sess.scope, sess.scope_tags)
+    data = sess.state(screen.mode)
+    data["sid"] = sid
+    return data
+
+
+def op_drag_end(engine, screen, args):
+    sid, sess = _require_session(engine, args)
+    if sess._drag_kind is not None:
+        sess._drag_kind = None
+        sess._drag_iid = None
+        sess.commit()
+    data = sess.state(screen.mode)
+    data["sid"] = sid
+    return data
+
+
+def op_close(engine, _screen, args):
+    sid = args.get("sid")
+    sess = _sessions(engine).pop(sid, None)
+    if sess is None:
+        return {"result": None}
+    if sess._drag_kind is not None:
+        sess._drag_kind = None
+        sess.commit()
+    if not sess.finishable:
+        engine.doc.seal_history()
+    res = sess.finish(bool(args.get("ok")))
+    return {"result": res}
+
+
+OPS = {
+    "editor.open_hex": op_open_hex,
+    "editor.open_value": op_open_value,
+    "editor.state": op_state,
+    "editor.select": op_select,
+    "editor.scope": op_scope,
+    "editor.set": op_set,
+    "editor.add": op_add,
+    "editor.duplicate": op_duplicate,
+    "editor.delete": op_delete,
+    "editor.move": op_move,
+    "editor.save_palette": op_save_palette,
+    "editor.unlink": op_unlink,
+    "editor.press": op_press,
+    "editor.drag_move": op_drag_move,
+    "editor.drag_end": op_drag_end,
+    "editor.close": op_close,
+}

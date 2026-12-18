@@ -334,7 +334,8 @@ async function choiceWindow(frame, title, prompt, choices, current) {
 async function tagWindow(piece, w, { hexes = [] }) {
   const frame = piece.frame, tips = frame.tips;
   const state = {
-    scope: w.scope, parent: w.parent, color: w.color, photo: w.photo, hasIcon: w.hasIcon,
+    scope: w.scope, parent: w.parent, color: w.color, photo: w.photo,
+    hasIcon: w.hasIcon, icon: w.icon || null,
     fields: w.fields.map((f) => Object.assign({}, f)), advanced: w.advanced,
   };
   let result = null;
@@ -541,13 +542,28 @@ async function tagWindow(piece, w, { hexes = [] }) {
     photoRow.append(photoPrev, choosePhoto, noPhoto, photoMode);
     const photoNote = el("div", "hx-muted hx-small-text");
     ag.append(label("Photo"), photoRow, el("div"), photoNote);
-    // Icon: its picture and None (Set... opens the icon editor, which comes in Stage 15).
+    // Icon: its picture, Set... (the icon editor) and None.
     const iconPrev = previewCanvas(34);
+    const setIconBtn = small("Set...", "Draw or pick the tag's icon");
+    setIconBtn.addEventListener("click", async () => {
+      if (!piece.ctx.editTagIcon) return;
+      const base = (state.photo && state.photo.avg) || state.color
+        || (piece.ctx.emptyColor ? piece.ctx.emptyColor() : "#262b35");
+      const got = await piece.ctx.editTagIcon({
+        icon: state.icon, base,
+        title: `Icon for tag${name.value.trim() ? `: ${name.value.trim()}` : ""}`,
+      });
+      if (got) {
+        state.icon = got;
+        state.hasIcon = true;
+        refresh();
+      }
+    });
     const noIcon = small("None", "No icon");
-    noIcon.addEventListener("click", () => { state.hasIcon = false; refresh(); });
+    noIcon.addEventListener("click", () => { state.icon = null; state.hasIcon = false; refresh(); });
     const iconNote = el("span", "hx-muted hx-small-text");
     const iconRow = el("div", "hx-tag-row-controls");
-    iconRow.append(iconPrev, noIcon, iconNote);
+    iconRow.append(iconPrev, setIconBtn, noIcon, iconNote);
     ag.append(label("Icon"), iconRow);
     // Movement: Cost and passable.
     const cost = el("input", "hx-entry hx-number hx-tag-cost");
@@ -590,7 +606,8 @@ async function tagWindow(piece, w, { hexes = [] }) {
     let asked = 0;
     const values = () => ({
       tag: w.tag, parent: state.parent, advanced: state.advanced, color: state.color,
-      photo: state.photo, hasIcon: state.hasIcon, cost: cost.value, passable: pass.choice(),
+      photo: state.photo, hasIcon: state.hasIcon, icon: state.hasIcon ? state.icon : null,
+      cost: cost.value, passable: pass.choice(),
       elevation: elevation.value, obstructed: sight.choice(),
     });
     const show = (n) => {

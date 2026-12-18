@@ -44,9 +44,9 @@ from .photos import AIR, VOID
 from .shadows import LIGHTS as _SHADING_LIGHTS
 from .sheets import sheet_key
 from .visibility import THE_DM, sight_for
-from . import (door_details, door_find, door_help, door_icons, door_images, door_layers,
-               door_modes, door_naming, door_pillow, door_rules, door_shading, door_shortcuts,
-               door_tags, door_themes, door_tools)
+from . import (door_details, door_editor, door_find, door_help, door_icons, door_images,
+               door_layers, door_modes, door_naming, door_pillow, door_rules, door_shading,
+               door_shortcuts, door_tags, door_themes, door_tools)
 
 LOG_KEEP = 2000            # numbered messages kept per screen for catching up
 CLOSE_WAIT = 0.8           # seconds after a page's goodbye before its window counts as closed
@@ -80,11 +80,11 @@ HOVER_SETTINGS = ("hover_visible", "hover_position", "hover_docked", "hover_fold
 CARD_SETTINGS = ("screen_card_folds",)
 SCREEN_SETTINGS = ("gaps", "theme", "screen_window_size", "screen_window_zoomed",
                    "images_other_scales", "other_routes", "other_portals",
-                   "show_around", "auto_expand", "dont_ask") + SHADING_SETTINGS + FRAME_SETTINGS \
-    + HOVER_SETTINGS + CARD_SETTINGS
+                   "show_around", "auto_expand", "dont_ask", "editor_plain") \
+    + SHADING_SETTINGS + FRAME_SETTINGS + HOVER_SETTINGS + CARD_SETTINGS
 SCREEN_SETTABLE = ("gaps", "images_other_scales", "other_routes",
-                   "other_portals", "auto_expand", "theme") + SHADING_SETTINGS + FRAME_SETTINGS \
-    + HOVER_SETTINGS + CARD_SETTINGS
+                   "other_portals", "auto_expand", "theme", "editor_plain") \
+    + SHADING_SETTINGS + FRAME_SETTINGS + HOVER_SETTINGS + CARD_SETTINGS
 AIR_STRENGTH = 1.0 - 0.72   # a Level seen through air (marks.AIR_FADE)
 
 
@@ -1497,6 +1497,7 @@ SETTING_CHECKS = {
     "hover_crossing": lambda v: isinstance(v, bool),
     "hover_bordering": lambda v: isinstance(v, bool),
     "hover_endpoints": lambda v: isinstance(v, bool),
+    "editor_plain": lambda v: isinstance(v, bool),
     "collapsed_sections": lambda v: isinstance(v, list) and len(v) < 100 and all(
         isinstance(k, str) and len(k) < 100 for k in v),
     "elevation_shading": lambda v: isinstance(v, bool),
@@ -1728,5 +1729,6 @@ OPS = {
     **door_themes.OPS,     # View > Theme > Edit Themes... (15.05)
     **door_naming.OPS,     # Edit > Placeholder Names... (15.06)
     **door_rules.OPS,      # Edit > Auto-tag Rules... (15.07, 15.08)
+    **door_editor.OPS,     # The icon editor (15.09, 15.10, 15.12, 15.14)
 }
 

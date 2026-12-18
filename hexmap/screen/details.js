@@ -36,7 +36,8 @@ const TIPS = {
   editRule: "Change this field and the hexes it goes on",
   removeLocal: "Remove this field",
   removeRule: "Remove this field: from the hexes picked, or from every hex it was given to",
-  icons: "The hex's icons, top first (the first is drawn on top)",
+  icons: "The hex's icons, top first (the first is drawn on top); double-click to edit them",
+  editIcons: "Open the hex's icons in the icon editor",
   Up: "Draw it higher (over the others)", Down: "Draw it lower",
   name: "The hex's name",
   attachment: "A file or a web link that goes with this hex",
@@ -418,15 +419,18 @@ export class DetailsForm {
       this.iconPicked = it ? [it.id, it.inherited] : null;
       this.renderIcons();
     });
+    this.iconList.addEventListener("dblclick", () => this.openIconEditor());
     const row = el("div", "hx-button-row");
     this.iconButtons = {};
-    for (const [text, run] of [["Up", () => this.iconMove(1)], ["Down", () => this.iconMove(-1)],
+    for (const [text, run] of [["Edit icons...", () => this.openIconEditor()],
+      ["Up", () => this.iconMove(1)], ["Down", () => this.iconMove(-1)],
       ["Delete", () => this.iconDelete()]]) {
       const btn = smallButton(text);
       btn.addEventListener("click", run);
       this.iconButtons[text] = btn;
       row.appendChild(btn);
     }
+    this.frame.tips.add(this.iconButtons["Edit icons..."], TIPS.editIcons);
     this.frame.tips.add(this.iconButtons.Up, TIPS.Up);
     this.frame.tips.add(this.iconButtons.Down, TIPS.Down);
     this.frame.tips.add(this.iconButtons.Delete, () => {
@@ -743,9 +747,16 @@ export class DetailsForm {
     }));
     const inherited = !!(picked && picked.inherited);
     this.iconButtons.Delete.textContent = inherited && picked.off ? "Bring back" : "Delete";
+    this.iconButtons["Edit icons..."].disabled = !ic.single;
     this.iconButtons.Up.disabled = this.iconButtons.Down.disabled = !ic.single || inherited;
     this.iconButtons.Delete.disabled = !ic.single;
     this.iconNote.set([ic.note, ""]);
+  }
+
+  openIconEditor() {
+    if (this.data && this.data.icons && this.data.icons.single && this.ctx.openIconEditor) {
+      this.ctx.openIconEditor(this.targets()[0]);
+    }
   }
 
   iconMove(delta) {

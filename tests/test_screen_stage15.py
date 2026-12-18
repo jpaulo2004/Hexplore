@@ -951,5 +951,150 @@ class Step1508RulesFullScreenTest(ScreenCase):
         self.assertEqual(self.on_engine(lambda e: len(e.doc.history.undo_stack)), before + 2)
 
 
+@unittest.skipIf(CHROME is None, NO_CHROME)
+class Step1509EditorScreenTest(ScreenCase):
+    """15.09: Icon editor window on a hex (from Details / double-click) and modal in Tag dialog."""
+
+    size = (1280, 820)
+    right_panel = True
+
+    def prepare(self, engine):
+        self.hs = inventory_map(engine.doc)
+
+    def pick_and_open_editor(self, hex_coord):
+        p = self.page
+        h = list(hex_coord)
+        p.eval(f"hexplore.link.request('select', {{how: 'set', hexes: [{h}], anchor: {h}}}).then(r => hexplore.select.load(r.value))")
+        p.wait(f"hexplore.details.data && hexplore.details.data.targets.length === 1 && hexplore.details.data.targets[0][0] === {h[0]} && hexplore.details.data.targets[0][1] === {h[1]}")
+        p.eval("""(() => { [...document.querySelectorAll('.hx-details-section[data-section="Icons"] button')]
+            .find(b => b.textContent === 'Edit icons...').click(); return true; })()""")
+        p.wait("!!document.querySelector('.hx-icon-editor-window .hx-ed-canvas')")
+        p.settle()
+
+    def test_words_as_today(self):
+        from collections import Counter
+        from stage12_helpers import new_words, old_words
+        p = self.page
+        self.pick_and_open_editor(self.hs[40])
+        self.assertIn("Icons", p.eval("document.querySelector('.hx-icon-editor-window .hx-float-title').textContent"))
+        self.assertIn("All copies (2 on this map)", p.eval("document.querySelector('.hx-icon-editor-window').textContent"))
+
+        # Check all words match the legacy inventory word set (with two-column order note).
+        list_tip = "Layers (top first): click one to pick it"
+        self.assertEqual(p.eval("hexplore.frame.tips.textOf(document.querySelector('.hx-ed-layers'))"),
+                         list_tip)
+        old = old_words("icon-editor-window")
+        new = new_words(p, ".hx-icon-editor-window .hx-float-body")
+        c_old, c_new = Counter(w for w in old if w != list_tip), Counter(new)
+        self.assertEqual(c_new - c_old, Counter())
+        self.assertEqual(c_old - c_new, Counter())
+
+        differs = {list_tip: "list hxTip (verified explicitly; _WORDS_JS skips data-words='list' hxTip)",
+                   **{k: "two-column layout interleaves left-column controls below canvas with right panel by vertical position"
+                      for k in ("Plain background",
+                                "“Plain background”: tick to turn it on, untick to turn it off",
+                                "Fold the description to one line",
+                                "Drag an icon to move it, a corner to scale it, the knob to turn it.",
+                                "Hold Shift while turning to snap to 15°.")}}
+        as_today(p, "icon-editor-window", ".hx-icon-editor-window .hx-float-body", differs=differs)
+
+    def test_canvas_drag_props_scopes_and_tag_set(self):
+        p = self.page
+        self.pick_and_open_editor(self.hs[40])
+
+        # Drag body on canvas -> 1 undo step, moves icon; drag knob with Shift -> snaps to 15 deg.
+        before = self.on_engine(lambda e: len(e.doc.history.undo_stack))
+        o = p.eval("""(() => {
+            const r = document.querySelector('.hx-icon-editor-window .hx-ed-canvas').getBoundingClientRect();
+            return [r.left, r.top];
+        })()""")
+        p.move(215, 215, origin=o)
+        p.press(215, 215, origin=o)
+        p.move(260, 215, buttons=1, origin=o)
+        p.release_mouse(260, 215, origin=o)
+        p.wait("Math.abs(parseFloat(document.querySelectorAll('.hx-icon-editor-window .hx-ed-spin')[0].value)) > 0.1")
+        self.assertEqual(self.on_engine(lambda e: len(e.doc.history.undo_stack)), before + 1)
+
+        # Rotate knob: grab exact knob coordinates, drag with Shift held (modifiers=8) -> snaps to 15 deg.
+        p.eval("""(() => {
+            const sp = document.querySelectorAll('.hx-icon-editor-window .hx-ed-spin');
+            sp[3].value = '0';
+            sp[3].dispatchEvent(new Event('change'));
+            return true;
+        })()""")
+        p.wait("document.querySelectorAll('.hx-icon-editor-window .hx-ed-spin')[3].value === '0.0'")
+        kx, ky = self.on_engine(lambda e: __import__("hexmap.door_editor", fromlist=["_knob_pos"])
+                               ._knob_pos(e.doc.cells[self.hs[40]].icons[0], 215.0, 215.0, 165.0))
+        p.move(kx, ky, origin=o)
+        p._mouse("mousePressed", kx, ky, "left", 1, 1, 8, o)
+        p._mouse("mouseMoved", kx + 70, ky + 60, "left", 1, 0, 8, o)
+        p._mouse("mouseReleased", kx + 70, ky + 60, "left", 0, 1, 8, o)
+        p.wait("document.querySelectorAll('.hx-icon-editor-window .hx-ed-spin')[3].value !== '0.0'")
+        rot = float(p.eval("document.querySelectorAll('.hx-icon-editor-window .hx-ed-spin')[3].value"))
+        self.assertAlmostEqual(rot % 15.0, 0.0, delta=0.2)
+
+        # Scope All copies + Save to palette... + Unlink from copies.
+        p.click_element(".hx-icon-editor-window [data-scope='copies']")
+        p.wait("document.querySelector('.hx-icon-editor-window [data-scope=\"copies\"]').getAttribute('aria-checked') === 'true'")
+        p.eval("""(() => { [...document.querySelectorAll('.hx-icon-editor-window .hx-ed-pbtns button')]
+            .find(b => b.textContent === 'Unlink from copies').click(); return true; })()""")
+        p.wait("document.querySelector('.hx-icon-editor-window [data-scope=\"copies\"]').textContent.includes('(1 on this map)')")
+
+        # Add Pattern icon from Add menu -> Pattern controls appear and Plain controls hide.
+        p.click_element(".hx-icon-editor-window .hx-ed-add")
+        p.wait("!!document.querySelector('.hx-menu')")
+        p.eval("""(() => { [...document.querySelectorAll('.hx-menu-item')]
+            .find(m => m.textContent.includes('Terrain Patterns'))
+            .dispatchEvent(new PointerEvent('pointerup', { button: 0, bubbles: true })); return true; })()""")
+        p.wait("document.querySelectorAll('.hx-menu').length >= 2")
+        p.eval("""(() => { document.querySelectorAll('.hx-menu')[1].querySelector('.hx-menu-item')
+            .dispatchEvent(new PointerEvent('pointerup', { button: 0, bubbles: true })); return true; })()""")
+        p.wait("document.querySelector('.hx-icon-editor-window .hx-ed-shape').value === 'pattern'")
+        self.assertFalse(p.eval("document.querySelector('.hx-icon-editor-window .hx-ed-pat-sel').closest('.hx-ed-prop-val').classList.contains('hx-hidden')"))
+
+        # Inherited icon on hs[20]: Delete hides it and relabels button Bring back.
+        from hexmap.icon_palettes import default_tag_icon
+        self.on_engine(lambda e: e.doc.update_tag("t_city", icon=default_tag_icon(), advanced=True))
+        p.eval("hexplore.windows.close('icon-editor'); true")
+        p.wait("!document.querySelector('.hx-icon-editor-window')")
+        self.pick_and_open_editor(self.hs[20])
+        p.eval("""(() => { [...document.querySelectorAll('.hx-icon-editor-window .hx-ed-layer')]
+            .find(r => r.textContent.toLowerCase().includes('city')).click(); return true; })()""")
+        p.wait("document.querySelector('.hx-icon-editor-window .hx-ed-layer.hx-selected').textContent.toLowerCase().includes('city')")
+        p.eval("""(() => { [...document.querySelectorAll('.hx-icon-editor-window .hx-ed-lbtns button')]
+            .find(b => b.textContent === 'Delete').click(); return true; })()""")
+        p.wait("document.querySelector('.hx-icon-editor-window .hx-ed-layer.hx-selected').textContent.includes('taken off')")
+        self.assertTrue(p.eval("""[...document.querySelectorAll('.hx-icon-editor-window .hx-ed-lbtns button')]
+            .some(b => b.textContent === 'Bring back')"""))
+        p.eval("hexplore.windows.close('icon-editor'); true")
+        p.wait("!document.querySelector('.hx-icon-editor-window')")
+
+        # Tag dialog Set... opens modal icon editor and returns chosen icon into the tag draft.
+        p.eval("""(() => { [...document.querySelectorAll('.hx-details-section[data-section="Tags"] .hx-tag-buttons button')]
+            .find(b => b.textContent === 'New...').click(); return true; })()""")
+        p.wait("!!document.querySelector('.hx-tag-dialog')")
+        p.click_element(".hx-tag-dialog .hx-tag-advanced-bar")
+        p.wait("!document.querySelector('.hx-tag-dialog .hx-tag-advanced-body').classList.contains('hx-hidden')")
+        p.click_element(".hx-tag-dialog .hx-tag-switch")
+        p.wait("!([...document.querySelectorAll('.hx-tag-dialog .hx-tag-row-controls button')].find(b => b.textContent === 'Set...').disabled)")
+        p.eval("""(() => { [...document.querySelectorAll('.hx-tag-dialog .hx-tag-row-controls button')]
+            .find(b => b.textContent === 'Set...').click(); return true; })()""")
+        p.wait("!!document.querySelector('.hx-icon-editor-dialog .hx-ed-canvas')")
+        self.assertTrue(p.eval("document.querySelector('.hx-icon-editor-dialog .hx-ed-layers-wrap').classList.contains('hx-hidden')"))
+        p.eval("""(() => {
+            const s = document.querySelector('.hx-icon-editor-dialog .hx-ed-shape');
+            s.value = 'diamond'; s.dispatchEvent(new Event('change'));
+            return true;
+        })()""")
+        p.settle()
+        p.eval("""(() => { [...document.querySelectorAll('.hx-icon-editor-dialog .hx-dialog-buttons button')]
+            .find(b => b.textContent === 'OK').click(); return true; })()""")
+        p.wait("!document.querySelector('.hx-icon-editor-dialog')")
+        p.wait("document.querySelector('.hx-tag-dialog').textContent.includes('Diamond')")
+        p.eval("""(() => { [...document.querySelectorAll('.hx-tag-dialog .hx-dialog-buttons button')]
+            .find(b => b.textContent === 'Cancel').click(); return true; })()""")
+        p.wait("!document.querySelector('.hx-tag-dialog')")
+
+
 if __name__ == "__main__":
     unittest.main()

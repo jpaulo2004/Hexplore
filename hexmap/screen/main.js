@@ -46,6 +46,7 @@ import { openShading } from "./shading.js";
 import { openThemes } from "./themes.js";
 import { openNaming } from "./naming.js";
 import { openRules } from "./rules.js";
+import { openIconEditor, openModalIconEditor } from "./iconeditor.js";
 import { iconsLoading } from "./uiicons.js";
 import { HOVER_OUTLINE } from "./colors.js";
 
@@ -266,8 +267,12 @@ const viewSection = new ViewSection(Object.assign({}, panelCtx, { map }));
 const gridSection = new GridSection(Object.assign({}, panelCtx, { map }));
 // The tag piece (14.05): the tag tree, its buttons and windows, for the Tags and Tag
 // priority sections and every checklist (Hex details, Link icon to tag...).
+const editorCtx = () => ({
+  frame, windows, ask: (op, args) => ask(op, args), iconLayer: icons,
+});
 const tagPiece = new TagPiece({ frame, ask: (op, args) => ask(op, args), note: (t) => note(t),
-  iconLayer: () => icons, emptyColor: () => (theme && theme.empty) || "#262b35", needPillow });
+  iconLayer: () => icons, emptyColor: () => (theme && theme.empty) || "#262b35", needPillow,
+  editTagIcon: (opts) => openModalIconEditor(editorCtx(), "editor.open_value", opts) });
 const tagsSection = new TagsSection(Object.assign({}, panelCtx, { note: (t) => note(t) }), tagPiece);
 const prioritySection = new PrioritySection(Object.assign({}, panelCtx, { note: (t) => note(t) }), tagPiece);
 // What the pieces hear of the engine: each snapshot and change.
@@ -389,6 +394,7 @@ Object.assign(detailsCtx, {
   defaultMarker: () => portalTool.chooseMarker(),
   markerWindow: (w) => markerWindow({ link, iconLayer: icons, menus: frame.menubar,
     emptyColor: () => (theme && theme.empty) || "#262b35" }, w),
+  openIconEditor: (h) => openIconEditor(editorCtx(), "editor.open_hex", { h }),
 });
 windows = new WindowManager(frame);
 const details = new DetailsForm(detailsCtx);
