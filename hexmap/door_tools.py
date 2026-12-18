@@ -350,7 +350,8 @@ def route_strip_of(engine, screen):
     s = CHIP
     w = s * 1.5
     pts = [(s * 0.2, s * 0.68), (w * 0.45, s * 0.32), (w - s * 0.2, s * 0.62)]
-    styles = [{"id": st.id, "name": st.name, "text": route_hits.style_text(doc, st),
+    styles = [{"id": st.id, "name": st.name, "builtin": bool(st.builtin),
+               "text": route_hits.style_text(doc, st),
                "placement": st.placement, "chip": _strokes(pts, st, s * 0.6)}
               for st in (pal.styles if pal else ())]
     return {"palettes": [[p.id, p.name] for p in doc.all_route_palettes()],

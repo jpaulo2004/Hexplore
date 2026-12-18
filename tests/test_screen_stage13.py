@@ -520,7 +520,8 @@ class Step1304RouteToolTest(ToolCase):
         names = self.on_engine(lambda e: [q.name for q in e.doc.all_route_palettes()])
         p.click_element(f"{row} .hx-combo")
         p.wait("!!document.querySelector('.hx-menu')")
-        self.assertEqual(p.eval("[...document.querySelectorAll('.hx-menu .hx-menu-label')].map(e => e.textContent)"), names)
+        self.assertEqual(p.eval("[...document.querySelectorAll('.hx-menu .hx-menu-label')].map(e => e.textContent)"),
+                         names + ["", "Edit route palettes..."])
         p.key("Escape")
 
     def test_a_drag_draws_a_route_as_one_undo_step(self):

@@ -1811,7 +1811,7 @@ class Step1211FileEditTest(FrameCase):
             ["Undo", "Ctrl+Z", None, False], ["Redo", "Ctrl+Y", None, False], "-",
             ["Clear Paint", "", None, True], ["Clear Selection", "Esc", None, True], "-",
             ["Palettes...", "", None, True], ["Icon Palettes...", "", None, True],
-            ["Placeholder Names...", "", None, True],
+            ["Route Palettes...", "", None, True], ["Placeholder Names...", "", None, True],
             ["Auto-tag Rules...", "", None, True], *finds, "-", ["Shortcuts...", "", None, True]])
         self.paint()
         p.wait("hexplore.mapInfo.undo === 'Fill'")

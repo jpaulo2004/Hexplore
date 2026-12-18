@@ -49,6 +49,8 @@ import { openRules } from "./rules.js";
 import { openIconEditor, openModalIconEditor } from "./iconeditor.js";
 import { openPalettes } from "./palettes.js";
 import { openIconPalettes } from "./iconpalettes.js";
+import { openRoutePalettes, newRouteStyle, editRouteStyle, renameRouteStyle,
+  deleteRouteStyle } from "./routepalettes.js";
 import { iconsLoading } from "./uiicons.js";
 import { HOVER_OUTLINE } from "./colors.js";
 
@@ -558,6 +560,12 @@ const routeTool = new RouteTool({
   frame, link, map, card, emptyColor: () => (theme && theme.empty) || "#262b35",
   ask: (op, args) => ask(op, args), note: (t) => note(t), accent,
   themeId: () => (theme ? theme.id : ""),
+  inPaint: () => modes.mode === "paint",
+  editRoutePalettes: () => commands.run("edit.path_styles"),
+  newStyle: (pid) => newRouteStyle(routePalCtx(), pid),
+  editStyle: (sid) => editRouteStyle(routePalCtx(), sid),
+  renameStyle: (sid, name) => renameRouteStyle(routePalCtx(), sid, name),
+  deleteStyle: (sid) => deleteRouteStyle(routePalCtx(), sid),
 });
 const eraseTool = new EraseTool({
   frame, link, map, mods, routeTool, ask: (op, args) => ask(op, args), note: (t) => note(t),
@@ -866,6 +874,13 @@ commands.add("edit.icon_palettes", () => openIconPalettes({
   openPaletteIcon: (paletteId, iconId) => openIconEditor(editorCtx(), "editor.open_palette_icon", { paletteId, iconId }),
   openPaletteIconDraft: (paletteId, draft, onDone) => openIconEditor(editorCtx(), "editor.open_palette_icon_draft", { paletteId, draft }, { onDone }),
 }));
+const routePalCtx = () => ({
+  windows, frame, ask: (op, args) => ask(op, args),
+  tagPiece,
+  swatchChip: (fill, size) => swatches.chip({ kind: "color", fill, icons: [] }, size, false),
+  emptyColor: () => (theme && theme.empty) || "#262b35",
+});
+commands.add("edit.path_styles", () => openRoutePalettes(routePalCtx()));
 commands.add("file.new", () => newMap());
 commands.add("file.open", () => openMap());
 commands.add("file.save", () => saveMap(false));
@@ -1036,6 +1051,7 @@ frame.menubar.add("Edit", [
   { sep: true },
   { label: "Palettes...", cid: "edit.palettes", enabled: inPaint, run: run("edit.palettes") },
   { label: "Icon Palettes...", cid: "edit.icon_palettes", enabled: inPaint, run: run("edit.icon_palettes") },
+  { label: "Route Palettes...", cid: "edit.path_styles", enabled: inPaint, run: run("edit.path_styles") },
   { label: "Placeholder Names...", cid: "edit.placeholder", enabled: inPaint, run: run("edit.placeholder") },
   { label: "Auto-tag Rules...", cid: "edit.rules", enabled: inPaint, run: run("edit.rules") },
   { label: "Find...", cid: "find.focus", shown: () => find.BUILT, run: run("find.focus") },

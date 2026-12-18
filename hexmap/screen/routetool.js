@@ -50,7 +50,8 @@ export class RouteTool {
   buildRow() {
     const tips = this.frame.tips;
     this.stripRow = new StripRow(this.frame, "The route palette the strip shows",
-      () => this.openPicker());
+      () => this.openPicker(),
+      { onAdd: () => this.newStyle(), addTip: "Make a new route style" });
     this.row = this.stripRow.row;
     this.row.classList.add("hx-route-row");
     // A divider, then the placement switch (PathBar: packed from the right).
@@ -67,8 +68,17 @@ export class RouteTool {
 
   openPicker() {
     if (!this.strip) return;
+    const extra = this.ctx.editRoutePalettes
+      ? ["-", { label: "Edit route palettes...", run: () => this.ctx.editRoutePalettes() }]
+      : null;
     this.stripRow.popup(this.strip.palettes, this.strip.active,
-      (id) => this.ctx.ask("route_palette", { id }));
+      (id) => this.ctx.ask("route_palette", { id }), extra);
+  }
+
+  async newStyle() {
+    if (!this.ctx.newStyle) return;
+    const got = await this.ctx.newStyle(this.strip ? this.strip.active : null);
+    if (got && got.createdStyleId) this.stripRow.showLast();
   }
 
   load(strip) {
@@ -93,6 +103,22 @@ export class RouteTool {
       }
       el.appendChild(this.chip(st));
       el.addEventListener("click", () => this.pick(st));
+      el.addEventListener("contextmenu", (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        if (!this.strip) return;
+        const inPaint = !this.ctx.inPaint || this.ctx.inPaint();
+        const own = inPaint && !st.builtin;
+        this.frame.menubar.close();
+        this.frame.menubar.popup([
+          { label: "Edit style...", enabled: () => inPaint,
+            run: () => this.ctx.editStyle && this.ctx.editStyle(st.id) },
+          { label: "Rename...", enabled: () => own,
+            run: () => this.ctx.renameStyle && this.ctx.renameStyle(st.id, st.name) },
+          { label: "Delete", enabled: () => own,
+            run: () => this.ctx.deleteStyle && this.ctx.deleteStyle(st.id) },
+        ], e.clientX, e.clientY, null);
+      });
       el.addEventListener("pointerenter", () => this.frame.setHover(st.text));
       el.addEventListener("pointerleave", () => this.frame.setHover(null));
       this.itemTip(el, st);

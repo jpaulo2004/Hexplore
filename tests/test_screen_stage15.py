@@ -1475,5 +1475,161 @@ class Step1512IconPalettesScreenTest(ScreenCase):
         p.wait("hexplore.modes.mode === 'paint'")
 
 
+@unittest.skipIf(CHROME is None, NO_CHROME)
+class Step1513RoutePalettesScreenTest(ScreenCase):
+    """15.13: Edit > Route Palettes..., Route Style dialog words & preview, Route Tool + / right-click."""
+
+    right_panel = True
+
+    def prepare(self, engine):
+        self.hs = inventory_map(engine.doc)
+
+    def open_route_palettes(self):
+        p = self.page
+        p.eval("(hexplore.frame.menubar.invoke(['Edit', 'Route Palettes...']), true)")
+        p.wait("!!document.querySelector('.hx-route-palettes-window')")
+        p.settle()
+
+    def test_route_palettes_words_as_today(self):
+        from collections import Counter
+        from stage12_helpers import new_words, old_words
+        p = self.page
+        self.open_route_palettes()
+        pal_tip = "Double-click a route palette to show it in the Route Tool's strip"
+        tbl_tip = "Double-click a style to edit it"
+        self.assertEqual(p.eval("hexplore.frame.tips.textOf(document.querySelector('.hx-route-palettes-window .hx-pal-list'))"),
+                         pal_tip)
+        self.assertEqual(p.eval("hexplore.frame.tips.textOf(document.querySelector('.hx-route-palettes-window .hx-pal-tbody'))"),
+                         tbl_tip)
+        differs = {
+            pal_tip: "list hxTip",
+            tbl_tip: "list hxTip",
+            "solid, gently curved, 16%": "list cell text",
+            "solid, gently curved, 8%": "list cell text",
+            "solid, straight, 12%, border": "list cell text",
+            "dashed, straight, 6%": "list cell text",
+            "solid, straight, 10%": "list cell text",
+            "dashed, gently curved, 5%": "list cell text",
+            "solid, straight, 18%, border": "list cell text",
+            "Between hexes": "list cell text",
+            "Through hexes": "list cell text",
+            "1": "list cell text",
+            "Up": "two-column flex layout places left buttons before right panel",
+            "Move the chosen palette up the list": "two-column flex layout",
+            "Down": "two-column flex layout",
+            "Move the chosen palette down the list": "two-column flex layout",
+            "Delete": "two-column flex layout",
+            "Delete the chosen palette": "two-column flex layout",
+            "Keep in my route palettes": "two-column flex layout",
+            "This palette came with the map: keep it among yours, for every map": "two-column flex layout",
+        }
+        old = old_words("route-palettes-window")
+        new = new_words(p, ".hx-route-palettes-window .hx-float-body")
+        skip = {" ".join(k.split()) for k in differs}
+        self.assertEqual(Counter(w for w in new if w not in skip),
+                         Counter(w for w in old if w not in skip))
+        as_today(p, "route-palettes-window", ".hx-route-palettes-window .hx-float-body", differs=differs)
+        p.eval("hexplore.windows.close('route-palettes'); true")
+        p.wait("!document.querySelector('.hx-route-palettes-window')")
+
+    def test_style_dialog_words_preview_and_tool_actions(self):
+        p = self.page
+        p.key("w")
+        p.wait("hexplore.frame.tool === 'path'")
+        p.settle()
+
+        # Edit route palettes... at end of Route Tool's dropdown.
+        p.click_element(".hx-tool-row[data-tool=path] .hx-combo")
+        p.wait("!!document.querySelector('.hx-menu')")
+        labels = p.eval("[...document.querySelectorAll('.hx-menu .hx-menu-label')].map(e => e.textContent)")
+        self.assertEqual(labels[-1], "Edit route palettes...")
+        p.eval("""(() => { const r = [...document.querySelectorAll('.hx-menu .hx-menu-item')]
+            .find(e => e.textContent.includes('Edit route palettes...'));
+            r.dispatchEvent(new PointerEvent('pointerup', { button: 0, bubbles: true }));
+            return true; })()""")
+        p.wait("!!document.querySelector('.hx-route-palettes-window')")
+        p.eval("hexplore.windows.close('route-palettes'); true")
+        p.wait("!document.querySelector('.hx-route-palettes-window')")
+
+        # + on built-in route palette -> Yes duplicates -> New route style dialog.
+        p.click_element(".hx-tool-row[data-tool=path] .hx-strip-plus")
+        p.wait("!!document.querySelector('.hx-dialog')")
+        p.eval("""(() => { [...document.querySelectorAll('.hx-dialog-buttons button')]
+            .find(b => b.textContent === 'Yes').click(); return true; })()""")
+        p.wait("!!document.querySelector('.hx-rstyle-dialog')")
+
+        # Verify all expected words of New route style (from path_styles.py).
+        from stage12_helpers import new_words
+        words = set(new_words(p, ".hx-rstyle-dialog"))
+        for expected in (
+            "New route style", "Name", "Color", "Choose...", "Pick the line's color",
+            "Width", "0.16 of a hex",
+            "How wide the line is, as a share of a hex: it grows and shrinks with the zoom",
+            "Line", "Solid", "Dashed", "Wavy",
+            "Shape", "Gently curved", "Straight",
+            "Placement", "Between hexes", "Through hexes",
+            "Border", "On", "Pick the border's color (it turns the border on)",
+            "Tags", "Tags its routes give the hexes they touch.",
+            "Fold the description to one line",
+            "Preview", "The style over a few hexes, at about the size they show on the map",
+            "OK", "Cancel",
+        ):
+            self.assertIn(expected, words, f"missing word: {expected}")
+
+        # Edit style fields + live preview updates, then OK adds style to end of strip.
+        p.eval("""(() => {
+            document.querySelector('.hx-rstyle-name').value = 'Rapids';
+            const wavy = [...document.querySelectorAll('.hx-rstyle-radios .hx-radio')]
+                .find(r => r.textContent === 'Wavy');
+            wavy.click();
+            return true;
+        })()""")
+        p.settle()
+        before_n = p.eval("hexplore.routeTool.strip.styles.length")
+        p.eval("""(() => { [...document.querySelectorAll('.hx-rstyle-dialog .hx-dialog-buttons button')]
+            .find(b => b.textContent === 'OK').click(); return true; })()""")
+        p.wait("!document.querySelector('.hx-rstyle-dialog')")
+        p.wait(f"hexplore.routeTool.strip.styles.length === {before_n + 1}")
+        last = p.eval("hexplore.routeTool.strip.styles[hexplore.routeTool.strip.styles.length - 1]")
+        self.assertEqual(last["name"], "Rapids")
+
+        # Draw a route with Rapids, then right-click style -> Rename..., Delete asks usage confirmation.
+        from hexmap.paths import BETWEEN
+        self.on_engine(lambda e: e.doc.draw_path(BETWEEN, [(0, 1, 0), (0, 1, 1)], last["id"]))
+        p.settle()
+        p.eval(f"""(() => {{
+            const chip = document.querySelector('.hx-tool-row[data-tool=path] .hx-route-chip[data-style="{last["id"]}"]');
+            const r = chip.getBoundingClientRect();
+            chip.dispatchEvent(new MouseEvent('contextmenu', {{
+                bubbles: true, cancelable: true, clientX: r.left + 6, clientY: r.top + 6,
+            }}));
+            return true;
+        }})()""")
+        p.wait("!!document.querySelector('.hx-menu')")
+        ctx_labels = p.eval("[...document.querySelectorAll('.hx-menu .hx-menu-label')].map(e => e.textContent)")
+        self.assertEqual(ctx_labels, ["Edit style...", "Rename...", "Delete"])
+        p.eval("""(() => { const r = [...document.querySelectorAll('.hx-menu .hx-menu-item')]
+            .find(e => e.textContent.includes('Delete'));
+            r.dispatchEvent(new PointerEvent('pointerup', { button: 0, bubbles: true }));
+            return true; })()""")
+        p.wait("!!document.querySelector('.hx-dialog')")
+        self.assertIn("1 route uses", p.eval("document.querySelector('.hx-dialog').textContent"))
+        p.eval("""(() => { [...document.querySelectorAll('.hx-dialog-buttons button')]
+            .find(b => b.textContent === 'Delete').click(); return true; })()""")
+        p.wait("!document.querySelector('.hx-dialog')")
+        p.wait(f"hexplore.routeTool.strip.styles.length === {before_n}")
+
+        # Annotate mode (F2): Edit > Route Palettes... disabled, + shows Paint-only toast.
+        p.key("F2")
+        p.wait("hexplore.modes.mode === 'annotate'")
+        edit_menu = p.eval("hexplore.frame.menubar.read(['Edit'])")
+        rpal_item = next(it for it in edit_menu if isinstance(it, list) and it[0] == "Route Palettes...")
+        self.assertFalse(rpal_item[3])
+        p.click_element(".hx-annotate-toolbar .hx-tool-row[data-tool=path] .hx-strip-plus")
+        p.wait("document.querySelector('.hx-toast') && document.querySelector('.hx-toast').textContent.includes('Paint')")
+        p.key("F1")
+        p.wait("hexplore.modes.mode === 'paint'")
+
+
 if __name__ == "__main__":
     unittest.main()

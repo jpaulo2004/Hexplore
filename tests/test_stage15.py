@@ -699,5 +699,73 @@ class Step1512IconPalettesEngineTest(EngineCase, unittest.TestCase):
         self.assertIsNone(self.on_engine(lambda e: e.doc.icon_palette(pid)))
 
 
+class Step1513RoutePalettesEngineTest(EngineCase, unittest.TestCase):
+    """15.13: route_palettes.* ops, route_joints live preview, style CRUD & usage confirms."""
+
+    def test_route_palettes_styles_preview_and_guards(self):
+        c = self.screen()
+        c.request("mode.set", {"mode": "annotate"})
+        err = c.request("route_palettes.open")
+        self.assertFalse(err["ok"])
+        self.assertIn("Paint", err["error"])
+        c.request("mode.set", {"mode": "paint"})
+
+        opened = c.request("route_palettes.open")["value"]
+        self.assertTrue(opened["builtin"])
+        self.assertGreater(len(opened["styles"]), 0)
+
+        # + on built-in offers editable copy first.
+        ask = c.request("route_palettes.start_new_style")["value"]
+        self.assertIn("askBuiltin", ask)
+        started = c.request("route_palettes.start_new_style", {"copyBuiltin": True})["value"]
+        pid = started["paletteId"]
+        self.assertIn("(copy)", self.on_engine(lambda e: e.doc.route_palette(pid).name))
+
+        # Live preview runs through route_joints for Wavy/Dashed/Through/Between.
+        pv_wavy = c.request("route_palettes.preview_style", {"values": {
+            "line": "wavy", "shape": "curved", "width": 0.2, "color": "#2288cc",
+            "border": True, "border_color": "#111111", "placement": "through",
+        }})["value"]
+        self.assertEqual((pv_wavy["w"], pv_wavy["h"]), (230, 150))
+        self.assertEqual(len(pv_wavy["hexes"]), 10)
+        self.assertGreaterEqual(len(pv_wavy["strokes"]), 2)
+
+        # Save new style -> picks it cleanly; undoable.
+        vals = dict(started["values"], name="Lava Flow", line="wavy", placement="through", tags=["t_forest"])
+        created = c.request("route_palettes.save_new_style", {"paletteId": pid, "values": vals})["value"]
+        sid = created["createdStyleId"]
+        self.assertEqual(self.on_engine(lambda e: e.doc.path_style(sid).name), "Lava Flow")
+
+        # Draw a route using this style, then delete style -> asks with usage count -> deletes cleanly.
+        from hexmap.paths import THROUGH
+        self.on_engine(lambda e: e.doc.draw_path(THROUGH, [(0, 0), (1, 0)], sid))
+        ask_del = c.request("route_palettes.delete_style", {"styleId": sid})["value"]
+        self.assertIn("askConfirm", ask_del)
+        self.assertIn("1 route uses", ask_del["askConfirm"]["text"])
+        c.request("route_palettes.delete_style", {"styleId": sid, "confirmed": True})
+        self.assertIsNone(self.on_engine(lambda e: e.doc.path_style(sid)))
+
+        # Built-in edit reuses twin on existing "(copy)", and offers copy when none exists yet.
+        reuse = c.request("route_palettes.start_edit_style", {"styleId": "ps_road"})["value"]
+        self.assertEqual(reuse["values"]["name"], "Road")
+        ug_id = self.on_engine(lambda e: next(s.id for p in e.doc.all_route_palettes()
+                                              if p.builtin and "Underground" in p.name
+                                              for s in p.styles))
+        ask_twin = c.request("route_palettes.start_edit_style", {"styleId": ug_id})["value"]
+        self.assertIn("askConfirm", ask_twin)
+        ed = c.request("route_palettes.start_edit_style", {"styleId": ug_id, "copyBuiltin": True})["value"]
+        c.request("route_palettes.save_edit_style", {"styleId": ed["styleId"],
+                  "values": dict(ed["values"], name="Wide Tunnel", width=0.22)})
+        self.assertEqual(self.on_engine(lambda e: e.doc.path_style(ed["styleId"]).name), "Wide Tunnel")
+
+        # New, rename, delete empty palette.
+        np = c.request("route_palettes.new", {"name": "Extra Routes"})["value"]
+        npid = np["selectedPaletteId"]
+        c.request("route_palettes.rename", {"paletteId": npid, "name": "Renamed Routes"})
+        self.assertEqual(self.on_engine(lambda e: e.doc.route_palette(npid).name), "Renamed Routes")
+        c.request("route_palettes.delete", {"paletteId": npid, "confirmed": True})
+        self.assertIsNone(self.on_engine(lambda e: e.doc.route_palette(npid)))
+
+
 if __name__ == "__main__":
     unittest.main()
