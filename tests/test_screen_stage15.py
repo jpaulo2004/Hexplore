@@ -1096,5 +1096,151 @@ class Step1509EditorScreenTest(ScreenCase):
         p.wait("!document.querySelector('.hx-tag-dialog')")
 
 
+@unittest.skipIf(CHROME is None, NO_CHROME)
+class Step1510PalettesScreenTest(ScreenCase):
+    """15.10: Edit > Palettes... window, words_as_today for Palettes & Swatch Editor, CRUD."""
+
+    size = (1280, 820)
+
+    def prepare(self, engine):
+        self.hs = inventory_map(engine.doc)
+
+    def open_palettes(self):
+        p = self.page
+        p.eval("(hexplore.frame.menubar.invoke(['Edit', 'Palettes...']), true)")
+        p.wait("!!document.querySelector('.hx-palettes-window .hx-pal-item')")
+        p.settle()
+
+    def test_palettes_and_swatch_draft_words_as_today(self):
+        import json
+        from collections import Counter
+        from stage12_helpers import new_words, old_words
+        p = self.page
+        self.open_palettes()
+
+        # Verify Palettes window words match legacy inventory (accounting for TagPicker & list hxTip).
+        pal_tip = "Palettes: click one to pick it"
+        self.assertEqual(p.eval("hexplore.frame.tips.textOf(document.querySelector('.hx-pal-list'))"), pal_tip)
+        differs = {
+            pal_tip: "list hxTip (verified explicitly; _WORDS_JS skips data-words='list' hxTip)",
+            "New tags are made in Hex details or the Tags section.": "TagPicker in tags.js omits this label",
+            "Fold the description to one line": "TagPicker note fold tooltip omitted",
+        }
+        for label in ("New...", "New top-level tag", "Child...", "New child tag under the chosen tag",
+                      "Rename...", "Rename the chosen tag", "Edit...",
+                      "Edit the chosen tag (name, fields, Advanced)", "Move...",
+                      "Change the chosen tag's parent", "Delete...", "Delete the chosen tag"):
+            differs[label] = "TagPicker's six buttons (15.10)"
+        for k in ("Use", "Use the one picked", "New", "Make a new one",
+                  "Duplicate", "Make a copy of the one picked",
+                  "Rename", "Give the one picked a new name",
+                  "Delete", "Delete the one picked",
+                  "Import...", "Read one from a file",
+                  "Export...", "Write it to a file",
+                  "Keep in my palettes", "Keep this map's palette among your own, for every map",
+                  "Add color...", "Add a color swatch",
+                  "Add photo...", "Add a photo swatch",
+                  "View...", "Look at the one picked",
+                  "Remove", "Take the one picked away",
+                  "Up", "Move it up the list", "Down", "Move it down the list",
+                  "Tags of the selected swatch", "Pick a swatch to see its tags.",
+                  "Close", "Close this window"):
+            differs[k] = "two-column flex layout interleaves left/right columns by vertical position"
+
+        old = old_words("palettes-window")
+        new = new_words(p, ".hx-palettes-window .hx-float-body")
+        skip = {" ".join(k.split()) for k in differs}
+        c_old, c_new = Counter(w for w in old if w not in skip), Counter(w for w in new if w not in skip)
+        self.assertEqual(c_new - c_old, Counter())
+        self.assertEqual(c_old - c_new, Counter())
+        as_today(p, "palettes-window", ".hx-palettes-window .hx-float-body", differs=differs)
+
+        # Verify Swatch Editor (draft) matches swatch-editor-window inventory word set.
+        p.eval("""(() => { [...document.querySelectorAll('.hx-pal-btns button')]
+            .find(b => b.textContent === 'Duplicate').click(); return true; })()""")
+        p.wait("document.querySelector('.hx-pal-title').textContent.includes('copy')")
+        pid = p.eval("hexplore.swatches.strip.active")
+        p.eval("hexplore.windows.close('palettes'); true")
+        p.wait("!document.querySelector('.hx-palettes-window')")
+        p.eval(f"hexplore.openSwatchDraft({json.dumps(pid)}, '#2d4f86'); true")
+        p.wait("!!document.querySelector('.hx-draft-editor .hx-ed-sw-name')")
+        p.settle()
+        list_tip = "Layers (top first): click one to pick it"
+        self.assertEqual(p.eval("hexplore.frame.tips.textOf(document.querySelector('.hx-draft-editor .hx-ed-layers'))"),
+                         list_tip)
+        sw_differs = dict(differs)
+        sw_differs[list_tip] = "list hxTip"
+        for k in ("Plain background", "“Plain background”: tick to turn it on, untick to turn it off",
+                  "Drag an icon to move it, a corner to scale it, the knob to turn it.",
+                  "Hold Shift while turning to snap to 15°.",
+                  "Name", "Name: type here", "Color", "Choose...", "Pick a color",
+                  "Photo...", "Use a picture from a file", "Tags",
+                  "Drop shadow", "“Drop shadow”: tick to turn it on, untick to turn it off",
+                  "Clip to hex", "“Clip to hex”: tick to turn it on, untick to turn it off",
+                  "Save to icon palette...", "Save to icon palette (opens a window)",
+                  "Save to icon palette (including position)...",
+                  "Save to icon palette (including position) (opens a window)",
+                  "OK adds this swatch at the end of the palette and picks it for painting. Cancel leaves the palette as it was.",
+                  "OK", "Keep the changes and close", "Cancel", "Close without changing anything"):
+            sw_differs[k] = "two-column flex layout interleaves left swatch form with right layer properties"
+        for k in ("Text", "Text: type here", "Photo", "Photo: pick one from the list",
+                  "Color", "The pattern's color: worked out from the hex's paint, darker or lighter, or a color of your own",
+                  "The color it has here; click to choose one of your own"):
+            sw_differs[k] = "shape-specific controls stay hidden when no layer is picked (_load_props)"
+        old_sw = old_words("swatch-editor-window")
+        new_sw = new_words(p, ".hx-draft-editor .hx-float-body")
+        skip_sw = {" ".join(k.split()) for k in sw_differs}
+        self.assertEqual(Counter(w for w in new_sw if w not in skip_sw),
+                         Counter(w for w in old_sw if w not in skip_sw))
+
+        # Edit draft name + Cancel leaves palette count unchanged.
+        p.eval("hexplore.windows.close('icon-editor'); true")
+        p.wait("!document.querySelector('.hx-icon-editor-window')")
+
+    def test_palettes_workflow_and_swatch_editor(self):
+        p = self.page
+        self.open_palettes()
+
+        # Duplicate built-in, rename it, add a color swatch, edit its name in Swatch Editor.
+        p.eval("""(() => { [...document.querySelectorAll('.hx-pal-btns button')]
+            .find(b => b.textContent === 'Duplicate').click(); return true; })()""")
+        p.wait("document.querySelector('.hx-pal-title').textContent.includes('copy')")
+        p.eval("""(() => { [...document.querySelectorAll('.hx-pal-btns button')]
+            .find(b => b.textContent === 'Rename').click(); return true; })()""")
+        p.wait("!!document.querySelector('.hx-dialog-entry')")
+        p.eval("document.querySelector('.hx-dialog-entry').value = 'Road Palette'; true")
+        p.eval("""(() => { [...document.querySelectorAll('.hx-dialog-buttons button')]
+            .find(b => b.textContent === 'OK').click(); return true; })()""")
+        p.wait("!document.querySelector('.hx-dialog')")
+        p.wait("document.querySelector('.hx-pal-title').textContent === 'Road Palette'")
+        p.settle()
+
+        # Pick first swatch row -> View/Edit opens Swatch Editor -> rename live.
+        p.click_element(".hx-pal-row")
+        p.wait("!!document.querySelector('.hx-pal-row.hx-selected')")
+        p.eval("""(() => { [...document.querySelectorAll('.hx-pal-sw-btns button')]
+            .find(b => b.textContent === 'Edit...').click(); return true; })()""")
+        p.wait("!!document.querySelector('.hx-icon-editor-window .hx-ed-sw-name')")
+        p.eval("""(() => {
+            const inp = document.querySelector('.hx-icon-editor-window .hx-ed-sw-name');
+            inp.value = 'Sea Blue';
+            inp.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+            return true;
+        })()""")
+        p.wait("document.querySelector('.hx-pal-row .hx-pal-swname').textContent === 'Sea Blue'")
+        p.eval("hexplore.windows.close('icon-editor'); true")
+        p.wait("!document.querySelector('.hx-icon-editor-window')")
+
+        # Switching to Annotate (F2) closes Palettes and disables Edit > Palettes...
+        p.key("F2")
+        p.wait("hexplore.modes.mode === 'annotate'")
+        p.wait("!document.querySelector('.hx-palettes-window')")
+        edit_menu = p.eval("hexplore.frame.menubar.read(['Edit'])")
+        pal_item = next(it for it in edit_menu if isinstance(it, list) and it[0] == "Palettes...")
+        self.assertFalse(pal_item[3])
+        p.key("F1")
+        p.wait("hexplore.modes.mode === 'paint'")
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -1,7 +1,9 @@
 // The icon editor (15.09; reused in 15.10, 15.12, 15.14).
 // Knows nothing of hexes, tags, swatches, or palettes: talks only to an engine session (`sid`).
-import { askText, messageBox } from "./dialogs.js";
+import { askText, askYesNo, messageBox, takeTyping, tellBox } from "./dialogs.js";
+import { Spot } from "./floating.js";
 import { Description } from "./panels.js";
+import { TagPicker } from "./tags.js";
 import { uiIcon } from "./uiicons.js";
 import { ToolWindow, el } from "./windows.js";
 
@@ -84,6 +86,8 @@ function createEditorCore(ctx, initialData, opts = {}) {
   let state = initialData;
   const sid = initialData.sid;
   let seq = 0;
+  let stateSeq = 0;
+  let appliedStateSeq = 0;
   let closed = false;
   let loading = false;
   let drag = null;
@@ -102,6 +106,7 @@ function createEditorCore(ctx, initialData, opts = {}) {
   const cSize = state.canvasSize || 430;
   canvas.style.width = `${cSize}px`;
   canvas.style.height = `${cSize}px`;
+  if (cSize < 430) left.style.width = `${Math.max(cSize, 360)}px`;
 
   const plainBox = frame.checkbox("Plain background", () => {
     const next = !state.plain;
@@ -265,8 +270,8 @@ function createEditorCore(ctx, initialData, opts = {}) {
   opRange.type = "range";
   opRange.min = "0";
   opRange.max = "100";
-  frame.tips.add(opRange, () => `${opLabel.textContent || "100%"}: drag to change it`);
   const opLabel = el("span", "hx-muted hx-ed-op-lbl", "100%");
+  frame.tips.add(opRange, () => (opLabel.textContent ? `${opLabel.textContent}: drag to change it` : "drag to change it"));
   opRange.addEventListener("input", () => {
     if (loading) return;
     opLabel.textContent = `${opRange.value}%`;
@@ -332,8 +337,12 @@ function createEditorCore(ctx, initialData, opts = {}) {
 
   const runOp = async (op, args = {}) => {
     if (closed) return null;
+    const mySeq = ++stateSeq;
     const r = await ctx.ask(op, Object.assign({ sid }, args));
-    if (r && r.ok && r.value && !closed) applyState(r.value);
+    if (r && r.ok && r.value && !closed && mySeq >= appliedStateSeq) {
+      appliedStateSeq = mySeq;
+      applyState(r.value);
+    }
     return r;
   };
 
@@ -558,7 +567,8 @@ function createEditorCore(ctx, initialData, opts = {}) {
     loading = true;
     try {
       const sel = state.selected;
-      const disabled = !sel;
+      const locked = state.extra && state.extra.editable === false;
+      const disabled = !sel || locked;
       propsGrid.classList.toggle("hx-disabled", disabled);
       for (const elChild of propsGrid.querySelectorAll("input, select, button")) {
         elChild.disabled = disabled;
@@ -584,7 +594,14 @@ function createEditorCore(ctx, initialData, opts = {}) {
         if (rec.val) rec.val.classList.toggle("hx-hidden", !show);
       }
 
-      if (!sel) return;
+      if (!sel) {
+        shapeSel.selectedIndex = -1;
+        modeSel.selectedIndex = -1;
+        patSel.selectedIndex = -1;
+        opRange.value = "0";
+        opLabel.textContent = "";
+        return;
+      }
 
       if (isPhoto) {
         modeSel.value = sel.mode;
@@ -632,15 +649,111 @@ function createEditorCore(ctx, initialData, opts = {}) {
     }
   };
 
+  let swatchPanel = null;
+  if (initialData.extra && initialData.extra.mode === "swatch") {
+    const g = el("div", "hx-ed-sw-grid");
+    const nameIn = el("input", "hx-entry hx-ed-sw-name");
+    nameIn.type = "text";
+    nameIn.spellcheck = false;
+    if (initialData.extra.draft) takeTyping(nameIn);
+    frame.tips.add(nameIn, "Name: type here");
+    const sendName = () => {
+      if (!closed && state.extra && state.extra.editable && nameIn.value.trim() !== (state.extra.name || "")) {
+        runOp("editor.swatch_rename", { name: nameIn.value });
+      }
+    };
+    nameIn.addEventListener("keydown", (e) => { if (e.key === "Enter") sendName(); });
+    nameIn.addEventListener("blur", () => sendName());
+    nameIn.addEventListener("input", () => {
+      if (state.extra && state.extra.draft) runOp("editor.swatch_rename", { name: nameIn.value });
+    });
+
+    const chip = el("div", "hx-ed-sw-chip");
+    const colPicker = el("input", "hx-marker-picker");
+    colPicker.type = "color";
+    const chooseCol = makeSmallButton("Choose...", "Pick a color", frame, "", () => {
+      if (state.extra && state.extra.editable && !state.extra.isPhoto) {
+        colPicker.value = state.extra.base || "#888888";
+        colPicker.click();
+      }
+    });
+    colPicker.addEventListener("change", () => runOp("editor.swatch_color", { color: colPicker.value }));
+
+    let photoBtn = null;
+    if (initialData.extra.draft) {
+      photoBtn = makeSmallButton("Photo...", "Use a picture from a file", frame, "", async () => {
+        const v = await runOp("editor.swatch_photo");
+        const val = v && v.ok ? v.value : null;
+        if (val && val.pillow && ctx.needPillow) {
+          ctx.needPillow(val.pillow, () => !closed && photoBtn.click());
+        } else if (val && val.tell) {
+          await tellBox(val.tell.title, val.tell.text);
+        }
+      });
+    }
+    const hintEl = el("span", "hx-muted hx-small-text hx-ed-sw-hint");
+    const colRow = el("div", "hx-ed-sw-colrow");
+    colRow.append(chip, chooseCol, colPicker);
+    if (photoBtn) colRow.appendChild(photoBtn);
+    colRow.appendChild(hintEl);
+
+    const tagPicker = new TagPicker(ctx.tagPiece, {
+      rows: 5,
+      onChange: async (tags) => {
+        if (closed) return;
+        const r = await ctx.ask("editor.swatch_tags", { sid, tags });
+        let val = r && r.ok ? r.value : null;
+        if (val && val.ask) {
+          const link = await askYesNo(val.ask.title, val.ask.text);
+          const r2 = await ctx.ask("editor.swatch_tags", { sid, tags, link });
+          val = r2 && r2.ok ? r2.value : null;
+        }
+        if (val && val.tell) await tellBox(val.tell.title, val.tell.text);
+        else if (val && val.sid) applyState(val);
+        else await runOp("editor.state");
+      },
+    });
+    const swNote = initialData.finishable ? null : el("div", "hx-muted hx-small-text hx-ed-sw-note");
+    g.append(
+      el("div", "hx-ed-prop-lbl", "Name"), nameIn,
+      el("div", "hx-ed-prop-lbl", "Color"), colRow,
+      el("div", "hx-ed-prop-lbl hx-ed-sw-tlabel", "Tags"), tagPicker.el,
+    );
+    extraLeft.appendChild(g);
+    if (swNote) extraLeft.appendChild(swNote);
+    swatchPanel = {
+      picker: tagPicker,
+      load(ex) {
+        if (!ex) return;
+        if (document.activeElement !== nameIn) nameIn.value = ex.name || "";
+        nameIn.disabled = !ex.editable;
+        chip.style.background = ex.base || "#888888";
+        chooseCol.disabled = !ex.editable || !!ex.isPhoto;
+        if (photoBtn) photoBtn.disabled = !ex.editable;
+        hintEl.textContent = ex.colorHint || "";
+        tagPicker.setTags(ex.tags || []);
+        tagPicker.setEnabled(!!ex.editable);
+        if (swNote) swNote.textContent = ex.note || "";
+      },
+    };
+  }
+
   const applyState = (next) => {
+    if (!next || next.exists === false) {
+      if (!closed) {
+        closed = true;
+        if (opts.onMissing) opts.onMissing();
+      }
+      return;
+    }
     state = next;
     plainBox.set(!!state.plain);
 
+    const editable = !(state.extra && state.extra.editable === false);
     layersWrap.classList.toggle("hx-hidden", !state.editableLayers);
     scopesWrap.classList.toggle("hx-hidden", !(state.editableLayers && state.scopes));
     palBtnsWrap.classList.toggle("hx-hidden", !state.editableLayers);
     unlinkBtn.classList.toggle("hx-hidden", !state.scopes);
-    savePalPosBtn.classList.toggle("hx-hidden", !state.scopes);
 
     if (state.editableLayers) {
       const frag = document.createDocumentFragment();
@@ -657,15 +770,18 @@ function createEditorCore(ctx, initialData, opts = {}) {
       const picked = state.layers.find((l) => l.id === state.selectedId);
       const ownPicked = picked && picked.kind === "own";
       const inhPicked = picked && (picked.kind === "color" || picked.kind === "tag");
+      addBtn.disabled = !editable;
       delBtn.textContent = inhPicked && picked.hidden ? "Bring back" : "Delete";
-      delBtn.disabled = !ownPicked && !inhPicked;
-      dupBtn.disabled = !ownPicked;
-      upBtn.disabled = !ownPicked;
-      downBtn.disabled = !ownPicked;
+      delBtn.disabled = !editable || (!ownPicked && !inhPicked);
+      dupBtn.disabled = !editable || !ownPicked;
+      upBtn.disabled = !editable || !ownPicked;
+      downBtn.disabled = !editable || !ownPicked;
       savePalBtn.disabled = !ownPicked;
-      unlinkBtn.disabled = !ownPicked;
+      unlinkBtn.disabled = !editable || !ownPicked;
       savePalPosBtn.disabled = !ownPicked;
     }
+
+    if (swatchPanel) swatchPanel.load(state.extra);
 
     if (state.scopes) {
       scopeRadios.copies.label.textContent = `All copies (${state.copyCount} on this map)`;
@@ -783,17 +899,19 @@ function createEditorCore(ctx, initialData, opts = {}) {
     extraLeft,
     refresh: () => runOp("editor.state"),
     redraw: () => drawCanvas(),
+    cleanup: () => { if (swatchPanel && swatchPanel.picker) swatchPanel.picker.close(); },
     finish: async (ok) => {
       closed = true;
       await flushDrag();
       const r = await ctx.ask("editor.close", { sid, ok: !!ok });
+      if (swatchPanel && swatchPanel.picker) swatchPanel.picker.close();
       return r && r.ok && r.value ? r.value.result : null;
     },
     getState: () => state,
   };
 }
 
-export async function openIconEditor(ctx, openOp, openArgs = {}) {
+export async function openIconEditor(ctx, openOp, openArgs = {}, opts = {}) {
   const existing = ctx.windows.get("icon-editor");
   if (existing) existing.close();
 
@@ -803,26 +921,51 @@ export async function openIconEditor(ctx, openOp, openArgs = {}) {
 
   return ctx.windows.open("icon-editor", () => {
     let core = null;
+    let settled = false;
+    const isSwatch = initData.extra && initData.extra.mode === "swatch";
     const win = new ToolWindow(ctx.windows, {
       key: "icon-editor",
       title: initData.title,
       width: 780,
       minWidth: 680,
+      place: opts.place || (isSwatch ? new Spot(0, 10, "center", "top") : undefined),
       allowModes: initData.allowModes || ["paint", "annotate"],
-      cls: "hx-icon-editor-window",
+      cls: "hx-icon-editor-window"
+        + (isSwatch ? " hx-swatch-editor-window" : "")
+        + (initData.finishable ? " hx-draft-editor" : ""),
       onMap: (_m, kind) => {
         if (core && (kind === "snapshot" || kind === "change")) core.refresh();
       },
       onTheme: () => core && core.redraw(),
-      onClose: () => core && core.finish(false),
+      onClose: () => {
+        if (core) {
+          if (!settled) core.finish(false);
+          else core.cleanup();
+        }
+      },
     });
 
     core = createEditorCore(ctx, initData, {
       onTitle: (t) => win.setTitle(t),
       onLayout: () => win.layout(),
+      onMissing: () => { settled = true; win.close(); },
     });
     win.content.appendChild(core.el);
-    win.addButton("Close", () => win.close(), { tip: "Close this window" });
+    if (initData.finishable) {
+      if (initData.extra && initData.extra.note) {
+        const footNote = el("span", "hx-muted hx-small-text hx-ed-foot-note", initData.extra.note);
+        win.buttons.appendChild(footNote);
+      }
+      win.addButton("OK", async () => {
+        settled = true;
+        const res = await core.finish(true);
+        win.close();
+        if (opts.onDone) opts.onDone(res);
+      }, { main: true, tip: "Keep the changes and close" });
+      win.addButton("Cancel", () => win.close(), { tip: "Close without changing anything" });
+    } else {
+      win.addButton("Close", () => win.close(), { tip: "Close this window" });
+    }
     return win;
   });
 }

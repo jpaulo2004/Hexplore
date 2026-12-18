@@ -45,8 +45,8 @@ from .shadows import LIGHTS as _SHADING_LIGHTS
 from .sheets import sheet_key
 from .visibility import THE_DM, sight_for
 from . import (door_details, door_editor, door_find, door_help, door_icons, door_images,
-               door_layers, door_modes, door_naming, door_pillow, door_rules, door_shading,
-               door_shortcuts, door_tags, door_themes, door_tools)
+               door_layers, door_modes, door_naming, door_palettes, door_pillow, door_rules,
+               door_shading, door_shortcuts, door_tags, door_themes, door_tools)
 
 LOG_KEEP = 2000            # numbered messages kept per screen for catching up
 CLOSE_WAIT = 0.8           # seconds after a page's goodbye before its window counts as closed
@@ -1730,5 +1730,6 @@ OPS = {
     **door_naming.OPS,     # Edit > Placeholder Names... (15.06)
     **door_rules.OPS,      # Edit > Auto-tag Rules... (15.07, 15.08)
     **door_editor.OPS,     # The icon editor (15.09, 15.10, 15.12, 15.14)
+    **door_palettes.OPS,   # Edit > Palettes... (15.10)
 }
 

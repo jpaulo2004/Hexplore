@@ -123,6 +123,30 @@ class Native:
                     filetypes=[("Hex map", "*.hexmap"), ("All files", "*.*")]) or None
         return self.ask(run)
 
+    def ask_palette_open_path(self, start=None):
+        """Edit > Palettes... Import... (15.10): a .hexpalette file path or None."""
+        def run(root):
+            import os
+            from tkinter import filedialog
+            from .settings import ASSETS_DIR
+            with _in_front(root) as parent:
+                return filedialog.askopenfilename(
+                    parent=parent, title="Import palette",
+                    initialdir=start or os.path.join(ASSETS_DIR, "palettes"),
+                    filetypes=[("Hex palette", "*.hexpalette"), ("All files", "*.*")]) or None
+        return self.ask(run)
+
+    def ask_palette_save_path(self, initial, start=None):
+        """Edit > Palettes... Export... (15.10): save path for a .hexpalette or None."""
+        def run(root):
+            from tkinter import filedialog
+            with _in_front(root) as parent:
+                return filedialog.asksaveasfilename(
+                    parent=parent, title="Export palette", defaultextension=".hexpalette",
+                    initialfile=initial, initialdir=start or None,
+                    filetypes=[("Hex palette", "*.hexpalette"), ("All files", "*.*")]) or None
+        return self.ask(run)
+
 
 class _in_front:
     """The parent for the system's Open and Save windows. On Windows, a program that

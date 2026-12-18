@@ -47,6 +47,7 @@ import { openThemes } from "./themes.js";
 import { openNaming } from "./naming.js";
 import { openRules } from "./rules.js";
 import { openIconEditor, openModalIconEditor } from "./iconeditor.js";
+import { openPalettes } from "./palettes.js";
 import { iconsLoading } from "./uiicons.js";
 import { HOVER_OUTLINE } from "./colors.js";
 
@@ -269,6 +270,7 @@ const gridSection = new GridSection(Object.assign({}, panelCtx, { map }));
 // priority sections and every checklist (Hex details, Link icon to tag...).
 const editorCtx = () => ({
   frame, windows, ask: (op, args) => ask(op, args), iconLayer: icons,
+  tagPiece, needPillow,
 });
 const tagPiece = new TagPiece({ frame, ask: (op, args) => ask(op, args), note: (t) => note(t),
   iconLayer: () => icons, emptyColor: () => (theme && theme.empty) || "#262b35", needPillow,
@@ -836,6 +838,14 @@ commands.add("edit.rules", () => openRules({
   windows, frame, ask: (op, args) => ask(op, args),
   openRuleSyntax: () => helpMenu.openRuleSyntax(helpCtx),
 }));
+commands.add("edit.palettes", () => openPalettes({
+  windows, frame, ask: (op, args) => ask(op, args),
+  tagPiece, needPillow,
+  swatchChip: (it, size) => swatches.chip(it, size, false),
+  currentColor: () => swatches.outlineColor() || "#4f7fb8",
+  openSwatchEditor: (paletteId, swatchId) => openIconEditor(editorCtx(), "editor.open_swatch", { paletteId, swatchId }),
+  openSwatchDraft: (paletteId, fill, onDone) => openIconEditor(editorCtx(), "editor.open_swatch_draft", { paletteId, fill }, { onDone }),
+}));
 commands.add("file.new", () => newMap());
 commands.add("file.open", () => openMap());
 commands.add("file.save", () => saveMap(false));
@@ -1004,6 +1014,7 @@ frame.menubar.add("Edit", [
   { label: "Clear Paint", enabled: inPaint, run: () => clearPaint() },
   { label: "Clear Selection", cid: "edit.clear_selection", run: () => clearSelection(false) },
   { sep: true },
+  { label: "Palettes...", cid: "edit.palettes", enabled: inPaint, run: run("edit.palettes") },
   { label: "Placeholder Names...", cid: "edit.placeholder", enabled: inPaint, run: run("edit.placeholder") },
   { label: "Auto-tag Rules...", cid: "edit.rules", enabled: inPaint, run: run("edit.rules") },
   { label: "Find...", cid: "find.focus", shown: () => find.BUILT, run: run("find.focus") },
@@ -1140,6 +1151,8 @@ window.hexplore = {
   mods, pieces, layersSection, scalesSection, viewSection, gridSection, tagPiece, tagsSection,
   prioritySection, iconsSection, details, detailsForms, openDetailsWindow, modes, annotateBar,
   detailsPop, sections, windows,
+  openSwatchDraft: (paletteId, fill, onDone) => openIconEditor(editorCtx(),
+    "editor.open_swatch_draft", { paletteId, fill }, { onDone }),
   get detailsWindow() { return detailsWindow; },
   newMap, openMap, saveMap, quit, clearPaint,
   get mapInfo() { return mapInfo; },

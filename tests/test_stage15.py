@@ -514,5 +514,88 @@ class Step1509EditorEngineTest(EngineCase, unittest.TestCase):
         self.assertEqual(self.on_engine(lambda e: len(e.doc.history.undo_stack)), before_val)
 
 
+class Step1510PalettesEngineTest(EngineCase, unittest.TestCase):
+    """15.10: Edit > Palettes... ops, .hexpalette import/export, swatch-tag link prompt,
+    SwatchSession and DraftSwatchSession."""
+
+    def test_palettes_crud_import_export_and_swatch_sessions(self):
+        import tempfile
+        from stage12_helpers import inventory_map
+        hs = self.on_engine(lambda e: inventory_map(e.doc))
+        c = self.screen()
+
+        # Paint-only gate on palettes.open.
+        c.request("mode.set", {"mode": "annotate"})
+        self.assertFalse(c.request("palettes.open")["ok"])
+        c.request("mode.set", {"mode": "paint"})
+
+        st = c.request("palettes.open")["value"]
+        builtin_id = st["palettes"][0]["id"]
+        self.assertTrue(st["paletteBuiltin"])
+
+        # Duplicate built-in, rename, add color swatch, move & remove.
+        dup = c.request("palettes.duplicate", {"paletteId": builtin_id})["value"]
+        pid = dup["selectedPaletteId"]
+        self.assertFalse(dup["paletteBuiltin"])
+        c.request("palettes.rename", {"paletteId": pid, "name": "Campaign Colors"})
+        add = c.request("palettes.add_color", {"paletteId": pid, "color": "#112233"})["value"]
+        sw_id = add["selectedSwatchId"]
+        self.assertEqual(add["swatches"][-1]["kindText"], "#112233")
+
+        # Paint a hex with raw #112233, then tag swatch -> asks to link unlinked hex!
+        self.on_engine(lambda e: e.doc.set_paint(hs[15], "#112233"))
+        ask = c.request("palettes.set_tags", {"paletteId": pid, "swatchId": sw_id, "tags": ["t_forest"]})["value"]
+        self.assertIn("ask", ask)
+        self.assertEqual(ask["ask"]["title"], "Add tag")
+        c.request("palettes.set_tags", {"paletteId": pid, "swatchId": sw_id, "tags": ["t_forest"], "link": True})
+        self.assertEqual(self.on_engine(lambda e: e.doc.cells[hs[15]].swatch), (pid, sw_id))
+
+        # SwatchSession: edit live layers, rename, change color -> propagates to linked hex.
+        sst = c.request("editor.open_swatch", {"paletteId": pid, "swatchId": sw_id})["value"]
+        ssid = sst["sid"]
+        c.request("editor.swatch_rename", {"sid": ssid, "name": "Deep Jade"})
+        c.request("editor.swatch_color", {"sid": ssid, "color": "#1a4d3e"})
+        c.request("editor.add", {"sid": ssid, "paletteId": "ipal_shapes", "iconId": "p_star"})
+        self.assertEqual(self.on_engine(lambda e: e.doc.cells[hs[15]].paint), "#1a4d3e")
+        c.request("editor.close", {"sid": ssid, "ok": True})
+
+        # Built-in swatch opens read-only.
+        bsw_id = st["swatches"][0]["id"]
+        bst = c.request("editor.open_swatch", {"paletteId": builtin_id, "swatchId": bsw_id})["value"]
+        self.assertFalse(c.request("editor.swatch_rename", {"sid": bst["sid"], "name": "No"})["ok"])
+        c.request("editor.close", {"sid": bst["sid"], "ok": True})
+
+        # Export & Import round-trip via .hexpalette file.
+        with tempfile.TemporaryDirectory() as td:
+            pfile = os.path.join(td, "campaign.hexpalette")
+            exp = c.request("palettes.export", {"paletteId": pid, "path": pfile})["value"]
+            self.assertTrue(exp["exported"])
+            self.assertTrue(os.path.exists(pfile))
+            imp = c.request("palettes.import", {"path": pfile})["value"]
+            imp_pid = imp["selectedPaletteId"]
+            self.assertNotEqual(imp_pid, pid)
+            self.assertEqual(imp["swatches"][-1]["name"], "Deep Jade")
+            c.request("palettes.delete", {"paletteId": imp_pid})
+
+        # DraftSwatchSession: cancel leaves palette unchanged, OK creates swatch in 1 undo step.
+        before = self.on_engine(lambda e: len(e.doc.history.undo_stack))
+        count_before = len(self.on_engine(lambda e: e.doc.palette(pid).swatches))
+        dst1 = c.request("editor.open_swatch_draft", {"paletteId": pid, "fill": "#abcdef"})["value"]
+        c.request("editor.swatch_rename", {"sid": dst1["sid"], "name": "Aborted"})
+        c.request("editor.close", {"sid": dst1["sid"], "ok": False})
+        self.assertEqual(len(self.on_engine(lambda e: e.doc.palette(pid).swatches)), count_before)
+        self.assertEqual(self.on_engine(lambda e: len(e.doc.history.undo_stack)), before)
+
+        dst2 = c.request("editor.open_swatch_draft", {"paletteId": pid, "fill": "#abcdef"})["value"]
+        c.request("editor.swatch_rename", {"sid": dst2["sid"], "name": "Sky Swatch"})
+        c.request("editor.swatch_tags", {"sid": dst2["sid"], "tags": ["t_forest"]})
+        c.request("editor.add", {"sid": dst2["sid"], "paletteId": "ipal_shapes", "iconId": "p_star"})
+        res2 = c.request("editor.close", {"sid": dst2["sid"], "ok": True})["value"]["result"]
+        self.assertEqual(res2["palette"], pid)
+        self.assertEqual(self.on_engine(lambda e: len(e.doc.history.undo_stack)), before + 1)
+        last_sw = self.on_engine(lambda e: e.doc.palette(pid).swatches[-1])
+        self.assertEqual((last_sw.name, last_sw.tags, len(last_sw.icons)), ("Sky Swatch", ["t_forest"], 1))
+
+
 if __name__ == "__main__":
     unittest.main()

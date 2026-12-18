@@ -159,3 +159,11 @@ export function askText(title, prompt, initial = "") {
 export function tellBox(title, text) {
   return messageBox(title, text, [{ label: "OK", value: true, main: true, cancel: true }]);
 }
+
+// A Yes / No question (messagebox.askyesno).
+export function askYesNo(title, text) {
+  return messageBox(title, text, [
+    { label: "Yes", value: true, main: true },
+    { label: "No", value: false, cancel: true },
+  ], { plain: true });
+}

@@ -6,8 +6,10 @@ icons are, what can change, and how edits land.
 """
 
 import math
+import os
 import uuid
 
+from . import deps, door_palettes, door_pillow
 from .colors import CELL, blend
 from .door_tools import ToolError as RequestError
 from .hexmath import DIRECTIONS, hex_to_pixel
@@ -26,10 +28,11 @@ from .icons import (
 )
 from .looks import icon_def
 from .marks import pattern_color
-from .model import EDIT_ICON_PALETTES, EDIT_ICONS, EDIT_LIBRARY, EDIT_PAINT
+from .model import EDIT_ICON_PALETTES, EDIT_ICONS, EDIT_LIBRARY, EDIT_PAINT, EDIT_PALETTES, TagError
 from .modes import allows, blocked_message
+from .palettes import Swatch
 from .patterns import DARKER, LIGHTER, name_of
-from .photos import MODES, PhotoFill, fill_color
+from .photos import MODES, PhotoFill, fill_color, import_photo
 from .themes import empty_hex
 
 CANVAS_SIZE = 430
@@ -87,6 +90,8 @@ class BaseEditorSession:
     scopes = True
     finishable = False
     allow_modes = ("paint", "annotate")
+    canvas_size = CANVAS_SIZE
+    editor_radius = EDITOR_RADIUS
 
     def __init__(self, engine):
         self.engine = engine
@@ -169,6 +174,12 @@ class BaseEditorSession:
     def finish(self, ok):
         return None
 
+    def exists(self):
+        return True
+
+    def extra_state(self):
+        return None
+
     def _inherited_id(self, icon, src):
         return (COLOR_PREFIX if src == "color" else TAG_PREFIX) + icon.id
 
@@ -231,8 +242,8 @@ class BaseEditorSession:
         if not self.can_edit(mode, None) and self.editable_layers:
             pass
 
-        cx = cy = CANVAS_SIZE / 2.0
-        r = EDITOR_RADIUS
+        cx = cy = self.canvas_size / 2.0
+        r = self.editor_radius
 
         own_by_id = {i.id: i for i in self.icons()}
         inherited_list = self.inherited()
@@ -384,8 +395,8 @@ class BaseEditorSession:
             "pointy": pointy,
             "base": base,
             "plain": bool(self.engine.settings.get("editor_plain")),
-            "canvasSize": CANVAS_SIZE,
-            "radius": EDITOR_RADIUS,
+            "canvasSize": self.canvas_size,
+            "radius": self.editor_radius,
             "layers": layers,
             "selectedId": self.selected,
             "selected": selected_data,
@@ -406,6 +417,8 @@ class BaseEditorSession:
             "savePaletteWhere": save_where,
             "inheritedHidden": (self._find_inherited(self.selected)[1]
                                 if self._find_inherited(self.selected) else False),
+            "exists": self.exists(),
+            "extra": self.extra_state(),
         }
 
 
@@ -583,6 +596,231 @@ class ValueSession(BaseEditorSession):
         return self.icon.to_dict() if ok else None
 
 
+class SwatchSession(BaseEditorSession):
+    """Edit a palette swatch live in the icon editor (layers, photo/color, name, tags)."""
+
+    editable_layers = True
+    scopes = False
+    allow_modes = ("paint",)
+    canvas_size = 330
+    editor_radius = 128.0
+
+    def __init__(self, engine, pid, sid):
+        super().__init__(engine)
+        self.pid = pid
+        self.swatch_id = sid
+        icons = self.icons()
+        if icons:
+            self.selected = icons[-1].id
+        elif self.photo()[0] is not None:
+            self.selected = PHOTO_ID
+
+    @property
+    def swatch(self):
+        return self.doc.swatches_by_link().get((self.pid, self.swatch_id))
+
+    def exists(self):
+        return self.swatch is not None
+
+    def _builtin(self):
+        pal = self.doc.palette(self.pid)
+        return pal is None or pal.builtin
+
+    def title(self):
+        sw = self.swatch
+        if sw is None:
+            return "Swatch"
+        lock = " (built-in, read-only)" if self._builtin() else ""
+        pal = self.doc.palette(self.pid)
+        return f"Swatch: {sw.label()} in {pal.name}{lock}"
+
+    def icons(self):
+        sw = self.swatch
+        return list(sw.icons) if sw is not None else []
+
+    def base(self):
+        sw = self.swatch
+        return (fill_color(sw.fill) if sw is not None else None) or CELL
+
+    def neighbors(self):
+        icons = self.icons()
+        return [(d, self.base(), icons) for d in DIRECTIONS]
+
+    def photo(self):
+        sw = self.swatch
+        fill = sw.fill if sw is not None else None
+        return (fill, "paint") if isinstance(fill, PhotoFill) else (None, None)
+
+    def kind(self, iid):
+        return EDIT_PALETTES
+
+    def can_edit(self, mode, iid):
+        return allows(mode, EDIT_PALETTES) and not self._builtin() and self.exists()
+
+    def refusal(self, mode, iid):
+        if self._builtin():
+            return ("Built-in palettes can't be changed. Duplicate the palette in "
+                    "Edit > Palettes... to edit a copy.")
+        return blocked_message(mode, EDIT_PALETTES)
+
+    def copies(self, iid):
+        return 0
+
+    def begin(self, label, iid):
+        self.doc.begin(label, kind=EDIT_PALETTES)
+
+    def commit(self):
+        self.doc.commit()
+
+    def _set_icons(self, icons, label, merge_key=None):
+        self.doc.set_swatch_icons(self.pid, self.swatch_id, icons, label, merge_key)
+
+    def update(self, iid, props, scope="hex", tag_ids=(), merge_key=None):
+        sw = self.swatch
+        if sw is None:
+            return
+        if iid == PHOTO_ID:
+            changes = {k: v for k, v in props.items() if k in PHOTO_PROPS}
+            if isinstance(sw.fill, PhotoFill):
+                self.doc.update_swatch(self.pid, self.swatch_id,
+                                       fill=sw.fill.with_changes(**changes),
+                                       label="Adjust swatch photo", merge_key=merge_key)
+            return
+        icons = self.icons()
+        for i, icon in enumerate(icons):
+            if icon.id == iid:
+                d = icon.to_dict()
+                d.update(props)
+                updated = Icon.from_dict(d)
+                if updated is not None:
+                    icons[i] = updated
+        self._set_icons(icons, "Edit swatch icon", merge_key)
+
+    def add(self, palette_icon):
+        icon = palette_icon.placed_copy()
+        self._set_icons(self.icons() + [icon], "Add swatch icon")
+        return icon.id
+
+    def remove(self, iid):
+        self._set_icons([i for i in self.icons() if i.id != iid], "Remove swatch icon")
+
+    def duplicate(self, iid):
+        icons = self.icons()
+        source = next((i for i in icons if i.id == iid), None)
+        if source is None:
+            return None
+        icon = source.placed_copy(source.x + 0.12, source.y + 0.12)
+        self._set_icons(icons + [icon], "Duplicate swatch icon")
+        return icon.id
+
+    def move(self, iid, delta):
+        icons = self.icons()
+        i = next((k for k, icon in enumerate(icons) if icon.id == iid), None)
+        if i is not None and 0 <= i + delta < len(icons):
+            icons[i], icons[i + delta] = icons[i + delta], icons[i]
+            self._set_icons(icons, "Reorder swatch icons")
+
+    def save_to_palette(self, iid, name, keep_position=False):
+        icon = next((i for i in self.icons() if i.id == iid), None)
+        if icon is None:
+            return
+        _pid, new = self.doc.save_icon_to_palette(icon, name, keep_position,
+                                                  self.doc.active_icon_palette)
+        self.update(iid, {"link": new})
+
+    def unlink(self, iid):
+        self.update(iid, {"link": new_icon_id()})
+
+    def extra_state(self):
+        sw = self.swatch
+        if sw is None:
+            return None
+        is_photo = isinstance(sw.fill, PhotoFill)
+        editable = self.can_edit("paint", None)
+        if self._builtin():
+            note = "Built-in palettes are read-only. Duplicate the palette to edit a copy."
+        else:
+            note = ("Hexes painted with this swatch follow each change at once: its color "
+                    "or photo, its tags and its icons. Undo takes a change back.")
+        return {
+            "mode": "swatch",
+            "draft": False,
+            "paletteId": self.pid,
+            "swatchId": self.swatch_id,
+            "name": sw.name or "",
+            "base": self.base(),
+            "isPhoto": is_photo,
+            "colorHint": "photo: adjust it in the layers below" if is_photo else "",
+            "tags": list(sw.tags),
+            "editable": editable,
+            "note": note,
+        }
+
+
+class DraftSwatchSession(SwatchSession):
+    """New swatch draft edited in memory; OK adds it to the palette as one undo step."""
+
+    finishable = True
+
+    def __init__(self, engine, pid, fill):
+        self.draft = Swatch(fill)
+        self.added = None
+        super().__init__(engine, pid, None)
+
+    @property
+    def swatch(self):
+        return self.draft
+
+    def exists(self):
+        return self.doc.palette(self.pid) is not None
+
+    def _builtin(self):
+        return False
+
+    def title(self):
+        pal = self.doc.palette(self.pid)
+        return f"New swatch in {pal.name}" if pal else "New swatch"
+
+    def can_edit(self, mode, iid):
+        return allows(mode, EDIT_PALETTES)
+
+    def begin(self, label, iid):
+        pass
+
+    def commit(self):
+        pass
+
+    def _set_icons(self, icons, label, merge_key=None):
+        self.draft.icons = list(icons)
+
+    def update(self, iid, props, scope="hex", tag_ids=(), merge_key=None):
+        if iid == PHOTO_ID:
+            changes = {k: v for k, v in props.items() if k in PHOTO_PROPS}
+            if isinstance(self.draft.fill, PhotoFill):
+                self.draft.fill = self.draft.fill.with_changes(**changes)
+            return
+        super().update(iid, props, scope, tag_ids, merge_key)
+
+    def extra_state(self):
+        d = super().extra_state()
+        if d is None:
+            return None
+        d["draft"] = True
+        d["note"] = ("OK adds this swatch at the end of the palette and picks it for "
+                     "painting. Cancel leaves the palette as it was.")
+        return d
+
+    def finish(self, ok):
+        if not ok:
+            return None
+        d = self.draft
+        if self.doc.palette(self.pid) is None:
+            return None
+        self.added = self.doc.add_swatch(self.pid, d.fill, d.name, tags=d.tags,
+                                         icons=d.icons, label="New swatch")
+        return {"palette": self.pid, "swatch": self.added}
+
+
 def _require_session(engine, args):
     sid = args.get("sid")
     sess = _sessions(engine).get(sid)
@@ -640,10 +878,40 @@ def op_open_value(engine, screen, args):
     return data
 
 
-def op_state(engine, screen, args):
-    _sid, sess = _require_session(engine, args)
+def op_open_swatch(engine, screen, args):
+    pid, sw_id = args.get("paletteId"), args.get("swatchId")
+    if engine.doc.swatches_by_link().get((pid, sw_id)) is None:
+        raise RequestError("That swatch isn't in its palette.")
+    sid = "ed_" + uuid.uuid4().hex[:10]
+    sess = SwatchSession(engine, pid, sw_id)
+    _sessions(engine)[sid] = sess
     data = sess.state(screen.mode)
-    data["sid"] = _sid
+    data["sid"] = sid
+    return data
+
+
+def op_open_swatch_draft(engine, screen, args):
+    if not allows(screen.mode, EDIT_PALETTES):
+        raise RequestError(blocked_message(screen.mode, EDIT_PALETTES))
+    pid = args.get("paletteId") or engine.doc.active_palette
+    pal = engine.doc.palette(pid)
+    if pal is None or pal.builtin:
+        raise RequestError("Pick one of your palettes first.")
+    fill = args.get("fill") or "#6aa84f"
+    sid = "ed_" + uuid.uuid4().hex[:10]
+    sess = DraftSwatchSession(engine, pid, fill)
+    _sessions(engine)[sid] = sess
+    data = sess.state(screen.mode)
+    data["sid"] = sid
+    return data
+
+
+def op_state(engine, screen, args):
+    sid, sess = _require_session(engine, args)
+    if not sess.exists():
+        return {"sid": sid, "exists": False}
+    data = sess.state(screen.mode)
+    data["sid"] = sid
     return data
 
 
@@ -792,8 +1060,8 @@ def op_press(engine, screen, args):
     sid, sess = _require_session(engine, args)
     x = float(args.get("x") or 0)
     y = float(args.get("y") or 0)
-    cx = cy = CANVAS_SIZE / 2.0
-    r = EDITOR_RADIUS
+    cx = cy = sess.canvas_size / 2.0
+    r = sess.editor_radius
     grab = 9.0
 
     cur = sess.icon_by_id(sess.selected) if sess.selected else None
@@ -880,6 +1148,83 @@ def op_drag_end(engine, screen, args):
     return data
 
 
+def op_swatch_rename(engine, screen, args):
+    sid, sess = _require_session(engine, args)
+    if not isinstance(sess, SwatchSession) or not sess.exists():
+        return {"sid": sid, "exists": False}
+    if not sess.can_edit(screen.mode, None):
+        raise RequestError(sess.refusal(screen.mode, None))
+    name = str(args.get("name") or "").strip()
+    if isinstance(sess, DraftSwatchSession):
+        sess.draft.name = name
+    elif name != (sess.swatch.name or ""):
+        engine.doc.update_swatch(sess.pid, sess.swatch_id, name=name, label="Rename swatch")
+    return {**sess.state(screen.mode), "sid": sid}
+
+
+def op_swatch_color(engine, screen, args):
+    sid, sess = _require_session(engine, args)
+    if not isinstance(sess, SwatchSession) or not sess.exists():
+        return {"sid": sid, "exists": False}
+    if not sess.can_edit(screen.mode, None):
+        raise RequestError(sess.refusal(screen.mode, None))
+    color = str(args.get("color") or "").lower().strip()
+    if not color:
+        return {**sess.state(screen.mode), "sid": sid}
+    if isinstance(sess, DraftSwatchSession):
+        sess.draft.fill = color
+        if sess.selected == PHOTO_ID:
+            sess.selected = None
+    elif not isinstance(sess.swatch.fill, PhotoFill):
+        engine.doc.update_swatch(sess.pid, sess.swatch_id, fill=color, label="Swatch color")
+    return {**sess.state(screen.mode), "sid": sid}
+
+
+def op_swatch_photo(engine, screen, args):
+    sid, sess = _require_session(engine, args)
+    if not isinstance(sess, DraftSwatchSession):
+        return {**sess.state(screen.mode), "sid": sid}
+    if not sess.can_edit(screen.mode, None):
+        raise RequestError(sess.refusal(screen.mode, None))
+    if not deps.pillow_available():
+        return door_pillow.needed(engine)
+    path = args.get("path")
+    if not path:
+        if engine.native is None:
+            raise RequestError("A file is needed.")
+        path = engine.native.ask_photo_path()
+        if not path:
+            return None
+    try:
+        name, data, avg = import_photo(path)
+        if engine.files is not None:
+            engine.files.photo_store.write(name, data)
+    except (OSError, ValueError) as exc:
+        return {"tell": {"title": "Photo", "text": f"Could not use this image:\n{exc}"}}
+    sess.draft.fill = PhotoFill(name, "crop", avg=avg)
+    if not sess.draft.name:
+        sess.draft.name = os.path.splitext(os.path.basename(path))[0]
+    sess.selected = PHOTO_ID
+    return {**sess.state(screen.mode), "sid": sid}
+
+
+def op_swatch_tags(engine, screen, args):
+    sid, sess = _require_session(engine, args)
+    if not isinstance(sess, SwatchSession) or not sess.exists():
+        return {"sid": sid, "exists": False}
+    if not sess.can_edit(screen.mode, None):
+        raise RequestError(sess.refusal(screen.mode, None))
+    tags = [str(t) for t in args.get("tags") or () if str(t) in engine.doc.tags]
+    if isinstance(sess, DraftSwatchSession):
+        sess.draft.tags = tags
+        return {**sess.state(screen.mode), "sid": sid}
+    res = door_palettes.set_swatch_tags(
+        engine.doc, sess.pid, sess.swatch_id, tags, link=args.get("link"))
+    if "ask" in res or "tell" in res:
+        return res
+    return {**sess.state(screen.mode), "sid": sid}
+
+
 def op_close(engine, _screen, args):
     sid = args.get("sid")
     sess = _sessions(engine).pop(sid, None)
@@ -897,6 +1242,12 @@ def op_close(engine, _screen, args):
 OPS = {
     "editor.open_hex": op_open_hex,
     "editor.open_value": op_open_value,
+    "editor.open_swatch": op_open_swatch,
+    "editor.open_swatch_draft": op_open_swatch_draft,
+    "editor.swatch_rename": op_swatch_rename,
+    "editor.swatch_color": op_swatch_color,
+    "editor.swatch_photo": op_swatch_photo,
+    "editor.swatch_tags": op_swatch_tags,
     "editor.state": op_state,
     "editor.select": op_select,
     "editor.scope": op_scope,
