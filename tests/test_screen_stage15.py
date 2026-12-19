@@ -1668,12 +1668,17 @@ class Step1513RoutePalettesScreenTest(ScreenCase):
         p.wait("!document.querySelector('.hx-dialog')")
         p.wait(f"hexplore.routeTool.strip.styles.length === {before_n}")
 
-        # Annotate mode (F2): Edit > Route Palettes... disabled, + shows Paint-only toast.
+        # Annotate mode (F2): Edit > Route Palettes... stays enabled and says why it doesn't
+        # open (legacy open_route_palettes: explain_blocked); + shows Paint-only toast.
         p.key("F2")
         p.wait("hexplore.modes.mode === 'annotate'")
         edit_menu = p.eval("hexplore.frame.menubar.read(['Edit'])")
         rpal_item = next(it for it in edit_menu if isinstance(it, list) and it[0] == "Route Palettes...")
-        self.assertFalse(rpal_item[3])
+        self.assertTrue(rpal_item[3])
+        p.eval("(hexplore.frame.menubar.invoke(['Edit', 'Route Palettes...']), true)")
+        p.wait("document.querySelector('.hx-status-left').textContent === "
+               "'Editing route palettes and their styles is only available in Paint mode (F1).'")
+        self.assertFalse(p.eval("!!document.querySelector('.hx-route-palettes-window')"))
         p.click_element(".hx-annotate-toolbar .hx-tool-row[data-tool=path] .hx-strip-plus")
         p.wait("document.querySelector('.hx-toast') && document.querySelector('.hx-toast').textContent.includes('Paint')")
         p.key("F1")
@@ -3254,6 +3259,113 @@ class Step1503ShortcutsPersonTest(PersonSteps, ScreenCase):
         p.wait("hexplore.frame.tool === 'link'")
         self.press_on_map("e")   # the Portal Tool's old key: nothing now
         self.assertEqual(p.eval("hexplore.frame.tool"), "link")
+
+
+
+@unittest.skipIf(CHROME is None, NO_CHROME)
+class Step1502WindowsAndModesPersonTest(PersonSteps, ScreenCase):
+    """15.02, checked: each window opens and closes with the modes as today (legacy app.py:
+    each open_... and _close_windows). The palettes, Placeholder Names and Auto-tag Rules
+    are Paint's: Annotate closes them and greys their menu items, but for Route Palettes...,
+    which stays and says why; Shortcuts, the icon editor and hex details' window stay in
+    Annotate and close in Showcase; Edit Themes, Elevation Shading and the Help windows
+    stay in every mode."""
+
+    size = (1280, 820)
+    right_panel = True
+
+    # name: (how it opens, its window, open in Annotate, open in Showcase)
+    WINDOWS = {
+        "rules": (["Edit", "Auto-tag Rules..."], ".hx-rules-window", False, False),
+        "naming": (["Edit", "Placeholder Names..."], ".hx-naming-window", False, False),
+        "palettes": (["Edit", "Palettes..."], ".hx-palettes-window", False, False),
+        "icon palettes": (["Edit", "Icon Palettes..."], ".hx-icon-palettes-window", False, False),
+        "route palettes": (["Edit", "Route Palettes..."], ".hx-route-palettes-window", False, False),
+        "shortcuts": (["Edit", "Shortcuts..."], ".hx-shortcuts-window", True, False),
+        "themes": (["View", "Theme", "Edit Themes..."], ".hx-themes-window", True, True),
+        "shading": (["View", "Elevation Shading..."], ".hx-shading-window", True, True),
+        "controls": (["Help", "Controls"], ".hx-controls-window", True, True),
+        "syntax": (["Help", "Auto-tag Rule Syntax"], ".hx-syntax-window", True, True),
+        "icon editor": (None, ".hx-icon-editor-window", True, False),
+        "hex window": (None, ".hx-details-window", True, False),
+    }
+
+    def prepare(self, engine):
+        self.hs = inventory_map(engine.doc)
+
+    def is_open(self, sel):
+        return self.page.eval(f"!!document.querySelector({json.dumps(sel)})")
+
+    def open(self, name):
+        p = self.page
+        how, sel, _a, _s = self.WINDOWS[name]
+        h = self.hs[40]
+        if name in ("icon editor", "hex window"):
+            # A double-click opens the hex in a window (Annotate too); its Edit icons...
+            # opens the icon editor.
+            if not self.is_open(".hx-details-window"):
+                x, y = p.eval(f"hexplore.map.centerOf({h[0]}, {h[1]})")
+                p.click(x, y)
+                p._mouse("mousePressed", x, y, "left", 1, 2)
+                p._mouse("mouseReleased", x, y, "left", 0, 2)
+                p.wait("!!document.querySelector('.hx-details-window')")
+            if name == "icon editor":
+                self.click_button('.hx-details-window .hx-details-section[data-section="Icons"]', "Edit icons...")
+        else:
+            p.eval(f"(hexplore.frame.menubar.invoke({json.dumps(how)}), true)")
+        p.wait(f"!!document.querySelector({json.dumps(sel)})")
+        p.settle()
+
+    def mode(self, key, mode):
+        self.page.key(key)
+        self.page.wait(f"hexplore.modes.mode === '{mode}'")
+        self.page.settle()
+
+    def test_opened_in_paint(self):
+        for name, (_how, sel, in_annotate, in_showcase) in self.WINDOWS.items():
+            with self.subTest(name):
+                self.open(name)
+                self.mode("F2", "annotate")
+                self.assertEqual(self.is_open(sel), in_annotate)
+                self.mode("F3", "showcase")
+                self.assertEqual(self.is_open(sel), in_annotate and in_showcase)
+                self.mode("Escape", "annotate")
+                self.mode("F1", "paint")
+                if self.is_open(sel):   # closed again, by Esc on it
+                    self.page.click_element(f"{sel} .hx-float-title")
+                    self.page.key("Escape")
+                    self.page.wait(f"!document.querySelector({json.dumps(sel)})")
+
+    def test_opened_in_annotate(self):
+        p = self.page
+        self.mode("F2", "annotate")
+        edit = {it[0]: it[3] for it in p.eval("hexplore.frame.menubar.read(['Edit'])") if isinstance(it, list)}
+        for item in ("Palettes...", "Icon Palettes...", "Placeholder Names...", "Auto-tag Rules...", "Clear Paint"):
+            self.assertFalse(edit[item], item)
+        self.assertTrue(edit["Route Palettes..."])
+        self.assertTrue(edit["Shortcuts..."])
+        p.eval("(hexplore.frame.menubar.invoke(['Edit', 'Route Palettes...']), true)")
+        p.wait("document.querySelector('.hx-status-left').textContent === "
+               "'Editing route palettes and their styles is only available in Paint mode (F1).'")
+        self.assertFalse(self.is_open(".hx-route-palettes-window"))
+        # The hex's window first, while no other window covers the hex.
+        stay = sorted((n for n, w in self.WINDOWS.items() if w[2]),
+                      key=lambda n: n not in ("hex window", "icon editor"))
+        for name in stay:
+            self.open(name)
+        for name in stay:
+            self.assertTrue(self.is_open(self.WINDOWS[name][1]), name)
+        self.mode("F3", "showcase")
+        for name in stay:
+            self.assertEqual(self.is_open(self.WINDOWS[name][1]), self.WINDOWS[name][3], name)
+        # In Showcase a double-click shows the hex's card, not the window (read-only).
+        h = self.hs[40]
+        x, y = p.eval(f"hexplore.map.centerOf({h[0]}, {h[1]})")
+        p.click(x, y)
+        p._mouse("mousePressed", x, y, "left", 1, 2)
+        p._mouse("mouseReleased", x, y, "left", 0, 2)
+        p.settle()
+        self.assertFalse(self.is_open(".hx-details-window"))
 
 
 if __name__ == "__main__":

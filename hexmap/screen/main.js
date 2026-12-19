@@ -386,6 +386,8 @@ const detailsCtx = { frame, ask: (op, args) => ask(op, args), tagPiece, settings
 // Open in window (14.08): one window at a time; opening it again shows the new hexes.
 let detailsWindow = null;
 function openDetailsWindow(hexes) {
+  // Showcase is read-only: its card shows the hexes, not this window (app.open_details_window).
+  if (modes.mode === "showcase") return null;
   if (detailsWindow) detailsWindow.retarget(hexes);
   else {
     detailsWindow = new DetailsWindow(detailsCtx, hexes);
@@ -435,6 +437,8 @@ const modes = new ModeScreen({ frame, link, map, ask: (op, args) => ask(op, args
     if (annotateBar) annotateBar.setMode(mode);
     for (const p of frame.popouts.values()) p.refresh();   // pop-outs are Paint's (7.28)
     windows.setMode(mode);
+    // Showcase allows no editing window, so hex details' window closes (app._close_windows).
+    if (mode === "showcase" && detailsWindow) detailsWindow.close();
     hover.place();
     for (const sec of sections()) sec.place();
     frame.stash.refresh();
@@ -1057,7 +1061,8 @@ frame.menubar.add("Edit", [
   { sep: true },
   { label: "Palettes...", cid: "edit.palettes", enabled: inPaint, run: run("edit.palettes") },
   { label: "Icon Palettes...", cid: "edit.icon_palettes", enabled: inPaint, run: run("edit.icon_palettes") },
-  { label: "Route Palettes...", cid: "edit.path_styles", enabled: inPaint, run: run("edit.path_styles") },
+  // As today, enabled in Annotate too: opening it there says why it can't (its door refuses).
+  { label: "Route Palettes...", cid: "edit.path_styles", run: run("edit.path_styles") },
   { label: "Placeholder Names...", cid: "edit.placeholder", enabled: inPaint, run: run("edit.placeholder") },
   { label: "Auto-tag Rules...", cid: "edit.rules", enabled: inPaint, run: run("edit.rules") },
   { label: "Find...", cid: "find.focus", shown: () => find.BUILT, run: run("find.focus") },
