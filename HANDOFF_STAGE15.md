@@ -141,7 +141,7 @@ Microsoft Edge):
 - Command: `.\.venv\Scripts\python -u -m unittest discover tests`
 - Result: `Ran 1058 tests in 1014.433s` -> `OK (skipped=1)`
 - Skipped test (`1`): `test_browser_keys_in_an_app_window`
-  (`test_screen_stage12.Step1202RealKeysTest`) — skipped automatically because there is no X
+  (`test_screen_stage12.Step1202RealKeysTest`), skipped automatically because there is no X
   display (`DISPLAY` / `xdotool` on Linux).
 
 Without Pillow, tests on Linux/macOS/Windows were not separately re-run after 15.16 (though

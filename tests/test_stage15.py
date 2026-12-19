@@ -420,7 +420,7 @@ class Step1508RulesFullEngineTest(EngineCase, unittest.TestCase):
 
 
 class Step1509EditorEngineTest(EngineCase, unittest.TestCase):
-    """15.09: Icon editor engine session — hex icons, copies/tag scopes, inherited toggle,
+    """15.09: Icon editor engine session: hex icons, copies/tag scopes, inherited toggle,
     drag move/scale/rotate, Save to palette, Unlink, and ValueSession for tags."""
 
     def test_hex_session_layers_scopes_drag_and_tag_value(self):
