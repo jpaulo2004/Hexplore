@@ -993,11 +993,7 @@ def _clean_props(props):
     for k, v in (props or {}).items():
         if k == "text":
             out[k] = str(v or "")[:12]
-        elif k == "scale":
-            val = float(v)
-            # Screen sends percent for UI, fraction for drag_move; detect cleanly if > 10.
-            out[k] = val
-        elif k in ("x", "y", "rotation", "outline_width", "opacity"):
+        elif k in ("x", "y", "scale", "rotation", "outline_width", "opacity"):
             out[k] = float(v)
         elif k in ("flip_h", "flip_v", "shadow", "clip", "picture_transparent"):
             out[k] = bool(v)
@@ -1313,38 +1309,37 @@ def op_press(engine, screen, args):
     sess.begin(labels[drag_kind].replace("icon", what), sess.selected)
     sess._drag_kind = drag_kind
     sess._drag_iid = sess.selected
-    return {
-        **sess.state(screen.mode),
-        "sid": sid,
-        "drag": {"kind": drag_kind, "id": sess.selected, "r": r, **extra},
-    }
-
-
-def op_drag_move(engine, screen, args):
-    sid, sess = _require_session(engine, args)
-    iid = args.get("id") or sess._drag_iid or sess.selected
-    if iid is None or not sess.can_edit(screen.mode, iid):
-        return {**sess.state(screen.mode), "sid": sid}
-    props = {}
-    for k in ("x", "y", "scale", "rotation"):
-        if k in (args.get("props") or {}):
-            props[k] = float(args["props"][k])
-    if "scale" in props:
-        if iid == PHOTO_ID:
-            props["scale"] = max(MIN_SCALE, min(MAX_SCALE, props["scale"])) * ICON_BASE
-        else:
-            props["scale"] = max(MIN_SCALE, min(MAX_SCALE, props["scale"]))
-    if "rotation" in props:
-        props["rotation"] = props["rotation"] % 360.0
-    sess.update(iid, props, sess.scope, sess.scope_tags)
-    data = sess.state(screen.mode)
-    data["sid"] = sid
-    return data
+    # The screen draws the drag by itself (iconeditor.js, dragView) from where the icon
+    # starts; the engine hears of it again only at the drop (editor.drag_end).
+    held = sess.icon_by_id(sess.selected)
+    drag = {"kind": drag_kind, "id": sess.selected, "r": r, **extra,
+            "start": {"x": held.x, "y": held.y, "scale": held.scale,
+                      "rotation": held.rotation}}
+    if held.clip and held.shape not in (PATTERN, IMAGE, "text") and sess.selected != PHOTO_ID:
+        # A clipped shape comes cut to the hex at its old place: the drag moves it whole
+        # and the screen cuts it where it is.
+        whole = held.copy()
+        whole.clip = False
+        drag["def"] = _def_with_pattern_color(whole, sess.base(), sess.pointy())
+    return {**sess.state(screen.mode), "sid": sid, "drag": drag}
 
 
 def op_drag_end(engine, screen, args):
+    """The drop: the drag's last place (`props`: x, y, scale or rotation, as the screen
+    worked it out) goes on the icon or photo, and the press's undo step is committed."""
     sid, sess = _require_session(engine, args)
+    iid = sess._drag_iid
     if sess._drag_kind is not None:
+        given = args.get("props") or {}
+        props = {k: float(given[k]) for k in ("x", "y", "scale", "rotation") if k in given}
+        if "scale" in props:
+            props["scale"] = max(MIN_SCALE, min(MAX_SCALE, props["scale"]))
+            if iid == PHOTO_ID:
+                props["scale"] *= ICON_BASE
+        if "rotation" in props:
+            props["rotation"] = props["rotation"] % 360.0
+        if props and iid is not None and sess.can_edit(screen.mode, iid):
+            sess.update(iid, props, sess.scope, sess.scope_tags)
         sess._drag_kind = None
         sess._drag_iid = None
         sess.commit()
@@ -1563,7 +1558,6 @@ OPS = {
     "editor.save_palette": op_save_palette,
     "editor.unlink": op_unlink,
     "editor.press": op_press,
-    "editor.drag_move": op_drag_move,
     "editor.drag_end": op_drag_end,
     "editor.close": op_close,
 }

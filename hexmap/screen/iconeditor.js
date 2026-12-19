@@ -90,9 +90,7 @@ function createEditorCore(ctx, initialData, opts = {}) {
   let appliedStateSeq = 0;
   let closed = false;
   let loading = false;
-  let drag = null;
-  let dragInFlight = false;
-  let dragQueued = null;
+  let drag = null;   // the drag under way: the press reply's, with `base` and `props`
   let photoImg = null;
   let photoAsset = null;
 
@@ -847,6 +845,11 @@ function createEditorCore(ctx, initialData, opts = {}) {
       return;
     }
     state = next;
+    if (drag && drag.props) {
+      // A reply that lands mid-drag (a window refresh) keeps the drag where it is.
+      drag.base = next;
+      state = dragView(next);
+    }
     plainBox.set(!!state.plain);
 
     const editable = !(state.extra && state.extra.editable === false);
@@ -901,22 +904,100 @@ function createEditorCore(ctx, initialData, opts = {}) {
     if (opts.onLayout) opts.onLayout();
   };
 
-  // Coalesced canvas pointer dragging
-  const sendDragMove = (props) => {
-    dragQueued = props;
-    if (!dragInFlight) flushDrag();
+  // Dragging on the canvas is drawn here alone, as the image handles are
+  // (imagehandles.js): the engine starts the drag (editor.press, one undo step begun)
+  // and hears of it again at the drop (editor.drag_end with the last place). Each step
+  // moves, scales and turns what the press reply sent, the held layer's drawing and its
+  // handles, from where it started to where the pointer has it now.
+  const dragView = (base) => {
+    const st = drag.start;
+    const cur = Object.assign({}, st, drag.props);
+    const k = cur.scale / st.scale;
+    const turn = ((cur.rotation - st.rotation) * Math.PI) / 180;
+    const cos = Math.cos(turn) * k, sin = Math.sin(turn) * k;
+    // The same move, scale and turn in hex radii (the drawings) and in canvas pixels.
+    const inHex = (px, py) => [cur.x + cos * (px - st.x) - sin * (py - st.y),
+      cur.y + sin * (px - st.x) + cos * (py - st.y)];
+    const c = (base.canvasSize || 430) / 2, r = drag.r;
+    const inPx = ([px, py]) => {
+      const [hx, hy] = inHex((px - c) / r, (py - c) / r);
+      return [c + hx * r, c + hy * r];
+    };
+    const flat = (pts) => {
+      const out = new Array(pts.length);
+      for (let i = 0; i < pts.length; i += 2) [out[i], out[i + 1]] = inHex(pts[i], pts[i + 1]);
+      return out;
+    };
+    // How far the drawing reaches from the hex's centre, kept generous.
+    const reach = (d) => Math.abs(cur.x) + Math.abs(cur.y)
+      + k * ((d.r || 1) + Math.abs(st.x) + Math.abs(st.y));
+    const moved = (d) => {
+      if (!d) return d;
+      if (d.k === "g") {
+        const out = Object.assign({}, d, { c: d.c.map(flat), ow: (d.ow || 0) * k });
+        out.r = reach(d);
+        if (d.sc) {
+          // A drop shadow is the shape put off by a fixed step, never turned or scaled.
+          const ox = d.sc[0][0] - d.c[0][0], oy = d.sc[0][1] - d.c[0][1];
+          out.sc = out.c.map((pts) => pts.map((v, i) => v + (i % 2 ? oy : ox)));
+        }
+        return out;
+      }
+      if (d.k === "p") {
+        return Object.assign({}, d, { m: d.m.map(([pts, closed, filled]) => [flat(pts), closed, filled]),
+          w: d.w * k });
+      }
+      // Text and pictures: their centre, size and turn.
+      const [x, y] = inHex(d.x, d.y);
+      return Object.assign({}, d, { x, y, s: d.s * k, rot: (d.rot || 0) + (cur.rotation - st.rotation),
+        r: reach(d) });
+    };
+    const view = Object.assign({}, base);
+    view.layers = base.layers.map((l) => {
+      if (l.id !== drag.id || l.kind !== "own") return l;
+      return Object.assign({}, l, {
+        def: moved(drag.def || l.def),
+        rawDef: moved(l.rawDef),
+        unclippedR: l.unclippedR == null ? l.unclippedR
+          : Math.hypot(cur.x, cur.y) + (l.unclippedR - Math.hypot(st.x, st.y)) * k,
+      });
+    });
+    const held = base.layers.find((l) => l.id === drag.id);
+    if (held && held.kind === "photo" && base.photo) {
+      view.photo = Object.assign({}, base.photo, { x: cur.x, y: cur.y, scale: base.photo.scale * k,
+        rotation: cur.rotation });
+    }
+    if (base.handles) {
+      // The knob keeps its distance past the top edge: turned with the box, never scaled.
+      const box = base.handles.box, knob = base.handles.knob;
+      const top = [(box[0][0] + box[1][0]) / 2, (box[0][1] + box[1][1]) / 2];
+      const [tx, ty] = inPx(top);
+      const dx = knob[0] - top[0], dy = knob[1] - top[1];
+      const tc = Math.cos(turn), ts = Math.sin(turn);
+      view.handles = Object.assign({}, base.handles, {
+        box: box.map(inPx),
+        knob: [tx + tc * dx - ts * dy, ty + ts * dx + tc * dy],
+      });
+    }
+    if (base.selected && base.selected.id === drag.id) {
+      view.selected = Object.assign({}, base.selected, { x: cur.x, y: cur.y, scale: cur.scale * 100,
+        rotation: cur.rotation });
+    }
+    return view;
   };
 
-  const flushDrag = async () => {
-    if (dragInFlight || !dragQueued || !drag) return;
-    dragInFlight = true;
-    while (dragQueued && drag) {
-      const nextProps = dragQueued;
-      dragQueued = null;
-      const r = await ctx.ask("editor.drag_move", { sid, id: drag.id, props: nextProps });
-      if (r && r.ok && r.value && !closed) applyState(r.value);
+  // One step of a drag: the canvas and the number boxes, nothing asked of the engine.
+  const dragTo = (x, y, shiftKey) => {
+    drag.props = dragPropsFor(drag, x, y, shiftKey);
+    state = dragView(drag.base);
+    const sel = state.selected;
+    if (sel) {
+      for (const prop of ["x", "y", "scale", "rotation"]) {
+        const rec = spinInputs[prop];
+        if (rec && sel[prop] !== undefined) rec.inp.value = rec.fmt(sel[prop]);
+      }
     }
-    dragInFlight = false;
+    drawCanvas();
   };
 
   let pendingDrag = null;
@@ -951,10 +1032,8 @@ function createEditorCore(ctx, initialData, opts = {}) {
     }
     applyState(r.value);
     if (r.value.drag) {
-      drag = r.value.drag;
-      if (pd.moved) {
-        sendDragMove(dragPropsFor(drag, pd.moved.x, pd.moved.y, pd.moved.shiftKey));
-      }
+      drag = Object.assign({}, r.value.drag, { base: state, props: null });
+      if (pd.moved) dragTo(pd.moved.x, pd.moved.y, pd.moved.shiftKey);
       if (pd.released) {
         pendingDrag = null;
         await endDrag();
@@ -970,7 +1049,7 @@ function createEditorCore(ctx, initialData, opts = {}) {
     const x = e.clientX - rect.left;
     const y = e.clientY - rect.top;
     if (drag) {
-      sendDragMove(dragPropsFor(drag, x, y, e.shiftKey));
+      dragTo(x, y, e.shiftKey);
     } else if (pendingDrag && !pendingDrag.released) {
       pendingDrag.moved = { x, y, shiftKey: e.shiftKey };
     }
@@ -984,10 +1063,9 @@ function createEditorCore(ctx, initialData, opts = {}) {
     }
     pendingDrag = null;
     if (!drag) return;
-    await flushDrag();
+    const props = drag.props;
     drag = null;
-    dragQueued = null;
-    await runOp("editor.drag_end");
+    await runOp("editor.drag_end", props ? { props } : {});
   };
 
   canvas.addEventListener("pointerup", endDrag);
@@ -1011,7 +1089,12 @@ function createEditorCore(ctx, initialData, opts = {}) {
     },
     finish: async (ok) => {
       closed = true;
-      await flushDrag();
+      if (drag) {
+        // Closed in the middle of a drag: the icon stays where it was shown.
+        const props = drag.props;
+        drag = null;
+        await ctx.ask("editor.drag_end", props ? { sid, props } : { sid });
+      }
       const r = await ctx.ask("editor.close", { sid, ok: !!ok });
       if (swatchPanel && swatchPanel.picker) swatchPanel.picker.close();
       if (iconPanel && iconPanel.picker) iconPanel.picker.close();

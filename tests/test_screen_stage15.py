@@ -1013,6 +1013,8 @@ class Step1509EditorScreenTest(ScreenCase):
         p.move(260, 215, buttons=1, origin=o)
         p.release_mouse(260, 215, origin=o)
         p.wait("Math.abs(parseFloat(document.querySelectorAll('.hx-icon-editor-window .hx-ed-spin')[0].value)) > 0.1")
+        # The number boxes follow the drag at once; the drop's request then lands.
+        p.wait("hexplore.link.waiting.size === 0")
         self.assertEqual(self.on_engine(lambda e: len(e.doc.history.undo_stack)), before + 1)
 
         # Rotate knob: grab exact knob coordinates, drag with Shift held (modifiers=8) -> snaps to 15 deg.

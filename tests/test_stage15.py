@@ -463,13 +463,14 @@ class Step1509EditorEngineTest(EngineCase, unittest.TestCase):
         pal_mine = self.on_engine(lambda e: next(p for p in e.doc.all_icon_palettes() if p.name == MY_ICONS).icons)
         self.assertTrue(any(ic.name == "Gold Star" for ic in pal_mine))
 
-        # Drag move/scale/rotate via press -> drag_move -> drag_end creates 1 undo step.
+        # A drag: the press starts it, the screen draws it alone, the drop sends the last
+        # place (editor.drag_end): one undo step.
         before_drag = self.on_engine(lambda e: len(e.doc.history.undo_stack))
         pr = c.request("editor.press", {"sid": sid, "x": 215.0, "y": 215.0})["value"]
         self.assertIsNotNone(pr["drag"])
         self.assertEqual(pr["drag"]["kind"], "move")
-        c.request("editor.drag_move", {"sid": sid, "id": iid, "props": {"x": 0.25, "y": -0.1}})
-        c.request("editor.drag_end", {"sid": sid})
+        self.assertEqual(set(pr["drag"]["start"]), {"x", "y", "scale", "rotation"})
+        c.request("editor.drag_end", {"sid": sid, "props": {"x": 0.25, "y": -0.1}})
         self.assertEqual(self.on_engine(lambda e: len(e.doc.history.undo_stack)), before_drag + 1)
         self.assertAlmostEqual(self.on_engine(lambda e: e.doc.cells[hs[40]].icons[0].x), 0.25)
 

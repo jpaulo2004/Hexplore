@@ -41,7 +41,9 @@ event to the frame drawn, `hexplore.perf` in hexmap/screen/perf.js):
 - picturepan: a pan step with 1,000 picture icons on the map (15.16; the picture icons
   are placed just before it)
 - editordrag: one step of dragging an icon in the icon editor, from the pointer move to
-  the engine reply, canvas redraw and frame (15.16)
+  the frame after it (15.16); "drawn" is the step's own work, from the pointer move to
+  the canvas and number boxes drawn (the screen draws a drag alone, so a step waits for
+  no engine reply: "step" is then mostly the wait for the next frame)
 - export: exporting the whole map to PNG (at N=50, 2,500 hexes; 15.16): "draw" is chunked
   offscreen rendering + PNG encode, "total" includes engine export.start and HTTP upload
 A row the screen can't measure yet prints "-".

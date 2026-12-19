@@ -607,7 +607,10 @@ export class Perf {
     });
     const x0 = 215, y0 = 215;
     canvas.dispatchEvent(at("pointerdown", x0, y0));
-    const out = [];
+    for (let k = 0; k < 2000 && link.waiting.size; k++) {
+      await new Promise((res) => setTimeout(res, 0));   // the press's reply starts the drag
+    }
+    const out = [], drawn = [];
     for (let i = 1; i <= 24; i++) {
       const before = sp[0].value;
       const t = performance.now();
@@ -615,6 +618,7 @@ export class Perf {
       for (let k = 0; k < 2000 && sp[0].value === before; k++) {
         await new Promise((res) => setTimeout(res, 0));
       }
+      drawn.push(performance.now() - t);
       await frame();
       out.push(performance.now() - t);
     }
@@ -627,7 +631,7 @@ export class Perf {
     await link.request("undo");
     if (!rightWas) h.frame.showRight(false);
     await h.settle();
-    return { step: out };
+    return { step: out, drawn };
   }
 
   // Exporting the whole map to PNG (at N=50, all 2,500 hexes at 24 px; N=100 at 16 px
