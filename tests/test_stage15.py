@@ -1070,5 +1070,50 @@ class Step1515ExportEngineTest(EngineCase, unittest.TestCase):
         self.assertEqual(st_this["scene"]["looks"]["0,0"]["s"], "H")
 
 
+class Step1516LauncherAndReleaseTest(unittest.TestCase):
+    """15.16: Stage 15 launcher, saved map APP_NAME, perf12 row order, and README updates."""
+
+    ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+
+    def test_stage_15_launcher_and_app_name(self):
+        with open(os.path.join(self.ROOT, "launcher", "launcher.rc"), encoding="utf-8") as f:
+            rc = f.read()
+        for needed in ("FILEVERSION 15,0,0,0", "PRODUCTVERSION 15,0,0,0",
+                       '"FileDescription", "Hexplore launcher (Stage 15)"',
+                       '"FileVersion", "15.0 (Stage 15)"',
+                       '"ProductVersion", "Stage 15"'):
+            self.assertIn(needed, rc)
+        with open(os.path.join(self.ROOT, "launcher", "launcher.manifest"), encoding="utf-8") as f:
+            self.assertIn('version="15.0.0.0"', f.read())
+        from hexmap import storage
+        self.assertEqual(storage.APP_NAME, "Hexplore (stage 15)")
+        try:
+            import pefile
+        except ImportError:
+            self.skipTest("needs pefile")
+        exe = os.path.join(self.ROOT, "Click here to start.exe")
+        if not os.path.exists(exe):
+            self.skipTest("the launcher isn't built here")
+        pe = pefile.PE(exe)
+        self.assertEqual((pe.FILE_HEADER.Machine, pe.OPTIONAL_HEADER.Subsystem), (0x8664, 2))
+        self.assertEqual(pe.VS_FIXEDFILEINFO[0].FileVersionMS >> 16, 15)
+
+    def test_perf12_keeps_stage14_rows_and_adds_stage15_rows(self):
+        import importlib.util
+        spec = importlib.util.spec_from_file_location(
+            "perf12_mod", os.path.join(self.ROOT, "dev-tools", "perf12.py"),
+        )
+        mod = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(mod)
+        expected_prefix = (
+            "start", "open", "pan", "zoom", "hover", "paint", "stroke", "palette", "strip",
+            "stamp", "stampstroke", "iconpalette", "routehover", "routepoint", "card", "landmarkpan",
+            "levels", "modes", "details100", "find", "imagedrag",
+        )
+        self.assertEqual(mod.ROWS[:len(expected_prefix)], expected_prefix)
+        for added in ("picturepan", "editordrag", "export"):
+            self.assertIn(added, mod.ROWS)
+
+
 if __name__ == "__main__":
     unittest.main()

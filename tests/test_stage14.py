@@ -934,19 +934,23 @@ class Step1411PanelsTest(EngineCase, unittest.TestCase):
 
 
 class Step1412LauncherTest(unittest.TestCase):
-    """14.12: one launcher, naming Stage 14 and opening the new screen; a saved map names
-    Stage 14 too."""
+    """14.12: one launcher, naming Stage 14 or later (15.16 names Stage 15, test_stage15's
+    Step1516LauncherTest) and opening the new screen; a saved map names the stage too."""
 
     ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
-    def test_stage_14(self):
+    def test_stage_14_or_later(self):
         with open(os.path.join(self.ROOT, "launcher", "launcher.rc"), encoding="utf-8") as f:
             rc = f.read()
-        for needed in ("FILEVERSION 14,0,0,0", '"FileDescription", "Hexplore launcher (Stage 14)"',
-                       '"ProductVersion", "Stage 14"'):
+        n = int(re.search(r"FILEVERSION (\d+),0,0,0", rc).group(1))
+        self.assertGreaterEqual(n, 14)
+        for needed in (f"FILEVERSION {n},0,0,0", f'"FileDescription", "Hexplore launcher (Stage {n})"',
+                       f'"ProductVersion", "Stage {n}"'):
             self.assertIn(needed, rc)
         from hexmap import storage
-        self.assertEqual(storage.APP_NAME, "Hexplore (stage 14)")
+        m = re.match(r"^Hexplore \(stage (\d+)\)$", storage.APP_NAME)
+        self.assertIsNotNone(m)
+        self.assertGreaterEqual(int(m.group(1)), 14)
         self.assertFalse(os.path.exists(os.path.join(self.ROOT, "Click here to start (new screen).exe")))
         try:
             import pefile
@@ -955,7 +959,7 @@ class Step1412LauncherTest(unittest.TestCase):
         exe = os.path.join(self.ROOT, "Click here to start.exe")
         if not os.path.exists(exe):
             self.skipTest("the launcher isn't built here")
-        self.assertEqual(pefile.PE(exe).VS_FIXEDFILEINFO[0].FileVersionMS >> 16, 14)
+        self.assertGreaterEqual(pefile.PE(exe).VS_FIXEDFILEINFO[0].FileVersionMS >> 16, 14)
 
 
 if __name__ == "__main__":

@@ -38,6 +38,12 @@ event to the frame drawn, `hexplore.perf` in hexmap/screen/perf.js):
   starts the drag, which draws the map under the image again, once, and "drawn" counts
   the parts of the map drawn by all the steps after it (0: never the map) (14b; the image
   is put on the map just before it)
+- picturepan: a pan step with 1,000 picture icons on the map (15.16; the picture icons
+  are placed just before it)
+- editordrag: one step of dragging an icon in the icon editor, from the pointer move to
+  the engine reply, canvas redraw and frame (15.16)
+- export: exporting the whole map to PNG (at N=50, 2,500 hexes; 15.16): "draw" is chunked
+  offscreen rendering + PNG encode, "total" includes engine export.start and HTTP upload
 A row the screen can't measure yet prints "-".
 """
 
@@ -59,7 +65,7 @@ CLASSIC_LOOKS = {"t_ocean": "#3d6fb0", "t_grassland": "#9cc35b", "t_forest": "#3
                  "t_desert": "#e0c27a", "t_mountain": "#8c7b6b", "t_swamp": "#6b7a45"}
 ROWS = ("start", "open", "pan", "zoom", "hover", "paint", "stroke", "palette", "strip",
         "stamp", "stampstroke", "iconpalette", "routehover", "routepoint", "card", "landmarkpan",
-        "levels", "modes", "details100", "find", "imagedrag")
+        "levels", "modes", "details100", "find", "imagedrag", "picturepan", "editordrag", "export")
 ROUTE_ROWS = ("routehover", "routepoint")
 
 
@@ -161,6 +167,38 @@ def landmarks_everywhere(engine):
     engine.call(run)
 
 
+def picture_icons(engine):
+    """1,000 picture icons placed across the map (15.16's picturepan row)."""
+    import io
+    from PIL import Image
+    from hexmap import photos
+    from hexmap.icons import IMAGE, Icon
+
+    pics = []
+    for rgb in ((210, 90, 60, 220), (70, 160, 210, 220), (140, 190, 75, 220), (195, 145, 70, 220)):
+        im = Image.new("RGBA", (64, 64), (0, 0, 0, 0))
+        im.paste(rgb, (10, 10, 54, 54))
+        buf = io.BytesIO()
+        im.save(buf, "PNG")
+        buf.seek(0)
+        pid, data, alpha = photos.import_picture(buf)
+        pics.append((pid, data, alpha))
+
+    def run(e):
+        doc = e.doc
+        for pid, data, _alpha in pics:
+            e.files.photo_store.write(pid, data)
+        hexes = list(doc.grid_order)
+        total = len(hexes)
+        picked = [hexes[(i * total) // 1000] for i in range(min(1000, total))]
+        for idx, (pid, _, alpha) in enumerate(pics):
+            batch = picked[idx::len(pics)]
+            if batch:
+                doc.place_icon(batch, Icon(shape=IMAGE, picture=pid, picture_name=pid,
+                                           picture_transparent=alpha))
+    engine.call(run)
+
+
 def main():
     args = sys.argv[1:]
     out = None
@@ -238,6 +276,17 @@ def main():
                 an_image(engine)
                 page.wait("hexplore.images.entries.length > 0", timeout=120)
                 page.settle(120)
+            if row == "picturepan":
+                picture_icons(engine)
+                page.wait("hexplore.map.pictures && [...hexplore.map.pictures.items.values()].some(i => i.ready)",
+                          timeout=120)
+                page.settle(120)
+            if row == "export":
+                class _ExportNative:
+                    @staticmethod
+                    def ask_export_path(_initial, _fmt="png", _start=None):
+                        return os.path.join(tmp, "perf-export.png")
+                engine.native = _ExportNative()
             got = page.eval(f"hexplore.perf && hexplore.perf.has('{row}') ? "
                             f"hexplore.perf.run('{row}') : null", timeout=300)
             if got is not None:

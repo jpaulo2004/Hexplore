@@ -33,7 +33,7 @@ KNOWN_MAP_KEYS = ("format", "version", "app", "grid", "tags", "priority", "cells
                   "active_palette", "rules", "placeholder", "movement", "levels", "scales",
                   "base_scale", "icon_palettes", "active_icon_palette", "image_layers", "paths",
                   "path_styles", "route_palettes", "field_rules")
-APP_NAME = "Hexplore (stage 14)"
+APP_NAME = "Hexplore (stage 15)"
 RULE_LIBRARY_FORMAT = "hexmap-rule-library"
 PALETTE_FORMAT = "hexmap-palette"
 PALETTE_LIBRARY_FORMAT = "hexmap-palette-library"

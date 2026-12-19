@@ -6,8 +6,8 @@
 1 RT_MANIFEST "launcher.manifest"
 
 VS_VERSION_INFO VERSIONINFO
-FILEVERSION 14,0,0,0
-PRODUCTVERSION 14,0,0,0
+FILEVERSION 15,0,0,0
+PRODUCTVERSION 15,0,0,0
 FILEFLAGSMASK 0x3fL
 FILEFLAGS 0x0L
 FILEOS VOS_NT_WINDOWS32
@@ -19,12 +19,12 @@ BEGIN
         BLOCK "040904b0"
         BEGIN
             VALUE "CompanyName", "Hexplore"
-            VALUE "FileDescription", "Hexplore launcher (Stage 14)"
+            VALUE "FileDescription", "Hexplore launcher (Stage 15)"
             VALUE "OriginalFilename", "Click here to start.exe"
-            VALUE "FileVersion", "14.0 (Stage 14)"
+            VALUE "FileVersion", "15.0 (Stage 15)"
             VALUE "InternalName", "launcher"
             VALUE "ProductName", "Hexplore"
-            VALUE "ProductVersion", "Stage 14"
+            VALUE "ProductVersion", "Stage 15"
         END
     END
     BLOCK "VarFileInfo"

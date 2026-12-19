@@ -9,7 +9,7 @@
 //
 // Its sections: Coordinates, Name (with the attachment), Tags and Notes (14.07); Portals,
 // Fields and Icons, the New hex field and Portal windows, and Open in window (14.08). The
-// icon editor (Edit icons...) comes in Stage 15.
+// icon editor (Edit icons...) is in iconeditor.js (15.09).
 
 import { Description, dragReorder } from "./panels.js";
 import { uiIcon, setIcon } from "./uiicons.js";

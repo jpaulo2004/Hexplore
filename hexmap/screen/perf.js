@@ -3,6 +3,8 @@
 // the frame that shows it, per view (fitted, and zoomed in to 42 px as perf11.py).
 // Rows come with the steps that make them possible.
 
+import { renderExportBlob } from "./export.js";
+
 const frame = () => new Promise((r) => requestAnimationFrame(() => r()));
 const ZOOMED = 42;
 
@@ -45,6 +47,11 @@ export class Perf {
       // 14b: one step of dragging a picked image's corner (perf12.py puts an image on the
       // map before this row).
       imagedrag: () => this.imageDrag(),
+      // 15.16: a pan step with 1,000 picture icons, a step of dragging an icon in the
+      // icon editor, and exporting the map.
+      picturepan: () => this.picturePan(),
+      editordrag: () => this.editorDrag(),
+      export: () => this.exportMap(),
     };
   }
 
@@ -546,6 +553,112 @@ export class Perf {
     }
     card.close();
     return out;
+  }
+
+  // Stage 15 (15.16): pan step with 1,000 picture icons placed across the map.
+  async picturePan() {
+    const h = this.screen;
+    h.map.invalidateAll();
+    h.map.frameNow();
+    for (let k = 0; k < 2000; k++) {
+      let busy = false;
+      for (const [, it] of h.map.pictures.items) {
+        if (!it.ready && !it.failed) { busy = true; break; }
+      }
+      if (!busy && h.map.pictures.items.size > 0) break;
+      await new Promise((r) => setTimeout(r, 10));
+    }
+    await h.settle();
+    return this.views((v) => this.pan(v));
+  }
+
+  // One step of dragging an icon in the icon editor: pointermove -> engine reply ->
+  // canvas redraw and next frame.
+  async editorDrag() {
+    const h = this.screen, link = h.link;
+    const rightWas = h.frame.rightShown();
+    if (!rightWas) h.frame.showRight(true);
+    // Pick a hex that already has at least one icon on screen (hex 0 from make_map).
+    const hx = h.map.hexes.find(([q, r]) => (h.map.look(`${q},${r}`).i || []).length > 0) || h.map.hexes[0];
+    await link.request("select", { how: "set", hexes: [[hx[0], hx[1]]], anchor: [hx[0], hx[1]] })
+      .then((r) => h.select.load(r.value));
+    const findBtn = () => [...document.querySelectorAll('.hx-details-section[data-section="Icons"] button')]
+      .find((b) => b.textContent === "Edit icons..." && !b.disabled);
+    for (let k = 0; k < 1000 && !(h.details && h.details.data && h.details.data.targets.length === 1 && findBtn()); k++) {
+      await new Promise((r) => setTimeout(r, 10));
+    }
+    const btn = findBtn();
+    if (!btn) throw new Error("Edit icons button not found");
+    btn.click();
+    for (let k = 0; k < 1000 && !document.querySelector(".hx-icon-editor-window .hx-ed-canvas"); k++) {
+      await new Promise((r) => setTimeout(r, 10));
+    }
+    await h.settle();
+    const canvas = document.querySelector(".hx-icon-editor-window .hx-ed-canvas");
+    if (!canvas) throw new Error("Icon editor canvas did not open");
+    const r = canvas.getBoundingClientRect();
+    const sp = document.querySelectorAll(".hx-icon-editor-window .hx-ed-spin");
+    sp[0].value = "0";
+    sp[0].dispatchEvent(new Event("change"));
+    await h.settle();
+    const at = (type, x, y) => new PointerEvent(type, {
+      clientX: r.left + x, clientY: r.top + y,
+      button: type === "pointermove" ? -1 : 0, buttons: 1, bubbles: true, cancelable: true,
+    });
+    const x0 = 215, y0 = 215;
+    canvas.dispatchEvent(at("pointerdown", x0, y0));
+    const out = [];
+    for (let i = 1; i <= 24; i++) {
+      const before = sp[0].value;
+      const t = performance.now();
+      canvas.dispatchEvent(at("pointermove", x0 + i * 2, y0 + i));
+      for (let k = 0; k < 2000 && sp[0].value === before; k++) {
+        await new Promise((res) => setTimeout(res, 0));
+      }
+      await frame();
+      out.push(performance.now() - t);
+    }
+    canvas.dispatchEvent(at("pointerup", x0 + 48, y0 + 24));
+    await h.settle();
+    h.windows.close("icon-editor");
+    for (let k = 0; k < 1000 && document.querySelector(".hx-icon-editor-window"); k++) {
+      await new Promise((res) => setTimeout(res, 0));
+    }
+    await link.request("undo");
+    if (!rightWas) h.frame.showRight(false);
+    await h.settle();
+    return { step: out };
+  }
+
+  // Exporting the whole map to PNG (at N=50, all 2,500 hexes at 24 px; N=100 at 16 px
+  // to stay under the 10 million pixel limit).
+  async exportMap() {
+    const h = this.screen, link = h.link;
+    const hexSize = h.map.hexes.length > 3000 ? 16 : 24;
+    const choices = {
+      format: "png", quality: 90, area: "whole", levels: "shown",
+      gaps: true, labels: true, icons: true, markers: true,
+      size_by: "hex", hex_px: hexSize, width_px: 2000,
+    };
+    const draw = [], total = [];
+    for (let i = 0; i < 3; i++) {
+      const t0 = performance.now();
+      const started = await link.request("export.start", {
+        choices, shading: true, other_routes: true, other_portals: true,
+      });
+      if (!started || !started.ok || !started.value) {
+        throw new Error(`export.start failed: ${JSON.stringify(started)}`);
+      }
+      const { token, scene } = started.value;
+      const td = performance.now();
+      const blob = await renderExportBlob(scene, h.map.pictures);
+      draw.push(performance.now() - td);
+      const res = await fetch(`export?token=${encodeURIComponent(token)}`, { method: "POST", body: blob });
+      if (!res.ok) throw new Error(`export upload failed: ${res.status}`);
+      total.push(performance.now() - t0);
+      await frame();
+    }
+    return { draw, total };
   }
 
   async open() {

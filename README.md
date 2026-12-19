@@ -5,7 +5,7 @@ tabletop RPG hex crawls, and board or war game design. Paint hexes, tag them
 (`biome > water > deep water`, `settlement > city`), give them names, notes,
 custom fields, routes and portals, then search and highlight what you need.
 
-This build contains **fourteen stages**: foundation and tags, icons and the icon
+This build contains **fifteen stages**: foundation and tags, icons and the icon
 editor, palettes and photo fills, the Paint / Annotate / Showcase modes, Stage 5
 (customizable shortcuts, placeholder names, a map that grows as you paint, auto-tag
 rules, movement costs), Stage 6 (**Levels** and **Scales**), Stage 7 (colors that
@@ -44,10 +44,16 @@ panel's sections (Layers, Scales, View, Grid, Overlays' Range, Tags and Tag prio
 Icons with Link icon to tag), **Hex details** in the right panel (with Open in window),
 the **Paint, Annotate and Showcase** modes with Annotate's floating toolbar, the Levels
 and Scales bar floating over the map, and panels that **pop out** (over the map or as a
-window of their own), stash and drag into a new order. The old screen is frozen and
-named LEGACY. Stage 14's notes are in `HANDOFF_STAGE14.md` (earlier stages' in
-`HANDOFF_STAGE13.md` to `HANDOFF_STAGE5.md`), and the choices made before Stage 12 are
-listed in `docs/planning/decisions-S1-S11.md`.
+window of their own), stash and drag into a new order. Stage 15 completes **all editor
+and dialog windows** in the new screen: **Help**, **Edit > Shortcuts...**, **View >
+Elevation Shading...**, the **theme editor**, **Edit > Placeholder Names...**, **Edit >
+Auto-tag Rules...** (builder, Rule Library and Advanced text mode), the **icon editor**
+(on a hex, for a tag, and **your own picture icons**), **Edit > Palettes...** and the
+swatch editor, **Edit > Icon Palettes...**, **Edit > Route Palettes...** and **New
+route style**, the strips' **+**, **Custom...** and right-click menus, and **File >
+Export Image...**. The old screen is frozen and named LEGACY. Stage 15's notes are in
+`HANDOFF_STAGE15.md` (earlier stages' in `HANDOFF_STAGE14.md` to `HANDOFF_STAGE5.md`),
+and the choices made before Stage 12 are listed in `docs/planning/decisions-S1-S11.md`.
 
 ## Setup on Windows
 
@@ -57,7 +63,7 @@ listed in `docs/planning/decisions-S1-S11.md`.
 2. **Double-click `Click here to start.exe`** in this folder. It starts the app (the new
    screen) with no console window. It isn't signed, so the first time you start it
    Windows may say it **"protected your PC"**: choose **More info**, then **Run anyway**.
-   Your Stage 13 folder still has the screen you knew, until Stage 15 ends.
+   Your Stage 13 folder still has the screen you knew, alongside LEGACY Hexplore here.
    - It finds your Python by itself (the one on PATH, the `py` launcher, or the ones
      Windows has registered), skipping any older than 3.9 or without tkinter.
    - Drop a `.hexmap` file on it to open that map.
@@ -77,8 +83,8 @@ The steps below still work, and are the way to start the app on macOS and Linux.
    ```
 
    This step is optional: Pillow is only needed to bring in a picture (an imported
-   image, a tag's photo) and, from Stage 15, to export one. The app offers to install
-   it for you the first time you need it.
+   image, a tag's photo, or your own picture icon) and to export an image. The app offers
+   to install it for you the first time you need it.
 2. Start the app:
 
    ```
@@ -104,10 +110,10 @@ Linux); the old screen's tests (`tests/legacy_test_*.py`) no longer run.
 
 From Stage 12 Hexplore is two parts: an **engine** (the map, your tags, palettes and
 settings, and everything worked out from them) and a **screen** drawn with web tools. From
-Stage 14 the new screen is the one that opens; the screen you knew (tkinter) is frozen and
-named **LEGACY**: nothing more is built in it, and it stays in the folder only as the
-specification of "as today" until Stage 15 ends (`py main.py --legacy` opens it, for
-developers; your Stage 13 folder has a working copy). Both read the same maps and
+Stage 14 the new screen is the one that opens; the screen you knew (tkinter) is frozen and named **LEGACY**: nothing more is built in
+it, and it stays in the folder only as the specification of "as today" until the old
+screen is removed (`py main.py --legacy` opens it, for developers; your Stage 13 folder
+has a working copy). Both read the same maps and
 `user_data/`, so a map saved in the new screen opens in the Stage 13 screen with nothing
 lost, and the panels' places are kept under the same settings.
 
@@ -123,7 +129,7 @@ zooming the page...) are off.
 window of the system's own, just after the app window closes; Cancel opens the app
 window again where it was. When the window closes, the engine stops.
 
-**What it has (Stages 12 to 14):**
+**What it has:**
 - **The map, drawn in full** and smooth at every zoom: paint, photos, tag looks, Air and
   Void; every icon (shapes, text icons, the built-in icons, pattern icons and the icons
   hexes get from their tags and swatches); drop shadows and Obstructed View shading;
@@ -175,9 +181,20 @@ window again where it was. When the window closes, the engine stops.
   to move it in the panel (a click folds it), stash any panel, and **View > Reset Panel
   Layout** puts everything back where it starts. All of it is remembered.
 - **File:** New Map, Open Map..., Save, Save As... (the system's own Open and Save
-  windows) and Quit; **Edit:** Undo, Redo, Clear Paint, Clear Selection; **View:** the
+  windows), Import Image..., Export Image... (`Ctrl+E`) and Quit; **Edit:** Undo, Redo,
+  Find..., Clear Paint, Clear Selection, Palettes..., Icon Palettes..., Route
+  Palettes..., Placeholder Names..., Auto-tag Rules..., Shortcuts...; **View:** the
   map's switches, Left Panel, Right Panel, Hover Window, Routes in the Hover Window, Show
-  Other Levels, Reset Panel Layout, Auto-expand Canvas and Theme.
+  Other Levels, Reset Panel Layout, Auto-expand Canvas, Elevation Shading... and Theme
+  (including Edit Themes...); **Help:** Controls, Auto-tag Rule Syntax, Install Pillow...,
+  Show Warnings Again and About Hexplore.
+- **The editors and picture icons:** non-blocking editor windows (`Help`, `Shortcuts...`,
+  `Elevation Shading...`, `Edit Themes...`, `Placeholder Names...`, `Auto-tag Rules...`
+  with its Rule Library and Advanced text mode, the hex **icon editor**, `Palettes...`
+  with the **swatch editor**, `Icon Palettes...`, and `Route Palettes...` with **New
+  route style**), the **+** and right-click menus on the Swatch, Icon and Route strips
+  (and **Custom...** on the swatch strip), and **your own PNG/JPG/BMP/WebP/GIF picture
+  icons** in the icon editor.
 - **The hover window**, floating or docked, with its folds, and the hover outline.
 - **Every tool** (Stages 12 and 13), as in the screen you knew: **Select** (`1`), the
   **Swatch Tool** (`2`; every swatch chip shows the icons a hex painted with it gets),
@@ -194,15 +211,8 @@ window again where it was. When the window closes, the engine stops.
   bar and an open card stay as they are; clicks on the map do nothing, panning and
   zooming still work. Let go and everything catches up.
 - **Themes:** the twelve dark themes and **eleven light ones** (see Themes).
-- Your keys, in the Orthodox or Southpaw layout, with the ones you changed in Edit >
-  Shortcuts... of the screen you knew.
-
-**Still to come:** Stage 15 brings the editor and dialog windows (the palette windows
-with the strips' **+** and their items' right-click menus, the swatch editor, the icon
-editor, Route Palettes, Auto-tag Rules, Placeholder Names, Edit > Shortcuts..., the theme
-editor, Elevation Shading, Export, Help) and removes the old screen. Until then, your
-Stage 13 folder's screen has these; keys for them do nothing in the new screen yet and
-stay theirs.
+- Your keys, in the Orthodox or Southpaw layout, with the ones you changed in **Edit >
+  Shortcuts...**.
 
 ## What starts on and off
 
@@ -461,7 +471,13 @@ in notes) and in separate windows such as the hex details pop-up.
 - **Save to icon palette...** keeps an icon's look; **Save to icon palette (including
   position)...** also keeps where it sits in the hex, so stamping it puts it in the
   same spot every time (it has a small blue dot in the strip).
-- Tags can have an icon too (Advanced), which shows on every hex with the tag.
+- Tags can have an icon too (Advanced > **Set...**), which shows on every hex with the tag.
+- **Your own picture icons:** in the icon editor (for a hex or an icon palette), choose
+  **Image** as the shape and click **Choose...** to use a PNG, JPG, JPEG, BMP, WebP or
+  GIF picture (large pictures are shrunk to at most 512 pixels on a side). A transparent
+  PNG preserves its see-through background and lets Drop shadow follow its shape; an
+  opaque image warns that it shows as a box. Maps and user icon palettes carry their
+  icon pictures with them.
 
 **Pattern icons**
 - A **pattern icon** holds a swatch's marks (the four peaks of mountain, the trees of
@@ -592,9 +608,9 @@ save. Its first line says what the image shows (the Level and Scale on screen).
 - **Area:** the whole map, or the visible area of the window.
 - **Levels:** **As shown** mixes in the other Levels and the image layers exactly as
   on screen; **This Level only** draws the working Level alone.
-- **Show:** hex borders, coordinate labels, icons, portal markers (this Level's),
-  elevation shading, **routes from other Levels** and **portals from other Levels**
-  (with Levels "As shown").
+- **Show:** hex borders, coordinate labels, icons (picture icons included), portal markers
+  (this Level's), elevation shading, **routes from other Levels** and **portals from
+  other Levels** (with Levels "As shown").
 - **Image size:** by hex size (4 to 400 pixels) or by image width (64 to 20,000
   pixels). The last line gives the size in pixels; an image is limited to 10 million
   pixels, and Export greys out above that.
@@ -1206,8 +1222,19 @@ hexmap/
   door_icons.py       the Icons section and Link icon to tag (Stage 14)
   door_details.py     Hex details (Stage 14)
   door_modes.py       the modes, Showcase's card and the layout's defaults (Stage 14)
-  door_find.py, door_images.py  Find and image layers' requests (Gemini's pieces)
+  door_find.py, door_images.py  Find and image layers' requests (Stage 14b)
   door_pillow.py      the offer to install Pillow, for every window that needs it
+  door_help.py        Help > Controls, Syntax, Install Pillow..., About Hexplore
+  door_shortcuts.py   Edit > Shortcuts... requests
+  door_shading.py     View > Elevation Shading... requests and preview
+  door_themes.py      View > Theme > Edit Themes... requests and live theme editor
+  door_naming.py      Edit > Placeholder Names... requests and preview
+  door_rules.py       Edit > Auto-tag Rules... builder, Rule Library and Advanced text
+  door_editor.py      the icon editor (hexes, swatches, palette icons, picture icons)
+  door_palettes.py    Edit > Palettes... requests, import and export
+  door_icon_palettes.py   Edit > Icon Palettes... requests and link-to-tag prompts
+  door_route_palettes.py  Edit > Route Palettes... and route style requests
+  door_export.py      File > Export Image... scene builder and single-use /export write
   marks.py            what the engine, export and the new screen share for marks:
                       portal markers, coordinate labels, pattern colors (no tkinter)
   tool_words.py       the tools' words, for both screens (no tkinter)
@@ -1219,8 +1246,10 @@ hexmap/
                       icontool.js, movetool.js, routetool.js, erasetool.js,
                       portaltool.js, markerwindow.js, previewcard.js, freeze.js,
                       layers.js, viewgrid.js, tags.js, iconsection.js, details.js,
-                      modes.js, annotate.js, popout.js, and Gemini's find.js and
-                      imagehandles.js, pillow.js...)
+                      modes.js, annotate.js, popout.js, find.js, imagehandles.js,
+                      pillow.js, windows.js, help.js, shortcuts.js, shading.js,
+                      themes.js, naming.js, rules.js, iconeditor.js, palettes.js,
+                      iconpalettes.js, routepalettes.js, pictures.js, export.js...)
   export_area.py      what an exported image covers and its size (no tkinter)
   export.py           PNG and JPEG export (Pillow)
   legacy_ui/          the old screen, frozen (LEGACY Hexplore, py main.py --legacy):
@@ -1268,7 +1297,7 @@ hexmap/
     place.py            centring windows
 assets/               palettes to import, and ui-icons/: the icon set (SVG sources,
                       PNGs at six scales, the app icon; see its README.md)
-dev-tools/            screenshots (shot12.py to shot14.py for the new screen;
+dev-tools/            screenshots (shot12.py to shot15.py for the new screen;
                       legacy_shot.py for the old one), timing scripts (perf12.py times
                       the new screen in Chrome; legacy_perf6.py to legacy_perf11.py the
                       old one), legacy_inventory.py (the old screen's words and pictures,
