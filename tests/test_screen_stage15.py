@@ -2927,5 +2927,334 @@ class Step1515ExportPersonTest(PersonSteps, ScreenCase):
             self.assertEqual(self.middle(im, void_h, size, clip)[3], 0)
 
 
+
+class StandInPictures:
+    """The system's Open window for pictures: answers with the file the test made."""
+
+    def __init__(self, path):
+        self.path = path
+
+    def ask_photo_path(self):
+        return self.path
+
+
+@unittest.skipIf(CHROME is None, NO_CHROME)
+class Step1514PicturePersonTest(PersonSteps, ScreenCase):
+    """15.14, checked: a picture chosen for an icon (with Pillow; without it Choose... asks
+    for Pillow and the picture comes from a map made where it is installed), saved to an
+    icon palette and stamped from the Icon Tool, then the map saved and opened by someone
+    else: a new engine on empty user data shows the same picture on both hexes."""
+
+    size = (1280, 820)
+    right_panel = True
+    MAGENTA = (220, 40, 200, 255)
+
+    def prepare(self, engine):
+        d = engine.doc
+        self.hs = inventory_map(d)
+        self.a = self.hs[40]   # its star becomes the picture
+        self.b = next(h for h in d.view_order if h in d.cells and d.cells[h].paint
+                      and not d.shown_icons(h) and not d.paths_at(h) and h[1] >= 3)
+        self.png = os.path.join(self.tmp, "gem.png")
+        with open(self.png, "wb") as f:
+            f.write(rgba_png(64, 64, (0, 0, 0, 0), (14, 14, 50, 50), self.MAGENTA))
+        engine.native = StandInPictures(self.png)
+
+    def magenta_at(self, h):
+        found = self.hex_pixels([h])[h]
+        rgb = tuple(int(found[i:i + 2], 16) for i in (1, 3, 5))
+        self.assertTrue(rgb[0] > 170 and rgb[1] < 90 and rgb[2] > 150, (h, found))
+
+    def open_editor(self, h):
+        p = self.page
+        p.click(*p.eval(f"hexplore.map.centerOf({h[0]}, {h[1]})"))
+        p.wait(f"hexplore.details.data && hexplore.details.data.targets.length === 1 && "
+               f"hexplore.details.data.targets[0][0] === {h[0]} && hexplore.details.data.targets[0][1] === {h[1]}")
+        self.click_button('.hx-details-section[data-section="Icons"]', "Edit icons...")
+        p.wait("!!document.querySelector('.hx-icon-editor-window .hx-ed-canvas')")
+        p.settle()
+
+    def choose_picture(self):
+        """Turn the star on hex a into the picture, as a person."""
+        p = self.page
+        self.open_editor(self.a)
+        p.eval("""(() => { const s = document.querySelector('.hx-icon-editor-window .hx-ed-shape');
+            s.value = 'image'; s.dispatchEvent(new Event('change', { bubbles: true })); return true; })()""")
+        p.wait("!document.querySelector('.hx-ed-img-row').parentElement.classList.contains('hx-hidden')")
+        self.click_button(".hx-icon-editor-window", "Choose...")
+        if deps.pillow_available():
+            p.wait("document.querySelector('.hx-ed-img-name').textContent === 'gem.png'")
+        else:
+            self.answer("This feature needs Pillow", "No")
+            # The picture icon as it comes, made where Pillow is installed; the editor
+            # follows the map.
+            with open(self.png, "rb") as f:
+                data = f.read()
+
+            def made_elsewhere(e):
+                e.files.photo_store.write(photo_name(data), data)
+                e.doc.update_icons([(self.a, e.doc.cells[self.a].icons[0].id)], {
+                    "shape": "image", "picture": photo_name(data), "picture_name": "gem.png",
+                    "picture_transparent": True, "name": "gem.png"})
+            self.on_engine(made_elsewhere)
+            p.wait("document.querySelector('.hx-ed-img-name').textContent === 'gem.png'")
+        p.wait("hexplore.map.pictures.idle()")
+        p.settle()
+
+    def test_chosen_saved_to_a_palette_stamped_and_opened_elsewhere(self):
+        p = self.page
+        self.choose_picture()
+        self.assertEqual(self.on_engine(lambda e: e.doc.cells[self.a].icons[0].shape), "image")
+        # Save to icon palette... (it goes in My icons).
+        self.click_button(".hx-icon-editor-window", "Save to icon palette...")
+        self.answer("Icon name", "OK")
+        p.eval("hexplore.windows.close('icon-editor'); true")
+        p.wait("!document.querySelector('.hx-icon-editor-window')")
+        mine = self.on_engine(lambda e: next(pal for pal in e.doc.icon_palettes if pal.name == "My icons"))
+        saved = next(i for i in mine.icons if i.shape == "image")
+
+        # The Icon Tool, My icons, the picture's chip, and a click on hex b.
+        self.click_button(".hx-toolbar", "Icons")
+        p.eval(f"hexplore.ask('icon_palettes.use', {{paletteId: {mine.id!r}}}); true")
+        p.wait(f"hexplore.iconTool.strip && hexplore.iconTool.strip.active === {mine.id!r}")
+        chip = f".hx-tool-row[data-tool=stamp] .hx-icon-chip[data-icon=\"{saved.id}\"]"
+        p.wait(f"!!document.querySelector('{chip}')")
+        p.click_element(chip)
+        p.wait(f"hexplore.iconTool.strip.stamp === {saved.id!r}")
+        p.click(*p.eval(f"hexplore.map.centerOf({self.b[0]}, {self.b[1]})"))
+        p.wait("hexplore.link.waiting.size === 0")
+        p.wait("hexplore.map.pictures.idle()")
+        p.settle()
+        self.assertEqual(self.on_engine(lambda e: [i.shape for i in e.doc.cells[self.b].icons]), ["image"])
+        self.magenta_at(self.a)
+        self.magenta_at(self.b)
+
+        # Saved, and opened by someone else: a new engine on empty user data.
+        path = os.path.join(self.tmp, "pictures.hexmap")
+        self.on_engine(lambda e: e.save(path))
+        from hexmap.door import Engine
+        from hexmap.server import Door
+        self.page.close()
+        self.page = None
+        self.door.stop()
+        self.engine.stop()
+        friend = os.path.join(self.tmp, "friend_user_data")
+        os.environ["HEXMAP_USER_DATA"] = friend
+        self.engine = Engine(path=path).start()
+        self.door = Door(self.engine).start()
+        self.open_screen()
+        p = self.page
+        p.wait("hexplore.map.pictures.idle()")
+        p.settle()
+        self.assertFalse(os.path.exists(os.path.join(friend, "photos")) and os.listdir(os.path.join(friend, "photos")))
+        self.magenta_at(self.a)
+        self.magenta_at(self.b)
+        # In the file: an empty text icon with the picture beside it, so a build that
+        # doesn't know pictures still keeps the icon (Stage 14 keeps keys it doesn't know).
+        import zipfile
+        with zipfile.ZipFile(path) as zf:
+            raw = json.loads(zf.read("map.json").decode("utf-8"))
+            names = zf.namelist()
+        found = [ic for cell in raw["cells"] for ic in cell.get("icons", ())
+                 if isinstance(ic, dict) and ic.get("picture")]
+        self.assertEqual(len(found), 2, found)
+        for ic in found:
+            self.assertEqual((ic["shape"], ic["text"]), ("text", ""))
+            self.assertIn("assets/photos/" + ic["picture"], names)
+
+
+
+class StandInPaletteFiles:
+    """The system's Save and Open windows for .hexpalette files: one file, the test's."""
+
+    def __init__(self, path):
+        self.path = path
+        self.asked = []
+
+    def ask_palette_save_path(self, initial, start=None):
+        self.asked.append(("save", initial))
+        return self.path
+
+    def ask_palette_open_path(self, start=None):
+        self.asked.append(("open", None))
+        return self.path
+
+
+@unittest.skipIf(CHROME is None, NO_CHROME)
+class Step1510PaletteFilePersonTest(PersonSteps, ScreenCase):
+    """15.10, checked: Edit > Palettes..., Export... of a palette with a color and a photo,
+    then Import... of the file, on a fresh user data folder: the same palette, photo and all."""
+
+    size = (1280, 820)
+
+    def prepare(self, engine):
+        from hexmap.palettes import Palette, Swatch
+        from hexmap.photos import PhotoFill
+        self.hs = inventory_map(engine.doc)
+        self.photo = rgba_png(32, 32, (40, 120, 60, 255), (8, 8, 24, 24), (230, 200, 40, 255))
+        self.photo_name = photo_name(self.photo)
+        engine.files.photo_store.write(self.photo_name, self.photo)
+        pal = Palette("pal_trip", "Trip", [
+            Swatch("#ab3311", "brick", tags=["t_city"]),
+            Swatch(PhotoFill(self.photo_name, "tile", avg="#5a8040"), "meadow photo")])
+        engine.doc.add_palette(pal)
+        self.file = os.path.join(self.tmp, "Trip.hexpalette")
+        self.files = engine.native = StandInPaletteFiles(self.file)
+
+    def open_palettes(self):
+        p = self.page
+        p.eval("(hexplore.frame.menubar.invoke(['Edit', 'Palettes...']), true)")
+        p.wait("!!document.querySelector('.hx-palettes-window .hx-pal-item')")
+        p.settle()
+
+    def pick_palette(self, pid):
+        p = self.page
+        p.eval(f"document.querySelector('.hx-palettes-window .hx-pal-item[data-id=\"{pid}\"]').click(); true")
+        p.wait(f"document.querySelector('.hx-palettes-window .hx-pal-item.hx-selected').dataset.id === {pid!r}")
+
+    def test_export_then_import(self):
+        p = self.page
+        self.open_palettes()
+        self.pick_palette("pal_trip")
+        self.click_button(".hx-palettes-window", "Export...")
+        p.wait("hexplore.link.waiting.size === 0")
+        self.assertEqual(self.files.asked, [("save", "Trip.hexpalette")])
+        self.assertTrue(os.path.exists(self.file))
+        before = self.on_engine(lambda e: e.doc.palette("pal_trip").to_dict())
+
+        # On someone else's fresh user data: the photo isn't there until the import.
+        import shutil
+        photos = self.on_engine(lambda e: e.files.photo_store.folder)
+        shutil.rmtree(photos)
+        count = self.on_engine(lambda e: len(e.doc.palettes))
+        self.click_button(".hx-palettes-window", "Import...")
+        p.wait("hexplore.link.waiting.size === 0")
+        self.assertEqual(self.files.asked[-1], ("open", None))
+        pals = self.on_engine(lambda e: [q.to_dict() for q in e.doc.palettes])
+        self.assertEqual(len(pals), count + 1)
+        got = pals[-1]
+        # The same palette: its name, swatches, fills, names and tags (ids are new).
+        strip = lambda d: [{k: v for k, v in sw.items() if k != "id"} for sw in d["swatches"]]   # noqa: E731
+        self.assertEqual(got["name"], before["name"])
+        self.assertEqual(strip(got), strip(before))
+        self.assertEqual(self.on_engine(lambda e: e.files.photo_store.read(self.photo_name)), self.photo)
+        # The window shows it picked, both swatches listed.
+        p.wait(f"document.querySelector('.hx-palettes-window .hx-pal-item.hx-selected').dataset.id === {got['id']!r}")
+        rows = p.eval("[...document.querySelectorAll('.hx-palettes-window .hx-pal-tbody .hx-pal-row')].map(r => r.textContent)")
+        self.assertEqual(len(rows), 2, rows)
+        self.assertIn("brick", rows[0])
+        self.assertIn("meadow photo", rows[1])
+
+
+
+@unittest.skipIf(CHROME is None, NO_CHROME)
+class Step1503ShortcutsPersonTest(PersonSteps, ScreenCase):
+    """15.03, checked: a key changed in Edit > Shortcuts... works at once, in the menus, a
+    tooltip, Help > Controls (open meanwhile) and on the map; and a taken key's Swap and
+    Move, each felt on the map."""
+
+    size = (1280, 820)
+
+    def prepare(self, engine):
+        self.hs = inventory_map(engine.doc)
+
+    def open_windows(self):
+        p = self.page
+        p.eval("(hexplore.frame.menubar.invoke(['Help', 'Controls']), true)")
+        p.wait("!!document.querySelector('.hx-controls-window .hx-help-box') && "
+               "document.querySelector('.hx-controls-window .hx-help-box').value.length > 0")
+        p.eval("(hexplore.frame.menubar.invoke(['Edit', 'Shortcuts...']), true)")
+        p.wait("!!document.querySelector('.hx-shortcuts-window .hx-sc-cmd')")
+        p.settle()
+
+    def set_key(self, cid, key, answer=None):
+        """Pick the command's row, Set..., press the key (and answer the question)."""
+        p = self.page
+        row = f"document.querySelector('.hx-sc-cmd[data-cid=\"{cid}\"]')"
+        p.eval(f"{row}.scrollIntoView({{block: 'nearest'}}); true")
+        xy = p.eval(f"(() => {{ const r = {row}.getBoundingClientRect(); return [r.left + 30, r.top + r.height / 2]; }})()")
+        p.page_click(*xy)
+        p.wait(f"{row}.classList.contains('hx-picked')")
+        self.click_button(".hx-shortcuts-window", "Set...")
+        p.wait("!!document.querySelector('.hx-key-capture')")
+        p.key(key)
+        p.wait("!document.querySelector('.hx-key-capture')")
+        if answer:
+            self.answer("is already used by", answer)
+        p.wait("hexplore.link.waiting.size === 0")
+        p.settle()
+
+    def key_of(self, cid):
+        return self.page.eval(f"document.querySelector('.hx-sc-cmd[data-cid=\"{cid}\"] .hx-sc-col-key').textContent")
+
+    def controls(self):
+        return self.page.eval("document.querySelector('.hx-controls-window .hx-help-box').value")
+
+    def tip(self, selector):
+        return self.page.eval(f"hexplore.frame.tips.textOf(document.querySelector({json.dumps(selector)}))")
+
+    def close_shortcuts(self):
+        self.page.eval("hexplore.windows.close('shortcuts'); true")
+        self.page.wait("!document.querySelector('.hx-shortcuts-window')")
+
+    def press_on_map(self, key):
+        p = self.page
+        p.click_element(".hx-status-left")   # away from any box that takes typing
+        p.key(key)
+        p.settle()
+
+    def test_a_changed_key_works_at_once(self):
+        p = self.page
+        self.open_windows()
+        mode_menu = lambda: {r[0]: r[1] for r in p.eval("hexplore.frame.menubar.read(['Mode'])") if r != "-"}   # noqa: E731
+        self.assertEqual(mode_menu()["Annotate"], "F2")
+        self.assertIn("F2", self.tip(".hx-mode-button[data-mode='annotate']"))
+
+        self.set_key("mode.annotate", "F9")
+        self.assertEqual(self.key_of("mode.annotate"), "F9")
+        self.assertEqual(mode_menu()["Annotate"], "F9")
+        self.assertIn("F9", self.tip(".hx-mode-button[data-mode='annotate']"))
+        self.assertNotIn("F2", self.tip(".hx-mode-button[data-mode='annotate']"))
+        p.wait("document.querySelector('.hx-controls-window .hx-help-box').value.includes('F9')")
+
+        self.set_key("tool.erase", "y")
+        self.assertEqual(self.key_of("tool.erase"), "Y")
+        self.assertEqual(self.tip(".hx-toolbutton[data-tool='erase']"), "Erase (Y)")
+        lines = [ln for ln in self.controls().splitlines() if "Erase" in ln]
+        self.assertTrue(any("Y" in ln for ln in lines), lines)
+        self.close_shortcuts()
+
+        self.press_on_map("y")
+        p.wait("hexplore.frame.tool === 'erase'")
+        self.press_on_map("1")
+        p.wait("hexplore.frame.tool === 'select'")
+        self.press_on_map("q")   # its old key does nothing now
+        self.assertEqual(p.eval("hexplore.frame.tool"), "select")
+        self.press_on_map("F2")
+        self.assertEqual(p.eval("hexplore.modes.mode"), "paint")
+        self.press_on_map("F9")
+        p.wait("hexplore.modes.mode === 'annotate'")
+
+    def test_swap_and_move_on_a_taken_key(self):
+        p = self.page
+        self.open_windows()
+        # Swap: Erase takes W from the Route Tool, which gets Q.
+        self.set_key("tool.erase", "w", answer="Swap")
+        self.assertEqual((self.key_of("tool.erase"), self.key_of("tool.path")), ("W", "Q"))
+        self.assertEqual(self.tip(".hx-toolbutton[data-tool='erase']"), "Erase (W)")
+        self.assertIn("(Q)", self.tip(".hx-toolbutton[data-tool='path']"))
+        # Move: the Portal Tool takes W from Erase, which is left with none.
+        self.set_key("tool.link", "w", answer="Move")
+        self.assertEqual((self.key_of("tool.link"), self.key_of("tool.erase")), ("W", ""))
+        self.assertEqual(self.tip(".hx-toolbutton[data-tool='erase']"), "Erase")
+        self.close_shortcuts()
+        self.press_on_map("q")
+        p.wait("hexplore.frame.tool === 'path'")
+        self.press_on_map("w")
+        p.wait("hexplore.frame.tool === 'link'")
+        self.press_on_map("e")   # the Portal Tool's old key: nothing now
+        self.assertEqual(p.eval("hexplore.frame.tool"), "link")
+
+
 if __name__ == "__main__":
     unittest.main()
