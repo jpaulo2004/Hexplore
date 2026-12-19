@@ -1,5 +1,6 @@
 """Stage 15: the new screen's windows in Google Chrome / Edge, one class per step."""
 
+import json
 import os
 import unittest
 from unittest import mock
@@ -2261,6 +2262,669 @@ class Step1515ExportScreenTest(ScreenCase):
             exp_fp = tuple(int(flat_screen[i:i + 2], 16) for i in (1, 3, 5))
             for a, b in zip(got_fp[:3], exp_fp):
                 self.assertLessEqual(abs(a - b), 3)
+
+
+# ---------------------------------------------------------------------------------------
+# The check of Stage 15 (docs/planning/stage-15-check-prompt.md, section 4): what a person
+# does, window by window.
+# ---------------------------------------------------------------------------------------
+
+class PersonSteps:
+    """Clicking and answering as a person does, for the check's tests."""
+
+    def click_button(self, root, text):
+        """Click the button reading `text` inside `root` (a CSS selector), as a person."""
+        p = self.page
+        js = (f"[...document.querySelectorAll({json.dumps(root + ' button')})]"
+              f".find(b => b.textContent === {json.dumps(text)} && !b.disabled)")
+        p.wait(f"!!({js})")
+        p.eval(f"(() => {{ const b = {js}; b.scrollIntoView({{block: 'nearest'}}); return true; }})()")
+        r = p.eval(f"(() => {{ const r = ({js}).getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2]; }})()")
+        p.page_click(r[0], r[1])
+
+    def dialog_says(self):
+        return self.page.eval("""[...document.querySelectorAll('.hx-dialog')].map(d =>
+            d.querySelector('.hx-dialog-title').textContent + '|' + d.querySelector('.hx-dialog-text').textContent).join('\\n')""")
+
+    def answer(self, words, button):
+        """Wait for the question whose text has `words`, and click its `button`."""
+        p = self.page
+        p.wait(f"[...document.querySelectorAll('.hx-dialog')].some(d => d.textContent.includes({json.dumps(words)}))")
+        self.click_button(".hx-dialog .hx-dialog-buttons", button)
+        p.wait(f"![...document.querySelectorAll('.hx-dialog')].some(d => d.textContent.includes({json.dumps(words)}))")
+
+
+class StandInOpen:
+    """The system's Open window, as a person who picks nothing."""
+
+    def __init__(self):
+        self.asked = 0
+
+    def ask_open_path(self, start=None):
+        self.asked += 1
+        return None
+
+
+@unittest.skipIf(CHROME is None, NO_CHROME)
+class Step1508RulesEveryWayOutTest(PersonSteps, ScreenCase):
+    """15.08, checked: with changes not kept, every way out of Edit > Auto-tag Rules...
+    (Close, Esc, switching to Annotate, New Map, Open Map..., Quit), each with each answer.
+    Yes keeps them as one undo step; No puts the rules, the map and the rule library back
+    as they were; Cancel keeps the window open and changes nothing."""
+
+    size = (1280, 820)
+    COMMIT = "Commit these changes?"
+    SAVE = "Your changes will be lost"
+
+    def prepare(self, engine):
+        self.hs = inventory_map(engine.doc)
+        # Land beside the water, so the library's Coast rule has a hex to tag.
+        engine.doc.assign_tag([(0, 1)], "t_grassland")
+        self.opener = engine.native = StandInOpen()
+
+    def setUp(self):
+        super().setUp()
+        # Quit closes the window and stops the engine a moment later: here the window
+        # stays (window.close is noted) and the engine waits, so what Quit kept is seen.
+        self.page.eval("window.close = () => { window.hxClosed = (window.hxClosed || 0) + 1; }; true")
+        patcher = mock.patch("hexmap.door.QUIT_WAIT", 3600.0)
+        patcher.start()
+        self.addCleanup(patcher.stop)
+        self.assertTrue(self.on_engine(lambda e: e.doc.dirty))   # so Save changes? follows
+
+    def snapshot(self):
+        """The rules and the map as saved, every hex's tags (the rules' included), the
+        rule library in the engine and in its file, and the undo steps."""
+        from hexmap.storage import map_to_dict
+
+        def take(e):
+            path = e.files.rule_library_file.path
+            saved = open(path, encoding="utf-8").read() if os.path.exists(path) else None
+            return {
+                "map": json.dumps(map_to_dict(e.doc), sort_keys=True, default=str),
+                "tags": {str(h): sorted(e.doc.all_tags(h)) for h in e.doc.view_order},
+                "library": [r.to_dict() for r in e.files.rule_library],
+                "library_file": saved,
+                "undo": len(e.doc.history.undo_stack),
+            }
+        return self.on_engine(take)
+
+    def open_rules(self):
+        p = self.page
+        p.eval("(hexplore.frame.menubar.invoke(['Edit', 'Auto-tag Rules...']), true)")
+        p.wait("!!document.querySelector('.hx-rules-window .hx-rules-lib-row')")
+        p.settle()
+
+    def change_everything(self):
+        """Add the library's Coast to the map and switch it on (the map gains tags), and
+        take Open sea out of the library: the rules, the map and the library all change."""
+        p = self.page
+        self.open_rules()
+        p.eval("""[...document.querySelectorAll('.hx-rules-lib-row')]
+            .find(r => r.textContent.startsWith('Coast')).click(); true""")
+        self.click_button(".hx-rules-left", "Add to map")
+        p.wait("[...document.querySelectorAll('.hx-rules-row')].some(r => r.textContent.startsWith('Coast'))")
+        p.eval("""[...document.querySelectorAll('.hx-rules-row')]
+            .find(r => r.textContent.startsWith('Coast')).querySelector('.hx-rules-on-cell').click(); true""")
+        p.wait("""[...document.querySelectorAll('.hx-rules-row')]
+            .find(r => r.textContent.startsWith('Coast')).querySelector('.hx-rules-on-cell').textContent === 'on'""")
+        p.eval("""[...document.querySelectorAll('.hx-rules-lib-row')]
+            .find(r => r.textContent.startsWith('Open sea')).click(); true""")
+        self.click_button(".hx-rules-left", "Remove")
+        self.answer("from the library?", "Yes")
+        p.wait("![...document.querySelectorAll('.hx-rules-lib-row')].some(r => r.textContent.startsWith('Open sea'))")
+        p.wait("hexplore.link.waiting.size === 0")
+        p.wait("document.querySelector('.hx-rules-pending').textContent !== ''")
+
+    def leave(self, way):
+        p = self.page
+        if way == "close":
+            self.click_button(".hx-rules-foot-btns", "Close")
+        elif way == "esc":
+            p.click_element(".hx-rules-window .hx-float-title")
+            p.key("Escape")
+        elif way == "annotate":
+            p.click_element(".hx-mode-button[data-mode='annotate']")
+        elif way == "new":
+            p.eval("(hexplore.frame.menubar.invoke(['File', 'New Map']), true)")
+        elif way == "open":
+            p.eval("(hexplore.frame.menubar.invoke(['File', 'Open Map...']), true)")
+        elif way == "quit":
+            p.eval("(hexplore.frame.menubar.invoke(['File', 'Quit']), true)")
+
+    def window_open(self):
+        return self.page.eval("!!document.querySelector('.hx-rules-window')")
+
+    def every_answer(self, way):
+        p = self.page
+        start = self.snapshot()
+        self.change_everything()
+        changed = self.snapshot()
+        self.assertNotEqual(changed["map"], start["map"])
+        self.assertNotEqual(changed["tags"], start["tags"])
+        # The library changes only in the window until it is kept.
+        self.assertEqual(changed["library"], start["library"])
+
+        # Cancel: the window stays, and nothing has changed or happened.
+        self.leave(way)
+        self.answer(self.COMMIT, "Cancel")
+        p.settle()
+        self.assertTrue(self.window_open())
+        self.assertEqual(self.snapshot(), changed)
+        self.assertNotEqual(p.eval("document.querySelector('.hx-rules-pending').textContent"), "")
+        self.assertEqual(p.eval("hexplore.modes.mode"), "paint")
+        self.assertEqual(self.opener.asked, 0)
+        self.assertFalse(self.on_engine(lambda e: e.quitting))
+        self.assertFalse(p.eval("!!window.hxClosed"))
+        self.assertEqual(self.dialog_says(), "")
+
+        # No: the window goes and the rules, the map and the library are as they were.
+        self.leave(way)
+        self.answer(self.COMMIT, "No")
+        self.finish_leaving(way, keep_map=True)
+        self.assertFalse(self.window_open())
+        self.assertEqual(self.snapshot(), start)
+
+        # Yes: kept, as one undo step, and the library saved.
+        self.back_to_start(way)
+        start = self.snapshot()
+        self.change_everything()
+        changed = self.snapshot()
+        self.leave(way)
+        self.answer(self.COMMIT, "Yes")
+        self.finish_leaving(way, keep_map=True)
+        self.assertFalse(self.window_open())
+        kept = self.snapshot()
+        self.assertEqual((kept["map"], kept["tags"]), (changed["map"], changed["tags"]))
+        self.assertEqual(kept["undo"], start["undo"] + 1)
+        self.assertNotEqual(kept["library"], start["library"])
+        self.assertEqual([r["name"] for r in kept["library"]], ["Coast"])
+        self.assertIn("Coast", kept["library_file"])
+        self.assertNotIn("Open sea", kept["library_file"])
+        # One undo step takes the rules and the map back (the library is yours, not the map's).
+        self.back_to_start(way)
+        p.eval("hexplore.link.request('undo'); true")
+        p.wait("hexplore.link.waiting.size === 0")
+        undone = self.snapshot()
+        self.assertEqual((undone["map"], undone["tags"]), (start["map"], start["tags"]))
+
+    def finish_leaving(self, way, keep_map):
+        """After the rules question: the rest of the way out, keeping this map open."""
+        p = self.page
+        if way == "annotate":
+            p.wait("hexplore.modes.mode === 'annotate'")
+        elif way == "new":
+            # Save changes? Cancel: no new map, so what the rules question did is seen.
+            self.answer(self.SAVE, "Cancel")
+        elif way == "open":
+            self.answer(self.SAVE, "Don't Save")
+            p.wait("hexplore.link.waiting.size === 0")
+            self.assertEqual(self.opener.asked, 1)
+            self.opener.asked = 0
+        elif way == "quit":
+            self.answer(self.SAVE, "Don't Save")
+            p.wait("window.hxClosed === 1")
+            self.assertTrue(self.on_engine(lambda e: e.quitting))
+        p.wait("hexplore.link.waiting.size === 0")
+        p.settle()
+
+    def back_to_start(self, way):
+        """Undo the way out's own effect, for the next round."""
+        p = self.page
+        if way == "annotate":
+            p.eval("(hexplore.frame.menubar.invoke(['Mode', 'Paint']), true)")
+            p.wait("hexplore.modes.mode === 'paint'")
+        elif way == "quit":
+            self.on_engine(lambda e: setattr(e, "quitting", False))
+            p.eval("window.hxClosed = 0; true")
+        p.settle()
+
+    def test_close(self):
+        self.every_answer("close")
+
+    def test_esc(self):
+        self.every_answer("esc")
+
+    def test_switching_to_annotate(self):
+        self.every_answer("annotate")
+
+    def test_new_map(self):
+        self.every_answer("new")
+        # And New Map with Don't Save opens the new map, the window long gone.
+        self.leave("new")
+        self.answer(self.SAVE, "Don't Save")
+        self.page.wait("hexplore.link.waiting.size === 0")
+        self.assertEqual(self.on_engine(lambda e: (len(e.doc.rules), len(e.doc.history.undo_stack))), (0, 0))
+
+    def test_open_map(self):
+        self.every_answer("open")
+
+    def test_quit(self):
+        self.every_answer("quit")
+
+
+@unittest.skipIf(CHROME is None, NO_CHROME)
+class Step1509EditorPersonTest(PersonSteps, ScreenCase):
+    """15.09, checked: each "Apply edits to" choice changes the icons it names and undoes
+    in one step; a drag is one undo step; the tag window's Set... with OK and with Cancel."""
+
+    size = (1280, 820)
+    right_panel = True
+
+    def prepare(self, engine):
+        self.hs = inventory_map(engine.doc)
+        d = engine.doc
+        # The star on hs[40] has a linked copy on hs[41]; a third goes on hs[42], and only
+        # hs[41] is forest, so each choice reaches different stars.
+        self.h, self.a, self.b = self.hs[40], self.hs[41], self.hs[42]
+        d.place_icon([self.b], d.palette_icon("p_star"))
+        d.assign_tag([self.a], "t_forest")
+        # A plain icon for forest (its pattern's shape can't change, as today).
+        from hexmap.icon_palettes import default_tag_icon
+        d.update_tag("t_forest", icon=default_tag_icon(), advanced=True)
+
+    def turns(self):
+        """Each star's turn and the undo steps."""
+        return self.on_engine(lambda e: (
+            [e.doc.cells[h].icons[-1].rotation for h in (self.h, self.a, self.b)],
+            len(e.doc.history.undo_stack)))
+
+    def open_editor(self):
+        p = self.page
+        p.click(*p.eval(f"hexplore.map.centerOf({self.h[0]}, {self.h[1]})"))
+        p.wait(f"hexplore.details.data && hexplore.details.data.targets.length === 1 && "
+               f"hexplore.details.data.targets[0][0] === {self.h[0]} && "
+               f"hexplore.details.data.targets[0][1] === {self.h[1]}")
+        self.click_button('.hx-details-section[data-section="Icons"]', "Edit icons...")
+        p.wait("!!document.querySelector('.hx-icon-editor-window .hx-ed-canvas')")
+        p.settle()
+
+    def type_turn(self, degrees):
+        """Type a turn into the Rotation box and leave it, as a person."""
+        p = self.page
+        p.eval("document.querySelectorAll('.hx-icon-editor-window .hx-ed-spin')[3].scrollIntoView({block: 'nearest'}); true")
+        r = p.eval("""(() => { const r = document.querySelectorAll('.hx-icon-editor-window .hx-ed-spin')[3]
+            .getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2]; })()""")
+        p.page_click(*r)
+        p.key("Ctrl+a")
+        p.type_text(str(degrees))
+        p.key("Tab")
+        p.wait("hexplore.link.waiting.size === 0")
+        p.settle()
+
+    def undo(self):
+        """Edit > Undo ... (the item names the step), with the editor still open."""
+        p = self.page
+        item = p.eval("hexplore.frame.menubar.read(['Edit']).find(it => Array.isArray(it) && it[0].startsWith('Undo'))")
+        self.assertTrue(item[3], item)
+        p.eval(f"(hexplore.frame.menubar.invoke(['Edit', {json.dumps(item[0])}]), true)")
+        p.wait("hexplore.link.waiting.size === 0")
+
+    def choose(self, scope):
+        p = self.page
+        p.click_element(f".hx-icon-editor-window [data-scope='{scope}']")
+        p.wait(f"document.querySelector(\".hx-icon-editor-window [data-scope='{scope}']\")"
+               f".getAttribute('aria-checked') === 'true'")
+
+    def test_this_hex_only(self):
+        self.open_editor()
+        start = self.turns()
+        self.assertEqual(start[0], [0.0, 0.0, 0.0])
+        self.choose("hex")
+        self.type_turn(45)
+        self.assertEqual(self.turns(), ([45.0, 0.0, 0.0], start[1] + 1))
+        self.undo()
+        self.assertEqual(self.turns(), start)
+
+    def test_all_copies(self):
+        self.open_editor()
+        self.assertIn("All copies (3 on this map)",
+                      self.page.eval("document.querySelector('.hx-icon-editor-window').textContent"))
+        start = self.turns()
+        self.choose("copies")
+        self.type_turn(45)
+        self.assertEqual(self.turns(), ([45.0, 45.0, 45.0], start[1] + 1))
+        self.undo()
+        self.assertEqual(self.turns(), start)
+
+    def test_hexes_with_these_tags(self):
+        p = self.page
+        self.open_editor()
+        start = self.turns()
+        self.click_button(".hx-icon-editor-window", "Choose tags...")
+        p.wait("!!document.querySelector('.hx-ed-tag-choices')")
+        forest = p.eval("[...document.querySelectorAll('.hx-ed-tag-opt')].findIndex(r => r.dataset.tid === 't_forest')")
+        self.assertGreaterEqual(forest, 0)
+        p.eval(f"document.querySelectorAll('.hx-ed-tag-opt')[{forest}].click(); true")
+        self.answer("Edits reach linked copies", "OK")
+        # Choosing tags picks the choice, as today.
+        p.wait("document.querySelector(\".hx-icon-editor-window [data-scope='tags']\").getAttribute('aria-checked') === 'true'")
+        self.assertEqual(p.eval("document.querySelector('.hx-icon-editor-window .hx-ed-tags-lbl').textContent"), "forest")
+        self.type_turn(45)
+        self.assertEqual(self.turns(), ([45.0, 45.0, 0.0], start[1] + 1))
+        self.undo()
+        self.assertEqual(self.turns(), start)
+
+    def test_a_drag_is_one_undo_step(self):
+        p = self.page
+        self.open_editor()
+        self.choose("copies")
+        before = self.on_engine(lambda e: ([(i.x, i.y) for h in (self.h, self.a, self.b)
+                                            for i in e.doc.cells[h].icons[-1:]],
+                                           len(e.doc.history.undo_stack)))
+        o = p.eval("""(() => { const r = document.querySelector('.hx-icon-editor-window .hx-ed-canvas')
+            .getBoundingClientRect(); return [r.left, r.top]; })()""")
+        p.move(215, 215, origin=o)
+        p.press(215, 215, origin=o)
+        for x in range(220, 265, 5):
+            p.move(x, 215, buttons=1, origin=o)
+        # While held, the map is untouched and the number boxes follow.
+        p.wait("parseFloat(document.querySelectorAll('.hx-icon-editor-window .hx-ed-spin')[0].value) > 0.1")
+        self.assertEqual(self.on_engine(lambda e: len(e.doc.history.undo_stack)), before[1])
+        p.release_mouse(265, 215, origin=o)
+        p.wait("hexplore.link.waiting.size === 0")
+        after = self.on_engine(lambda e: ([(i.x, i.y) for h in (self.h, self.a, self.b)
+                                           for i in e.doc.cells[h].icons[-1:]],
+                                          len(e.doc.history.undo_stack)))
+        self.assertEqual(after[1], before[1] + 1)
+        self.assertEqual(len({xy for xy in after[0]}), 1)   # all three moved alike
+        self.assertGreater(after[0][0][0], 0.1)
+        shown = float(p.eval("document.querySelectorAll('.hx-icon-editor-window .hx-ed-spin')[0].value"))
+        self.assertAlmostEqual(shown, after[0][0][0], places=2)
+        self.undo()
+        self.assertEqual(self.on_engine(lambda e: [(i.x, i.y) for h in (self.h, self.a, self.b)
+                                                   for i in e.doc.cells[h].icons[-1:]]), before[0])
+
+    def test_tag_window_set_ok_and_cancel(self):
+        p = self.page
+
+        def tag_icon():
+            return self.on_engine(lambda e: (lambda t: t.icon.shape if t.icon else None)(e.doc.tags["t_forest"]))
+
+        def set_icon(shape, button):
+            self.click_button(".hx-tag-dialog .hx-tag-row-controls", "Set...")
+            p.wait("!!document.querySelector('.hx-icon-editor-dialog .hx-ed-canvas')")
+            p.eval(f"""(() => {{ const s = document.querySelector('.hx-icon-editor-dialog .hx-ed-shape');
+                s.value = '{shape}'; s.dispatchEvent(new Event('change')); return true; }})()""")
+            p.wait(f"document.querySelector('.hx-icon-editor-dialog .hx-ed-shape').value === '{shape}'")
+            p.wait("hexplore.link.waiting.size === 0")
+            self.click_button(".hx-icon-editor-dialog .hx-dialog-buttons", button)
+            p.wait("!document.querySelector('.hx-icon-editor-dialog')")
+
+        before_icon, undo0 = tag_icon(), self.turns()[1]
+        p.click(*p.eval(f"hexplore.map.centerOf({self.a[0]}, {self.a[1]})"))
+        p.wait("hexplore.details.data && hexplore.details.data.targets.length === 1")
+        # Right-click forest in Hex details' checklist (a click would untick it): Edit tag...
+        row = """[...document.querySelectorAll('.hx-details-section[data-section="Tags"] .hx-tag-row')]
+            .find(r => r.dataset.id === 't_forest')"""
+        p.wait(f"!!({row})")
+        p.eval(f"({row}).scrollIntoView({{block: 'nearest'}}); true")
+        xy = p.eval(f"(() => {{ const r = ({row}).getBoundingClientRect(); return [r.left + 40, r.top + r.height / 2]; }})()")
+        p.page_click(xy[0], xy[1], button="right")
+        p.wait("[...document.querySelectorAll('.hx-menu .hx-menu-item')].some(m => m.textContent.startsWith('Edit tag...'))")
+        p.eval("""[...document.querySelectorAll('.hx-menu .hx-menu-item')].find(m => m.textContent.startsWith('Edit tag...'))
+            .dispatchEvent(new PointerEvent('pointerup', { button: 0, bubbles: true })); true""")
+        p.wait("!!document.querySelector('.hx-tag-dialog')")
+        if p.eval("document.querySelector('.hx-tag-dialog .hx-tag-advanced-body').classList.contains('hx-hidden')"):
+            p.click_element(".hx-tag-dialog .hx-tag-advanced-bar")
+        if p.eval("document.querySelector('.hx-tag-dialog .hx-tag-switch').getAttribute('aria-checked') !== 'true'"):
+            p.click_element(".hx-tag-dialog .hx-tag-switch")
+        set_icon("diamond", "OK")
+        p.wait("document.querySelector('.hx-tag-dialog').textContent.includes('Diamond')")
+        # Set... then Cancel: the tag window keeps the diamond.
+        set_icon("star", "Cancel")
+        p.settle()
+        self.assertIn("Diamond", p.eval("document.querySelector('.hx-tag-dialog').textContent"))
+        self.assertEqual(tag_icon(), before_icon)   # nothing kept until the tag window's OK
+        self.click_button(".hx-tag-dialog .hx-dialog-buttons", "OK")
+        p.wait("!document.querySelector('.hx-tag-dialog')")
+        p.wait("hexplore.link.waiting.size === 0")
+        self.assertEqual(tag_icon(), "diamond")
+        self.assertEqual(self.turns()[1], undo0 + 1)
+        self.undo()
+        self.assertEqual(tag_icon(), before_icon)
+
+
+class StandInSave:
+    """The system's Save window for exports: answers with the name the test set."""
+
+    def __init__(self):
+        self.next = None
+        self.asked = []
+
+    def ask_export_path(self, initial, fmt, start_dir=None):
+        self.asked.append((initial, fmt))
+        return self.next
+
+
+@unittest.skipIf(CHROME is None, NO_CHROME)
+class Step1515ExportPersonTest(PersonSteps, ScreenCase):
+    """15.15, checked: what File > Export Image... saves, opened again (with Pillow where
+    it is installed): each hex's middle has the color the screen shows, on pointy and flat
+    maps, for the whole map and the visible area, This Level only and As shown, at the
+    smallest and the largest sizes; a PNG is see-through over Air and Void; and the map on
+    the screen doesn't move or change while it exports."""
+
+    size = (1280, 820)
+
+    def prepare(self, engine):
+        from hexmap.icons import IMAGE, Icon
+        from hexmap.photos import AIR, VOID
+        d = engine.doc
+        self.hs = inventory_map(d)
+        plain = [h for h in d.view_order if h in d.cells and d.cells[h].paint
+                 and not d.shown_icons(h) and not d.paths_at(h)]
+        self.void_h, self.pic_h = plain[-1], plain[-2]
+        self.plain = plain[:12]
+        d.set_paint(self.void_h, VOID)
+        data = rgba_png(64, 64, (0, 0, 0, 0), (16, 16, 48, 48), (220, 40, 200, 255))
+        engine.files.photo_store.write(photo_name(data), data)
+        d.place_icon([self.pic_h], Icon(shape=IMAGE, picture=photo_name(data),
+                                        picture_name="gem.png", picture_transparent=True))
+        # A Level above: Air over one hex (As shown looks down through it) and paint of its own.
+        self.air_h, self.own_h = self.plain[0], self.plain[1]
+        self.upper = d.add_level("Upper", 0)
+        d.show_level(self.upper)
+        d.set_paint(self.air_h, AIR)
+        d.set_paint(self.own_h, "#aa4466")
+        d.show_level("surface")
+        self.saver = engine.native = StandInSave()
+
+    def setUp(self):
+        super().setUp()
+        import hexmap.door_export as door_export
+        real, self.clips = door_export._clean_clip, []
+
+        def noted(raw):
+            self.clips.append(real(raw))
+            return self.clips[-1]
+        patcher = mock.patch.object(door_export, "_clean_clip", noted)
+        patcher.start()
+        self.addCleanup(patcher.stop)
+        self.page.wait("hexplore.map.pictures.idle()")
+        self.page.settle()
+
+    # -------------------------------------------------------------- steps
+    def pick(self, text):
+        """Click the export window's choice reading `text`."""
+        p = self.page
+        js = f"[...document.querySelectorAll('.hx-export-window .hx-radio')].find(r => r.textContent === {json.dumps(text)})"
+        p.wait(f"!!({js})")
+        xy = p.eval(f"(() => {{ const r = ({js}).getBoundingClientRect(); return [r.left + 8, r.top + r.height / 2]; }})()")
+        p.page_click(*xy)
+        p.wait(f"({js}).getAttribute('aria-checked') === 'true'")
+
+    def export(self, name, fmt="PNG", area="The whole map", levels="As shown", size_by="Hex size", value=30):
+        """Export through the window as a person, the map watched every frame meanwhile.
+        Returns the file and the hex size it was drawn at."""
+        p = self.page
+        path = self.saver.next = os.path.join(self.tmp, name)
+        p.key("Ctrl+e")
+        p.wait("!!document.querySelector('.hx-export-window .hx-export-body')")
+        for text in (fmt, area, levels, size_by):
+            self.pick(text)
+        key = "hex" if size_by == "Hex size" else "width"
+        box = f"document.querySelector('.hx-export-spin[data-size-key=\"{key}\"]')"
+        xy = p.eval(f"(() => {{ const r = {box}.getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2]; }})()")
+        p.page_click(*xy)
+        p.key("Ctrl+a")
+        p.type_text(str(value))
+        p.wait(f"{box}.value === {json.dumps(str(value))}")
+        p.wait("!document.querySelector('.hx-export-window .hx-dialog-buttons .hx-main').disabled")
+        p.eval("""(() => { const m = hexplore.map; window.hxCamera = [];
+            const look = () => { window.hxCamera.push([m.ox, m.oy, m.size, m.pointy].join(','));
+                if (window.hxWatching) requestAnimationFrame(look); };
+            window.hxWatching = true; look(); return true; })()""")
+        before = p.eval("[hexplore.map.ox, hexplore.map.oy, hexplore.map.size, hexplore.map.pointy].join(',')")
+        p.click_element(".hx-export-window .hx-dialog-buttons .hx-main")
+        p.wait("!document.querySelector('.hx-export-window')")
+        for _ in range(600):
+            if self.on_engine(lambda e: not e._pending_exports) and os.path.exists(path):
+                break
+            p.settle(0.05)
+        p.settle()
+        seen = p.eval("(window.hxWatching = false, [...new Set(window.hxCamera)])")
+        self.assertEqual(seen, [before], "the map moved while it exported")
+        self.assertTrue(os.path.exists(path))
+        clip = self.clips[-1] if area == "The visible area" else None
+        if size_by == "Hex size":
+            size = value
+        else:
+            from hexmap.export_area import hex_size_for_width
+            size = self.on_engine(lambda e: hex_size_for_width(e.doc, value, clip))
+        return path, size, clip
+
+    def middle(self, im, h, size, clip):
+        """The pixel at hex h's middle in an exported image."""
+        from hexmap.export_area import export_area
+        from hexmap.hexmath import hex_to_pixel
+        pointy = self.on_engine(lambda e: e.doc.pointy)
+        _cells, bounds, pad = self.on_engine(lambda e: export_area(e.doc, clip))
+        cx, cy = hex_to_pixel(h[0], h[1], size, pointy)
+        x, y = int(cx - (bounds[0] * size - pad)), int(cy - (bounds[1] * size - pad))
+        self.assertTrue(0 <= x < im.width and 0 <= y < im.height, (h, x, y, im.size))
+        return im.getpixel((x, y))
+
+    def assert_like_screen(self, im, screen, size, clip=None, slack=4, hexes=None):
+        for h in hexes or screen:
+            got = self.middle(im, h, size, clip)
+            want = tuple(int(screen[h][i:i + 2], 16) for i in (1, 3, 5))
+            self.assertTrue(all(abs(a - b) <= slack for a, b in zip(got[:3], want)),
+                            f"hex {h}: the image has {got}, the screen {screen[h]}")
+            if len(got) == 4:
+                self.assertEqual(got[3], 255, f"hex {h} is see-through")
+
+    def screen_colors(self, hexes):
+        self.page.settle()
+        return self.hex_pixels(hexes)
+
+    # -------------------------------------------------------------- tests
+    def test_whole_map_png_and_jpeg_pointy(self):
+        hexes = self.plain[2:] + [self.pic_h]
+        screen = self.screen_colors(hexes)
+        path, size, clip = self.export("whole.png")
+        with Saved(path) as im:
+            self.assertEqual(im.mode, "RGBA")
+            self.assert_like_screen(im, screen, size)
+            self.assertEqual(self.middle(im, self.void_h, size, clip)[3], 0)   # Void: see-through
+        path, size, clip = self.export("whole.jpg", fmt="JPEG")
+        with Saved(path) as im:
+            self.assertEqual(im.mode, "RGB")
+            if im.readable:   # a JPEG's pixels need Pillow
+                self.assert_like_screen(im, screen, size, slack=14)
+                bg = self.page.eval("hexplore.map.colors.bg")
+                got = self.middle(im, self.void_h, size, clip)
+                self.assertTrue(all(abs(a - int(bg[i:i + 2], 16)) <= 14 for a, i in zip(got, (1, 3, 5))), (got, bg))
+        self.assertEqual(self.screen_colors(hexes), screen)   # the map on screen as it was
+
+    def test_smallest_and_largest(self):
+        from hexmap.export_area import MAX_IMAGE, hex_size_for_width, image_size
+        hexes = self.plain[2:]
+        screen = self.screen_colors(hexes)
+        path, size, clip = self.export("smallest.png", value=4)
+        with Saved(path) as im:
+            self.assertEqual(im.size, self.on_engine(lambda e: image_size(e.doc, 4)))
+            self.assert_like_screen(im, screen, size, slack=10)
+
+        def widest(e):
+            lo, hi = 64, 20000
+            while lo < hi:
+                mid = (lo + hi + 1) // 2
+                w, h = image_size(e.doc, hex_size_for_width(e.doc, mid))
+                lo, hi = (mid, hi) if w * h <= MAX_IMAGE else (lo, mid - 1)
+            return lo
+        width = self.on_engine(widest)
+        path, size, clip = self.export("largest.png", size_by="Image width", value=width)
+        with Saved(path) as im:
+            self.assertEqual(im.width, width)
+            self.assertLessEqual(im.width * im.height, MAX_IMAGE)
+            self.assertGreater(im.width * im.height, MAX_IMAGE * 0.98)
+            self.assert_like_screen(im, screen, size)
+
+    def test_visible_area(self):
+        p = self.page
+        # Closer in, so only part of the map is on screen.
+        box = p.map_box()
+        for _ in range(4):
+            p.wheel(box[2] / 2, box[3] / 2, -480)
+            p.settle()
+        p.wait("hexplore.map.size > 90")
+        p.settle()
+        path, size, clip = self.export("visible.png", area="The visible area", value=40)
+        self.assertIsNotNone(clip)
+        from hexmap.export_area import export_area
+        inside = set(self.on_engine(lambda e: export_area(e.doc, clip))[0])
+        everything = self.on_engine(lambda e: list(e.doc.view_order))
+        self.assertLess(len(inside), len(everything))
+        from hexmap.hexmath import hex_to_pixel
+        plain = self.on_engine(lambda e: [h for h in e.doc.view_order if h in e.doc.cells
+                                          and e.doc.cells[h].paint and not e.doc.paths_at(h)
+                                          and (h == self.pic_h or not e.doc.shown_icons(h))])
+        hexes = [h for h in plain if h in inside and h != self.void_h
+                 and clip[0] + 1 < hex_to_pixel(h[0], h[1], 1.0, True)[0] < clip[2] - 1
+                 and clip[1] + 1 < hex_to_pixel(h[0], h[1], 1.0, True)[1] < clip[3] - 1][:10]
+        self.assertGreaterEqual(len(hexes), 2)
+        screen = self.screen_colors(hexes)
+        with Saved(path) as im:
+            from hexmap.export_area import image_size
+            self.assertEqual(im.size, self.on_engine(lambda e: image_size(e.doc, size, clip)))
+            self.assert_like_screen(im, screen, size, clip)
+
+    def test_this_level_only_and_as_shown(self):
+        p = self.page
+        self.click_button(".hx-levels", "Up")
+        p.wait(f"hexplore.map.sheet[0] === {self.upper!r}")
+        p.wait("hexplore.map.pictures.idle()")
+        hexes = [self.air_h, self.own_h]
+        screen = self.screen_colors(hexes)
+        path, size, clip = self.export("shown.png")
+        with Saved(path) as im:
+            # As shown: through the Air to the Level below, as on the screen.
+            self.assert_like_screen(im, screen, size)
+        path, size, clip = self.export("this.png", levels="This Level only")
+        with Saved(path) as im:
+            self.assertEqual(self.middle(im, self.air_h, size, clip)[3], 0)   # Air: see-through
+            self.assert_like_screen(im, screen, size, hexes=[self.own_h])
+
+    def test_flat_top(self):
+        from hexmap.photos import VOID
+        p = self.page
+        p.eval("(hexplore.gridSection.flat.el.click(), true)")
+        p.wait("hexplore.map.pointy === false")
+        # Flat top holds other hexes in its rectangle: the ones to look at, and Void on one.
+        d = lambda fn: self.on_engine(lambda e: fn(e.doc))   # noqa: E731
+        plain = d(lambda doc: [h for h in doc.view_order if h in doc.cells and doc.cells[h].paint
+                               and not doc.shown_icons(h) and not doc.paths_at(h)])
+        void_h = plain.pop()
+        d(lambda doc: doc.set_paint(void_h, VOID))
+        p.wait("hexplore.link.waiting.size === 0")
+        p.wait("hexplore.map.pictures.idle()")
+        hexes = plain[:10] + ([self.pic_h] if d(lambda doc: self.pic_h in doc.view_set) else [])
+        screen = self.screen_colors(hexes)
+        path, size, clip = self.export("flat.png", value=36)
+        with Saved(path) as im:
+            self.assert_like_screen(im, screen, size)
+            self.assertEqual(self.middle(im, void_h, size, clip)[3], 0)
 
 
 if __name__ == "__main__":
