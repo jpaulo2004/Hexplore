@@ -10,7 +10,7 @@ import os
 import uuid
 
 from . import deps, door_icon_palettes, door_palettes, door_pillow
-from .colors import CELL, blend
+from .colors import CELL
 from .door_tools import ToolError as RequestError
 from .hexmath import DIRECTIONS, hex_to_pixel
 from .icon_palettes import MY_ICONS, default_tag_icon, make_palette_icon
@@ -323,8 +323,7 @@ class BaseEditorSession:
             neighbors_out.append({
                 "dx": nx,
                 "dy": ny,
-                "fill": blend(nfill, "#252a33", 0.6),
-                "rawFill": nfill,
+                "fill": nfill,
                 "icons": [_def_with_pattern_color(ic, nfill, pointy) for ic in nicons],
             })
 

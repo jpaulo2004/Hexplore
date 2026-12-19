@@ -7,6 +7,9 @@ import { TagPicker } from "./tags.js";
 import { uiIcon } from "./uiicons.js";
 import { ToolWindow, el } from "./windows.js";
 
+// How faint the six hexes around are drawn (legacy_ui/icon_editor.py, NEIGHBOR_FADE).
+const NEIGHBOR_FADE = 0.6;
+
 function cssVar(name, fallback) {
   return getComputedStyle(document.documentElement).getPropertyValue(name).trim() || fallback;
 }
@@ -433,12 +436,18 @@ function createEditorCore(ctx, initialData, opts = {}) {
     }
 
     try {
-      // Neighbor fills
+      // Neighbor fills, faint as today: each blended NEIGHBOR_FADE of the way to the
+      // canvas's own color, so they stay pale in a light theme and dark in a dark one.
       if (!state.plain) {
+        const field = cssVar("--hx-fields", "#252a33");
         for (const n of state.neighbors || []) {
           hexPath(g, cx + n.dx, cy + n.dy, r * 0.985, state.pointy);
           g.fillStyle = n.fill;
           g.fill();
+          g.globalAlpha = NEIGHBOR_FADE;
+          g.fillStyle = field;
+          g.fill();
+          g.globalAlpha = 1;
         }
       }
 
