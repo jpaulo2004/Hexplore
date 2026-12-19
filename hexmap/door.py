@@ -196,6 +196,7 @@ class Engine:
         self.notes = []              # (screen id, words) for a request's reply (12.16)
         self.last_missing = 0        # photos a save couldn't find (12.11)
         self._pending_exports = {}   # single-use token -> {path, fmt} for /export (15.15)
+        self._keys = (None, None)    # the shortcut settings and the key table made from them
 
     # ------------------------------------------------------------ the thread
     def start(self):
@@ -690,7 +691,14 @@ class Engine:
 
     def key_table(self):
         """The user's keys as the old screen reads them (their layout and the keys
-        they changed): {"owner": {"scope|spec": command}, "keys": {command: [spec]}}."""
+        they changed): {"owner": {"scope|spec": command}, "keys": {command: [spec]}}.
+        Made again only when those settings change: every request's _flush asks."""
+        given = repr((self.settings.get("shortcuts"), self.settings.get("shortcut_layout")))
+        if self._keys[0] != given:
+            self._keys = (given, self._make_key_table())
+        return self._keys[1]
+
+    def _make_key_table(self):
         from .shortcuts import COMMAND_IDS, TOOL_OF, Shortcuts, display
         sc = Shortcuts(self.settings.get("shortcuts"), self.settings.get("shortcut_layout"))
         owner = {}
