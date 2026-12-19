@@ -197,8 +197,7 @@ export async function openPalettes(ctx) {
       }
       palList.replaceChildren(pFrag);
 
-      renameBtn.disabled = state.paletteBuiltin;
-      deleteBtn.disabled = state.paletteBuiltin;
+      // As today, Rename and Delete stay enabled and do nothing on a built-in palette.
       keepBtn.disabled = !state.canKeep;
 
       palTitle.textContent = state.paletteName || "";
@@ -225,15 +224,15 @@ export async function openPalettes(ctx) {
       }
       tbody.replaceChildren(sFrag);
 
+      // As today: the swatch buttons are greyed out on a built-in palette only, and
+      // View... / Edit... never is (each does nothing while no swatch is picked).
       const builtin = !!state.paletteBuiltin;
-      const hasSw = !!state.selectedSwatchId;
       addColorBtn.disabled = builtin;
       addPhotoBtn.disabled = builtin;
       editBtn.textContent = builtin ? "View..." : "Edit...";
-      editBtn.disabled = !hasSw;
-      removeBtn.disabled = builtin || !hasSw;
-      upBtn.disabled = builtin || !hasSw;
-      downBtn.disabled = builtin || !hasSw;
+      removeBtn.disabled = builtin;
+      upBtn.disabled = builtin;
+      downBtn.disabled = builtin;
 
       picker.setTags(state.selectedTags || []);
       picker.setEnabled(!!state.canEditSwatchTags);
