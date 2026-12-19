@@ -2680,11 +2680,12 @@ class Step1216SwatchToolTest(FrameCase):
 
     def test_the_strip_scrolls_when_narrow(self):
         p = self.page
-        # 1,200 px: narrow enough for the strip to scroll, wide enough for its arrows beside
-        # the mode switch (14.09) and +, Custom... (15.11; 1,100 px until then, 900 px in 12).
-        p.send("Emulation.setDeviceMetricsOverride", {"width": 1200, "height": 700,
+        # 1,100 px: narrow enough for the strip to scroll, wide enough for its arrows beside
+        # the mode switch (14.09) and +, Custom... (15.11, with the tool buttons only as
+        # wide as their names below 1,200 px; 900 px in 12).
+        p.send("Emulation.setDeviceMetricsOverride", {"width": 1100, "height": 700,
                                                      "deviceScaleFactor": 1, "mobile": False})
-        p.wait("innerWidth === 1200")
+        p.wait("innerWidth === 1100")
         p.settle()
         p.wait("!document.querySelector('.hx-strip-arrow').classList.contains('hx-hidden')")
         before = p.eval("document.querySelector('.hx-strip-track').scrollLeft")

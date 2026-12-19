@@ -73,6 +73,9 @@ button:hover > .hx-icon.hx-two .hx-s1 { display: none; }
 .hx-button.hx-bar { padding: 4px 5px; min-width: 56px; }
 .hx-button.hx-small { padding: 2px 6px; font-size: 12px; line-height: 16px; }
 .hx-toolbutton { padding: 5px; min-width: 64px; }
+/* Below 1,200 px the tool buttons are only as wide as their names, so each tool's row
+   (the Swatch Tool's with its + and Custom..., 15.11) still fits whole at 1,100 px. */
+@media (max-width: 1199px) { .hx-toolbutton { min-width: 0; } }
 .hx-toolbutton.hx-selected { background: var(--hx-accent); color: var(--hx-on-accent);
   border-color: var(--hx-accent); }
 .hx-toolbutton.hx-selected:hover { background: var(--hx-accent-hover); }
@@ -242,7 +245,11 @@ button:hover > .hx-icon.hx-two .hx-s1 { display: none; }
 .hx-combo:hover { background: var(--hx-button-hover); }
 .hx-combo-text { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis;
   white-space: nowrap; text-align: left; }
-.hx-strip { flex: 1; min-width: 0; display: flex; align-items: center; }
+/* At least its two arrows (14 px each), one chip (24 px and the track's 2 px each side)
+   and its + (24 px and 4 px before it): squeezed below that, the arrows and the + would
+   be drawn over what comes after the strip. */
+.hx-strip { flex: 1; min-width: 84px; display: flex; align-items: center; }
+.hx-route-row .hx-strip { min-width: 96px; }   /* a route chip is 36 px wide */
 .hx-swatch-row .hx-combo { width: auto; flex: 0 5 112px; min-width: 36px; }
 .hx-swatch-picker { display: none; }
 .hx-strip-box { flex: 0 1 auto; min-width: 0; display: flex; align-items: center; }
