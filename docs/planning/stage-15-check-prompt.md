@@ -69,7 +69,7 @@ and every failure, error and skip by name. Then fix what fails (section 3 and on
    15.10). Something run from the repo set the tag library aside in the repo's `user_data/`.
    Remove the file, find what wrote it, and make sure no test writes to the repo's
    `user_data/` (use a temporary folder, as the other tests do).
-3. **Em dashes:** one in a docstring in `hexmap/door_editor.py` ("Icon editor engine
+3. **Em dashes:** one in a docstring in `tests/test_stage15.py` ("Icon editor engine
    session"), one in `HANDOFF_STAGE15.md`. Search all the text the branch adds for others.
 4. **The toolbar between 1,100 and 1,280 px:** 15.11's + and Custom... made the Swatch Tool's
    row wider, and Gemini moved `test_the_strip_scrolls_when_narrow` from 1,100 to 1,200 px.
