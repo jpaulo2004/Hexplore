@@ -137,7 +137,8 @@ export async function openPalettes(ctx) {
     tbody.addEventListener("dblclick", openSelectedSwatch);
 
     const addColorBtn = swBtn("Add color...", "Add a color swatch", () => {
-      colPicker.value = (ctx.currentColor && ctx.currentColor()) || "#4f7fb8";
+      const color = ctx.currentColor();   // the Paintbrush's, as app.current_color
+      if (color) colPicker.value = color;
       colPicker.click();
     });
     const addPhotoBtn = swBtn("Add photo...", "Add a photo swatch", () => runPal("palettes.add_photo"));

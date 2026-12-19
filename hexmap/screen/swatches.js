@@ -206,7 +206,7 @@ export class SwatchTool {
     colorInput.type = "color";
     colorInput.className = "hx-swatch-picker";
     customBtn.addEventListener("click", () => {
-      colorInput.value = (this.paint && this.paint.color) || "#888888";
+      if (this.paint) colorInput.value = this.paint.color;
       colorInput.click();
     });
     colorInput.addEventListener("change", () => this.ctx.ask("swatch", { color: colorInput.value }));

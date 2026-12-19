@@ -868,7 +868,7 @@ commands.add("edit.palettes", () => openPalettes({
   windows, frame, ask: (op, args) => ask(op, args),
   tagPiece, needPillow,
   swatchChip: (it, size) => swatches.chip(it, size, false),
-  currentColor: () => swatches.outlineColor() || "#4f7fb8",
+  currentColor: () => swatches.outlineColor(),
   openSwatchEditor: (paletteId, swatchId) => openIconEditor(editorCtx(), "editor.open_swatch", { paletteId, swatchId }),
   openSwatchDraft: (paletteId, fill, onDone) => openIconEditor(editorCtx(), "editor.open_swatch_draft", { paletteId, fill }, { onDone }),
 }));

@@ -59,24 +59,6 @@ def _note_for(pal):
             "carry a copy.")
 
 
-def _preview_points_corners():
-    inside = set(PREVIEW_HEXES)
-    corners = {c for h in PREVIEW_HEXES for c in hex_corners(h)
-               if sum(x in inside for x in corner_hexes(c)) >= 2}
-    def center(h):
-        return hex_to_pixel(h[0], h[1], 1.0, False)
-    # Build corner sequence along x (pointy passed later in world_points)
-    cur = min(corners, key=lambda c: corner_xy(c, center))
-    path = [cur]
-    while True:
-        ahead = [c for c in corner_neighbors(cur) if c in corners and c not in path
-                 and corner_xy(c, center)[0] > corner_xy(cur, center)[0]]
-        if not ahead:
-            return path
-        cur = max(ahead, key=lambda c: corner_xy(c, center)[0])
-        path.append(cur)
-
-
 def _preview_corners_for(pointy):
     inside = set(PREVIEW_HEXES)
     corners = {c for h in PREVIEW_HEXES for c in hex_corners(h)

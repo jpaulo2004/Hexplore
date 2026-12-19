@@ -455,7 +455,7 @@ function createEditorCore(ctx, initialData, opts = {}) {
 
       // Main hex base + optional photo
       hexPath(g, cx, cy, r, state.pointy);
-      g.fillStyle = state.base || "#262b35";
+      g.fillStyle = state.base;
       g.fill();
 
       if (state.photo) {
@@ -716,7 +716,7 @@ function createEditorCore(ctx, initialData, opts = {}) {
     colPicker.type = "color";
     const chooseCol = makeSmallButton("Choose...", "Pick a color", frame, "", () => {
       if (state.extra && state.extra.editable && !state.extra.isPhoto) {
-        colPicker.value = state.extra.base || "#888888";
+        colPicker.value = state.extra.base;
         colPicker.click();
       }
     });
@@ -770,7 +770,7 @@ function createEditorCore(ctx, initialData, opts = {}) {
         if (!ex) return;
         if (document.activeElement !== nameIn) nameIn.value = ex.name || "";
         nameIn.disabled = !ex.editable;
-        chip.style.background = ex.base || "#888888";
+        chip.style.background = ex.base;
         chooseCol.disabled = !ex.editable || !!ex.isPhoto;
         if (photoBtn) photoBtn.disabled = !ex.editable;
         hintEl.textContent = ex.colorHint || "";

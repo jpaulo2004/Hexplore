@@ -127,8 +127,8 @@ function drawThemePreview(canvas, pv) {
   g.clip();
 
   const size = 15;
-  const paint = pv.paint || ["#4caf50", "#7cb342", "#2e7d32", "#8d6e63", "#4fc3f7"];
-  const empty = pv.empty || "#262b35";
+  const paint = pv.paint;
+  const empty = pv.empty;
   const sx = pwSide + 28;
   const sy = tb + 26;
   const hexPath = (cx, cy) => {
@@ -157,13 +157,13 @@ function drawThemePreview(canvas, pv) {
       if (row === 2 && col === 3) {
         hexPath(cx, cy);
         g.lineWidth = 2;
-        g.strokeStyle = pv.select || "#ffffff";
+        g.strokeStyle = pv.select;
         g.stroke();
       }
       if (row === 1 && col === 5) {
         hexPath(cx, cy);
         g.lineWidth = 1.5;
-        g.strokeStyle = pv.hover || "#66b2ff";
+        g.strokeStyle = pv.hover;
         g.stroke();
       }
     }
@@ -222,9 +222,9 @@ export async function openThemeEditor(ctx, draft, title, roles, mainRoles, { don
   let warnEl = null;
 
   const renderRows = () => {
-    const colors = pv.colors || {};
+    const colors = pv.colors;
     for (const ref of rowRefs) {
-      const col = colors[ref.role] || "#000000";
+      const col = colors[ref.role];
       ref.chip.style.background = col;
       ref.hex.textContent = col;
       ref.picker.value = col;
@@ -266,7 +266,7 @@ export async function openThemeEditor(ctx, draft, title, roles, mainRoles, { don
   const setWorkedOut = (role, on) => {
     if (mainRoles.includes(role)) return;
     if (on) delete given[role];
-    else given[role] = (pv.colors && pv.colors[role]) || "#000000";
+    else given[role] = pv.colors[role];
     requestPreview(nameInput ? nameInput.value : draft.name);
   };
 
@@ -295,7 +295,7 @@ export async function openThemeEditor(ctx, draft, title, roles, mainRoles, { don
     picker.dataset.role = role;
 
     const openPicker = () => {
-      picker.value = (pv.colors && pv.colors[role]) || "#000000";
+      picker.value = pv.colors[role];
       picker.click();
     };
     chip.addEventListener("click", openPicker);

@@ -1,7 +1,7 @@
 // File > Export Image... (15.15, Ctrl+E): ExportDialog (legacy_ui/export_dialog.py),
 // rendering off-screen in chunks using MapView's own drawing layers and posting the
 // finished PNG or JPEG bytes back to /export with its single-use token.
-import { CELL, labelColorFor } from "./colors.js";
+import { labelColorFor } from "./colors.js";
 import { messageBox, tellBox } from "./dialogs.js";
 import { hexKey, hexToPixel } from "./hexmath.js";
 import { IconLayer } from "./icons.js";
@@ -93,7 +93,7 @@ function buildExportView(scene, pictures) {
   ex.gaps = !!scene.gaps;
   ex.showLabels = !!scene.labels;
   ex.coordMode = scene.coordMode || "Axial";
-  ex.colors = scene.colors || { bg: "#0d0f13", empty: CELL };
+  ex.colors = scene.colors;
   ex.transparentHoles = !!scene.transparent;
   ex.find = { keys: new Set(), hexes: [], dim: false, outline: false };
   ex.stats = { worlds: 0, regions: 0, tiles: 0 };
