@@ -76,6 +76,25 @@ def tiny_png(w, h, rgb=(200, 120, 40)):
             + chunk(b"IDAT", zlib.compress(rows)) + chunk(b"IEND", b""))
 
 
+def rgba_png(w, h, fill=(0, 0, 0, 0), box=None, box_color=None):
+    """The bytes of a w x h RGBA PNG in `fill`, with the pixels in `box` (x0, y0, x1, y1,
+    ends not included) in `box_color`, made without Pillow (for pictures in tests that
+    run without it)."""
+    def chunk(kind, data):
+        return (struct.pack(">I", len(data)) + kind + data
+                + struct.pack(">I", zlib.crc32(kind + data) & 0xffffffff))
+    plain = bytes(fill) * w
+    rows = []
+    for y in range(h):
+        if box is not None and box[1] <= y < box[3]:
+            row = bytes(fill) * box[0] + bytes(box_color) * (box[2] - box[0]) + bytes(fill) * (w - box[2])
+        else:
+            row = plain
+        rows.append(b"\x00" + row)
+    return (b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", w, h, 8, 6, 0, 0, 0))
+            + chunk(b"IDAT", zlib.compress(b"".join(rows))) + chunk(b"IEND", b""))
+
+
 def doc_state(d):
     """Everything an edit could change in a document, in a form that compares equal
     when nothing changed: the map, palettes, icon palettes, grid and the undo history."""

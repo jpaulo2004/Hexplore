@@ -4,12 +4,58 @@ import os
 import unittest
 from unittest import mock
 
-import helpers  # noqa: F401
-from chrome import CHROME, NO_CHROME, ScreenCase
+from chrome import CHROME, NO_CHROME, ScreenCase, png_pixels
+from helpers import rgba_png
 from stage12_helpers import as_today, inventory_map
 from test_pillow_offer import StandInPip
 
 from hexmap import deps
+from hexmap.photos import photo_name
+
+
+class Saved:
+    """An exported image read back: with Pillow where it is installed, else a PNG through
+    chrome.png_pixels and a JPEG's size from its header (its pixels need Pillow, and
+    `readable` is False then)."""
+
+    def __init__(self, path):
+        with open(path, "rb") as f:
+            data = f.read()
+        self.readable = True
+        if deps.pillow_available():
+            import io
+            from PIL import Image
+            with Image.open(io.BytesIO(data)) as im:
+                self.mode = im.mode
+                loaded = im.copy()
+            self.size, self.getpixel = loaded.size, loaded.getpixel
+        elif data[:8] == b"\x89PNG\r\n\x1a\n":
+            w, h, rows, bpp = png_pixels(data)
+            self.size, self.mode = (w, h), ("RGBA" if bpp == 4 else "RGB")
+            self.getpixel = lambda xy: tuple(rows[xy[1]][xy[0] * bpp:(xy[0] + 1) * bpp])
+        else:
+            self.size, self.mode = _jpeg_size(data)
+            self.readable, self.getpixel = False, None
+        self.width, self.height = self.size
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *_exc):
+        return False
+
+
+def _jpeg_size(data):
+    """((width, height), mode) from a JPEG's frame header."""
+    assert data[:2] == b"\xff\xd8", "not a JPEG"
+    i = 2
+    while i < len(data):
+        marker, length = data[i + 1], int.from_bytes(data[i + 2:i + 4], "big")
+        if 0xC0 <= marker <= 0xCF and marker not in (0xC4, 0xC8, 0xCC):
+            h, w = int.from_bytes(data[i + 5:i + 7], "big"), int.from_bytes(data[i + 7:i + 9], "big")
+            return (w, h), ("RGB" if data[i + 9] == 3 else "L")
+        i += 2 + length
+    raise AssertionError("no frame header in the JPEG")
 
 
 @unittest.skipIf(CHROME is None, NO_CHROME)
@@ -1646,15 +1692,64 @@ class Step1514PictureIconsScreenTest(ScreenCase):
         engine.doc.set_paint(self.target, "#334455")
 
     def _make_png(self, name, rgba, pattern=False):
-        from PIL import Image
         path = os.path.join(self.tmp, name)
-        im = Image.new("RGBA", (64, 64), (0, 0, 0, 0) if pattern else rgba)
-        if pattern:
-            for x in range(14, 50):
-                for y in range(14, 50):
-                    im.putpixel((x, y), rgba)
-        im.save(path, "PNG")
+        with open(path, "wb") as f:
+            f.write(rgba_png(64, 64, (0, 0, 0, 0), (14, 14, 50, 50), rgba) if pattern
+                    else rgba_png(64, 64, rgba))
         return path
+
+    def _magenta(self, rgb):
+        self.assertGreater(rgb[0], 170)
+        self.assertLess(rgb[1], 90)
+        self.assertGreater(rgb[2], 150)
+
+    def _map_rgb(self, h):
+        found = self.hex_pixels([h])[h]
+        return tuple(int(found[i:i + 2], 16) for i in (1, 3, 5))
+
+    def _round_trip(self, h):
+        """Save the map, take away the photo folder and the map's pictures, open it again:
+        the picture icon still draws."""
+        import tempfile
+        map_path = os.path.join(self.tmp, "screen_picture_roundtrip.hexmap")
+        self.on_engine(lambda e: e.save(map_path))
+        empty_ud = tempfile.mkdtemp(dir=self.tmp)
+        self.on_engine(lambda e: (
+            setattr(e.files.photo_store, "folder", empty_ud),
+            e.doc.assets.clear(),
+            e.load_path(map_path),
+        ))
+        self.open_screen()
+        self.page.wait("hexplore.map.pictures.idle()")
+        self.page.settle()
+        self._magenta(self._map_rgb(h))
+
+    def _without_pillow(self, p, h, trans_path):
+        """Without Pillow, Choose... asks to install it and No changes nothing; a picture
+        icon made where Pillow is installed still draws, and after a save and reopen."""
+        p.click_element(".hx-ed-img-choose")
+        p.wait("!!document.querySelector('.hx-dialog')")
+        self.assertEqual(p.eval("document.querySelector('.hx-dialog-title').textContent"), "Pillow needed")
+        self.assertEqual(p.eval("document.querySelector('.hx-dialog-text').textContent"),
+                         "This feature needs Pillow. Install it now?")
+        p.eval("""(() => { [...document.querySelectorAll('.hx-dialog-buttons button')]
+            .find(b => b.textContent === 'No').click(); return true; })()""")
+        p.wait("!document.querySelector('.hx-dialog')")
+        self.assertEqual(p.eval("document.querySelector('.hx-ed-img-name').textContent"), "(none chosen)")
+        p.eval("hexplore.windows.close('icon-editor'); true")
+        p.wait("!document.querySelector('.hx-icon-editor-window')")
+
+        from hexmap.icons import IMAGE, Icon
+        with open(trans_path, "rb") as f:
+            data = f.read()
+        name = photo_name(data)
+        self.on_engine(lambda e: (e.files.photo_store.write(name, data), e.doc.place_icon(
+            [h], Icon(shape=IMAGE, picture=name, picture_name="magenta_gem.png",
+                      picture_transparent=True))))
+        p.wait("hexplore.map.pictures.idle()")
+        p.settle()
+        self._magenta(self._map_rgb(h))
+        self._round_trip(h)
 
     def test_image_shape_editor_warning_pixels_and_round_trip(self):
         p = self.page
@@ -1722,6 +1817,10 @@ class Step1514PictureIconsScreenTest(ScreenCase):
         self.assertTrue(fill_hidden)
         self.assertFalse(fx_hidden)
 
+        if not deps.pillow_available():
+            self._without_pillow(p, h, trans_path)
+            return
+
         # Mock native picker on engine and click Choose... for an opaque PNG -> warning text!
         class FakeNative:
             def __init__(self, paths):
@@ -1745,10 +1844,7 @@ class Step1514PictureIconsScreenTest(ScreenCase):
         self.assertTrue(p.eval("document.querySelector('.hx-ed-img-note').classList.contains('hx-warn')"))
 
         # Capture opaque warning screenshot in Light theme, then switch back to Dark.
-        brain_scratch = (r"C:\Users\jpaul\.gemini\antigravity\brain"
-                         r"\83349ba0-8fbb-43e8-b938-59f5c5032da7\scratch")
-        out_dir = brain_scratch if os.path.isdir(os.path.dirname(brain_scratch)) else self.tmp
-        os.makedirs(out_dir, exist_ok=True)
+        out_dir = self.tmp
         p.eval("""(() => {
             const lt = hexplore.themes.find(t => t.light);
             if (lt) hexplore.frame.setSetting('theme', lt.id);
@@ -1835,11 +1931,7 @@ class Step1514PictureIconsScreenTest(ScreenCase):
         p.settle()
 
         # Main map screenshot draws the magenta picture icon at target hex center!
-        map_hex = self.hex_pixels([h])[h]
-        map_rgb = tuple(int(map_hex[i:i + 2], 16) for i in (1, 3, 5))
-        self.assertGreater(map_rgb[0], 170)
-        self.assertLess(map_rgb[1], 90)
-        self.assertGreater(map_rgb[2], 150)
+        self._magenta(self._map_rgb(h))
 
         # Icon Tool strip chip ALSO draws the magenta picture icon!
         chip_rgb = p.eval(f"""(() => {{
@@ -1853,24 +1945,7 @@ class Step1514PictureIconsScreenTest(ScreenCase):
         self.assertGreater(chip_rgb[2], 150)
 
         # Round-trip check in the browser: save map, wipe photo_store folder & doc.assets, reload saved map.
-        import tempfile
-        map_path = os.path.join(self.tmp, "screen_picture_roundtrip.hexmap")
-        self.on_engine(lambda e: e.save(map_path))
-        empty_ud = tempfile.mkdtemp(dir=self.tmp)
-        self.on_engine(lambda e: (
-            setattr(e.files.photo_store, "folder", empty_ud),
-            e.doc.assets.clear(),
-            e.load_path(map_path),
-        ))
-        self.open_screen()
-        p = self.page
-        p.wait("hexplore.map.pictures.idle()")
-        p.settle()
-        rt_hex = self.hex_pixels([h])[h]
-        rt_rgb = tuple(int(rt_hex[i:i + 2], 16) for i in (1, 3, 5))
-        self.assertGreater(rt_rgb[0], 170)
-        self.assertLess(rt_rgb[1], 90)
-        self.assertGreater(rt_rgb[2], 150)
+        self._round_trip(h)
 
 
 @unittest.skipIf(CHROME is None, NO_CHROME)
@@ -1882,9 +1957,8 @@ class Step1515ExportScreenTest(ScreenCase):
     right_panel = True
 
     def prepare(self, engine):
-        from PIL import Image
         from hexmap.icons import IMAGE, Icon
-        from hexmap.photos import VOID, import_picture
+        from hexmap.photos import VOID
 
         self.hs = inventory_map(engine.doc)
         self.painted = next(h for h in self.hs if not engine.doc.shown_icons(h))
@@ -1894,17 +1968,12 @@ class Step1515ExportScreenTest(ScreenCase):
         engine.doc.set_paint(self.void_h, VOID)
         engine.doc.set_paint(self.pic_h, "#223344")
 
-        gem = os.path.join(self.tmp, "export_gem.png")
-        im = Image.new("RGBA", (64, 64), (0, 0, 0, 0))
-        for x in range(16, 48):
-            for y in range(16, 48):
-                im.putpixel((x, y), (220, 40, 200, 255))
-        im.save(gem, "PNG")
-        asset, data, trans = import_picture(gem)
+        data = rgba_png(64, 64, (0, 0, 0, 0), (16, 16, 48, 48), (220, 40, 200, 255))
+        asset = photo_name(data)
         engine.files.photo_store.write(asset, data)
         engine.doc.place_icon([self.pic_h], Icon(shape=IMAGE, picture=asset,
                                                  picture_name="export_gem.png",
-                                                 picture_transparent=trans))
+                                                 picture_transparent=True))
 
         # Add a second Level so "As shown" vs "This Level only" differs visibly.
         self.upper_id = engine.doc.add_level("Upper", 0)
@@ -1925,7 +1994,6 @@ class Step1515ExportScreenTest(ScreenCase):
         p.settle()
 
     def test_words_limit_themes_and_exports_png_jpeg(self):
-        from PIL import Image
         from hexmap.export_area import export_area, hex_size_for_width, image_size
 
         p = self.page
@@ -1950,10 +2018,7 @@ class Step1515ExportScreenTest(ScreenCase):
         })
 
         # Take dark & light theme screenshots of the open Export dialog.
-        brain_scratch = (r"C:\Users\jpaul\.gemini\antigravity\brain"
-                         r"\83349ba0-8fbb-43e8-b938-59f5c5032da7\scratch")
-        out_dir = brain_scratch if os.path.isdir(os.path.dirname(brain_scratch)) else self.tmp
-        os.makedirs(out_dir, exist_ok=True)
+        out_dir = self.tmp
         p.screenshot(os.path.join(out_dir, "step1515_dark.png"), whole=True)
         p.eval("""(() => {
             const lt = hexplore.themes.find(t => t.light);
@@ -2027,7 +2092,7 @@ class Step1515ExportScreenTest(ScreenCase):
         )
         _cells, bnds, pad = self.on_engine(lambda e: export_area(e.doc, None))
         w, h = self.on_engine(lambda e: image_size(e.doc, 36, None))
-        with Image.open(exports["pointy_png"]) as im:
+        with Saved(exports["pointy_png"]) as im:
             self.assertEqual(im.size, (w, h))
             self.assertEqual(im.mode, "RGBA")
             # Void hex center is transparent (alpha == 0).
@@ -2055,16 +2120,17 @@ class Step1515ExportScreenTest(ScreenCase):
         p.click_element(".hx-export-window .hx-dialog-buttons .hx-main")
         p.wait("!document.querySelector('.hx-export-window')")
         p.settle()
-        with Image.open(exports["pointy_jpg"]) as im:
+        with Saved(exports["pointy_jpg"]) as im:
             self.assertEqual(im.mode, "RGB")
             self.assertEqual(im.size, (w, h))
-            got_v = self._hex_rgb(im, self.void_h, bnds, pad, 36, True)
-            bg_hex = p.eval("hexplore.map.colors.bg")
-            exp_bg = tuple(int(bg_hex[i:i + 2], 16) for i in (1, 3, 5))
-            for a, b in zip(got_v, exp_bg):
-                self.assertLessEqual(abs(a - b), 6)
-            got_p = self._hex_rgb(im, self.painted, bnds, pad, 36, True)
-            self.assertGreater(got_p[1], got_p[0] + 40)
+            if im.readable:   # a JPEG's pixels need Pillow
+                got_v = self._hex_rgb(im, self.void_h, bnds, pad, 36, True)
+                bg_hex = p.eval("hexplore.map.colors.bg")
+                exp_bg = tuple(int(bg_hex[i:i + 2], 16) for i in (1, 3, 5))
+                for a, b in zip(got_v, exp_bg):
+                    self.assertLessEqual(abs(a - b), 6)
+                got_p = self._hex_rgb(im, self.painted, bnds, pad, 36, True)
+                self.assertGreater(got_p[1], got_p[0] + 40)
 
         # 3) Visible area PNG: matches viewport clip cleanly.
         self._open_export(p)
@@ -2082,7 +2148,7 @@ class Step1515ExportScreenTest(ScreenCase):
         p.wait("!document.querySelector('.hx-export-window')")
         p.settle()
         self.assertTrue(os.path.isfile(exports["visible_png"]))
-        with Image.open(exports["visible_png"]) as im:
+        with Saved(exports["visible_png"]) as im:
             self.assertEqual(im.mode, "RGBA")
             self.assertGreater(im.width, 10)
             self.assertGreater(im.height, 10)
@@ -2107,7 +2173,7 @@ class Step1515ExportScreenTest(ScreenCase):
         p.click_element(".hx-export-window .hx-dialog-buttons .hx-main")
         p.wait("!document.querySelector('.hx-export-window')")
         p.settle()
-        with Image.open(exports["this_lvl_png"]) as im:
+        with Saved(exports["this_lvl_png"]) as im:
             # In "This Level only", Air on Upper does NOT show Surface green; it's transparent!
             self.assertEqual(self._hex_rgb(im, self.painted, bnds, pad, 36, True)[3], 0)
 
@@ -2133,7 +2199,7 @@ class Step1515ExportScreenTest(ScreenCase):
         p.wait("!document.querySelector('.hx-export-window')")
         p.settle()
         sw, sh = self.on_engine(lambda e: image_size(e.doc, 6, None))
-        with Image.open(exports["small_png"]) as im:
+        with Saved(exports["small_png"]) as im:
             self.assertEqual(im.size, (sw, sh))
 
         # Largest size just under 10,000,000 pixels (uses multiple 1024x1024 chunks!).
@@ -2161,7 +2227,7 @@ class Step1515ExportScreenTest(ScreenCase):
         lw, lh = self.on_engine(lambda e: image_size(e.doc, lhex, None))
         self.assertGreater(lw, 1024)
         self.assertGreater(lh, 1024)
-        with Image.open(exports["large_png"]) as im:
+        with Saved(exports["large_png"]) as im:
             self.assertEqual(im.size, (lw, lh))
             got_p = self._hex_rgb(im, self.painted, bnds, pad, lhex, True)
             self.assertGreater(got_p[1], got_p[0] + 40)
@@ -2189,7 +2255,7 @@ class Step1515ExportScreenTest(ScreenCase):
         p.wait("!document.querySelector('.hx-export-window')")
         p.settle()
         _fc, fbnds, fpad = self.on_engine(lambda e: export_area(e.doc, None))
-        with Image.open(exports["flat_png"]) as im:
+        with Saved(exports["flat_png"]) as im:
             self.assertEqual(self._hex_rgb(im, self.void_h, fbnds, fpad, 30, False)[3], 0)
             got_fp = self._hex_rgb(im, self.painted, fbnds, fpad, 30, False)
             exp_fp = tuple(int(flat_screen[i:i + 2], 16) for i in (1, 3, 5))

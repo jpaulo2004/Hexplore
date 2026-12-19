@@ -364,7 +364,9 @@ function createEditorCore(ctx, initialData, opts = {}) {
     if (closed) return null;
     const mySeq = ++stateSeq;
     const r = await ctx.ask(op, Object.assign({ sid }, args));
-    if (r && r.ok && r.value && !closed && mySeq >= appliedStateSeq) {
+    // The session's replies carry its sid; the Pillow question and a message to show
+    // (Choose..., Photo...) don't, and are the caller's.
+    if (r && r.ok && r.value && r.value.sid && !closed && mySeq >= appliedStateSeq) {
       appliedStateSeq = mySeq;
       applyState(r.value);
     }

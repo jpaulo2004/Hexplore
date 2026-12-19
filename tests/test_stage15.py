@@ -4,10 +4,11 @@ import os
 import unittest
 from unittest import mock
 
-import helpers  # noqa: F401
+from helpers import rgba_png
 from stage12_helpers import EngineCase
 
 from hexmap import deps
+from hexmap.photos import import_picture, photo_name
 from hexmap.rule_text import SYNTAX_HELP
 from hexmap.shortcuts import Shortcuts, controls_text
 
@@ -772,47 +773,53 @@ class Step1514PictureIconsEngineTest(EngineCase, unittest.TestCase):
     """15.14: Picture icons (Image shape), alpha preservation, save compatibility,
     needPillow check, and full map + user-data round trip."""
 
-    def _make_png(self, path, rgba, size=(64, 64)):
-        from PIL import Image
-        im = Image.new("RGBA", size, (0, 0, 0, 0))
-        if isinstance(rgba, list):
-            for (xy, color) in rgba:
-                im.putpixel(xy, color)
-        else:
-            im = Image.new("RGBA", size, rgba)
-        im.save(path, "PNG")
+    def _make_png(self, path, fill=(0, 0, 0, 0), size=(64, 64), box=None, box_color=None):
+        with open(path, "wb") as f:
+            f.write(rgba_png(size[0], size[1], fill, box, box_color))
         return path
+
+    def _picture(self, path):
+        """(name, bytes) of a picture as Choose... keeps it: imported with Pillow where it is
+        installed, else the file as it is (it is already a PNG)."""
+        if deps.pillow_available():
+            return import_picture(path)[:2]
+        with open(path, "rb") as f:
+            data = f.read()
+        return photo_name(data), data
 
     def test_icon_shape_dict_compat_and_import(self):
         from hexmap.icons import IMAGE, SHAPES, Icon
         from hexmap.looks import icon_def
         from hexmap.model import MARKER_SHAPES
-        from hexmap.photos import MAX_SIDE, import_picture
+        from hexmap.photos import MAX_SIDE
 
         self.assertEqual(SHAPES[-1], ("image", "Image"))
         self.assertNotIn("image", MARKER_SHAPES)
 
-        trans_path = self._make_png(
-            os.path.join(self.tmp, "hero.png"),
-            [((x, y), (220, 40, 180, 255)) for x in range(10, 40) for y in range(10, 40)],
-        )
+        trans_path = self._make_png(os.path.join(self.tmp, "hero.png"),
+                                    box=(10, 10, 40, 40), box_color=(220, 40, 180, 255))
         opaque_path = self._make_png(os.path.join(self.tmp, "box.png"), (20, 120, 220, 255))
         big_path = self._make_png(os.path.join(self.tmp, "big.png"), (10, 200, 100, 0), size=(1400, 700))
 
-        t_name, t_bytes, t_alpha = import_picture(trans_path)
-        o_name, _o_bytes, o_alpha = import_picture(opaque_path)
-        _b_name, b_bytes, b_alpha = import_picture(big_path)
-        self.assertTrue(t_alpha)
-        self.assertFalse(o_alpha)
-        self.assertTrue(b_alpha)
-        self.assertTrue(t_name.endswith(".png"))
-        self.assertNotEqual(t_name, o_name)
+        if deps.pillow_available():
+            t_name, _t_bytes, t_alpha = import_picture(trans_path)
+            o_name, _o_bytes, o_alpha = import_picture(opaque_path)
+            _b_name, b_bytes, b_alpha = import_picture(big_path)
+            self.assertTrue(t_alpha)
+            self.assertFalse(o_alpha)
+            self.assertTrue(b_alpha)
+            self.assertTrue(t_name.endswith(".png"))
+            self.assertNotEqual(t_name, o_name)
 
-        import io
-        from PIL import Image
-        with Image.open(io.BytesIO(b_bytes)) as shrunk:
-            self.assertLessEqual(max(shrunk.size), MAX_SIDE)
-            self.assertEqual(shrunk.mode, "RGBA")
+            import io
+            from PIL import Image
+            with Image.open(io.BytesIO(b_bytes)) as shrunk:
+                self.assertLessEqual(max(shrunk.size), MAX_SIDE)
+                self.assertEqual(shrunk.mode, "RGBA")
+        else:
+            # Without Pillow nothing is imported (Choose... offers to install it, the next
+            # test); a picture icon made where it is installed still saves and draws.
+            t_name = self._picture(trans_path)[0]
 
         ic = Icon(shape=IMAGE, picture=t_name, picture_name="hero.png",
                   picture_transparent=True, rotation=45, flip_h=True, shadow=True, clip=True)
@@ -839,7 +846,6 @@ class Step1514PictureIconsEngineTest(EngineCase, unittest.TestCase):
         import tempfile
         from hexmap.door import Engine
         from hexmap.icons import IMAGE, Icon
-        from hexmap.photos import import_picture
         from hexmap.storage import read_map
 
         c = self.screen()
@@ -860,18 +866,26 @@ class Step1514PictureIconsEngineTest(EngineCase, unittest.TestCase):
 
         # Choose opaque picture, then transparent picture.
         opaque_path = self._make_png(os.path.join(self.tmp, "opaque.png"), (230, 120, 30, 255))
-        trans_path = self._make_png(
-            os.path.join(self.tmp, "tree.png"),
-            [((x, y), (40, 210, 90, 255)) for x in range(16, 48) for y in range(12, 52)],
-        )
-        st_op = c.request("editor.choose_picture", {"sid": sid, "path": opaque_path})["value"]
-        self.assertFalse(st_op["selected"]["pictureTransparent"])
-        self.assertEqual(st_op["selected"]["pictureName"], "opaque.png")
+        trans_path = self._make_png(os.path.join(self.tmp, "tree.png"),
+                                    box=(16, 12, 48, 52), box_color=(40, 210, 90, 255))
+        if deps.pillow_available():
+            st_op = c.request("editor.choose_picture", {"sid": sid, "path": opaque_path})["value"]
+            self.assertFalse(st_op["selected"]["pictureTransparent"])
+            self.assertEqual(st_op["selected"]["pictureName"], "opaque.png")
 
-        st_tr = c.request("editor.choose_picture", {"sid": sid, "path": trans_path})["value"]
-        pic_asset = st_tr["selected"]["picture"]
-        self.assertTrue(st_tr["selected"]["pictureTransparent"])
-        self.assertEqual(st_tr["selected"]["pictureName"], "tree.png")
+            st_tr = c.request("editor.choose_picture", {"sid": sid, "path": trans_path})["value"]
+            pic_asset = st_tr["selected"]["picture"]
+            self.assertTrue(st_tr["selected"]["pictureTransparent"])
+            self.assertEqual(st_tr["selected"]["pictureName"], "tree.png")
+        else:
+            # Without Pillow a file chosen gets the same offer; the rest of this test opens a
+            # map with a picture icon made where Pillow is installed, put as Choose... puts it.
+            self.assertIn("pillow", c.request("editor.choose_picture",
+                                              {"sid": sid, "path": trans_path})["value"])
+            pic_asset, pic_bytes = self._picture(trans_path)
+            self.on_engine(lambda e: e.files.photo_store.write(pic_asset, pic_bytes))
+            c.request("editor.set", {"sid": sid, "props": {
+                "picture": pic_asset, "picture_name": "tree.png", "picture_transparent": True}})
         self.assertIsNotNone(self.on_engine(lambda e: e.files.photo_store.read(pic_asset)))
 
         # Adjust transforms + save to icon palette (becomes global "My icons").
@@ -883,11 +897,9 @@ class Step1514PictureIconsEngineTest(EngineCase, unittest.TestCase):
         c.request("editor.close", {"sid": sid, "ok": True})
 
         # Also put a picture icon on a map tag so photo_refs includes tag icons.
-        tag_pic_path = self._make_png(
-            os.path.join(self.tmp, "crest.png"),
-            [((x, y), (200, 50, 50, 255)) for x in range(20, 44) for y in range(20, 44)],
-        )
-        tag_asset, tag_bytes, _ = import_picture(tag_pic_path)
+        tag_pic_path = self._make_png(os.path.join(self.tmp, "crest.png"),
+                                      box=(20, 20, 44, 44), box_color=(200, 50, 50, 255))
+        tag_asset, tag_bytes = self._picture(tag_pic_path)
         self.on_engine(lambda e: e.files.photo_store.write(tag_asset, tag_bytes))
         self.on_engine(lambda e: e.doc.update_tag(
             "t_forest", icon=Icon(shape=IMAGE, picture=tag_asset, picture_name="crest.png"),
