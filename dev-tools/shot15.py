@@ -30,9 +30,8 @@ def shot(fn):
     return fn
 
 
-def pair_dark_and_light(old_name, open_fn, sel, wait_expr, size=(1280, 820), prepare=inventory, settings=None):
-    """Capture `old_name` beside the new window in default dark theme, stacked over the new
-    window in a light theme (`LIGHT`)."""
+def dark_and_light(open_fn, sel, wait_expr, size=(1280, 820), prepare=inventory, settings=None):
+    """The new window in the default dark theme and in a light theme (`LIGHT`)."""
     shots = []
     for theme in (None, LIGHT):
         s = themed(theme, size=size, prepare=prepare, **(settings or {}))
@@ -45,8 +44,15 @@ def pair_dark_and_light(old_name, open_fn, sel, wait_expr, size=(1280, 820), pre
             shots.append(element(p, sel, pad=6))
         finally:
             s.close()
-    top = side_by_side([old(old_name), shots[0]], gap=24)
-    return stack([top, shots[1]], gap=24)
+    return shots
+
+
+def pair_dark_and_light(old_name, open_fn, sel, wait_expr, **kw):
+    """Capture `old_name` beside the new window in default dark theme, stacked over the new
+    window in a light theme (`LIGHT`)."""
+    dark, light = dark_and_light(open_fn, sel, wait_expr, **kw)
+    top = side_by_side([old(old_name), dark], gap=24)
+    return stack([top, light], gap=24)
 
 
 def make_test_png(path, size=(64, 64), shape="transparent"):
@@ -102,21 +108,33 @@ def elevation_shading_window(out):
 
 @shot
 def theme_editor_window(out):
-    """View > Theme > Edit Themes... -> Theme editor beside the old picture, dark and light (15.05)."""
-    def open_editor(p):
+    """View > Theme > Edit Themes... beside the old picture (the old inventory's
+    "theme-editor-window" is that window), dark and light; under them New...'s theme editor,
+    dark and light, which the old inventory has no picture of (15.05)."""
+    def open_themes(p):
         p.eval("hexplore.frame.menubar.invoke(['View', 'Theme', 'Edit Themes...']); true")
         p.wait("!!document.querySelector('.hx-themes-window .hx-themes-list')")
+
+    def open_editor(p):
+        open_themes(p)
         p.eval("""(() => { [...document.querySelectorAll('.hx-themes-actions button')]
             .find(b => b.textContent === 'New...').click(); return true; })()""")
 
-    img = pair_dark_and_light(
+    themes = pair_dark_and_light(
         "theme-editor-window",
+        open_themes,
+        ".hx-themes-window",
+        "!!document.querySelector('.hx-themes-window .hx-themes-item')",
+        size=(1280, 900),
+    )
+    editors = dark_and_light(
         open_editor,
         ".hx-theme-editor-dialog",
         "!!document.querySelector('.hx-theme-editor-dialog .hx-te-preview')",
         size=(1280, 900),
     )
-    save(img, out, "04-theme-editor-window-old-and-new.png")
+    save(stack([themes, side_by_side(editors, gap=24)], gap=28), out,
+         "04-theme-editor-window-old-and-new.png")
 
 
 @shot
