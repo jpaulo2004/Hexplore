@@ -3368,5 +3368,83 @@ class Step1502WindowsAndModesPersonTest(PersonSteps, ScreenCase):
         self.assertFalse(self.is_open(".hx-details-window"))
 
 
+
+# Every control in a toolbar: none drawn over another or cut off by what holds it (the
+# strips' chips scroll inside their track, by design).
+TOOLBAR_CHECK = r"""
+((rootSel) => {
+  const root = document.querySelector(rootSel);
+  if (!root) return {missing: rootSel};
+  const rr = root.getBoundingClientRect();
+  const vis = (e) => { const s = getComputedStyle(e); const r = e.getBoundingClientRect();
+    return s.display !== 'none' && s.visibility !== 'hidden' && r.width > 0 && r.height > 0; };
+  // Leaf controls: buttons, selects, inputs, combos, the current swatch, labels with text.
+  const sel = 'button, select, input:not([type=color]), .hx-combo, .hx-current-swatch, .hx-check, .hx-levels-name';
+  const items = [...root.querySelectorAll(sel)].filter(vis)
+    .filter(e => !e.closest('.hx-strip-track'))   // chips scroll inside the strip, by design
+    .filter(e => !(e.parentElement && e.parentElement.closest(sel)));
+  // What clips them: every ancestor up to the root with overflow other than visible.
+  const clipRect = (e) => { let r = {l: rr.left, t: rr.top, r: rr.right, b: rr.bottom};
+    for (let a = e.parentElement; a && a !== root.parentElement; a = a.parentElement) {
+      const s = getComputedStyle(a);
+      if (s.overflowX !== 'visible' || s.overflowY !== 'visible') { const ar = a.getBoundingClientRect();
+        r = {l: Math.max(r.l, ar.left), t: Math.max(r.t, ar.top), r: Math.min(r.r, ar.right), b: Math.min(r.b, ar.bottom)}; } }
+    return r; };
+  const name = (e) => (e.textContent || e.title || e.getAttribute('aria-label') || e.className).trim().slice(0, 40);
+  const out = {cut: [], overlap: []};
+  const rects = items.map(e => ({e, r: e.getBoundingClientRect()}));
+  for (const {e, r} of rects) {
+    const c = clipRect(e);
+    if (r.left < c.l - 0.5 || r.right > c.r + 0.5 || r.top < c.t - 0.5 || r.bottom > c.b + 0.5)
+      out.cut.push([name(e), Math.round(r.left), Math.round(r.right), Math.round(c.l), Math.round(c.r)]);
+  }
+  for (let i = 0; i < rects.length; i++) for (let j = i + 1; j < rects.length; j++) {
+    const a = rects[i].r, b = rects[j].r;
+    if (a.left < b.right - 0.5 && b.left < a.right - 0.5 && a.top < b.bottom - 0.5 && b.top < a.bottom - 0.5)
+      out.overlap.push([name(rects[i].e), name(rects[j].e)]);
+  }
+  return out;
+})(%s)
+"""
+
+
+@unittest.skipIf(CHROME is None, NO_CHROME)
+class Step1511ToolbarWidthsTest(ScreenCase):
+    """15.11, checked: from 1,100 to 1,280 px, every tool's row in Paint's toolbar and in
+    Annotate's: nothing overlaps, nothing is cut off, so every control can be reached."""
+
+    size = (1366, 760)
+    right_panel = True
+    WIDTHS = (1100, 1150, 1199, 1200, 1280)
+    TOOLS = ("select", "paint", "stamp", "move", "erase", "path", "link")
+
+    def width(self, w):
+        p = self.page
+        p.send("Emulation.setDeviceMetricsOverride", {"width": w, "height": 760,
+                                                     "deviceScaleFactor": 1, "mobile": False})
+        p.wait(f"innerWidth === {w}")
+        p.settle()
+
+    def check(self, root, what):
+        got = self.page.eval(TOOLBAR_CHECK % json.dumps(root))
+        self.assertEqual((got["cut"], got["overlap"]), ([], []), what)
+
+    def test_paint_and_annotate(self):
+        p = self.page
+        for mode in ("paint", "annotate"):
+            if mode == "annotate":
+                p.key("F2")
+                p.wait("hexplore.modes.mode === 'annotate'")
+            root = ".hx-toolbar" if mode == "paint" else ".hx-annotate-toolbar"
+            for tool in self.TOOLS:
+                p.eval(f"hexplore.frame.setTool('{tool}'); true")
+                if p.eval("hexplore.frame.tool") != tool:
+                    continue   # not one of this mode's tools
+                for w in self.WIDTHS:
+                    with self.subTest(mode=mode, tool=tool, width=w):
+                        self.width(w)
+                        self.check(root, f"{mode}, {tool}, {w} px")
+
+
 if __name__ == "__main__":
     unittest.main()
