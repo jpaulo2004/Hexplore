@@ -2280,11 +2280,19 @@ class PersonSteps:
     def click_button(self, root, text):
         """Click the button reading `text` inside `root` (a CSS selector), as a person."""
         p = self.page
+        # Only a button that is drawn: a window just made may not be laid out yet, and a
+        # click at a button with no size lands at the page's corner (the File menu).
         js = (f"[...document.querySelectorAll({json.dumps(root + ' button')})]"
-              f".find(b => b.textContent === {json.dumps(text)} && !b.disabled)")
+              f".find(b => b.textContent === {json.dumps(text)} && !b.disabled"
+              f" && b.getBoundingClientRect().width > 0)")
         p.wait(f"!!({js})")
         p.eval(f"(() => {{ const b = {js}; b.scrollIntoView({{block: 'nearest'}}); return true; }})()")
-        r = p.eval(f"(() => {{ const r = ({js}).getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2]; }})()")
+        middle = (f"(() => {{ const b = {js}; if (!b) return null; const r = b.getBoundingClientRect();"
+                  f" return [b, r.left + r.width / 2, r.top + r.height / 2]; }})()")
+        # ...and nothing over it where the pointer goes.
+        p.wait(f"(() => {{ const m = {middle}; if (!m) return false;"
+               f" const e = document.elementFromPoint(m[1], m[2]); return !!e && m[0].contains(e); }})()")
+        r = p.eval(f"(() => {{ const m = {middle}; return [m[1], m[2]]; }})()")
         p.page_click(r[0], r[1])
 
     def dialog_says(self):
