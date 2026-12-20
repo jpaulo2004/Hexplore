@@ -5,12 +5,9 @@
     python3 main.py            (macOS / Linux)
     py main.py mymap.hexmap    open a map straight away
 
-It opens the new screen (Stage 12 on; the default from 14.00), in an app window.
-`--new-screen` is still accepted and does nothing (Stage 13's launchers pass it).
-
-    py main.py --legacy [mymap.hexmap]
-                               the old screen (tkinter), frozen in Stage 14: for
-                               developers, as the specification ("as today")
+It opens the screen in an app window. `--new-screen` and `--legacy` are still accepted
+and open the app as usual (the old tkinter screen was removed after Stage 15; its code is
+at the git tag `old-screen`).
 """
 
 import sys
@@ -49,28 +46,18 @@ def main():
     if sys.version_info < (3, 9):
         sys.exit("Hexplore needs Python 3.9 or newer.")
     try:
-        import tkinter as tk
+        import tkinter  # noqa: F401
     except ImportError:
         sys.exit("tkinter is missing. On Linux install it with, for example:\n"
                  "    sudo apt install python3-tk")
-    args = [a for a in sys.argv[1:] if a != "--new-screen"]   # the default now (14.00)
-    if "--legacy" not in args:
-        # The new screen (12.02): the engine, its server, and an app window. The
-        # system's own dialogs it needs (the Save question, Open and Save) are tkinter's.
-        _enable_windows_dpi_awareness()
-        from hexmap.newscreen import run
-        sys.exit(run(args[0] if args else None))
-    # The old screen, frozen in 14.00 (hexmap/legacy_ui/): nothing is built or tested in
-    # it; developers open it to see how a piece looks and behaves "as today".
-    args.remove("--legacy")
-    from hexmap.legacy_ui.app import HexMapApp
-
+    if "--legacy" in sys.argv[1:]:
+        print("Note: --legacy was removed after Stage 15; opening Hexplore.", file=sys.stderr)
+    args = [a for a in sys.argv[1:] if a not in ("--new-screen", "--legacy")]
+    # The screen (12.02): the engine, its server, and an app window. The system's own
+    # dialogs it needs (the Save question, Open and Save) use tkinter.
     _enable_windows_dpi_awareness()
-    root = tk.Tk()
-    app = HexMapApp(root)
-    if args:
-        root.after(50, lambda: app.load_path(args[0]))
-    root.mainloop()
+    from hexmap.newscreen import run
+    sys.exit(run(args[0] if args else None))
 
 
 if __name__ == "__main__":
