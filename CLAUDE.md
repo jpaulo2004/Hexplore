@@ -1,8 +1,11 @@
 # CLAUDE.md: for Claude Code sessions on Hexplore
 
 Hexplore is a hex-map maker: a Python engine (`hexmap/`) and a browser screen
-(`hexmap/screen/`) it serves. The old tkinter screen (`hexmap/legacy_ui/`) is frozen and is
-the specification of "as today": read it, never change it.
+(`hexmap/screen/`) it serves. The old tkinter screen (`hexmap/legacy_ui/`) was removed
+after Stage 15: its code is at the git tag `old-screen`, and its words and pictures are
+in `docs/planning/legacy-inventory/`. "As today" from now on means what the new screen on
+`main` does. A `legacy_ui/...` path in a comment means the old screen at the tag
+`old-screen`.
 
 - **Your prompt names your job and the file to read.** Read that file first, then
   `docs/planning/standing-rules.md`, sections 0, 2, 3 and 5.

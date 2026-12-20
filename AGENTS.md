@@ -7,15 +7,15 @@ the user's Claude project.
 
 A map-making app for worldbuilding, tabletop RPG hex crawls, and board or war game design
 (internally the Hex Map app, package `hexmap`). It is an **engine** (plain Python 3.9 or
-newer, the standard library only, Pillow optional: `hexmap/` outside `hexmap/legacy_ui/`)
-and a **screen** (HTML, CSS and JavaScript in `hexmap/screen/`, served by the engine,
-with no build step and nothing from the internet). `py main.py` opens it.
+newer, the standard library only, Pillow optional: `hexmap/`) and a **screen** (HTML, CSS
+and JavaScript in `hexmap/screen/`, served by the engine, with no build step and nothing
+from the internet). `py main.py` opens it.
 
-The **old screen** (tkinter, `hexmap/legacy_ui/`) is frozen: nothing is built, changed
-or tested in it. It is the specification. When a task says **"as today"**, the new
-screen does what the old one does: its behavior from the code in `hexmap/legacy_ui/`
-(`py main.py --legacy` opens it), its words from `docs/planning/legacy-inventory/`
-(each piece's texts in screen order, tooltips included, and a picture).
+The **old screen** (tkinter, `hexmap/legacy_ui/`) was removed after Stage 15: its code is
+at the git tag `old-screen`, and its words and pictures are in
+`docs/planning/legacy-inventory/`. **"As today"** from now on means what the new screen on
+`main` does; word tests (`as_today`) still read `docs/planning/legacy-inventory/` where
+noted. A `legacy_ui/...` path in a comment means the old screen at the tag `old-screen`.
 
 The user's Claude project (every `claude/...` path the docs name) can't be read from
 outside it. What you need from it is copied into the repo.
@@ -49,7 +49,6 @@ piece owned a few files: `docs/planning/stage-14-gemini.md`.)
   Chrome, Chromium or Microsoft Edge where the app window would find them
   (`hexmap/app_window.find_browser`; on Windows, Edge first). Set `HEXPLORE_CHROME` to a
   browser's full path to use that one. Without a browser they are skipped.
-- The old screen's tests (`tests/legacy_test_*.py`) no longer run.
 - Each stage has its own two test files: the engine's (no browser) and the screen's (in the
   browser). A piece built "as today" passes its **word test**:
   `as_today(page, piece, root, differs=None)` in `tests/stage12_helpers.py` checks that the

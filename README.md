@@ -51,7 +51,9 @@ Auto-tag Rules...** (builder, Rule Library and Advanced text mode), the **icon e
 (on a hex, for a tag, and **your own picture icons**), **Edit > Palettes...** and the
 swatch editor, **Edit > Icon Palettes...**, **Edit > Route Palettes...** and **New
 route style**, the strips' **+**, **Custom...** and right-click menus, and **File >
-Export Image...**. The old screen is frozen and named LEGACY. Stage 15's notes are in
+Export Image...**. After Stage 15, the old tkinter screen was removed (its code is at the
+git tag `old-screen`, and its words and pictures are in `docs/planning/legacy-inventory/`);
+"as today" from now on means what the new screen on `main` does. Stage 15's notes are in
 `HANDOFF_STAGE15.md` (earlier stages' in `HANDOFF_STAGE14.md` to `HANDOFF_STAGE5.md`),
 and the choices made before Stage 12 are listed in `docs/planning/decisions-S1-S11.md`.
 
@@ -63,7 +65,7 @@ and the choices made before Stage 12 are listed in `docs/planning/decisions-S1-S
 2. **Double-click `Click here to start.exe`** in this folder. It starts the app (the new
    screen) with no console window. It isn't signed, so the first time you start it
    Windows may say it **"protected your PC"**: choose **More info**, then **Run anyway**.
-   Your Stage 13 folder still has the screen you knew, alongside LEGACY Hexplore here.
+   Your Stage 13 folder still has the old tkinter screen if you want to open it.
    - It finds your Python by itself (the one on PATH, the `py` launcher, or the ones
      Windows has registered), skipping any older than 3.9 or without tkinter.
    - Drop a `.hexmap` file on it to open that map.
@@ -92,9 +94,8 @@ The steps below still work, and are the way to start the app on macOS and Linux.
    ```
 
    You can also open a map straight away with `py main.py mymap.hexmap`.
-   (`--new-screen` is still accepted and does nothing. For developers, `py main.py
-   --legacy` opens the frozen old screen, LEGACY Hexplore, as the specification of
-   "as today".)
+   (`--new-screen` and `--legacy` are still accepted for old shortcuts and open the app
+   as usual.)
 
 **macOS / Linux:** use `python3` instead of `py`. On Linux, if tkinter is
 missing, install it with your package manager (for example
@@ -104,16 +105,16 @@ missing, install it with your package manager (for example
 No screen is needed: the new screen's tests run in Google Chrome, Chromium or Microsoft
 Edge without a window (where none is installed they are skipped and say so). One test
 presses real keys in an app window and runs only with an X display (`xvfb-run -a` on
-Linux); the old screen's tests (`tests/legacy_test_*.py`) no longer run.
+Linux).
 
 ## The new screen
 
 From Stage 12 Hexplore is two parts: an **engine** (the map, your tags, palettes and
-settings, and everything worked out from them) and a **screen** drawn with web tools. From
-Stage 14 the new screen is the one that opens; the screen you knew (tkinter) is frozen and named **LEGACY**: nothing more is built in
-it, and it stays in the folder only as the specification of "as today" until the old
-screen is removed (`py main.py --legacy` opens it, for developers; your Stage 13 folder
-has a working copy). Both read the same maps and
+settings, and everything worked out from them) and a **screen** drawn with web tools. After
+Stage 15 the old tkinter screen (`hexmap/legacy_ui/`) was removed: its code is kept at the
+git tag `old-screen`, its words and pictures are in `docs/planning/legacy-inventory/`, and
+"as today" from now on means what the new screen on `main` does (your Stage 13 folder has
+a working copy of the old screen). Both read the same maps and
 `user_data/`, so a map saved in the new screen opens in the Stage 13 screen with nothing
 lost, and the panels' places are kept under the same settings.
 
@@ -1166,7 +1167,7 @@ or copy the whole folder.
 ## Project layout
 
 ```
-main.py               entry point (the new screen; --legacy for the frozen old screen)
+main.py               entry point (opens the screen)
 Click here to start.exe  the Windows start-up program (built from launcher/)
 launcher/             its source (C, resources, build.md, a Wine test)
 AGENTS.md             for AIs working on Hexplore from outside the user's project
@@ -1190,16 +1191,12 @@ hexmap/
   shadows.py          drop shadows: heights, which sides, the bands (no tkinter)
   patterns.py         pattern icons: reading pattern_data/, colors, placing (no tkinter)
   pattern_data/       the patterns' marks (overworld.json, underground.json)
-  pattern_render.py   drawing patterns as pictures (Pillow)
-  pattern_draw.py     patterns on the canvas, kept per look (Pillow or canvas lines)
   icons.py            icon shapes, transforms and clipping (no tkinter)
   palettes.py         built-in and custom palettes (no tkinter)
   icon_palettes.py    built-in icon palettes (no tkinter)
   images.py           image layers: where they lie, storing pictures (no tkinter)
-  image_render.py     drawing image layers (Pillow)
   panel_layout.py     the left panel's default order and stashes (no tkinter)
   photos.py           photo fills, Air and Void (no tkinter)
-  photo_render.py     cropping and tiling photos (Pillow)
   shortcuts.py        commands, default keys and your changes (no tkinter)
   naming.py           placeholder templates, {swatch} included (no tkinter)
   rules.py            auto-tag rules and their evaluation (no tkinter)
@@ -1251,61 +1248,14 @@ hexmap/
                       themes.js, naming.js, rules.js, iconeditor.js, palettes.js,
                       iconpalettes.js, routepalettes.js, pictures.js, export.js...)
   export_area.py      what an exported image covers and its size (no tkinter)
-  export.py           PNG and JPEG export (Pillow)
-  legacy_ui/          the old screen, frozen (LEGACY Hexplore, py main.py --legacy):
-                      main window, panels, dialogs, map input, hover window,
-                      render.py (its canvas drawing), and:
-    fullscreen.py       full screen for Showcase on Windows, macOS and Linux
-    mode_widgets.py     the mode switch, the bottom message, the drag grip
-    annotate_toolbar.py Annotate's floating toolbar
-    overlay_column.py   the Find bar, Showcase's card and Annotate's details panel
-    floating.py         panels floating over the map (and the hover window's place)
-    stash.py            stashed panels and their buttons
-    popout.py           sections and Hex details popped out
-    symbols.py          the panel buttons' symbols (from the icon set)
-    icon_images.py      the icon set's images, at the UI scale
-    smooth.py           smooth hexagons in any color (swatches, tag colors)
-    theme.py            the current theme's colors, ttk styles and menus
-    recolor.py          the icon set's PNGs recolored to the theme (no Pillow)
-    theme_editor.py     View > Theme > Edit Themes... and the theme editor
-    fit.py              side panels that hide nothing: wrapping text and buttons
-    tag_checklist.py    the tag checklist (Hex details' and the ticks-only one)
-    menu_icons.py       icon pictures for the menus that list icons
-    dpi.py              crisp on every monitor: the window redrawn at its scale
-    tips.py             tooltip texts, and a tooltip for every control
-    drag_reorder.py     drag to reorder (priority, Levels, sections)
-    export_dialog.py    the Export dialog
-    link_dialog.py      the portal dialog and its small map
-    shortcuts_window.py Edit > Shortcuts...
-    naming_dialog.py    Edit > Placeholder Names...
-    rules_window.py     Edit > Auto-tag Rules... (the builder and the text mode)
-    layers_panel.py     the Layers section: Levels, eyes and opacity, image layers
-    scales_panel.py     the Scales section
-    level_control.py    the Level and Scale bar in Annotate and Showcase
-    breadcrumb.py       the strip above the map below the top Scale
-    swatch_strip.py     the toolbar strips' common part, and the swatch strip
-    icon_strip.py       the Icon Tool's strip
-    icon_palette_dialog.py  Edit > Icon Palettes... and palette icons' editing
-    erase_legend.py     Erase's legend
-    move_tool.py        the Move tool's drag and its line
-    path_tool.py        the Route Tool: drawing, the click zone, its palette and strip
-    path_styles.py      New route style and Edit > Route Palettes...
-    link_tool.py        the Portal Tool and its options
-    image_tiles.py      image layers on the map (tiles, caching)
-    image_handles.py    the picked image's frame, handles and crop mode
-    shading_panel.py    View > Elevation Shading... and its light picker
-    place.py            centring windows
 assets/               palettes to import, and ui-icons/: the icon set (SVG sources,
                       PNGs at six scales, the app icon; see its README.md)
-dev-tools/            screenshots (shot12.py to shot15.py for the new screen;
-                      legacy_shot.py for the old one), timing scripts (perf12.py times
-                      the new screen in Chrome; legacy_perf6.py to legacy_perf11.py the
-                      old one), legacy_inventory.py (the old screen's words and pictures,
-                      run once in Stage 14) and build_ui_icons.py (the PNGs from the SVGs)
+dev-tools/            screenshots (shot12.py to shot15.py), timing scripts (perf12.py
+                      times the screen in Chrome) and build_ui_icons.py (the PNGs from
+                      the SVGs)
 user_data/            global tag library and settings
-tests/                unit tests (one file per stage) and the new screen's tests
-                      (test_screen_*.py; chrome.py is their bench, headless Chrome);
-                      legacy_test_*.py, the old screen's, no longer run
+tests/                unit tests (one file per stage) and the screen's tests
+                      (test_screen_*.py; chrome.py is their bench, headless Chrome)
 docs/planning/        stage notes and hand-offs; legacy-inventory/ has the old screen's
-                      words and pictures, which the new screen's word tests compare with
+                      words and pictures, which the word tests compare with
 ```
