@@ -197,6 +197,7 @@ class Engine:
         self.last_missing = 0        # photos a save couldn't find (12.11)
         self._pending_exports = {}   # single-use token -> {path, fmt} for /export (15.15)
         self._keys = (None, None)    # the shortcut settings and the key table made from them
+        self._themes_sent = None     # (theme picked, the themes, its message, their list)
 
     # ------------------------------------------------------------ the thread
     def start(self):
@@ -581,8 +582,7 @@ class Engine:
                     everything = True        # another Scale: what this one inherits
         msg = {"t": "change"}
         settings = self.screen_settings()
-        theme_msg = self.theme_message()
-        themes_list = self.theme_list()
+        theme_msg, themes_list = self.theme_messages()
         if screen.sent_settings is not None and any(
                 settings.get(k) != screen.sent_settings.get(k)
                 for k in SHADING_SETTINGS + ("theme",)):
@@ -738,6 +738,19 @@ class Engine:
         Theme.is_light."""
         return [{"id": t.id, "name": t.name, "light": t.is_light(), "builtin": t.builtin}
                 for t in self.all_themes()]
+
+    def theme_messages(self):
+        """(theme_message(), theme_list()), made again only when the theme picked or the
+        themes change: every request's _update asks (15.05), and the list alone takes
+        about a quarter of a millisecond. A theme is never changed in place (an edit puts
+        a new Theme in its place), so the themes are told apart by identity; they are
+        held here, so none of their places can be taken by another."""
+        tid, every = self.settings.get("theme"), tuple(self.all_themes())
+        kept = self._themes_sent
+        if (kept is None or kept[0] != tid or len(kept[1]) != len(every)
+                or any(a is not b for a, b in zip(kept[1], every))):
+            kept = self._themes_sent = (tid, every, self.theme_message(), self.theme_list())
+        return kept[2], kept[3]
 
     def theme_colors(self):
         return self.theme().colors()
@@ -1022,8 +1035,8 @@ class Engine:
         sel = screen.selection
         screen.sent_settings = settings = self.screen_settings()
         screen.sent_keys = keys = self.key_table()
-        screen.sent_theme = theme_msg = self.theme_message()
-        screen.sent_themes = themes_list = self.theme_list()
+        theme_msg, themes_list = self.theme_messages()
+        screen.sent_theme, screen.sent_themes = theme_msg, themes_list
         msg = {"t": "snapshot", "map": info,
                "theme": theme_msg, "themes": themes_list,
                "settings": settings,
