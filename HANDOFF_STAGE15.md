@@ -465,3 +465,30 @@ pan and the Level were run before the theme list fix below, which only takes tim
 
 - "Test results": 1,081 tests now, and the suite passes without Pillow on 3.9 and 3.12.
 - "Performance" and "Known issues": the icon editor's drag step is 16.7 ms, not 166 to 172.
+
+## After Stage 15: the old screen removed
+
+On branch `remove-old-screen` (tag `old-screen` at `8a93f1673ce99ba58db6063ada112c4f32a58cc0`
+marks the last commit with the old screen):
+
+- **Removed:** `hexmap/legacy_ui/` (54 files), `tests/legacy_test_*.py` (19 files),
+  `dev-tools/legacy_*.py` (9 files), `old_erase_row` in `dev-tools/shot13.py`, the
+  `--legacy` launch branch in `main.py`, `hexmap/export.py`, `hexmap/image_render.py`,
+  `hexmap/pattern_draw.py`, `hexmap/pattern_render.py`, `hexmap/photo_render.py`, and the
+  18 tests whose subject was those deleted modules or the frozen old screen.
+- **Kept:** `hexmap/native.py`, `main.py`'s `import tkinter` check,
+  `docs/planning/legacy-inventory/` (still read by `as_today` and `dev-tools/shot15.py`),
+  `HANDOFF_STAGE*.md`, `docs/planning/`, `assets/ui-icons/`, `dev-tools/build_ui_icons.py`,
+  and `launcher/` / `Click here to start.exe` (unchanged, not rebuilt). Passing
+  `--legacy` to `main.py` now prints a short note to stderr and opens the app as usual.
+- **Docs updated:** `CLAUDE.md`, `AGENTS.md`, `README.md`, and `launcher/build.md` record
+  the removal, point `legacy_ui/...` comments to the `old-screen` tag, and note that
+  "as today" now means the new screen on `main`. `docs/planning/standing-rules.md` was left
+  unchanged for the director.
+- **Verification (Windows 11, Python 3.13.17, headless Microsoft Edge):**
+  - `.venv` (with Pillow 13.0.0): `Ran 1063 tests in 982.477s` -> `OK (skipped=1)`
+  - `nopillow-venv` (without Pillow, `pefile` installed): `Ran 1063 tests in 1011.826s` ->
+    `FAILED (failures=1, skipped=6)` (`test_chosen_saved_to_a_palette_stamped_and_opened_elsewhere`
+    failed `5 != 2`, also seen on `origin/main` before removal).
+  - `dev-tools/perf12.py 50`: `2500 start 1360.8 ms`, `2500 open 505.4 ms`.
+  - Full details are in `docs/planning/remove-old-screen-reply.md`.
