@@ -199,7 +199,18 @@ def palettes_window(out):
 
 @shot
 def swatch_editor_window(out):
-    """Swatch editor beside the old picture, dark and light (15.10, 15.11)."""
+    """The Swatch Tool's + (Yes to the built-in palette's copy) beside the old picture (the
+    old inventory's "swatch-editor-window" is that window: legacy_inventory.py,
+    app.new_swatch), dark and light; under them the same editor on a swatch already in a
+    palette (Edit palettes > Edit...), dark and light (15.10, 15.11)."""
+    def open_new(p):
+        p.eval("hexplore.frame.setTool('paint'); true")
+        p.settle()
+        p.click_element(".hx-tool-row[data-tool=paint] .hx-strip-plus")
+        p.wait("!!document.querySelector('.hx-dialog') || !!document.querySelector('.hx-draft-editor')")
+        p.eval("""(() => { const yes = [...document.querySelectorAll('.hx-dialog-buttons button')]
+            .find(b => b.textContent === 'Yes'); if (yes) yes.click(); return true; })()""")
+
     def open_swatch(p):
         p.eval("hexplore.frame.menubar.invoke(['Edit', 'Palettes...']); true")
         p.wait("!!document.querySelector('.hx-palettes-window .hx-pal-row')")
@@ -211,14 +222,21 @@ def swatch_editor_window(out):
         p.eval("""(() => { [...document.querySelectorAll('.hx-pal-sw-btns button')]
             .find(b => b.textContent === 'Edit...').click(); return true; })()""")
 
-    img = pair_dark_and_light(
+    new = pair_dark_and_light(
         "swatch-editor-window",
+        open_new,
+        ".hx-draft-editor",
+        "!!document.querySelector('.hx-draft-editor .hx-ed-sw-name')",
+        size=(1280, 900),
+    )
+    kept = dark_and_light(
         open_swatch,
         ".hx-icon-editor-window",
         "!!document.querySelector('.hx-icon-editor-window .hx-ed-sw-name')",
         size=(1280, 900),
     )
-    save(img, out, "09-swatch-editor-window-old-and-new.png")
+    save(stack([new, side_by_side(kept, gap=24)], gap=28), out,
+         "09-swatch-editor-window-old-and-new.png")
 
 
 @shot
