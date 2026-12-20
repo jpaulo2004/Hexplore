@@ -205,12 +205,12 @@ function createEditorCore(ctx, initialData, opts = {}) {
   textIn.addEventListener("input", () => {
     if (!loading) setProp({ text: textIn.value }, true, "text");
   });
-  const textRow = addPropRow("Text", textIn, { group: "textOnly" });
+  addPropRow("Text", textIn, { group: "textOnly" });
 
   const modeSel = makeSelect(state.photoModes, "Photo: pick one from the list", frame, "hx-ed-mode", (val) => {
     if (!loading) setProp({ mode: val }, false);
   });
-  const modeRow = addPropRow("Photo", modeSel, { group: "photoOnly" });
+  addPropRow("Photo", modeSel, { group: "photoOnly" });
 
   const spinInputs = {};
   const makeSpin = (labelText, prop, { min, max, step, fmt, group = "all" }) => {

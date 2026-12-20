@@ -79,13 +79,13 @@ export async function openPalettes(ctx) {
       if (name !== null && !winClosed) await runPal("palettes.new", { name });
     });
     palBtn("Duplicate", "Make a copy of the one picked", () => runPal("palettes.duplicate"));
-    const renameBtn = palBtn("Rename", "Give the one picked a new name", async () => {
+    palBtn("Rename", "Give the one picked a new name", async () => {
       const pal = state.palettes.find((p) => p.id === state.selectedPaletteId);
       if (!pal || pal.builtin) return;
       const name = await askText("Rename palette", "Palette name:", pal.name);
       if (name !== null && !winClosed) await runPal("palettes.rename", { name });
     });
-    const deleteBtn = palBtn("Delete", "Delete the one picked", async () => {
+    palBtn("Delete", "Delete the one picked", async () => {
       const pal = state.palettes.find((p) => p.id === state.selectedPaletteId);
       if (!pal || pal.builtin) return;
       const yes = await askYesNo("Delete palette",
