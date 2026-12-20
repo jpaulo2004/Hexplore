@@ -26,16 +26,13 @@ outside it. What you need from it is copied into the repo.
 director keeps in step. Section 0 says which rules each AI follows; sections 3 and 5 are
 the app's own rules.
 
-## Stage 15 (being built by Gemini)
+## Stage 15 (built and checked)
 
-One AI, Gemini in Google Antigravity, builds the whole stage on the branch
-`gemini-stage-15`. Its brief is `docs/planning/stage-15-prompt.md`; its memory is
-`docs/planning/stage-15-progress.md`. **After your context has been compacted, or in a new
-conversation, read both again before you change anything:** the progress note, and the
-brief down to "The steps", then the section of the step you are on.
-
-It may change any file the stage needs, except `hexmap/legacy_ui/` and the finished stages'
-docs. (In Stage 14 each piece owned a few files: `docs/planning/stage-14-gemini.md`.)
+Gemini in Google Antigravity built the whole stage on the branch `gemini-stage-15` (its
+brief `docs/planning/stage-15-prompt.md`, its memory `docs/planning/stage-15-progress.md`).
+Claude checked it and put it on `main`: `HANDOFF_STAGE15.md`, "Claude's check", and
+`docs/planning/stage-15-check-reply.md`. Nothing else is under way. (In Stage 14 each
+piece owned a few files: `docs/planning/stage-14-gemini.md`.)
 
 ## Git
 

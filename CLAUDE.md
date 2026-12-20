@@ -11,7 +11,7 @@ the specification of "as today": read it, never change it.
 - **Only Claude puts work on `main`,** after the whole suite passes. Commit as
   `jpaulo2004 <330095434+jpaulo2004@users.noreply.github.com>`. No force-push. Branches are
   deleted by the director, not by you.
-- **Stage 15** is being built by Gemini on `gemini-stage-15`
-  (`docs/planning/stage-15-prompt.md`). Don't touch that branch unless your prompt says so.
+- **Stage 15** is built and checked, and on `main` (`HANDOFF_STAGE15.md`, with
+  "Claude's check"; `docs/planning/stage-15-check-reply.md`). Nothing else is under way.
 - No em dashes, and never the words "genuine" or "genuinely", in replies, docs, comments and
   new app text. No lines of explanation under controls.
