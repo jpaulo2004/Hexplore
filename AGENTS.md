@@ -26,13 +26,14 @@ outside it. What you need from it is copied into the repo.
 director keeps in step. Section 0 says which rules each AI follows; sections 3 and 5 are
 the app's own rules.
 
-## Stage 15 (built and checked)
+## Stage 16 (being built)
 
-Gemini in Google Antigravity built the whole stage on the branch `gemini-stage-15` (its
-brief `docs/planning/stage-15-prompt.md`, its memory `docs/planning/stage-15-progress.md`).
-Claude checked it and put it on `main`: `HANDOFF_STAGE15.md`, "Claude's check", and
-`docs/planning/stage-15-check-reply.md`. Nothing else is under way. (In Stage 14 each
-piece owned a few files: `docs/planning/stage-14-gemini.md`.)
+Gemini in Google Antigravity builds the whole stage on the branch `gemini-stage-16` (its
+brief `docs/planning/stage-16-prompt.md`, its memory `docs/planning/stage-16-progress.md`);
+a Claude session checks it and puts it on `main`. Stage 15 is built and checked
+(`HANDOFF_STAGE15.md`, "Claude's check"; `docs/planning/stage-15-check-reply.md`), and the
+old screen was removed after it. (In Stage 14 each piece owned a few files:
+`docs/planning/stage-14-gemini.md`.)
 
 ## Git
 
