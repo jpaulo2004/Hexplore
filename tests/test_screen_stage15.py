@@ -2023,6 +2023,22 @@ class Step1515ExportScreenTest(ScreenCase):
             "Export image": "dialog title in OS title bar on the old screen",
         })
 
+        # With PNG picked the Quality box is off and greyed out, as today (the old theme
+        # draws a disabled box in the panels' color with the disabled text color).
+        look = p.eval("""(() => {
+            const q = document.querySelector('.hx-export-qual');
+            const probe = document.createElement('div');
+            probe.style.background = 'var(--hx-panels)';
+            probe.style.color = 'var(--hx-disabled)';
+            document.body.appendChild(probe);
+            const want = getComputedStyle(probe), got = getComputedStyle(q);
+            const r = [q.disabled, got.backgroundColor, got.color, want.backgroundColor, want.color];
+            probe.remove();
+            return r;
+        })()""")
+        self.assertTrue(look[0])
+        self.assertEqual(look[1:3], look[3:5])
+
         # Take dark & light theme screenshots of the open Export dialog.
         out_dir = self.tmp
         p.screenshot(os.path.join(out_dir, "step1515_dark.png"), whole=True)
