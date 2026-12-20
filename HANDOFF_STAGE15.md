@@ -300,3 +300,168 @@ Every difference from the old tkinter screen (also visible in `docs/stage15-scre
   `hexmap/pattern_render.py` / `hexmap/photo_render.py` / `hexmap/image_render.py` are still
   imported by the engine/tests (wait until legacy removal if/when retiring Python-side
   export).
+
+## Claude's check
+
+Claude Code checked Stage 15 against `docs/planning/stage-15-check-prompt.md` on a Windows
+11 PC, in two sessions (the first did sections 3 and 4, the second sections 2, 5, 6 and 7),
+merged `main` into `gemini-stage-15` and put the branch on `main`. Everything above this
+section is Gemini's and was left as written; the lines in it that no longer hold are listed
+at the end.
+
+### What was fixed
+
+- The icon editor's drag moves the icon on the screen alone and sends one request at the
+  drop, one undo step: Gemini's 166 to 172 ms a step is now one frame (`door_editor.py`,
+  `iconeditor.js`, `perf.js`, `perf12.py`).
+- A tag library backup left in `user_data/` is gone (`user_data/tag_library.before-stage9.json`).
+- Em dashes (`tests/test_stage15.py`, this file).
+- Between 1,100 and 1,280 px the strips' arrows and + covered what follows them and the
+  Erase Tool's box was squeezed; every row fits whole at 1,100 px (`screen.css`;
+  `test_screen_stage12.py` back at 1,100 px).
+- The Palettes window on a built-in palette: View..., Rename and Delete stay enabled, as
+  today (`palettes.js`).
+- The icon editor's six hexes around fade to the theme's field color, so the Underneath line
+  reads in light themes (`door_editor.py`, `iconeditor.js`).
+- Without Pillow, Choose... and Photo... threw "state.layers is not iterable"; the editor now
+  applies only replies for its own session (`iconeditor.js`). Four tests made their pictures
+  with Pillow; they use the standard library now (`tests/helpers.py`, `test_stage15.py`,
+  `test_screen_stage15.py`).
+- Windows with the modes as today: Route Palettes... stays enabled in Annotate and says why
+  it doesn't open; Showcase closes Hex details' window (`main.js`).
+- No fixed colors or dead code: the export's background, the icon editor's base and the
+  theme editor's preview take the engine's colors; Add color... and Custom... start from the
+  Swatch Tool's color; an unused copy of the preview's corner path is gone
+  (`door_route_palettes.py`, `export.js`, `iconeditor.js`, `main.js`, `palettes.js`,
+  `swatches.js`, `themes.js`).
+- Four names nothing used (`palettes.js`, `iconeditor.js`) and a comment naming the
+  Paintbrush (`palettes.js`).
+- The engine built the shortcut table (0.2 ms) and the theme list (0.26 ms) after every
+  request; it keeps both and makes them again only when the keys or the themes change
+  (`door.py`).
+- The Export window's Quality box was turned off with PNG picked but drawn as if on; a box
+  that can't be used is greyed out, as today (`screen.css`).
+- The check's own clicks in `test_screen_stage15.py` waited only for a button to exist;
+  without Pillow a window just made was not laid out yet and the click landed on the File
+  menu (7 runs in 12 failed). They wait for the button to be drawn and uncovered (0 in 12).
+- Screenshots: 04 and 09 put the new window beside the same old one (the old inventory's
+  "theme-editor-window" is the themes window, its "swatch-editor-window" the Swatch Tool's +),
+  and all 14 were made again (`dev-tools/shot15.py`, `docs/stage15-screenshots/`).
+
+Tests added: 23 tests of what a person does (`Step1502WindowsAndModesPersonTest`,
+`Step1503ShortcutsPersonTest`, `Step1508RulesEveryWayOutTest`, `Step1509EditorPersonTest`,
+`Step1510PaletteFilePersonTest`, `Step1511ToolbarWidthsTest`, `Step1514PicturePersonTest`,
+`Step1515ExportPersonTest`, all in `test_screen_stage15.py`), and the export test checks the
+Quality box is greyed out with PNG picked.
+
+### The four test runs
+
+`python -m unittest discover -v tests`, headless Chrome.
+
+Before, at Gemini's last commit (`7e59f50`):
+
+- 3.12 with Pillow: `Ran 1058 tests in 1994.483s`, `OK (skipped=1)`.
+- 3.12 without Pillow: `FAILED (errors=4, skipped=20)`: `test_stage15.Step1514PictureIconsEngineTest.test_choose_picture_pillow_gate_and_empty_user_data_round_trip`,
+  `test_stage15.Step1514PictureIconsEngineTest.test_icon_shape_dict_compat_and_import`,
+  `test_screen_stage15.Step1514PictureIconsScreenTest.test_image_shape_editor_warning_pixels_and_round_trip`,
+  `test_screen_stage15.Step1515ExportScreenTest.test_words_limit_themes_and_exports_png_jpeg`.
+- 3.9 with Pillow: `Ran 1058 tests in 2032.555s`, `OK (skipped=1)`.
+- 3.9 without Pillow: `FAILED (failures=1, errors=4, skipped=20)`: the same four errors, and
+  `test_screen_stage14.Step1404ViewGridRangeTest.test_grid_changes` failed once (it passed in
+  every run since).
+
+At the first session's last fix (`2e57091`):
+
+- 3.12 with Pillow: `Ran 1081 tests in 1318.905s`, `OK (skipped=1)`.
+- 3.12 without Pillow: `Ran 1081 tests in 1395.930s`, `FAILED (failures=2, skipped=20)`:
+  `test_screen_stage15.Step1502WindowsAndModesPersonTest.test_opened_in_annotate` and
+  `test_screen_stage15.Step1514PicturePersonTest.test_chosen_saved_to_a_palette_stamped_and_opened_elsewhere`
+  (the clicks above).
+- 3.9 with Pillow: `Ran 1081 tests in 1343.574s`, `OK (skipped=1)`.
+- 3.9 without Pillow: `Ran 1081 tests in 1390.593s`, `OK (skipped=20)`.
+
+After, with `main` merged (`03097cc`):
+
+- 3.12 with Pillow: `Ran 1081 tests in 1866.790s`, `OK (skipped=1)`.
+- 3.12 without Pillow: `Ran 1081 tests in 1915.876s`, `OK (skipped=20)`.
+- 3.9 with Pillow: `Ran 1081 tests in 1884.908s`, `OK (skipped=1)`.
+- 3.9 without Pillow: `Ran 1081 tests in 1943.396s`, `OK (skipped=20)`.
+
+No failures or errors. (The four ran at once on this PC, so their times are longer than
+one run alone.)
+
+The one skip everywhere is `test_screen_stage12.Step1202RealKeysTest.test_browser_keys_in_an_app_window`
+(real keys need an X display). Without Pillow 19 more skip, each needing Pillow:
+`test_images_stage14.ImageRequestsTest.test_import_with_pillow_adds_image_fitted_one_undo_step`;
+`test_palettes_photos.PhotoRenderTest` (`test_crop_is_hex_shaped`, `test_import_photo`,
+`test_neighboring_photo_hexes_meet_with_an_even_gap`, `test_screen_masks_follow_the_hex_outline`,
+`test_tiled_pieces_line_up_on_screen`, `test_tiles_join_up_across_regions`);
+`test_screen_images.FlatImageHandlesTest.test_import_image_command`,
+`test_screen_images.ImageHandlesTest.test_import_image_command`;
+`test_stage11.Step1105OtherLevelsSwitchesTest.test_export_draws_them_faded`,
+`test_stage11.Step1114PatternIconsTest.test_export_draws_them`;
+`test_stage13.Step1302OldScreenTest.test_the_picture`;
+`test_stage7` (`AirVoidTest.test_png_export_leaves_them_see_through`,
+`ColorIconsTest.test_export_draws_them`, `ElevationTest.test_export_shades_as_shown`,
+`ExportOptionsTest.test_formats_levels_and_area`, `ExportOptionsTest.test_icons_and_markers`);
+`test_stage8.ImageLayersTest.test_import_sizes_and_formats`;
+`test_stage9.Step913PathDrawingTest.test_exports_draw_paths`.
+
+### Speed
+
+`HANDOFF_STAGE14.md` and `docs/planning/stage-14b-check-reply.md` were measured on Linux;
+this PC is slower at some rows (Find at 2,500 hexes takes 178 ms here with Stage 14's own
+code, 68 there), so Stage 14 (`c1ed370`) was run here too. `dev-tools/perf12.py 50` and
+`100`, the two stages in turn, milliseconds, the median of two or three runs (start, open,
+pan and the Level were run before the theme list fix below, which only takes time away):
+
+| Row | 2,500: Stage 14 | Stage 15 | 10,000: Stage 14 | Stage 15 |
+|---|---|---|---|---|
+| Start, to the map drawn | 2,883 | 2,906 | 4,103 | 4,159 |
+| Open the map again | 700 | 598 | 1,973 | 2,009 |
+| Pan step, fitted / zoomed | 0.8 / 0.9 | 0.8 / 0.9 | 0.8 / 1.0 | 0.8 / 0.9 |
+| Zoom step, fitted / zoomed | 32.0 / 23.5 | 32.7 / 24.5 | 178 / 18.5 | 165 / 17.7 |
+| Hover, fitted / zoomed | 5.4 / 5.2 | 8.9 / 6.1 | 7.7 / 5.5 | 11.0 / 7.8 |
+| Paint one hex, fitted / zoomed | 7.2 / 8.6 | 6.2 / 11.4 | 8.0 / 11.7 | 10.1 / 9.5 |
+| A stroke's next hex, fitted / zoomed | 8.8 / 10.6 | 8.5 / 9.8 | 8.3 / 9.5 | 8.5 / 10.3 |
+| Stamp one hex, fitted / zoomed | 8.3 / 10.9 | 8.3 / 10.5 | 9.3 / 9.3 | 8.3 / 9.4 |
+| An Icon Tool stroke's next hex | 10.5 / 14.0 | 8.0 / 10.0 | 8.0 / 11.0 | 8.0 / 9.4 |
+| Switch the Swatch / Icon Tool's palette | 26.8 / 21.2 | 20.0 / 19.3 | 22.5 / 19.1 | 23.6 / 19.5 |
+| The pointer onto another route | 12.2 / 11.0 | 10.7 / 7.5 | 14.3 / 16.4 | 13.9 / 13.7 |
+| A drawn route's next point | 4.4 / 3.0 | 3.8 / 3.2 | 4.1 / 3.2 | 4.4 / 2.8 |
+| A swatch's preview card | 4.1 | 4.3 | 4.4 | 4.6 |
+| Switch the Level (20 Levels) | | | 1,800 | 1,758 |
+| Hex details for 100 hexes | 50 | 50 | 50 | 50 |
+| Find, fitted / zoomed | 178 / 146 | 184 / 151 | 525 / 427 | 553 / 444 |
+| Drag an image's corner, a step / the first | 2.2 / 14.5 | 2.3 / 10.6 | 2.1 / 23.5 | 2.3 / 22.0 |
+| Stage 15: pan with picture icons, fitted / zoomed | | 1.5 / 1.9 | | 1.5 / 1.8 |
+| Stage 15: the icon editor's drag, a step / to the boxes | | 16.7 / 1.0 | | 16.7 / 1.2 |
+| Stage 15: Export Image, drawn / to the file | | 1,346 / 1,881 | | 3,955 / 5,945 |
+
+- **Painting one hex fitted was 28 to 31% slower** (6.7 against 8.8 ms at 2,500 hexes, 8.6
+  against 11.0 at 10,000): 15.05 had the engine make the theme list after every request.
+  Fixed above; the engine's own time per paint, per stroke step and per swatch pick is
+  Stage 14's again (a stroke's first hex 3.4 to 4.0 ms, a stroke's end 1.6 to 1.9).
+- **Hover, painting zoomed in at 2,500 hexes and painting fitted at 10,000 still read 26 to
+  65% slower in these medians.** The engine's work per hover is the same in both stages (0.75 to 1.0 ms
+  against 0.85 to 1.1), and each stage's hover and paint medians swing between 4.5 and 12
+  ms from run to run (Stage 14's hover fitted at 2,500 hexes read 9.9 one time and 5.4
+  another), so no Stage 15 cause was found. All of them are inside the targets (16 ms at
+  2,500 hexes, 33 at 10,000).
+- Gemini's numbers above were taken in Edge, these in Chrome.
+
+### What is still untried on Windows
+
+- The system's Open and Save windows (`native.py`: `ask_export_path`, `ask_photo_path`,
+  `ask_palette_open_path`, `ask_palette_save_path`): the tests stand them in, and nobody
+  has clicked through them.
+- The browser's color chooser (`<input type="color">`) from Custom..., the editors' Choose...
+  buttons and the theme editor: the tests set its value.
+- `test_browser_keys_in_an_app_window`, which needs an X display.
+- Help > Install Pillow... and the launcher (`Click here to start.exe`, not rebuilt: its code
+  didn't change in the check) were not started by hand.
+
+### Lines above that no longer hold
+
+- "Test results": 1,081 tests now, and the suite passes without Pillow on 3.9 and 3.12.
+- "Performance" and "Known issues": the icon editor's drag step is 16.7 ms, not 166 to 172.
