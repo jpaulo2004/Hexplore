@@ -319,36 +319,6 @@ def routes(out):
         s.close()
 
 
-def old_erase_row(width):
-    """The old screen's toolbar at `width`, Erase picked, Ctrl+Shift+Alt held."""
-    import subprocess
-    import tkinter as tk
-    from PIL import Image
-    tmp = tempfile.mkdtemp(prefix="shot13-old-")
-    os.environ["HEXMAP_USER_DATA"] = os.path.join(tmp, "user_data")
-    from hexmap.legacy_ui import app as app_module
-    root = tk.Tk()
-    root.geometry(f"{width}x800+0+0")
-    app = app_module.HexMapApp(root)
-    if STARTER:
-        app.load_path(STARTER)
-    root.geometry(f"{width}x800+0+0")   # after the app sets its own size
-    for _ in range(80):
-        root.update()
-    app.tool_var.set("erase")
-    app._on_tool_change()
-    app.show_erase_mode(0x1 | 0x4 | 0x8)
-    for _ in range(40):
-        root.update()
-    path = os.path.join(tmp, "old.png")
-    subprocess.run(["import", "-window", "root", "-crop", f"{width}x110+0+0", path], check=True)
-    img = Image.open(path).convert("RGB")
-    img.load()
-    root.destroy()
-    shutil.rmtree(tmp, ignore_errors=True)
-    return img
-
-
 def new_erase_row(width):
     s = Session((width, 800), map_path=STARTER)
     try:
@@ -366,11 +336,8 @@ def new_erase_row(width):
 
 @shot
 def erase_rows(out):
-    """Erase's row at 1,280 and 1,600 pixels, the old screen's above the new one's,
-    Ctrl+Shift+Alt held (13.05). Run it under Xvfb (the old screen draws there)."""
-    shots = []
-    for w in (1280, 1600):
-        shots += [old_erase_row(w), new_erase_row(w)]
+    """Erase's row at 1,280 and 1,600 pixels, Ctrl+Shift+Alt held (13.05)."""
+    shots = [new_erase_row(w) for w in (1280, 1600)]
     stack(shots, gap=20).save(os.path.join(out, "07-erase-row-old-and-new-at-1280-and-1600-ctrl-shift-alt.png"))
 
 
