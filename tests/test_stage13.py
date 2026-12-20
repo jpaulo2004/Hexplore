@@ -201,13 +201,12 @@ class Step1300BandEndsTest(unittest.TestCase):
                                        2 / math.sin(math.radians(60)), places=6)
 
     def test_every_caller_passes_bands_straight_to_band_shapes(self):
-        """Export and the new screen's looks get the ends by themselves: each hands
-        `shadows.bands`' answer to `band_shapes` as it is. (14.00: the old screen's
-        renderer and Elevation Shading window, frozen, are no longer checked.)"""
+        """The new screen's looks get the ends by themselves: they hand
+        `shadows.bands`' answer to `band_shapes` as it is."""
         import os
         import re
         root = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "hexmap")
-        for name in ("export.py", "looks.py"):
+        for name in ("looks.py",):
             with open(os.path.join(root, name), encoding="utf-8") as f:
                 text = f.read()
             self.assertTrue(re.search(r"banded = (self\._bands\[h\] = )?shadows\.bands\(", text), name)
@@ -656,29 +655,6 @@ class Step1302LandmarksTest(unittest.TestCase):
             self.assertEqual(back.to_dict(), d)
         finally:
             patterns.PATTERNS["landmark/inn"] = saved
-
-
-class Step1302OldScreenTest(unittest.TestCase):
-    """13.02: the old screen draws landmarks with its own pattern drawing: Pillow's
-    picture (the map, Showcase, export) with the hole of an even-odd shape open, and
-    canvas items without Pillow."""
-
-    def landmark(self, key):
-        from hexmap.model import Document, starter_library
-        return Document(starter_library()).palette_icon(key).placed_copy()
-
-    def test_the_picture(self):
-        from hexmap import deps
-        if not deps.pillow_available():
-            self.skipTest("needs Pillow")
-        from hexmap.pattern_render import picture
-        icon = self.landmark("p_landmark_dark_tower")
-        pic = picture(icon, 100.0, True, 0.985, "#1a1a1a")
-        self.assertEqual(pic.getpixel((pic.width // 2, pic.height // 2 - 40))[3], 255)  # the tower
-        # The door: inside the tower's outline, left open by its even-odd fill... the
-        # evil tower's door is cut into its outline, so the middle of the door is clear.
-        cx, cy = pic.width // 2, pic.height // 2
-        self.assertLess(pic.getpixel((cx, cy + 43))[3], 128)
 
 
 def a_row(doc, n, skip=1):

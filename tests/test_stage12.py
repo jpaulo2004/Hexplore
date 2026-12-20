@@ -771,14 +771,6 @@ class Step1206ShadingLooksTest(EngineCase, unittest.TestCase):
         c.request("ping")
         self.assertNotIn("b", c.look(below) or {})
 
-    def test_the_old_screen_draws_the_new_ends(self):
-        """Export uses shadows.band_shapes: the engine change reaches it by itself. (14.00:
-        the old screen's renderer and Shading window, frozen, are no longer checked.)"""
-        root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-        for name in ("export.py",):
-            with open(os.path.join(root, "hexmap", name), encoding="utf-8") as f:
-                self.assertIn("shadows.band_shapes(", f.read(), name)
-
 
 class Step1207RoutesImagesLooksTest(EngineCase, unittest.TestCase):
     """12.07: routes come drawn by the engine at the screen's zoom; markers and image

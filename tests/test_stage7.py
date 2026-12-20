@@ -477,23 +477,6 @@ class ColorIconsTest(unittest.TestCase):
         other.load(data)
         self.assertEqual(other.color_icons((2, 2))[0].fill, "#ff0000")
 
-    def test_export_draws_them(self):
-        try:
-            from hexmap.export import export_png
-            from PIL import Image
-        except ImportError:
-            self.skipTest("Pillow is not installed")
-        d = self.d
-        d.new_map(GridSpec("Rectangle", True, 1, 1))
-        d.set_paint((0, 0), "#556b2f", link=self.link)
-        d.set_swatch_icons(self.pid, self.sid, [Icon(shape="square", fill="#ff0000",
-                                                     outline=None, scale=1.5)])
-        with tempfile.TemporaryDirectory() as tmp:
-            path = os.path.join(tmp, "x.png")
-            export_png(path, d, 40, False, "Axial")
-            img = Image.open(path).convert("RGB")
-            self.assertEqual(img.getpixel((img.width // 2, img.height // 2)), (255, 0, 0))
-
 
 class SwatchEditorTest(unittest.TestCase):
     """7.07: a swatch's color or photo reaches every hex linked to it, on every Level
@@ -1065,36 +1048,6 @@ class AirVoidTest(unittest.TestCase):
         d.set_paint((3, 1), "#123456")
         d.add_level("Caves", 1)
         self.assertEqual(d.level_fills(SURFACE), {(1, 1): AIR, (2, 1): VOID, (3, 1): "#123456"})
-
-    def test_png_export_leaves_them_see_through(self):
-        from hexmap import deps
-        if not deps.pillow_available():
-            self.skipTest("Pillow is not installed")
-        from PIL import Image
-        from hexmap.export import export_png
-        from hexmap.hexmath import grid_bounds, hex_to_pixel
-        from hexmap.photos import AIR, VOID
-        d = make_doc()
-        d.new_map(GridSpec("Rectangle", True, 6, 4))
-        d.set_paint((2, 1), "#ff0000")
-        out = tempfile.mkdtemp()
-        export_png(os.path.join(out, "plain.png"), d, 20, False, "Axial")
-        with Image.open(os.path.join(out, "plain.png")) as img:
-            self.assertEqual(img.mode, "RGB")
-        d.set_paint((1, 1), AIR)
-        d.set_paint((3, 2), VOID)
-        export_png(os.path.join(out, "holes.png"), d, 20, False, "Axial")
-        with Image.open(os.path.join(out, "holes.png")) as f:
-            img = f.copy()
-        self.assertEqual(img.mode, "RGBA")
-        bx0, by0, _x1, _y1 = grid_bounds(d.grid_order, 1.0, True)
-
-        def pixel(h):
-            x, y = hex_to_pixel(h[0], h[1], 20, True)
-            return img.getpixel((int(x - bx0 * 20 + 24), int(y - by0 * 20 + 24)))
-        self.assertEqual(pixel((1, 1))[3], 0)
-        self.assertEqual(pixel((3, 2))[3], 0)
-        self.assertEqual(pixel((2, 1)), (255, 0, 0, 255))
 
 
 class LinkMarkerTest(unittest.TestCase):
@@ -1748,45 +1701,6 @@ class ElevationTest(unittest.TestCase):
         h = next(iter(d.focus_hexes()))
         self.assertEqual(d.elevation(h), 2, "a small hex takes its big hex's tags")
 
-    def test_export_shades_as_shown(self):
-        # 11.12: drop shadows; the hexes' own colors stay true.
-        from hexmap import deps
-        if not deps.pillow_available():
-            self.skipTest("Pillow is not installed")
-        from PIL import Image
-        from hexmap.colors import blend
-        from hexmap.export import export_png
-        from hexmap.hexmath import corner_offsets, grid_bounds, hex_to_pixel
-        from hexmap.shadows import DARKNESS
-        d = self.d
-        d.set_paint((2, 1), "#3d6fb0")
-        d.assign_tag([(2, 1)], "t_mountain")
-        d.set_paint((2, 2), "#3d6fb0")   # below it, with elevation 0: in its shadow
-        d.assign_tag([(2, 2)], "t_meadow")
-        d.set_paint((4, 2), "#3d6fb0")   # no elevation: no shadow
-        out = tempfile.mkdtemp()
-        path = os.path.join(out, "shaded.png")
-        export_png(path, d, 20, False, "Axial", shading=True)
-        with Image.open(path) as f:
-            img = f.convert("RGB")
-        bx0, by0, _x1, _y1 = grid_bounds(d.grid_order, 1.0, True)
-
-        def pixel(h, dx=0.0, dy=0.0):
-            x, y = hex_to_pixel(h[0], h[1], 20, True)
-            rgb = img.getpixel((int(x - bx0 * 20 + 24 + dx), int(y - by0 * 20 + 24 + dy)))
-            return "#%02x%02x%02x" % rgb
-        self.assertEqual(pixel((2, 1)), "#3d6fb0", "colors stay true")
-        self.assertEqual(pixel((2, 2)), "#3d6fb0")
-        # Just inside (2, 2)'s top left side, under the mountain: the band.
-        (ax, ay), (bx, by) = corner_offsets(20, True)[4], corner_offsets(20, True)[5]
-        mx, my = (ax + bx) / 2 * 0.76, (ay + by) / 2 * 0.76
-
-        def near(a, b):   # the export is smoothed, so allow a little
-            return all(abs(int(a[i:i + 2], 16) - int(b[i:i + 2], 16)) <= 6 for i in (1, 3, 5))
-        dark = blend("#3d6fb0", "#000000", DARKNESS)
-        self.assertTrue(near(pixel((2, 2), mx, my), dark), pixel((2, 2), mx, my))
-        self.assertTrue(near(pixel((4, 2), mx, my), "#3d6fb0"), pixel((4, 2), mx, my))
-
 
 class ExportOptionsTest(unittest.TestCase):
     """7.24: what an export holds, and how big it is."""
@@ -1795,7 +1709,6 @@ class ExportOptionsTest(unittest.TestCase):
         d = self.d = make_doc()
         d.new_map(GridSpec("Rectangle", True, 8, 6))
         d.set_paint((2, 1), "#ff0000")
-
 
     def test_sizes(self):
         from hexmap.export_area import MAX_IMAGE, hex_size_for_width, image_size
@@ -1808,71 +1721,6 @@ class ExportOptionsTest(unittest.TestCase):
         clip = (0.0, 0.0, 10.0, 5.0)   # a part of the map: no margin
         self.assertEqual(image_size(d, 20, clip), (200, 100))
         self.assertEqual(MAX_IMAGE, 10_000_000)
-
-    def export(self, name, **kw):
-        from PIL import Image
-        from hexmap.export import export_png
-        path = os.path.join(self.out, name)
-        export_png(path, self.d, 20, False, "Axial", **kw)
-        with Image.open(path) as f:
-            return f.format, f.copy()
-
-    def pixel(self, img, h, clip=None):
-        from hexmap.hexmath import grid_bounds, hex_to_pixel
-        x, y = hex_to_pixel(h[0], h[1], 20, True)
-        if clip is None:
-            bx0, by0, _x1, _y1 = grid_bounds(self.d.grid_order, 1.0, True)
-            x, y = x - bx0 * 20 + 24, y - by0 * 20 + 24
-        else:
-            x, y = x - clip[0] * 20, y - clip[1] * 20
-        return img.getpixel((int(x), int(y)))
-
-    def test_formats_levels_and_area(self):
-        from hexmap import deps
-        if not deps.pillow_available():
-            self.skipTest("Pillow is not installed")
-        from hexmap.colors import CANVAS_BG
-        from hexmap.photos import AIR
-        d = self.d
-        self.out = tempfile.mkdtemp()
-        d.set_paint((3, 1), AIR)
-        fmt, img = self.export("map.jpg", fmt="jpeg", quality=95)
-        self.assertEqual((fmt, img.mode), ("JPEG", "RGB"))
-        bg = tuple(int(CANVAS_BG[i:i + 2], 16) for i in (1, 3, 5))
-        self.assertTrue(all(abs(a - b) < 12 for a, b in zip(self.pixel(img, (3, 1)), bg)),
-                        "air has the background color in a JPEG")
-        # "This Level only": air is see-through. "As shown" asks the stack.
-        fmt, img = self.export("this.png")
-        self.assertEqual(self.pixel(img, (3, 1))[3], 0)
-
-        def mix(h, own):
-            return "#00ff00" if own == AIR else own or "#262b35"
-        fmt, img = self.export("shown.png", mix=mix)
-        self.assertEqual(self.pixel(img, (3, 1))[:3], (0, 255, 0))
-        # The visible area: a part of the map, no margin.
-        clip = (1.0, 0.0, 9.0, 6.0)
-        fmt, img = self.export("part.png", clip=clip)
-        self.assertEqual(img.size, (160, 120))
-        self.assertEqual(self.pixel(img, (2, 1), clip)[:3], (255, 0, 0))
-
-    def test_icons_and_markers(self):
-        from hexmap import deps
-        if not deps.pillow_available():
-            self.skipTest("Pillow is not installed")
-        from hexmap.marks import MARKER_SPOTS
-        from hexmap.hexmath import grid_bounds, hex_to_pixel
-        d = self.d
-        self.out = tempfile.mkdtemp()
-        layer = d.sheet.layer
-        d.add_link((layer, (2, 1)), (layer, (5, 3)), marker=("circle", "#00ff00"))
-        _f, plain = self.export("plain.png", markers=False)
-        _f, marked = self.export("marked.png", markers=True)
-        bx0, by0, _x1, _y1 = grid_bounds(d.grid_order, 1.0, True)
-        x, y = hex_to_pixel(2, 1, 20, True)
-        sx, sy = MARKER_SPOTS[0]
-        spot = (int(x - bx0 * 20 + 24 + sx * 20), int(y - by0 * 20 + 24 + sy * 20))
-        self.assertEqual(plain.getpixel(spot)[:3], (255, 0, 0))
-        self.assertNotEqual(marked.getpixel(spot)[:3], (255, 0, 0), "the marker is drawn")
 
 
 if __name__ == "__main__":

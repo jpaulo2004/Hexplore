@@ -553,38 +553,6 @@ class Step1105OtherLevelsSwitchesTest(unittest.TestCase):
         self.assertEqual(sc.keys("view.other_routes"), [])
 
 
-    def test_export_draws_them_faded(self):
-        try:
-            from PIL import Image
-        except ImportError:
-            self.skipTest("Pillow is not installed")
-        from hexmap import export
-        from hexmap.photos import AIR
-        d = Document(starter_library())
-        d.new_map(GridSpec("Rectangle", True, 8, 6))
-        for h in d.grid_set:
-            d.set_paint(h, "#6fa64a")
-        surface = d.sheet.level
-        d.draw_path("between", edge_line(d, 1, 0, 6), "ps_river")
-        d.add_level("Sky", 0)
-        for h in d.grid_set:
-            d.set_paint(h, AIR)
-        with tempfile.TemporaryDirectory() as tmp:
-            out = []
-            for others in ((), [(surface, 0.28)], [(surface, 0.28)]):
-                path = os.path.join(tmp, f"{len(out)}.png")
-                parts = (True, True) if len(out) < 2 else (False, True)
-                # "As shown": the Sky's air shows the Surface faded (the app's mix).
-                export.export_png(path, d, 30, False, "Axial", mix=lambda h, own: "#2f4a2a",
-                                  others=others, other_parts=parts)
-                out.append(Image.open(path).convert("RGB"))
-        plain, faded, off = out
-        diff = [xy for xy in ((x, y) for x in range(plain.width) for y in range(plain.height))
-                if plain.getpixel(xy) != faded.getpixel(xy)]
-        self.assertTrue(diff, "the Surface's river shows in the Sky's export")
-        self.assertEqual(plain.tobytes(), off.tobytes(), "routes switched off")
-
-
 class Step1106HoverRoutesTest(unittest.TestCase):
     """11.06: the hover window's Routes and Portals folds: which routes a hex lists."""
 
@@ -1327,37 +1295,6 @@ class Step1114PatternIconsTest(unittest.TestCase):
             self.assertEqual(icon.scale, 1.0)
         ids = [i.id for p in BUILTIN_ICON_PALETTES for i in p.icons]
         self.assertEqual(len(ids), len(set(ids)), "chasm has an id in each palette")
-
-    def test_export_draws_them(self):
-        try:
-            from PIL import Image
-        except ImportError:
-            self.skipTest("Pillow is not installed")
-        from hexmap import export
-        from hexmap.icon_palettes import BUILTIN_ICON_PALETTES
-        mountain = next(i for p in BUILTIN_ICON_PALETTES for i in p.icons
-                        if i.id == "p_pattern_mountain")
-        d = Document(starter_library())
-        d.new_map(GridSpec("Rectangle", True, 3, 3))
-        for h in d.grid_set:
-            d.set_paint(h, "#8c7b6b")
-        d.place_icon(list(d.grid_set), mountain)
-        with tempfile.TemporaryDirectory() as tmp:
-            out = []
-            for icons in (True, False):
-                path = os.path.join(tmp, f"{icons}.png")
-                export.export_png(path, d, 40, False, "Axial", icons=icons)
-                out.append(Image.open(path).convert("RGB"))
-        on, off = out
-        colors = {c for _n, c in on.getcolors(1 << 20)}
-        self.assertIn((0x76, 0x62, 0x50), colors, "the marks, darker than the paint")
-        self.assertNotIn((0x76, 0x62, 0x50), {c for _n, c in off.getcolors(1 << 20)})
-        # Cut to the hexes: nothing of them on the map's background between hexes.
-        bg = on.getpixel((1, 1))
-        diff = [xy for xy in ((x, y) for x in range(on.width) for y in range(on.height))
-                if on.getpixel(xy) != off.getpixel(xy)]
-        self.assertTrue(diff)
-        self.assertTrue(all(off.getpixel(xy) != bg for xy in diff))
 
 
 class Step1115PatternsOnTagsTest(unittest.TestCase):

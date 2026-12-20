@@ -40,29 +40,13 @@ class Step1400FreezeTest(unittest.TestCase):
         self.assertEqual(self.run_main(["--new-screen"]), [None])
         self.assertEqual(self.run_main(["--new-screen", "my.hexmap"]), ["my.hexmap"])
 
-    def test_legacy_reaches_the_old_screen(self):
-        # Checked by reading the code: no test imports the old screen.
-        tree = ast.parse(read("main.py"))
-        main = next(n for n in tree.body if isinstance(n, ast.FunctionDef) and n.name == "main")
-        src = ast.get_source_segment(read("main.py"), main)
-        self.assertIn('"--legacy" not in args', src)
-        self.assertIn("from hexmap.legacy_ui.app import HexMapApp", src)
-        self.assertTrue(os.path.isfile(os.path.join(ROOT, "hexmap", "legacy_ui", "app.py")))
-        self.assertFalse(os.path.exists(os.path.join(ROOT, "hexmap", "ui")))
-
-    def test_the_old_screen_names_itself_legacy(self):
-        self.assertIn('APP_TITLE = "LEGACY Hexplore"', read("hexmap", "legacy_ui", "app.py"))
-
     def test_nothing_else_imports_the_old_screen(self):
-        # The old screen's own files, its tests and dev tools (legacy_...), main.py's
-        # --legacy, and Stage 13's screenshot of the old Erase row (dev-tools/shot13.py).
-        allowed = {"main.py", os.path.join("dev-tools", "shot13.py")}
+        self.assertFalse(os.path.exists(os.path.join(ROOT, "hexmap", "legacy_ui")))
+        self.assertFalse(os.path.exists(os.path.join(ROOT, "hexmap", "ui")))
         found = []
         for path in glob.glob(os.path.join(ROOT, "**", "*.py"), recursive=True):
             rel = os.path.relpath(path, ROOT)
-            name = os.path.basename(rel)
-            if rel.startswith(os.path.join("hexmap", "legacy_ui")) or rel in allowed or \
-                    name.startswith(("legacy_test_", "legacy_")):
+            if rel.split(os.sep)[0] in (".venv", "venv"):
                 continue
             text = read(rel)
             if re.search(r"^\s*(from|import)\s+(hexmap\.)?(legacy_ui|ui)\b|"
@@ -72,27 +56,15 @@ class Step1400FreezeTest(unittest.TestCase):
         self.assertEqual(found, [])
 
     def test_shared_marks_keep_their_place(self):
-        # What the engine and export share with the old screen's drawing (portal markers,
-        # labels, fades) moved out of render.py, which went to the old screen.
+        # What the engine and the new screen share for drawing (portal markers,
+        # labels, fades) moved out of render.py.
         from hexmap import marks
         for name in ("LINK_MARK", "MARKER_SPOTS", "marker_icon", "label_text", "label_px",
                      "AIR_FADE", "AROUND_AMOUNT", "COORD_MODES"):
             self.assertTrue(hasattr(marks, name), name)
         self.assertFalse(os.path.exists(os.path.join(ROOT, "hexmap", "render.py")))
-        for name in ("export.py", "export_area.py", "image_render.py", "photo_render.py",
-                     "rule_text.py"):
+        for name in ("export_area.py", "rule_text.py"):
             self.assertTrue(os.path.isfile(os.path.join(ROOT, "hexmap", name)), name)
-
-    def test_the_old_screens_tests_leave_the_run(self):
-        tests = os.path.join(ROOT, "tests")
-        self.assertEqual(glob.glob(os.path.join(tests, "test_gui_*.py")), [])
-        self.assertTrue(glob.glob(os.path.join(tests, "legacy_test_gui_*.py")))
-        for path in glob.glob(os.path.join(tests, "test*.py")):
-            if os.path.basename(path) == "test_stage14.py":   # this file names them
-                continue
-            text = read(path)
-            self.assertNotRegex(text, r"^\s*(import tkinter|from tkinter)", path)
-            self.assertNotIn("legacy_ui", text, path)
 
     def test_the_inventory_has_every_piece(self):
         folder = os.path.join(ROOT, "docs", "planning", "legacy-inventory")
@@ -195,9 +167,6 @@ class Step1402LevelsBarTest(unittest.TestCase):
         self.assertTrue(door.SETTING_CHECKS["floating"](
             {"levels": {"x": 0, "y": 224, "side": "center", "anchor": "bottom"}}))
         self.assertTrue(door.SETTING_CHECKS["stashed"](["levels"]))
-        old = read("hexmap", "legacy_ui", "level_control.py")
-        self.assertIn('Floater(app, "levels", "Levels and Scales"', old)
-        self.assertIn('app.stash.stash("levels")', old)
 
 
 

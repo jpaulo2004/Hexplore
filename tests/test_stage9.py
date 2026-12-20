@@ -779,29 +779,6 @@ class Step913PathDrawingTest(unittest.TestCase):
         self.assertIsNotNone(dash(trail, 3))
         self.assertEqual(shaped(pts, road, 30), pts, "straight: through the points")
 
-    @unittest.skipUnless(__import__("hexmap.deps", fromlist=["x"]).pillow_available(),
-                         "needs Pillow")
-    def test_exports_draw_paths(self):
-        from PIL import Image
-        from hexmap.export import export_png
-        from hexmap.model import GridSpec
-        from hexmap.paths import THROUGH
-        d = make_doc()
-        d.new_map(GridSpec("Rectangle", True, 6, 4))
-
-        def blue_pixels(path):
-            raw = Image.open(path).convert("RGB").tobytes()
-            return sum(1 for r, g, b in zip(raw[0::3], raw[1::3], raw[2::3])
-                       if abs(r - 0x3f) < 30 and abs(g - 0x86) < 30 and abs(b - 0xc9) < 30)
-        with tempfile.TemporaryDirectory() as tmp:
-            before = os.path.join(tmp, "a.png")
-            export_png(before, d, 30, False, "Axial")
-            d.draw_path(THROUGH, [(1, 1), (2, 1), (3, 1)], "ps_river")
-            after = os.path.join(tmp, "b.png")
-            export_png(after, d, 30, False, "Axial")
-            self.assertEqual(blue_pixels(before), 0)
-            self.assertGreater(blue_pixels(after), 100)
-
 
 class Step914PathStylesTest(unittest.TestCase):
     """9.14: making, editing and deleting path styles; yours kept for every map."""
