@@ -155,20 +155,21 @@ class Path:
     """One path: its kind, points, style and name, on one Level and Scale (`layer`,
     (level id, scale)). Keys from newer versions ride along in `extra`."""
 
-    KNOWN = ("id", "kind", "points", "style", "name", "level", "scale")
+    KNOWN = ("id", "kind", "points", "style", "name", "level", "scale", "hidden")
 
-    def __init__(self, id, kind, points, style, name="", layer=None, extra=None):
+    def __init__(self, id, kind, points, style, name="", layer=None, extra=None, hidden=False):
         self.id = id
         self.kind = kind if kind in KINDS else BETWEEN
         self.points = list(points)
         self.style = style
         self.name = name
         self.layer = tuple(layer) if layer else None
+        self.hidden = bool(hidden)
         self.extra = extra or {}
 
     def copy(self):
         return Path(self.id, self.kind, self.points, self.style, self.name, self.layer,
-                    copy.deepcopy(self.extra))
+                    copy.deepcopy(self.extra), self.hidden)
 
     def __eq__(self, other):
         return isinstance(other, Path) and self.to_dict() == other.to_dict()
@@ -189,6 +190,8 @@ class Path:
             d["name"] = self.name
         if self.layer is not None:
             d["level"], d["scale"] = self.layer
+        if self.hidden:
+            d["hidden"] = True
         for k, v in self.extra.items():
             d.setdefault(k, copy.deepcopy(v))
         return d
@@ -206,7 +209,7 @@ class Path:
         layer = (str(level), int(scale)) if level is not None and isinstance(scale, int) else None
         extra = {k: copy.deepcopy(v) for k, v in d.items() if k not in cls.KNOWN}
         return cls(str(d.get("id") or new_path_id()), kind, good[0], str(d.get("style") or ""),
-                   str(d.get("name") or ""), layer, extra)
+                   str(d.get("name") or ""), layer, extra, bool(d.get("hidden")))
 
 
 # ------------------------------------------------------------------ styles

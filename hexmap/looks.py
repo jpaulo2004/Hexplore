@@ -191,6 +191,7 @@ class LookBuilder:
         self.doc = doc
         self.key = tuple(key)
         self.sight = sight
+        self.vdoc = doc.for_sight(sight)
         self.colors = colors or Colors()
         self.fills = fills or Fills()
         self.icons = icons if icons is not None else IconTable()
@@ -202,10 +203,12 @@ class LookBuilder:
 
     # ------------------------------------------------------------ the Level stack
     def stack(self):
-        """[(level id, opacity or None, working)] bottom first, as Document.stack."""
+        """[(level id, opacity or None, working)] bottom first, as Document.stack,
+        restricted to Levels the screen's person may see."""
         if self._stack is None:
             work = self.key[0]
-            self._stack = [(lid, op, lid == work) for lid, op in self.doc.stack()]
+            self._stack = [(lid, op, lid == work) for lid, op in self.doc.stack()
+                           if self.sight.level(lid, self.doc)]
         return self._stack
 
     def other_fill(self, lid, h):
@@ -216,9 +219,10 @@ class LookBuilder:
             doc, (_level, scale, focus) = self.doc, key_parts(self.key)
             got = {}
             with doc.on_sheet(sheet_key(lid, scale, focus)):
-                hexes = doc.view_order if doc.has_above() else set(doc.cells) | set(doc.auto)
+                vdoc = doc.for_sight(self.sight)
+                hexes = vdoc.view_order if vdoc.has_above() else set(vdoc.cells) | set(vdoc.auto)
                 for x in hexes:
-                    f = doc.effective_fill(x)
+                    f = vdoc.effective_fill(x)
                     if f is not None:
                         got[x] = f
             self._others[lid] = got
@@ -293,12 +297,12 @@ class LookBuilder:
         """A hex's (elevation, height) for its shadows (as Renderer._height_of), kept."""
         got = self._heights.get(h, MISSING)
         if got is MISSING:
-            doc = self.doc
+            vdoc = self.vdoc
             got = None
-            if h in doc.view_set:
-                e = doc.elevation(h)
+            if h in vdoc.view_set:
+                e = vdoc.elevation(h)
                 if e is not None:
-                    got = shadows.height(e, doc.obstructed(h), self.shading.trees)
+                    got = shadows.height(e, vdoc.obstructed(h), self.shading.trees)
             self._heights[h] = got
         return got
 
@@ -357,12 +361,12 @@ class LookBuilder:
     def markers(self, h):
         """The hex's portal markers (Renderer._draw_hex_icons' links), as the screen
         draws them: icon ids, or ["ring", x, y] for a portal from before 7.18."""
-        cell = self.doc.cells.get(h)
-        if cell is None or not cell.links:
+        links = self.vdoc.links(h)
+        if not links:
             return None
         from .marks import MARKER_SPOTS, marker_icon
         out = []
-        for i, link in enumerate(cell.links):
+        for i, link in enumerate(links):
             spot = MARKER_SPOTS[min(i, len(MARKER_SPOTS) - 1)]
             if link.shape is None:
                 out.append(["ring", spot[0], spot[1]])
@@ -376,9 +380,10 @@ class LookBuilder:
         """The look of hex h (on the sheet the builder was made for, which must be the
         active one), or None when its person may not see it."""
         doc = self.doc
-        if not self.sight.hex(self.key, h):
+        vdoc = self.vdoc
+        if not self.sight.hex(self.key, h, doc):
             return None
-        f = doc.effective_fill(h)
+        f = vdoc.effective_fill(h)
         layers = self.paint_layers(h, f)
         out = {"s": self.compact(layers)}
         color = self.mixed(layers)
@@ -402,7 +407,7 @@ class LookBuilder:
         bands = self.bands(h, color)
         if bands:
             out["b"] = bands
-        shown = doc.shown_icons(h)
+        shown = vdoc.shown_icons(h)
         if shown:
             pointy = doc.pointy
             icons = []

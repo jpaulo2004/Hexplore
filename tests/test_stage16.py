@@ -1,0 +1,468 @@
+"""Unit tests for Stage 16 (the engine, no browser), one class per step."""
+
+import json
+import os
+import tempfile
+import unittest
+import zipfile
+
+from helpers import rgba_png
+from stage12_helpers import EngineCase, ScreenClient
+
+from hexmap import storage
+from hexmap.icons import IMAGE, Icon
+from hexmap.images import IMAGE_PREFIX
+from hexmap.model import DUPLICATE, LINK_BOTH, LINK_OUT, MapData, Tag
+from hexmap.paths import BETWEEN, THROUGH, Path
+from hexmap.photos import MAP_PREFIX, PhotoFill, photo_name
+from hexmap.rules import Condition, Group, Rule
+from hexmap.sheets import SURFACE
+from hexmap.visibility import (DEFAULT_HOVER, DM, HIDE_KINDS, HOVER_SECTIONS, PLAYER,
+                               THE_DM, THE_PLAYERS, Person, sight_for)
+
+
+def _player_screen(case):
+    c = ScreenClient(case.door)
+    case.clients.append(c)
+    c.send({"t": "hello", "role": "player"})
+    c.pump(lambda m: m.get("t") == "snapshot")
+    return c
+
+
+def _raw_contains(obj, needle):
+    return needle in json.dumps(obj)
+
+
+class Step1601PlayerSightTest(EngineCase, unittest.TestCase):
+    """16.01: Person roles, Sight, players' view settings, item hiding, rebuilt views,
+    request gating, and picture access."""
+
+    def test_person_roles_and_defaults(self):
+        self.assertEqual(THE_DM.role, DM)
+        self.assertEqual(THE_PLAYERS.role, PLAYER)
+        p = Person("p1", "Alice", PLAYER)
+        self.assertEqual((p.id, p.name, p.role), ("p1", "Alice", PLAYER))
+        self.assertTrue(sight_for(THE_DM, self.doc).everything)
+        s = sight_for(p, self.doc)
+        self.assertFalse(s.everything)
+        self.assertEqual(self.doc.player_view, {
+            "hide": [],
+            "hover": ["name"],
+            "levels": [SURFACE],
+            "scales": [0],
+            "players": [],
+        })
+        for kind in HIDE_KINDS:
+            self.assertFalse(s.hides_kind(kind))
+        self.assertEqual(s.hover_sections(), set(DEFAULT_HOVER))
+        self.assertTrue(s.level(SURFACE))
+        self.assertTrue(s.scale(0))
+
+    def test_player_view_settings_save_load_undo_and_level_scale_cleanup(self):
+        doc = self.doc
+        # Older map without "player_view" opens with defaults and saves without writing it.
+        path = os.path.join(self.tmp, "plain.hexmap")
+        storage.write_map(path, doc)
+        with zipfile.ZipFile(path) as zf:
+            raw = json.loads(zf.read("map.json").decode("utf-8"))
+        self.assertNotIn("player_view", raw)
+        loaded, _ = storage.read_map(path)
+        doc.load(loaded)
+        self.assertEqual(doc.player_view["hover"], ["name"])
+
+        caves = doc.add_level("Caves", 1)
+        local = doc.add_scale("Local", 3)
+
+        # Edit each setting, verify undo/redo.
+        self.assertTrue(doc.set_player_hide("routes", True))
+        self.assertTrue(doc.set_player_hover("terrain", True))
+        self.assertTrue(doc.set_player_hover("name", False))
+        self.assertTrue(doc.set_player_level(caves, True))
+        self.assertTrue(doc.set_player_scale(local, True))
+        self.assertTrue(doc.add_player("Alice"))
+        self.assertTrue(doc.add_player("Bob"))
+        self.assertTrue(doc.rename_player("Alice", "Alicia"))
+        self.assertTrue(doc.remove_player("Bob"))
+        self.assertEqual(doc.player_view, {
+            "hide": ["routes"],
+            "hover": ["terrain"],
+            "levels": [SURFACE, caves],
+            "scales": [0, local],
+            "players": ["Alicia"],
+        })
+
+        # Cannot close the last open Level or last open Scale.
+        doc.set_player_level(SURFACE, False)
+        with self.assertRaises(Exception):
+            doc.set_player_level(caves, False)
+        doc.set_player_scale(0, False)
+        with self.assertRaises(Exception):
+            doc.set_player_scale(local, False)
+
+        # Deleting the only open Level/Scale falls back to first Level / top Scale.
+        doc.delete_level(caves)
+        self.assertEqual(doc.player_view["levels"], [SURFACE])
+        doc.remove_scale("bottom")
+        self.assertEqual(doc.player_view["scales"], [doc.top_scale])
+
+        # Undo restores deleted scale, level, and player list edits.
+        doc.undo()  # Remove scale
+        self.assertEqual(doc.player_view["scales"], [local])
+        doc.undo()  # Delete level
+        self.assertEqual(doc.player_view["levels"], [caves])
+        doc.undo()  # Close scale 0
+        doc.undo()  # Close surface
+        doc.undo()  # Remove Bob
+        self.assertEqual(doc.player_view["players"], ["Alicia", "Bob"])
+        doc.undo()  # Rename Alice
+        self.assertEqual(doc.player_view["players"], ["Alice", "Bob"])
+
+        # Save and reload preserves player_view and unknown extra keys inside it.
+        doc.player_view["future_key"] = {"ok": 1}
+        pv_path = os.path.join(self.tmp, "pv.hexmap")
+        storage.write_map(pv_path, doc)
+        reloaded, _ = storage.read_map(pv_path)
+        doc2 = self.on_engine(lambda e: e.doc)
+        doc2.load(reloaded)
+        self.assertEqual(doc2.player_view["hide"], ["routes"])
+        self.assertEqual(doc2.player_view["hover"], ["terrain"])
+        self.assertEqual(doc2.player_view["players"], ["Alice", "Bob"])
+        self.assertEqual(doc2.player_view["future_key"], {"ok": 1})
+
+    def test_single_item_hidden_kept_by_copy_undo_and_save(self):
+        doc = self.doc
+        h1, h2, h3 = (1, 1), (2, 1), (3, 1)
+        star = doc.palette_icon("p_star")
+        doc.place_icon([h1], star)
+        ic_id = doc.cells[h1].icons[0].id
+        self.assertTrue(doc.set_icon_hidden(h1, ic_id, True))
+        self.assertTrue(doc.cells[h1].icons[0].hidden)
+
+        pid = doc.draw_path(THROUGH, [h1, h2, h3], "ps_river", name="Secret River")
+        self.assertTrue(doc.set_path_hidden(pid, True))
+        self.assertTrue(doc.paths[pid].hidden)
+
+        # Cutting a hidden route keeps hidden on both halves.
+        from hexmap.paths import segments
+        cut = set(segments(THROUGH, [h1, h2]))
+        doc.cut_paths(cut)
+        self.assertEqual(len(doc.paths), 1)
+        self.assertTrue(next(iter(doc.paths.values())).hidden)
+        doc.undo()  # undo cut
+        self.assertTrue(doc.paths[pid].hidden)
+
+        # Portal hidden flag stored on both ends and preserved on undo/save.
+        doc.add_link((doc.sheet.layer, h1), (doc.sheet.layer, h3), one_way=False)
+        self.assertTrue(doc.set_link_hidden((doc.sheet.layer, h1), (doc.sheet.layer, h3), True))
+        self.assertTrue(doc.link_between((doc.sheet.layer, h1), (doc.sheet.layer, h3)).hidden)
+        self.assertTrue(doc.link_between((doc.sheet.layer, h3), (doc.sheet.layer, h1)).hidden)
+
+        # Duplicate hex copies icon's hidden flag.
+        doc.move_hexes([h1], (0, 2), DUPLICATE)
+        self.assertTrue(doc.cells[(1, 3)].icons[0].hidden)
+
+        # Save and reload preserves hidden on icon, route, portal.
+        save_path = os.path.join(self.tmp, "hidden_items.hexmap")
+        storage.write_map(save_path, doc)
+        loaded, _ = storage.read_map(save_path)
+        doc.load(loaded)
+        self.assertTrue(doc.cells[h1].icons[0].hidden)
+        self.assertTrue(doc.paths[pid].hidden)
+        self.assertTrue(doc.link_between((doc.sheet.layer, h1), (doc.sheet.layer, h3)).hidden)
+        self.assertTrue(doc.link_between((doc.sheet.layer, h3), (doc.sheet.layer, h1)).hidden)
+
+    def test_snapshot_and_changes_never_leak_hidden_kinds_or_dm_fields(self):
+        dm = self.screen()
+        self.on_engine(lambda e: _setup_rich_map(e, self.tmp))
+        dm.pump()
+        player = _player_screen(self)
+
+        snap = player.numbered[0]
+        self.assertEqual(snap["t"], "snapshot")
+        # DM-only snapshot keys must not exist for a player.
+        for forbidden in ("strip", "paint", "iconStrip", "routeStrip", "eraseRow", "portalRow",
+                          "hints", "panels", "tags", "modeRules", "layoutDefaults", "keys",
+                          "notices", "themes"):
+            self.assertNotIn(forbidden, snap, forbidden)
+        self.assertNotIn("selection", snap["view"])
+        self.assertNotIn("anchor", snap["view"])
+        self.assertEqual(snap["view"]["mode"], "showcase")
+        self.assertEqual(set(snap["settings"]), {"gaps"})
+        for forbidden_map in ("dirty", "undo", "redo", "status", "path"):
+            self.assertNotIn(forbidden_map, snap["map"], forbidden_map)
+
+        # Unopened Level ("Caves") and Scale ("Local") never sent.
+        self.assertEqual([lv["id"] for lv in snap["levels"]], [SURFACE])
+        self.assertEqual([sc["scale"] for sc in snap["scales"]], [0])
+        self.assertFalse(_raw_contains(snap, "Caves"))
+        self.assertFalse(_raw_contains(snap, "Local"))
+        self.assertFalse(_raw_contains(snap, "Secret Cave Hex"))
+
+        # DM snapshot still has everything unchanged.
+        dm_snap = next(m for m in reversed(dm.numbered) if m["t"] == "snapshot")
+        self.assertIn("strip", dm_snap)
+        self.assertIn("panels", dm_snap)
+        self.assertEqual(len(dm_snap["levels"]), 2)
+        self.assertEqual(len(dm_snap["scales"]), 2)
+
+        # Enable routes on the player screen as the real screen does on load.
+        player.request("routes", {"size": 24})
+        # Toggle each hide kind: DM unchanged, player removes it completely.
+        n_dm = dm.n
+        n_pl = player.n
+        self.on_engine(lambda e: e.doc.set_player_hide("routes", True))
+        pl_msg = player.pump(lambda m: m.get("n", 0) > n_pl)
+        self.assertEqual(pl_msg["routes"]["units"], [])
+        self.assertEqual(pl_msg.get("others", []), [])
+        # DM's change has no routes removal.
+        dm_msg = dm.pump(lambda m: m.get("n", 0) > n_dm)
+        self.assertNotIn("routes", dm_msg)
+
+        n_pl = player.n
+        self.on_engine(lambda e: e.doc.set_player_hide("icons", True))
+        pl_msg = player.pump(lambda m: m.get("n", 0) > n_pl)
+        for lk in pl_msg.get("looks", {}).values():
+            self.assertNotIn("i", lk)
+
+        n_pl = player.n
+        self.on_engine(lambda e: e.doc.set_player_hide("portals", True))
+        pl_msg = player.pump(lambda m: m.get("n", 0) > n_pl)
+        for lk in pl_msg.get("looks", {}).values():
+            self.assertNotIn("m", lk)
+
+        n_pl = player.n
+        self.on_engine(lambda e: e.doc.set_player_hide("image_layers", True))
+        pl_msg = player.pump(lambda m: m.get("n", 0) > n_pl)
+        self.assertEqual(pl_msg["images"], [])
+        for lk in pl_msg.get("looks", {}).values():
+            self.assertNotIn("v", lk)
+
+        # DM selection, swatch, and DM UI settings send nothing to player.
+        before_pl = player.n
+        dm.request("select", {"how": "click", "h": [1, 1]})
+        dm.request("setting", {"key": "left_width", "value": 280})
+        dm.request("swatch", {"color": "#112233"})
+        player.pump()
+        self.assertEqual(player.n, before_pl)
+
+    def test_rebuild_from_hidden_icon_and_route_tags(self):
+        self.on_engine(lambda e: _setup_rebuilt_map(e))
+        dm = self.screen()
+        player = _player_screen(self)
+
+        # DM hovers (1, 1): hidden castle icon gives "landmark > castle" -> placeholder "Castle",
+        # tag color #aa3333, elevation 2, and auto-tag "danger".
+        dm_hover = dm.request("hover", {"h": [1, 1]})["value"]
+        self.assertEqual(dm_hover["title"], "Castle")
+        self.assertIn("danger", dm_hover["sections"]["tags"])
+
+        # Enable all hover sections for players so we can verify nothing hidden leaks.
+        self.on_engine(lambda e: [e.doc.set_player_hover(sec, True) for sec in HOVER_SECTIONS])
+        pl_hover = player.request("hover", {"h": [1, 1]})["value"]
+        self.assertEqual(pl_hover["title"], "Hex")
+        self.assertNotIn("castle", pl_hover["sections"].get("tags", "").lower())
+        self.assertNotIn("danger", pl_hover["sections"].get("tags", "").lower())
+        self.assertEqual(pl_hover["sections"].get("terrain", ""), "")
+        self.assertEqual(pl_hover["sections"].get("fields", ""), "")
+
+        # Player's look for (1, 1) has NO tag color (#aa3333), NO icon, NO shadow bands.
+        pl_snap = player.numbered[0]
+        self.assertNotIn("1,1", pl_snap["looks"])
+
+        # Hidden route on (2, 1)-(3, 1) does not give its tag or bend visible route's joint.
+        pl_hover2 = player.request("hover", {"h": [2, 1]})["value"]
+        self.assertNotIn("Secret River", json.dumps(pl_hover2))
+        self.assertNotIn("river", pl_hover2["sections"].get("tags", "").lower())
+        self.assertEqual(len(pl_hover2["routes"]), 1)
+        self.assertEqual(pl_hover2["routes"][0]["name"], "Open Road")
+
+    def test_hover_sections_for_players(self):
+        self.on_engine(lambda e: _setup_hover_map(e))
+        player = _player_screen(self)
+
+        # Default: name only.
+        h = player.request("hover", {"h": [2, 2]})["value"]
+        self.assertEqual(h["title"], "Haven")
+        self.assertEqual(h["body"], "")
+        self.assertEqual(h["sections"], {})
+        self.assertEqual(h["routes"], [])
+        self.assertEqual(h["portals"], [])
+        self.assertIsNone(h["status"])
+
+        # Untick name -> nothing shown at all.
+        self.on_engine(lambda e: e.doc.set_player_hover("name", False))
+        h = player.request("hover", {"h": [2, 2]})["value"]
+        self.assertEqual(h, {"title": "", "muted": False, "body": "", "sections": {},
+                             "routes": [], "portals": [], "status": None, "h": [2, 2]})
+
+        # Enable each section one by one and confirm only that section appears.
+        for sec, check in (
+            ("terrain", lambda v: v["sections"].get("terrain") == "forest"),
+            ("tags", lambda v: "biome > forest" in v["sections"].get("tags", "")),
+            ("fields", lambda v: "Elevation:" in v["sections"].get("fields", "")),
+            ("notes", lambda v: "Quiet camp." in v["body"]),
+            ("routes", lambda v: len(v["routes"]) == 1 and v["routes"][0]["name"] == "King's Road"),
+            ("portals", lambda v: len(v["portals"]) == 1 and "Surface (4, 2)" in v["portals"][0]["text"]),
+        ):
+            self.on_engine(lambda e, s=sec: e.doc.set_player_hover(s, True))
+            v = player.request("hover", {"h": [2, 2]})["value"]
+            self.assertTrue(check(v), f"section {sec} failed: {v}")
+            self.assertNotIn("coords", v["sections"])
+            self.assertNotIn("icons", v["sections"])
+            self.assertIsNone(v["status"])
+            self.on_engine(lambda e, s=sec: e.doc.set_player_hover(s, False))
+
+    def test_levels_scales_requests_and_pictures_are_gated(self):
+        pics = self.on_engine(lambda e: _setup_pictures_and_levels(e))
+        dm = self.screen()
+        player = _player_screen(self)
+
+        # Unopened Level/Scale navigation is refused for player.
+        r = player.request("level.show", {"level": pics["caves_id"]})
+        self.assertFalse(r["ok"])
+        r = player.request("scale.show", {"scale": 1})
+        self.assertFalse(r["ok"])
+        r = player.request("view", {"level": pics["caves_id"]})
+        self.assertFalse(r["ok"])
+        # Portal to unopened Caves is hidden from player and portal.go is refused.
+        self.on_engine(lambda e: e.doc.set_player_hover("portals", True))
+        pl_hover = player.request("hover", {"h": [1, 1]})["value"]
+        self.assertEqual(pl_hover["portals"], [])
+        r = player.request("portal.go", {"end": [[pics["caves_id"], 0], [1, 1]]})
+        self.assertFalse(r["ok"])
+
+        # DM editing ops are refused for player and do not break DM's open stroke.
+        self.assertTrue(dm.request("stroke.begin", {"h": [3, 3]})["ok"])
+        self.assertFalse(player.request("stroke.begin", {"h": [3, 3]})["ok"])
+        self.assertFalse(player.request("save")["ok"])
+        self.assertFalse(player.request("setting", {"key": "theme", "value": "claude-classic"})["ok"])
+        self.assertTrue(player.request("hover", {"h": [0, 0]})["ok"])
+        # DM's stroke is still open and continues seamlessly.
+        self.assertTrue(dm.request("stroke.hex", {"h": [4, 3]})["ok"])
+        self.assertTrue(dm.request("stroke.end")["ok"])
+
+        # Pictures: player can fetch visible photo & visible icon picture, NOT hidden ones.
+        pl_sight = self.on_engine(lambda e: sight_for(THE_PLAYERS, e.doc))
+        self.assertIsNotNone(self.engine.picture(pics["visible_photo"], sight=pl_sight))
+        self.assertIsNotNone(self.engine.picture(pics["visible_icon"], sight=pl_sight))
+        self.assertIsNotNone(self.engine.picture(pics["visible_layer"], sight=pl_sight))
+        for hidden_pic in (pics["hidden_icon"], pics["caves_photo"], pics["local_photo"],
+                           pics["unused_photo"]):
+            self.assertIsNone(self.engine.picture(hidden_pic, sight=pl_sight), hidden_pic)
+            # DM can still fetch all of them.
+            self.assertIsNotNone(self.engine.picture(hidden_pic))
+
+        # Hiding image layers blocks fetching the image layer's picture.
+        self.on_engine(lambda e: e.doc.set_player_hide("image_layers", True))
+        self.assertIsNone(self.engine.picture(pics["visible_layer"], sight=pl_sight))
+
+
+def _setup_rich_map(e, tmp):
+    doc = e.doc
+    caves = doc.add_level("Caves", 1)
+    doc.show_level(caves)
+    doc.set_name([(1, 1)], "Secret Cave Hex")
+    doc.show_level(SURFACE)
+    doc.add_scale("Local", 3)
+    doc.place_icon([(2, 2)], doc.palette_icon("p_star"))
+    doc.draw_path(THROUGH, [(1, 1), (2, 1)], "ps_river", name="River")
+    doc.add_link(((SURFACE, 0), (1, 1)), ((SURFACE, 0), (3, 1)))
+    img = rgba_png(16, 16, (20, 120, 200, 255))
+    doc.add_image("Ref", f"{IMAGE_PREFIX}ref.png", img, (16, 16), (0.0, 0.0, 4.0, 4.0))
+
+
+def _setup_rebuilt_map(e):
+    doc = e.doc
+    # Tag "castle" under "biome" with look #aa3333 and elevation 2 so {biome:2} resolves it.
+    tid = doc.create_tag("castle", parent="t_biome", color="#aa3333",
+                         elevation=2, advanced=True)
+    # Icon palette icon carrying "castle".
+    pid = doc.create_icon_palette("Custom")
+    ic_tpl = Icon(shape="star", name="Secret Castle")
+    ic_tpl.extra["tags"] = [tid]
+    iid = doc.add_palette_icon(pid, ic_tpl)
+    pal_ic = doc.palette_icon(iid)
+
+    # Auto-tag rule: when tag castle -> add "danger".
+    danger = doc.create_tag("danger")
+    doc.set_rules([Rule(name="Danger", enabled=True,
+                        when=Group("and", [Condition("tag", tid)]), add=danger)])
+
+    # Place hidden icon on (1, 1).
+    doc.place_icon([(1, 1)], pal_ic)
+    doc.set_icon_hidden((1, 1), doc.cells[(1, 1)].icons[0].id, True)
+
+    # Route style carrying "river", hidden route + visible route on (2, 1).
+    rpid = doc.create_route_palette("Custom Routes")
+    river_tid = doc.create_tag("secret_river")
+    sid = doc.create_path_style("Secret River Style", pid=rpid, tags=[river_tid])
+    p_hid = doc.draw_path(THROUGH, [(2, 1), (3, 1)], sid, name="Secret River")
+    doc.set_path_hidden(p_hid, True)
+    doc.draw_path(THROUGH, [(2, 1), (2, 2)], "ps_road", name="Open Road")
+
+
+def _setup_hover_map(e):
+    doc = e.doc
+    pal = doc.palette("pal_terrain")
+    sw = next(s for s in pal.swatches if "forest" in s.name.lower())
+    doc.set_paint((2, 2), sw.fill, link=(pal.id, sw.id))
+    doc.set_name([(2, 2)], "Haven")
+    doc.set_notes([(2, 2)], "Quiet camp.")
+    doc.draw_path(THROUGH, [(2, 2), (3, 2)], "ps_road", name="King's Road")
+    doc.add_link(((SURFACE, 0), (2, 2)), ((SURFACE, 0), (4, 2)))
+
+
+def _setup_pictures_and_levels(e):
+    doc = e.doc
+    p_vis = rgba_png(8, 8, (10, 200, 10, 255))
+    p_hid_ic = rgba_png(8, 8, (200, 10, 10, 255))
+    p_vis_ic = rgba_png(8, 8, (10, 10, 200, 255))
+    p_caves = rgba_png(8, 8, (200, 200, 10, 255))
+    p_local = rgba_png(8, 8, (200, 10, 200, 255))
+    p_unused = rgba_png(8, 8, (50, 50, 50, 255))
+    p_layer = rgba_png(8, 8, (10, 200, 200, 255))
+
+    n_vis = photo_name(p_vis)
+    n_hid_ic = photo_name(p_hid_ic)
+    n_vis_ic = photo_name(p_vis_ic)
+    n_caves = photo_name(p_caves)
+    n_local = photo_name(p_local)
+    n_unused = photo_name(p_unused)
+    n_layer = photo_name(p_layer)
+
+    for name, data in ((n_vis, p_vis), (n_hid_ic, p_hid_ic), (n_vis_ic, p_vis_ic),
+                       (n_caves, p_caves), (n_local, p_local), (n_unused, p_unused)):
+        e.files.photo_store.write(name, data)
+        doc.assets[MAP_PREFIX + name] = data
+
+    doc.set_paint((0, 0), PhotoFill(n_vis))
+    doc.place_icon([(0, 1)], Icon(shape=IMAGE, picture=n_vis_ic))
+    doc.place_icon([(0, 2)], Icon(shape=IMAGE, picture=n_hid_ic))
+    doc.set_icon_hidden((0, 2), doc.cells[(0, 2)].icons[0].id, True)
+    doc.add_image("Map Layer", f"{IMAGE_PREFIX}{n_layer}", p_layer, (8, 8), (0.0, 0.0, 4.0, 4.0))
+
+    caves = doc.add_level("Caves", 1)
+    doc.show_level(caves)
+    doc.set_paint((1, 1), PhotoFill(n_caves))
+    doc.show_level(SURFACE)
+    doc.add_link(((SURFACE, 0), (1, 1)), ((caves, 0), (1, 1)))
+
+    doc.add_scale("Local", 3)
+    doc.dive((0, 0))
+    doc.set_paint((0, 0), PhotoFill(n_local))
+    doc.scale_up()
+
+    return {
+        "caves_id": caves,
+        "visible_photo": n_vis,
+        "visible_icon": n_vis_ic,
+        "visible_layer": n_layer,
+        "hidden_icon": n_hid_ic,
+        "caves_photo": n_caves,
+        "local_photo": n_local,
+        "unused_photo": n_unused,
+    }
+
+
+if __name__ == "__main__":
+    unittest.main()

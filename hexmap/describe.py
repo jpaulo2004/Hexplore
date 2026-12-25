@@ -209,24 +209,77 @@ def hover_status(doc, h, anchor):
     return text
 
 
-def for_screen(doc, h, kinds, anchor):
-    """The hover window's content and the status bar's text as the screen takes them:
-    routes with their samples, portals with their far ends as lists."""
-    c = hover_content(doc, h, kinds)
-    out = {"title": c["title"], "muted": bool(c.get("muted_title")), "body": c.get("body", ""),
-           "sections": c.get("sections", {}), "routes": [], "portals": []}
-    for look, name in c.get("routes", ()):
+def player_terrain(doc, h):
+    """Short terrain label for a hex in the players' hover window."""
+    swatch = doc.swatch_name(h)
+    if swatch:
+        return swatch
+    fill, src = doc.fill_info(h)
+    if isinstance(fill, PhotoFill):
+        return f"Photo, {'tiled' if fill.mode == 'tile' else 'cropped'}"
+    if src in doc.tags:
+        return doc.tags[src].name
+    if fill:
+        return str(fill)
+    return ""
+
+
+def _route_entries(doc, h, kinds):
+    out = []
+    for look, name in route_lines(doc, h, kinds, brief=True):
         if look is None:
-            out["routes"].append({"name": name})
+            out.append({"name": name})
         else:
             pts, w, b, pattern = route_sample(look)
-            out["routes"].append({"name": name, "color": look[0], "border": look[4],
-                                  "pts": pts, "w": w, "b": b, "dash": pattern})
-    for text, color, end in c.get("portals", ()):
-        out["portals"].append({"text": text, "color": color,
-                               "end": [list(end[0]), list(end[1])] if end is not None else None})
-    out["status"] = hover_status(doc, h, anchor) if h is not None else None
+            out.append({"name": name, "color": look[0], "border": look[4],
+                        "pts": pts, "w": w, "b": b, "dash": pattern})
     return out
+
+
+def _portal_entries(doc, h):
+    return [{"text": text, "color": color,
+             "end": [list(end[0]), list(end[1])] if end is not None else None}
+            for text, color, end in portal_lines(doc, h)]
+
+
+def for_screen(doc, h, kinds, anchor, sight=None):
+    """The hover window's content and the status bar's text as the screen takes them:
+    routes with their samples, portals with their far ends as lists. When `sight` is
+    not the DM's, rebuilds from what that person may see and omits unticked sections."""
+    if sight is not None and not sight.everything:
+        sections = sight.hover_sections(doc)
+        if h is None:
+            return {"title": "Hover over a hex" if "name" in sections else "",
+                    "muted": "name" in sections, "body": "",
+                    "sections": {}, "routes": [], "portals": [], "status": None}
+        vdoc = doc.for_sight(sight)
+        p = hex_parts(vdoc, h)
+        if "name" in sections:
+            title, named = vdoc.hex_title(h)
+            muted = not named
+        else:
+            title, muted = "", False
+        body = "\n".join(p["notes"]) if "notes" in sections else ""
+        sec = {}
+        if "terrain" in sections:
+            terrain = player_terrain(vdoc, h)
+            if terrain:
+                sec["terrain"] = terrain
+        if "tags" in sections and p["tags"]:
+            sec["tags"] = "\n".join(p["tags"])
+        if "fields" in sections and p["fields"]:
+            sec["fields"] = "\n".join(p["fields"])
+        routes = _route_entries(vdoc, h, {"crossing", "bordering", "endpoints"}) \
+            if "routes" in sections else []
+        portals = _portal_entries(vdoc, h) if "portals" in sections else []
+        return {"title": title, "muted": muted, "body": body, "sections": sec,
+                "routes": routes, "portals": portals, "status": None}
+    c = hover_content(doc, h, kinds)
+    return {"title": c["title"], "muted": bool(c.get("muted_title")), "body": c.get("body", ""),
+            "sections": c.get("sections", {}),
+            "routes": _route_entries(doc, h, kinds) if h is not None else [],
+            "portals": _portal_entries(doc, h) if h is not None else [],
+            "status": hover_status(doc, h, anchor) if h is not None else None}
 
 
 # ------------------------------------------------------------ the Swatch Tool's strip

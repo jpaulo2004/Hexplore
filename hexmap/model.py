@@ -74,6 +74,7 @@ EDIT_LEVELS = "levels"        # adding, renaming, moving and deleting Levels and
 EDIT_MOVE = "move"            # moving, swapping and duplicating hexes (8.13)
 EDIT_PATHS = "paths"          # drawing, changing and deleting paths (9.12)
 EDIT_PATH_STYLES = "path styles"   # route palettes and their styles (9.14, 10.06)
+EDIT_PLAYER_VIEW = "player view"   # players' view settings (16.01)
 # What the Erase tool takes off a hex (Document.erase).
 ERASE_PAINT, ERASE_ICONS, ERASE_TAGS, ERASE_ALL = "paint", "icons", "tags", "all"
 ERASE_ROUTES = "routes"   # every whole route touching the hex (10.09)
@@ -82,7 +83,7 @@ ERASE_ROUTES = "routes"   # every whole route touching the hex (10.09)
 ERASE_INHERITED = "inherited"
 EDIT_KINDS = (EDIT_PAINT, EDIT_CLEAR, EDIT_TAGS, EDIT_DETAILS, EDIT_ICONS, EDIT_ICON_PALETTES,
               EDIT_PALETTES, EDIT_LIBRARY, EDIT_GRID, EDIT_LEVELS, EDIT_MOVE, EDIT_PATHS,
-              EDIT_PATH_STYLES)
+              EDIT_PATH_STYLES, EDIT_PLAYER_VIEW)
 # What dropping moved hexes does (8.13): see Document.move_hexes.
 MOVE, SWAP, DUPLICATE = "move", "swap", "duplicate"
 MOVE_LABELS = {MOVE: "Move hexes", SWAP: "Swap hexes", DUPLICATE: "Duplicate hexes"}
@@ -502,6 +503,64 @@ def clean_map_movement(raw):
     return out
 
 
+_HIDE_KINDS = ("routes", "icons", "portals", "image_layers")
+_HOVER_SECTIONS = ("name", "terrain", "tags", "fields", "notes", "routes", "portals")
+_PV_KNOWN = ("hide", "hover", "levels", "scales", "players")
+
+
+def default_player_view(levels, top_scale):
+    """Default players' view settings: nothing hidden, name-only hover, first Level at
+    top Scale, no players listed."""
+    first = levels[0].id if levels else SURFACE
+    return {"hide": [], "hover": ["name"], "levels": [first], "scales": [top_scale],
+            "players": []}
+
+
+def clean_player_view(raw, levels, top_scale, bottom_scale):
+    """Normalize saved players' view settings against the map's Levels and Scales."""
+    base = default_player_view(levels, top_scale)
+    if not isinstance(raw, dict):
+        return base
+    out = {k: copy.deepcopy(v) for k, v in raw.items() if k not in _PV_KNOWN}
+    hide_raw = raw.get("hide") if isinstance(raw.get("hide"), list) else ()
+    hide_set = {k for k in hide_raw if k in _HIDE_KINDS}
+    out["hide"] = [k for k in _HIDE_KINDS if k in hide_set]
+
+    if "hover" in raw and isinstance(raw.get("hover"), list):
+        hover_set = {k for k in raw["hover"] if k in _HOVER_SECTIONS}
+        out["hover"] = [k for k in _HOVER_SECTIONS if k in hover_set]
+    else:
+        out["hover"] = list(base["hover"])
+
+    valid_levels = [lv.id for lv in levels]
+    level_set = set(valid_levels)
+    if "levels" in raw and isinstance(raw.get("levels"), list):
+        kept = [lid for lid in dict.fromkeys(str(x) for x in raw["levels"]) if lid in level_set]
+    else:
+        kept = []
+    out["levels"] = kept or list(base["levels"])
+
+    valid_scales = set(range(top_scale, bottom_scale + 1))
+    if "scales" in raw and isinstance(raw.get("scales"), list):
+        kept_sc = [s for s in dict.fromkeys(raw["scales"])
+                   if isinstance(s, int) and not isinstance(s, bool) and s in valid_scales]
+    else:
+        kept_sc = []
+    out["scales"] = kept_sc or list(base["scales"])
+
+    players_raw = raw.get("players") if isinstance(raw.get("players"), list) else ()
+    players = []
+    seen = set()
+    for p in players_raw:
+        if isinstance(p, str):
+            name = p.strip()
+            if name and name not in seen:
+                seen.add(name)
+                players.append(name)
+    out["players"] = players
+    return out
+
+
 # ---------------------------------------------------------------------------
 # Hexes
 # ---------------------------------------------------------------------------
@@ -640,15 +699,16 @@ class Link:
     has no marker (shape and color None) and shows Stage 6's yellow ring. Treated as a
     value: changes make a new one."""
 
-    __slots__ = ("end", "way", "shape", "color", "extra")
+    __slots__ = ("end", "way", "shape", "color", "hidden", "extra")
 
-    def __init__(self, end, way=LINK_BOTH, shape=None, color=None, extra=None):
+    def __init__(self, end, way=LINK_BOTH, shape=None, color=None, hidden=False, extra=None):
         self.end = (tuple(end[0]), tuple(end[1]))
         self.way = way if way in (LINK_OUT, LINK_IN) else LINK_BOTH
         self.shape = shape if shape in MARKER_SHAPES else None
         self.color = normalize_color(color) if self.shape else None
         if self.color is None:
             self.shape = None
+        self.hidden = bool(hidden)
         self.extra = extra or {}
 
     def replace(self, **kw):
@@ -683,6 +743,8 @@ class Link:
             d["way"] = self.way
         if self.shape:
             d["marker"] = {"shape": self.shape, "color": self.color}
+        if self.hidden:
+            d["hidden"] = True
         for k, v in self.extra.items():
             d.setdefault(k, copy.deepcopy(v))
         return d
@@ -692,8 +754,9 @@ class Link:
         end = (str(d["level"]), int(d.get("scale") or 0)), (int(d["q"]), int(d["r"]))
         marker = d.get("marker") if isinstance(d.get("marker"), dict) else {}
         extra = {k: copy.deepcopy(v) for k, v in d.items()
-                 if k not in ("level", "scale", "q", "r", "way", "marker")}
-        return cls(end, d.get("way"), marker.get("shape"), marker.get("color"), extra)
+                 if k not in ("level", "scale", "q", "r", "way", "marker", "hidden")}
+        return cls(end, d.get("way"), marker.get("shape"), marker.get("color"),
+                   bool(d.get("hidden")), extra)
 
 
 class GridSpec:
@@ -768,7 +831,8 @@ class MapData:
                  palettes=(), active_palette=None, rules=(), naming=None, movement=None,
                  levels=None, layers=None, scales=None, level_views=None, base=0,
                  icon_palettes=(), active_icon_palette=None, images=(), image_views=None,
-                 paths=(), path_styles=(), route_palettes=(), field_rules=()):
+                 paths=(), path_styles=(), route_palettes=(), field_rules=(),
+                 player_view=None):
         # The Level stack, top first. `cells` are the Surface's; `layers` holds the
         # other Levels' cells, keyed by (level id, scale). `level_views` holds how they
         # show in the stack: {level id: LevelView}.
@@ -799,6 +863,7 @@ class MapData:
         self.priority = list(priority)
         self.extra = extra or {}
         self.assets = assets or {}
+        self.player_view = player_view
 
 
 class Change:
@@ -807,7 +872,7 @@ class Change:
     def __init__(self, cells=(), tags=False, priority=False, library=False, grid=False,
                  reset=False, history=False, icon_palettes=False, palettes=False, rules=False,
                  names=False, sheet=False, levels=False, stack=False, images=False,
-                 paths=False, route_palettes=False):
+                 paths=False, route_palettes=False, player_view=False):
         self.cells = set(cells)     # hexes of the Level on screen
         self.paths = paths          # paths or route styles changed (redraw the paths)
         self.route_palettes = route_palettes   # route palettes changed (save yours, 10.06)
@@ -825,6 +890,7 @@ class Change:
         self.grid = grid
         self.reset = reset          # a different map was loaded
         self.history = history      # undo/redo state or dirty flag may have changed
+        self.player_view = player_view   # players' view settings changed (16.01)
 
 
 class TagError(ValueError):
@@ -1001,6 +1067,8 @@ class Document:
         self.naming = None      # this map's own placeholder template, or None for the default
         self.global_naming = dict(DEFAULT_NAMING)   # the app's default, kept in user_data
         self.movement = {}      # map movement settings: {"default_cost": 1}
+        self.player_view = default_player_view(self.levels, self.top_scale)
+        self._vis_cache = {}
         # Swatches by (palette id, swatch id), and what their tags were when the hexes'
         # tags were last worked out (see _update_auto).
         self._swatch_index = None
@@ -1457,6 +1525,10 @@ class Document:
                 self.scales.pop(0)
                 self.base -= 1
                 self.scales[0].across, self.scales[0].fit = None, FIT_ONE   # the new top
+            if k in self.player_view["scales"]:
+                self._touch_state("player_view")
+                kept = [s for s in self.player_view["scales"] if s != k]
+                self.player_view["scales"] = kept or [self.top_scale]
             self._scales_changed()
         self._invalidate_cells(linked)
         self._emit(Change(levels=True, sheet=True, cells=linked))
@@ -1557,6 +1629,10 @@ class Document:
                     self._touch_cell(h, layer)
                 self.layers[layer] = {}
             self.levels = [x for x in self.levels if x.id != lid]
+            if lid in self.player_view["levels"]:
+                self._touch_state("player_view")
+                kept = [x for x in self.player_view["levels"] if x != lid]
+                self.player_view["levels"] = kept or [self.levels[0].id]
             if any(r.level == lid for r in self.field_rules):   # its own field rules (11.08)
                 self._touch_state("field_rules")
                 self.field_rules = [r for r in self.field_rules if r.level != lid]
@@ -1938,6 +2014,24 @@ class Document:
         r, g, b = colorsys.hsv_to_rgb(self._random.choice(candidates), 0.62, 0.95)
         return shape, "#%02x%02x%02x" % (round(r * 255), round(g * 255), round(b * 255))
 
+    def set_link_hidden(self, a, b, hidden):
+        """Hide or show the portal between hexes a and b for players, on both ends."""
+        hidden = bool(hidden)
+        cur = self.link_between(a, b)
+        if cur is None or cur.hidden == hidden:
+            return False
+        with self._step("Hide portal from players" if hidden else "Show portal to players",
+                        kind=EDIT_DETAILS):
+            for x, y in ((a, b), (b, a)):
+                old = self.link_between(x, y)
+                if old is None:
+                    continue
+                cell = self._writable_cell(x[1], x[0])
+                cell.links = [link.replace(hidden=hidden) if link.end == y else link
+                              for link in cell.links]
+        self._links_changed((a, b))
+        return True
+
     def _links_changed(self, ends):
         here = {h for layer, h in ends if layer == self.sheet.layer}
         if here:
@@ -1959,6 +2053,7 @@ class Document:
 
     # ------------------------------------------------------------ listeners
     def _emit(self, change):
+        self._vis_cache.clear()
         self._update_auto(change)
         for fn in list(self.listeners):
             fn(change)
@@ -2046,6 +2141,7 @@ class Document:
 
     # ------------------------------------------------------------ caches
     def _invalidate_tags(self):
+        self._vis_cache.clear()
         self._children = None
         self._rule_groups = {}
         self._lineage = {}
@@ -2064,6 +2160,7 @@ class Document:
         self._others_stale()
 
     def _invalidate_cells(self, hexes):
+        self._vis_cache.clear()
         for h in hexes:
             self._fill_cache.pop(h, None)
             self._icon_cache.pop(h, None)
@@ -3090,6 +3187,7 @@ class Document:
         """Hexes of a layer changed. The other sheets that show them, or inherit from
         them (smaller Scales of the Level), catch up when they are next shown; if the
         sheet on screen inherits from them, it forgets what it inherited."""
+        self._vis_cache.clear()
         level, scale = layer
         for sheet in self.sheets.values():
             if sheet.level == level and sheet.scale >= scale and sheet is not self.sheet:
@@ -3200,11 +3298,11 @@ class Document:
         if grid:
             self._rebuild_grid()
         # Image layers have no tags (8.15): undoing them needn't work out the tags again.
-        if edit.tags or set(edit.state) - {"images"}:
+        if edit.tags or set(edit.state) - {"images", "player_view"}:
             self._invalidate_tags()
         else:
             self._invalidate_cells(here)
-        self._emit(Change(cells=here, tags=bool(edit.tags or set(edit.state) - {"images"}),
+        self._emit(Change(cells=here, tags=bool(edit.tags or set(edit.state) - {"images", "player_view"}),
                           grid=grid,
                           rules="rules" in edit.state, names="naming" in edit.state,
                           priority="priority" in edit.state,
@@ -3213,7 +3311,8 @@ class Document:
                           palettes="palettes" in edit.state or "map_palettes" in edit.state,
                           sheet=sheet, levels=levels, images="images" in edit.state,
                           paths="paths" in edit.state or "route_palettes" in edit.state,
-                          route_palettes="route_palettes" in edit.state))
+                          route_palettes="route_palettes" in edit.state,
+                          player_view="player_view" in edit.state))
 
     # ------------------------------------------------------------ hex edits
     def _writable_cell(self, h, layer=None):
@@ -3360,6 +3459,12 @@ class Document:
             self._cells_changed(changed)
         return changed
 
+    def set_icon_hidden(self, h, iid, hidden):
+        """Hide or show a single placed icon for players."""
+        hidden = bool(hidden)
+        label = "Hide icon from players" if hidden else "Show icon to players"
+        return bool(self.update_icons([(h, iid)], {"hidden": hidden}, label=label))
+
     def unassign_tag(self, hexes, tid, with_descendants=False, label="Remove tag"):
         """Remove a tag from hexes. Field values are kept, so re-adding the tag restores them."""
         drop = {tid} | (self.descendants(tid) if with_descendants else set())
@@ -3375,6 +3480,12 @@ class Document:
         if changed:
             self._cells_changed(changed)
         return changed
+
+    def set_icon_hidden(self, h, iid, hidden):
+        """Hide or show a single placed icon for players."""
+        hidden = bool(hidden)
+        label = "Hide icon from players" if hidden else "Show icon to players"
+        return bool(self.update_icons([(h, iid)], {"hidden": hidden}, label=label))
 
     def _tags_cell(self, h):
         """A hex about to get its own tags. Below the top Scale a hex still showing its
@@ -3404,6 +3515,12 @@ class Document:
         if changed:
             self._cells_changed(changed)
         return changed
+
+    def set_icon_hidden(self, h, iid, hidden):
+        """Hide or show a single placed icon for players."""
+        hidden = bool(hidden)
+        label = "Hide icon from players" if hidden else "Show icon to players"
+        return bool(self.update_icons([(h, iid)], {"hidden": hidden}, label=label))
 
     def erase(self, h, parts=(ERASE_PAINT,), label="Erase"):
         """The Erase tool on one hex of the sheet on show (7.09). `parts` holds any of:
@@ -3494,6 +3611,12 @@ class Document:
             self._cells_changed(changed)
         return changed
 
+    def set_icon_hidden(self, h, iid, hidden):
+        """Hide or show a single placed icon for players."""
+        hidden = bool(hidden)
+        label = "Hide icon from players" if hidden else "Show icon to players"
+        return bool(self.update_icons([(h, iid)], {"hidden": hidden}, label=label))
+
     def set_name(self, hexes, name, merge=True):
         return self._set_attr(hexes, "name", name, "Edit name", merge)
 
@@ -3525,6 +3648,12 @@ class Document:
             self._cells_changed(changed)
         return changed
 
+    def set_icon_hidden(self, h, iid, hidden):
+        """Hide or show a single placed icon for players."""
+        hidden = bool(hidden)
+        label = "Hide icon from players" if hidden else "Show icon to players"
+        return bool(self.update_icons([(h, iid)], {"hidden": hidden}, label=label))
+
     def set_standard(self, hexes, fid, value, merge=True, drop_same=False):
         """Give hexes their own value for a standard field (9.10), or with None, take it
         away so they follow their tags again. With `drop_same`, a hex whose tags give
@@ -3553,6 +3682,12 @@ class Document:
             self._cells_changed(changed)
         return changed
 
+    def set_icon_hidden(self, h, iid, hidden):
+        """Hide or show a single placed icon for players."""
+        hidden = bool(hidden)
+        label = "Hide icon from players" if hidden else "Show icon to players"
+        return bool(self.update_icons([(h, iid)], {"hidden": hidden}, label=label))
+
     def add_local_field(self, hexes, fdef):
         """Add a field that belongs only to these hexes (they share one field id)."""
         changed = set()
@@ -3566,6 +3701,12 @@ class Document:
         if changed:
             self._cells_changed(changed)
         return changed
+
+    def set_icon_hidden(self, h, iid, hidden):
+        """Hide or show a single placed icon for players."""
+        hidden = bool(hidden)
+        label = "Hide icon from players" if hidden else "Show icon to players"
+        return bool(self.update_icons([(h, iid)], {"hidden": hidden}, label=label))
 
     def remove_local_field(self, hexes, fid):
         changed = set()
@@ -3582,6 +3723,12 @@ class Document:
         if changed:
             self._cells_changed(changed)
         return changed
+
+    def set_icon_hidden(self, h, iid, hidden):
+        """Hide or show a single placed icon for players."""
+        hidden = bool(hidden)
+        label = "Hide icon from players" if hidden else "Show icon to players"
+        return bool(self.update_icons([(h, iid)], {"hidden": hidden}, label=label))
 
     # ------------------------------------------------------------ icons
     def palette_icon(self, iid):
@@ -3645,6 +3792,12 @@ class Document:
             self._cells_changed(changed)
         return changed
 
+    def set_icon_hidden(self, h, iid, hidden):
+        """Hide or show a single placed icon for players."""
+        hidden = bool(hidden)
+        label = "Hide icon from players" if hidden else "Show icon to players"
+        return bool(self.update_icons([(h, iid)], {"hidden": hidden}, label=label))
+
     def update_icons(self, targets, props, label="Edit icon", merge_key=None):
         """Set icon properties (for example {"rotation": 30}) on every target icon."""
         changed = set()
@@ -3663,6 +3816,12 @@ class Document:
         if changed:
             self._cells_changed(changed)
         return changed
+
+    def set_icon_hidden(self, h, iid, hidden):
+        """Hide or show a single placed icon for players."""
+        hidden = bool(hidden)
+        label = "Hide icon from players" if hidden else "Show icon to players"
+        return bool(self.update_icons([(h, iid)], {"hidden": hidden}, label=label))
 
     def move_icon(self, h, iid, delta):
         """Move an icon up (+1) or down (-1) in its hex's layer order."""
@@ -3689,6 +3848,12 @@ class Document:
         if changed:
             self._cells_changed(changed)
         return changed
+
+    def set_icon_hidden(self, h, iid, hidden):
+        """Hide or show a single placed icon for players."""
+        hidden = bool(hidden)
+        label = "Hide icon from players" if hidden else "Show icon to players"
+        return bool(self.update_icons([(h, iid)], {"hidden": hidden}, label=label))
 
     def icon_targets(self, h, iid, scope="hex", tag_ids=()):
         """The icons an edit reaches. scope is "hex" (just this icon), "copies" (every
@@ -4732,6 +4897,12 @@ class Document:
             self._cells_changed(changed)
         return changed
 
+    def set_icon_hidden(self, h, iid, hidden):
+        """Hide or show a single placed icon for players."""
+        hidden = bool(hidden)
+        label = "Hide icon from players" if hidden else "Show icon to players"
+        return bool(self.update_icons([(h, iid)], {"hidden": hidden}, label=label))
+
     # ------------------------------------------------------------ moving hexes (8.13)
     def move_plan(self, hexes, delta, mode=MOVE):
         """What moving `hexes` of the sheet on screen by `delta` (axial dq, dr) would do,
@@ -4872,6 +5043,7 @@ class Document:
     def _forget_path_index(self, layer=None):
         """Routes changed (of one layer, or any): their index of touched hexes is made
         again when next needed, and their joints (11.03) too."""
+        self._vis_cache.clear()
         if layer is None:
             self._path_index = {}
             self._end_index = {}
@@ -5075,7 +5247,8 @@ class Document:
                     continue
                 p.points = pieces[0]
                 for extra in pieces[1:]:
-                    q = Path(new_path_id(), p.kind, extra, p.style, p.name, layer)
+                    q = Path(new_path_id(), p.kind, extra, p.style, p.name, layer,
+                             hidden=p.hidden)
                     self.paths[q.id] = q
         self._paths_changed(layer, hexes)
         return [p.id for p in hit]
@@ -5100,6 +5273,12 @@ class Document:
         with self._step("Change route style", kind=EDIT_PATHS):
             self._style_tags_in_map(style)
             return self._edit_path(pid, "Change route style", style=style)
+
+    def set_path_hidden(self, pid, hidden):
+        """Hide or show a single route for players."""
+        hidden = bool(hidden)
+        label = "Hide route from players" if hidden else "Show route to players"
+        return self._edit_path(pid, label, hidden=hidden)
 
     def _style_tags_in_map(self, sid):
         """A style's tags become part of the map that uses it, as a swatch's do."""
@@ -5142,7 +5321,7 @@ class Document:
             self._touch_state("paths")
             pts = [(pt[0] + step[0], pt[1] + step[1]) + tuple(pt[2:]) for pt in p.points]
             if plan.mode == DUPLICATE:
-                q = Path(new_path_id(), p.kind, pts, p.style, p.name, layer)
+                q = Path(new_path_id(), p.kind, pts, p.style, p.name, layer, hidden=p.hidden)
                 self.paths[q.id] = q
             else:
                 p.points = pts
@@ -5562,6 +5741,9 @@ class Document:
         self.field_rules = [r.copy() for r in data.field_rules]
         self.naming = clean_naming(data.naming)
         self.movement = clean_map_movement(data.movement)
+        self.player_view = clean_player_view(data.player_view, self.levels, self.top_scale,
+                                             self.bottom_scale)
+        self._vis_cache = {}
         self.extra = dict(data.extra)
         self.assets = dict(data.assets)
         self._invalidate_tags()
@@ -5713,6 +5895,158 @@ class Document:
 
     def library_tags_for_save(self):
         return [self.tags[t].copy() for t in self.walk() if self.is_library_tag(t)]
+
+    # ------------------------------------------------------------ players' view (16.01)
+    def for_sight(self, sight):
+        """This document's active sheet rebuilt for `sight` (returns self for the DM)."""
+        if sight.everything:
+            return self
+        from .visibility import visible_doc
+        return visible_doc(self, sight)
+
+    def player_view_for_save(self):
+        """Players' view settings for map.json, or None when equal to map defaults."""
+        pv = clean_player_view(self.player_view, self.levels, self.top_scale, self.bottom_scale)
+        if pv == default_player_view(self.levels, self.top_scale):
+            return None
+        return pv
+
+    def _edit_player_view(self, label, fn):
+        with self._step(label, kind=EDIT_PLAYER_VIEW):
+            self._touch_state("player_view")
+            pv = copy.deepcopy(self.player_view)
+            changed = fn(pv)
+            if not changed:
+                return False
+            self.player_view = pv
+        self._emit(Change(player_view=True))
+        return True
+
+    def set_player_hide(self, kind, hidden):
+        """Hide or show all routes, icons, portals or image layers for players."""
+        if kind not in _HIDE_KINDS:
+            raise TagError(f"Unknown kind: {kind}")
+        hidden = bool(hidden)
+        names = {"routes": "routes", "icons": "icons", "portals": "portals",
+                 "image_layers": "image layers"}
+        label = f"{'Hide' if hidden else 'Show'} {names[kind]} {'from' if hidden else 'to'} players"
+
+        def apply(pv):
+            cur = set(pv["hide"])
+            if (kind in cur) == hidden:
+                return False
+            if hidden:
+                cur.add(kind)
+            else:
+                cur.discard(kind)
+            pv["hide"] = [k for k in _HIDE_KINDS if k in cur]
+            return True
+        return self._edit_player_view(label, apply)
+
+    def set_player_hover(self, section, shown):
+        """Turn a players' hover window section on or off."""
+        if section not in _HOVER_SECTIONS:
+            raise TagError(f"Unknown hover section: {section}")
+        shown = bool(shown)
+        label = f"{'Show' if shown else 'Hide'} {section} in players' hover"
+
+        def apply(pv):
+            cur = set(pv["hover"])
+            if (section in cur) == shown:
+                return False
+            if shown:
+                cur.add(section)
+            else:
+                cur.discard(section)
+            pv["hover"] = [k for k in _HOVER_SECTIONS if k in cur]
+            return True
+        return self._edit_player_view(label, apply)
+
+    def set_player_level(self, lid, opened):
+        """Open or close a Level for players."""
+        if self.level(lid) is None:
+            raise TagError("That Level isn't on this map.")
+        opened = bool(opened)
+        lv = self.level(lid)
+        label = f"{'Open' if opened else 'Close'} {lv.name} for players"
+
+        def apply(pv):
+            cur = list(pv["levels"])
+            if (lid in cur) == opened:
+                return False
+            if opened:
+                order = {x.id: i for i, x in enumerate(self.levels)}
+                cur.append(lid)
+                pv["levels"] = sorted(set(cur), key=lambda x: order.get(x, 0))
+            else:
+                if len(cur) <= 1:
+                    raise TagError("At least one Level must stay open to players.")
+                pv["levels"] = [x for x in cur if x != lid]
+            return True
+        return self._edit_player_view(label, apply)
+
+    def set_player_scale(self, scale, opened):
+        """Open or close a Scale for players."""
+        if not self.has_scale(scale):
+            raise TagError("That Scale isn't on this map.")
+        opened = bool(opened)
+        sc = self.scale_of(scale)
+        label = f"{'Open' if opened else 'Close'} {sc.name} for players"
+
+        def apply(pv):
+            cur = list(pv["scales"])
+            if (scale in cur) == opened:
+                return False
+            if opened:
+                pv["scales"] = sorted(set(cur) | {scale})
+            else:
+                if len(cur) <= 1:
+                    raise TagError("At least one Scale must stay open to players.")
+                pv["scales"] = [x for x in cur if x != scale]
+            return True
+        return self._edit_player_view(label, apply)
+
+    def add_player(self, name):
+        """Add a player name to the map's players list."""
+        clean = (name or "").strip()
+        if not clean:
+            raise TagError("A player needs a name.")
+        if any(p.casefold() == clean.casefold() for p in self.player_view["players"]):
+            raise TagError(f"There is already a player named {clean}.")
+
+        def apply(pv):
+            pv["players"].append(clean)
+            return True
+        return self._edit_player_view(f"Add player {clean}", apply)
+
+    def rename_player(self, old_name, new_name):
+        """Rename a player in the map's players list."""
+        clean = (new_name or "").strip()
+        if not clean:
+            raise TagError("A player needs a name.")
+        players = self.player_view["players"]
+        if old_name not in players:
+            raise TagError("That player isn't on this map.")
+        if old_name == clean:
+            return False
+        if any(p != old_name and p.casefold() == clean.casefold() for p in players):
+            raise TagError(f"There is already a player named {clean}.")
+
+        def apply(pv):
+            i = pv["players"].index(old_name)
+            pv["players"][i] = clean
+            return True
+        return self._edit_player_view(f"Rename player {old_name}", apply)
+
+    def remove_player(self, name):
+        """Remove a player name from the map's players list."""
+        if name not in self.player_view["players"]:
+            return False
+
+        def apply(pv):
+            pv["players"] = [p for p in pv["players"] if p != name]
+            return True
+        return self._edit_player_view(f"Remove player {name}", apply)
 
 
 # ---------------------------------------------------------------------------

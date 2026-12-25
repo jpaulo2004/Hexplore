@@ -41,7 +41,7 @@ KEEP_POSITION = "keep_position"
 ICON_TAGS = "tags"
 # What doesn't count as an icon's look: where it is, what it is called and linked to.
 _NOT_LOOK = ("id", "link", "name", "x", "y", KEEP_POSITION, ICON_TAGS,
-             "picture_name", "picture_transparent")
+             "picture_name", "picture_transparent", "hidden")
 
 
 def new_icon_id():
@@ -60,13 +60,13 @@ class Icon:
 
     KNOWN = ("id", "shape", "text", "x", "y", "scale", "rotation", "flip_h", "flip_v", "fill",
              "outline", "outline_width", "opacity", "shadow", "clip", "link", "name",
-             "pattern", "side", "picture", "picture_name", "picture_transparent")
+             "pattern", "side", "picture", "picture_name", "picture_transparent", "hidden")
 
     def __init__(self, id=None, shape="circle", text="", x=0.0, y=0.0, scale=1.0, rotation=0.0,
                  flip_h=False, flip_v=False, fill=DEFAULT_FILL, outline=DEFAULT_OUTLINE,
                  outline_width=1.0, opacity=1.0, shadow=False, clip=False, link=None, name="",
                  pattern=None, side=None, picture=None, picture_name="",
-                 picture_transparent=True, extra=None):
+                 picture_transparent=True, hidden=False, extra=None):
         self.id = id or new_icon_id()
         self.shape = shape if shape in SHAPE_LABELS else "circle"
         if self.shape == PATTERN:
@@ -101,6 +101,7 @@ class Icon:
         # edit can reach "all copies".
         self.link = link
         self.name = name
+        self.hidden = bool(hidden)
         self.extra = extra or {}
 
     def copy(self):
@@ -170,6 +171,8 @@ class Icon:
             d.pop("picture", None)
             d.pop("picture_name", None)
             d.pop("picture_transparent", None)
+        if not self.hidden:
+            d.pop("hidden", None)
         for k, v in self.extra.items():
             d.setdefault(k, v)
         return d

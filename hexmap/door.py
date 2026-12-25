@@ -43,7 +43,7 @@ from .modes import PAINT, allows, blocked_message
 from .photos import AIR, VOID
 from .shadows import LIGHTS as _SHADING_LIGHTS
 from .sheets import sheet_key
-from .visibility import THE_DM, sight_for
+from .visibility import THE_DM, THE_PLAYERS, allowed_pictures, sight_for
 from . import (door_details, door_editor, door_export, door_find, door_help, door_icon_palettes,
                door_icons, door_images, door_layers, door_modes, door_naming, door_palettes,
                door_pillow, door_route_palettes, door_rules, door_shading, door_shortcuts,
@@ -54,6 +54,13 @@ CLOSE_WAIT = 0.8           # seconds after a page's goodbye before its window co
 LOST_WAIT = 4.0            # the same for a connection lost without a goodbye
 SCREEN_KEEP = 15 * 60.0    # seconds a disconnected screen is kept for reconnecting
 QUIT_WAIT = 2.0            # File > Quit: the engine stops this long after, at the latest
+
+# Requests a player screen may run (everything else is DM-only).
+PLAYER_OPS = frozenset({
+    "ping", "view", "routes", "hover",
+    "level.step", "level.show", "scale.dive", "scale.up", "scale.show", "portal.go",
+})
+READ_ONLY_PLAYER_OPS = PLAYER_OPS
 
 
 # The settings the screens read (shared with the old screen through settings.json), and
@@ -96,10 +103,10 @@ class RequestError(Exception):
 class Screen:
     """One open screen: its person, its view and what it has been sent."""
 
-    def __init__(self, sid, person):
+    def __init__(self, sid, person, doc=None):
         self.id = sid
         self.person = person
-        self.sight = sight_for(person)
+        self.sight = sight_for(person, doc)
         self.conn = None
         self.left_at = None          # when its connection went, for clean-up
         self.n = 0                   # the last number sent
@@ -159,6 +166,8 @@ class Screen:
         self.closing = False         # the page said goodbye (its window is closing)
 
     def permits(self, kind):
+        if not self.sight.everything:
+            return False
         return allows(self.mode, kind)
 
 
@@ -346,15 +355,22 @@ class Engine:
         sid = msg.get("screen")
         screen = self.screens.get(sid) if isinstance(sid, str) else None
         if screen is None:
-            screen = Screen(uuid.uuid4().hex[:12], THE_DM)
-            screen.sheet = self.doc.sheet.key
-            if self.files is not None:   # the mode last worked in (14.09)
+            person = THE_PLAYERS if msg.get("role") == "player" else THE_DM
+            screen = Screen(uuid.uuid4().hex[:12], person, self.doc)
+            screen.sheet = (self.doc.sheet.key if person.role == "dm"
+                            else self._default_sheet_for(screen.sight))
+            if self.files is not None and person.role == "dm":   # the mode last worked in (14.09)
                 screen.mode = door_modes.start_mode(self)
             self.screens[screen.id] = screen
-        elif screen.conn is not None and screen.conn is not conn:
-            old = screen.conn
-            screen.conn = None
-            old.close()
+        else:
+            screen.sight.doc = self.doc
+            if screen.conn is not None and screen.conn is not conn:
+                old = screen.conn
+                screen.conn = None
+                old.close()
+        if not screen.sight.everything and not self._valid_sheet_for(screen):
+            screen.sheet = self._default_sheet_for(screen.sight)
+            screen.needs_snapshot = True
         screen.conn, screen.left_at, screen.closing = conn, None, False
         self._window_seen = True
         p = screen.person
@@ -468,18 +484,35 @@ class Engine:
             return False
         return scale <= 0 or (focus is not None and doc.hex_exists(scale - 1, focus))
 
-    def _enter(self, screen):
+    def _valid_sheet_for(self, screen):
+        return (self._valid_sheet(screen.sheet)
+                and screen.sight.sheet_allowed(screen.sheet, self.doc))
+
+    def _default_sheet_for(self, sight):
+        if sight.everything:
+            return self.doc.sheet.key
+        pv = self.doc.player_view
+        lid = next((x for x in pv["levels"] if self.doc.level(x) is not None),
+                   self.doc.levels[0].id)
+        sc = next((k for k in pv["scales"] if self.doc.has_scale(k)), self.doc.top_scale)
+        if sc <= 0:
+            return sheet_key(lid, sc, None)
+        base_hex = self.doc._grid_order[0] if self.doc._grid_order else (0, 0)
+        focus = self.doc.centre_hex(0, base_hex, sc - 1) if sc - 1 > 0 else base_hex
+        return sheet_key(lid, sc, focus)
+
+    def _enter(self, screen, op=None):
         """Get the Document ready for a request from `screen`: its sheet on screen, its
         mode's permissions, its person as the actor. Another screen's open stroke ends
         here (kept as the step it made so far), so it can't take in this request."""
         doc = self.doc
-        for other in self.screens.values():
-            if other is not screen and other.stroke is not None:
-                doc.commit()
-                other.stroke["open"] = False
-        if not self._valid_sheet(screen.sheet):
-            screen.sheet = sheet_key(doc.levels[-1].id if doc.level(screen.sheet[0]) is None
-                                     else screen.sheet[0], 0, None)
+        if screen.sight.everything or op not in READ_ONLY_PLAYER_OPS:
+            for other in self.screens.values():
+                if other is not screen and other.stroke is not None:
+                    doc.commit()
+                    other.stroke["open"] = False
+        if not self._valid_sheet_for(screen):
+            screen.sheet = self._default_sheet_for(screen.sight)
             screen.needs_snapshot = True
         if doc.sheet.key != screen.sheet:
             doc.commit()
@@ -488,6 +521,8 @@ class Engine:
         doc.actor = screen.person.id
 
     def _leave(self, screen):
+        self.doc.permits = None
+        self.doc.actor = THE_DM.id
         if self.doc.sheet.key != screen.sheet:   # undo went to its step's sheet (Edit.view)
             screen.sheet = self.doc.sheet.key
             screen.needs_snapshot = True
@@ -499,8 +534,10 @@ class Engine:
         reply = {"t": "reply", "id": rid, "ok": True}
         if handler is None:
             reply.update(ok=False, error=f"Unknown request: {op}")
+        elif not screen.sight.everything and op not in PLAYER_OPS:
+            reply.update(ok=False, error="Only the DM can do that.")
         else:
-            self._enter(screen)
+            self._enter(screen, op=op)
             try:
                 value = handler(self, screen, args)
                 if value is not None:
@@ -524,7 +561,9 @@ class Engine:
     def run(self, screen, op, args=None):
         """Run a request as if `screen` sent it (on the engine thread), for the engine's
         own use and the tests. Returns the handler's value; raises what it raises."""
-        self._enter(screen)
+        if not screen.sight.everything and op not in PLAYER_OPS:
+            raise RequestError("Only the DM can do that.")
+        self._enter(screen, op=op)
         try:
             return OPS[op](self, screen, args or {})
         finally:
@@ -542,25 +581,62 @@ class Engine:
         if self.files is not None:
             self.files.save_after(change)
 
+    def screen_settings_for(self, screen):
+        if self.files is None:
+            return None
+        if screen.sight.everything:
+            return self.screen_settings()
+        return {"gaps": self.settings.get("gaps")}
+
+    def _render_sig(self):
+        if self.files is None:
+            return None
+        s = self.settings
+        return tuple(s.get(k) for k in SHADING_SETTINGS + ("images_other_scales",))
+
     def _flush(self):
         changes, self._changes = self._changes, []
-        settings = self.screen_settings() if self.files is not None else None
         keys = self.key_table() if self.files is not None else None
+        render_sig = self._render_sig()
+        theme_msg, _themes_list = self.theme_messages()
         for screen in list(self.screens.values()):
             if screen.needs_snapshot:
                 self._snapshot(screen)
-            elif (changes or settings != screen.sent_settings or keys != screen.sent_keys
-                  or screen.routes_wanted or screen.tools_dirty
-                  or self.selection_of(screen) != screen.sent_selection
-                  or self.paint_of(screen) != screen.sent_paint):
-                self._update(screen, changes)
+            else:
+                dm = screen.sight.everything
+                settings = self.screen_settings_for(screen)
+                if (changes or settings != screen.sent_settings
+                        or render_sig != getattr(screen, "sent_render_sig", None)
+                        or theme_msg != screen.sent_theme
+                        or (dm and keys != screen.sent_keys)
+                        or screen.routes_wanted
+                        or (dm and screen.tools_dirty)
+                        or (dm and self.selection_of(screen) != screen.sent_selection)
+                        or (dm and self.paint_of(screen) != screen.sent_paint)):
+                    self._update(screen, changes)
             screen.tools_dirty = False
 
     def _update(self, screen, changes):
         """Turn change notices into "these hexes look like this now" for one screen."""
         doc = self.doc
+        if not self._valid_sheet_for(screen):
+            screen.sheet = self._default_sheet_for(screen.sight)
+            self._snapshot(screen)
+            return
+        dm = screen.sight.everything
         key = screen.sheet
         everything, dirty = False, set()
+        if not dm and any(ch.player_view for _at, ch in changes):
+            pv = doc.player_view
+            sheets_sig = (tuple(pv["levels"]), tuple(pv["scales"]))
+            if sheets_sig != getattr(screen, "sent_pv_sheets", None):
+                self._snapshot(screen)
+                return
+            hide_sig = tuple(pv["hide"])
+            if hide_sig != getattr(screen, "sent_pv_hide", None):
+                screen.sent_pv_hide = hide_sig
+                everything = True
+                screen.routes_wanted = True
         for at, ch in changes:
             if ch.reset or ch.grid or ch.levels:
                 self._snapshot(screen)
@@ -577,30 +653,34 @@ class Engine:
                         dirty.add(h)
                         dirty.update(hex_neighbors(h))
                 elif at[1] == key[1]:
-                    dirty.update(ch.cells)   # another Level here: the stack's mix
-                else:
+                    if dm or screen.sight.level(at[0], doc):
+                        dirty.update(ch.cells)   # another Level here: the stack's mix
+                elif at[1] < key[1] and (dm or screen.sight.level(at[0], doc)):
                     everything = True        # another Scale: what this one inherits
         msg = {"t": "change"}
-        settings = self.screen_settings()
+        settings = self.screen_settings_for(screen) or {}
+        render_sig = self._render_sig()
         theme_msg, themes_list = self.theme_messages()
-        if screen.sent_settings is not None and any(
-                settings.get(k) != screen.sent_settings.get(k)
-                for k in SHADING_SETTINGS + ("theme",)):
-            everything = True   # the shadows (or the theme's colors) changed everywhere
+        if (getattr(screen, "sent_render_sig", None) is not None
+                and render_sig != screen.sent_render_sig):
+            everything = True   # shading or images_other_scales changed
+        screen.sent_render_sig = render_sig
+        if dm and screen.sent_settings is not None and (
+                settings.get("theme") != screen.sent_settings.get("theme")):
+            everything = True
         if screen.sent_theme is not None and theme_msg != screen.sent_theme:
             msg["theme"] = theme_msg   # every part recolors at once (12.13, 15.05)
             screen.sent_theme = theme_msg
             everything = True
-        if screen.sent_themes is not None and themes_list != screen.sent_themes:
+        if dm and screen.sent_themes is not None and themes_list != screen.sent_themes:
             msg["themes"] = themes_list
             screen.sent_themes = themes_list
         if any(ch.stack for _at, ch in changes):
             with doc.on_sheet(key):
-                msg["workAlpha"] = next((op for lid, op in doc.stack() if lid == key[0]), 1.0)
-                msg["stack"] = [[lid, op] for lid, op in doc.stack()]
-        if settings.get("images_other_scales") != (screen.sent_settings or {}).get(
-                "images_other_scales") and screen.sent_settings is not None:
-            everything = True
+                visible_stack = [[lid, op] for lid, op in doc.stack()
+                                 if screen.sight.level(lid, doc)]
+                msg["workAlpha"] = next((op for lid, op in visible_stack if lid == key[0]), 1.0)
+                msg["stack"] = visible_stack
         if everything or dirty:
             fills = Fills()
             with doc.on_sheet(key):
@@ -625,7 +705,7 @@ class Engine:
         if screen.routes_wanted and screen.route_size:
             with doc.on_sheet(key):
                 msg["routes"] = self.route_strokes(screen)
-        if changes or screen.routes_wanted or settings != screen.sent_settings:
+        if changes or screen.routes_wanted or (dm and settings != screen.sent_settings):
             with doc.on_sheet(key):
                 builder = self.builder(screen, key, Fills())
                 own = [h for _at, ch in changes if _at[:2] == key[:2] for h in ch.cells]
@@ -635,19 +715,20 @@ class Engine:
                 screen.sent_others = others
                 msg["others"] = others
         screen.routes_wanted = False
-        if any(ch.palettes or ch.tags or ch.priority or ch.library or ch.reset
-               for _at, ch in changes) or "theme" in msg:
-            strip = self.strip_of(screen)
-            if strip != screen.sent_strip:
-                screen.sent_strip = msg["strip"] = strip
-        paint = self.paint_of(screen)
-        if paint != screen.sent_paint:
-            screen.sent_paint = msg["paint"] = paint
-        door_tools.update_parts(self, screen, changes, msg, "theme" in msg)
-        door_layers.update_parts(self, screen, msg)
-        door_tags.update_parts(self, screen, msg, changes)
-        door_modes.update_parts(self, screen, msg)
-        door_find.update_parts(screen, msg, changes)
+        if dm:
+            if any(ch.palettes or ch.tags or ch.priority or ch.library or ch.reset
+                   for _at, ch in changes) or "theme" in msg:
+                strip = self.strip_of(screen)
+                if strip != screen.sent_strip:
+                    screen.sent_strip = msg["strip"] = strip
+            paint = self.paint_of(screen)
+            if paint != screen.sent_paint:
+                screen.sent_paint = msg["paint"] = paint
+            door_tools.update_parts(self, screen, changes, msg, "theme" in msg)
+            door_layers.update_parts(self, screen, msg)
+            door_tags.update_parts(self, screen, msg, changes)
+            door_modes.update_parts(self, screen, msg)
+            door_find.update_parts(screen, msg, changes)
         new_icons = screen.icons.take_new()
         if new_icons:
             msg["icons"] = new_icons
@@ -655,19 +736,21 @@ class Engine:
         if info != screen.sent_map:
             screen.sent_map = info
             msg["map"] = info
-        sel = self.selection_of(screen)
-        if sel != screen.sent_selection:   # changed by the engine (B, a portal...) (12.15)
-            screen.sent_selection = sel
-            msg["selection"] = sel
+        if dm:
+            sel = self.selection_of(screen)
+            if sel != screen.sent_selection:   # changed by the engine (B, a portal...) (12.15)
+                screen.sent_selection = sel
+                msg["selection"] = sel
         if settings != screen.sent_settings:
             screen.sent_settings = settings
             msg["settings"] = settings
-        keys = self.key_table()
-        if keys != screen.sent_keys:
-            screen.sent_keys = keys
-            msg["keys"] = keys
-        if any(ch.names for _at, ch in changes):
-            msg["names"] = True
+        if dm:
+            keys = self.key_table()
+            if keys != screen.sent_keys:
+                screen.sent_keys = keys
+                msg["keys"] = keys
+            if any(ch.names for _at, ch in changes):
+                msg["names"] = True
         if len(msg) > 1:
             self._numbered(screen, msg)
 
@@ -780,9 +863,13 @@ class Engine:
         hex at a hex size of 1."""
         from .images import UNIT
         doc = self.doc
+        if not screen.sight.everything and screen.sight.hides_kind("image_layers", doc):
+            return []
         out = []
         f = UNIT / doc.hex_size_of(doc.sheet.scale)
         for im, opacity, below in doc.image_stack():
+            if not screen.sight.image(im, doc):
+                continue
             name = im.asset.rsplit("/", 1)[-1]
             out.append({"id": im.id, "pic": name, "x": im.x, "y": im.y, "w": im.width,
                         "h": im.height, "rot": im.rotation, "crop": list(im.crop),
@@ -813,9 +900,13 @@ class Engine:
         from .route_joints import geometry, style_lookup
         doc = self.doc
         s = self.settings
-        want_routes, want_portals = bool(s.get("other_routes")), bool(s.get("other_portals"))
+        want_routes = (bool(s.get("other_routes"))
+                       and not screen.sight.hides_kind("routes", doc))
+        want_portals = (bool(s.get("other_portals"))
+                        and not screen.sight.hides_kind("portals", doc))
         if not (want_routes or want_portals):
             return []
+        vdoc = doc.for_sight(screen.sight)
         strengths = {}
         for lid, op, working in builder.stack():
             if not working and op:
@@ -833,8 +924,8 @@ class Engine:
             entry = {"id": lid, "k": round(k, 4)}
             if want_routes and screen.route_size:
                 layer = (lid, scale)
-                topo = doc.route_topology(doc.pointy, layer)
-                paths = {p.id: p for p in doc.sheet_paths(layer)}
+                topo = vdoc.route_topology(doc.pointy, layer)
+                paths = {p.id: p for p in vdoc.sheet_paths(layer)}
                 cache = screen.route_cache.setdefault(("others", lid), {})
                 entry["routes"] = {"size": screen.route_size, "units": [
                     {"b": [round(v, 2) for v in ud.box],
@@ -865,8 +956,11 @@ class Engine:
         from .route_joints import geometry, style_lookup
         doc = self.doc
         size = screen.route_size
-        topo = doc.route_topology(doc.pointy)
-        paths = {p.id: p for p in doc.sheet_paths()}
+        if screen.sight.hides_kind("routes", doc):
+            return {"size": size, "units": []}
+        vdoc = doc.for_sight(screen.sight)
+        topo = vdoc.route_topology(doc.pointy)
+        paths = {p.id: p for p in vdoc.sheet_paths()}
         units = []
         for ud in geometry(topo, paths, style_lookup(doc), size, doc.pointy, screen.route_cache):
             if ud.box is None:
@@ -891,8 +985,22 @@ class Engine:
         """The map's name, unsaved mark, undo and redo, and the window's title as the
         old screen sets it (app.update_title), for the Level and Scale `screen` shows."""
         doc = self.doc
-        undo, redo = doc.next_undo(), doc.next_redo()
         level, scale, _focus = key_parts(screen.sheet)
+        if not screen.sight.everything:
+            open_levels = [lv for lv in doc.levels if screen.sight.level(lv.id, doc)]
+            where = []
+            if len(open_levels) > 1 and doc.level(level) is not None:
+                where.append(doc.level(level).name)
+            if scale != doc.top_scale and doc.has_scale(scale):
+                where.append(doc.scale_of(scale).name)
+            place = f" ({', '.join(where)})" if where else ""
+            with doc.on_sheet(screen.sheet):
+                others = any(lid != level and op for lid, op in doc.stack()
+                             if screen.sight.level(lid, doc))
+            return {"name": self.display_name,
+                    "title": f"{self.display_name}{place} - Hexplore",
+                    "others_shown": others}
+        undo, redo = doc.next_undo(), doc.next_redo()
         where = []
         if len(doc.levels) > 1 and doc.level(level) is not None:
             where.append(doc.level(level).name)
@@ -905,9 +1013,8 @@ class Engine:
         out = {"name": self.display_name, "dirty": dirty,
                "title": f"{'*' if dirty else ''}{self.display_name}{place} - Hexplore",
                "undo": undo.label if undo else None, "redo": redo.label if redo else None,
-               "status": self.status(screen), "others_shown": others}
-        if screen.sight.everything:   # where the file is: the DM's own computer's business
-            out["path"] = self.current_path
+               "status": self.status(screen), "others_shown": others,
+               "path": self.current_path}
         return out
 
     def paint_of(self, screen):
@@ -1002,9 +1109,10 @@ class Engine:
     def _snapshot(self, screen):
         """Everything `screen` needs to draw its view from scratch."""
         doc = self.doc
+        dm = screen.sight.everything
         screen.needs_snapshot = False
-        if not self._valid_sheet(screen.sheet):
-            screen.sheet = doc.sheet.key
+        if not self._valid_sheet_for(screen):
+            screen.sheet = self._default_sheet_for(screen.sight)
         key = screen.sheet
         fills = Fills()
         looks, sent = {}, {}
@@ -1012,42 +1120,44 @@ class Engine:
         with doc.on_sheet(key):
             images = self.image_entries(screen)
             builder = self.builder(screen, key, fills, images)
-            order = [h for h in doc.view_order if screen.sight.hex(key, h)]
+            order = [h for h in doc.view_order if screen.sight.hex(key, h, doc)]
             for h in order:
                 got = builder.look(h)
                 sent[h] = got
                 if got != DEFAULT_LOOK:
                     looks[hex_key(h)] = got
-            focus = [list(h) for h in doc.focus_hexes() if screen.sight.hex(key, h)]
+            focus = [list(h) for h in doc.focus_hexes() if screen.sight.hex(key, h, doc)]
             pointy = doc.pointy
-            stack = [[lid, op] for lid, op in doc.stack()]
+            stack = [[lid, op] for lid, op in doc.stack() if screen.sight.level(lid, doc)]
             routes = self.route_strokes(screen) if screen.route_size else None
             screen.routes_wanted = False
             self.update_air(screen, builder)
             screen.sent_others = others = self.others(screen, builder)
             crumbs = [{"scale": k, "name": doc.scale_of(k).name,
                        "focus": list(f) if f is not None else None}
-                      for k, f in doc.breadcrumb()]
+                      for k, f in doc.breadcrumb() if screen.sight.scale(k, doc)]
             scales = [{"scale": k, "name": doc.scale_of(k).name}
-                      for k in range(doc.top_scale, doc.bottom_scale + 1)]
+                      for k in range(doc.top_scale, doc.bottom_scale + 1)
+                      if screen.sight.scale(k, doc)]
         screen.sent = sent
         screen.sent_map = info = self.map_info(screen)
         sel = screen.selection
-        screen.sent_settings = settings = self.screen_settings()
-        screen.sent_keys = keys = self.key_table()
+        settings = self.screen_settings_for(screen)
+        screen.sent_settings = settings
+        screen.sent_render_sig = self._render_sig()
         theme_msg, themes_list = self.theme_messages()
-        screen.sent_theme, screen.sent_themes = theme_msg, themes_list
-        msg = {"t": "snapshot", "map": info,
-               "theme": theme_msg, "themes": themes_list,
-               "settings": settings,
-               "keys": keys,
-               "view": {"sheet": list(key), "pan": screen.pan, "zoom": screen.zoom,
-                        "selection": [list(h) for h in sel.hexes],
-                        "anchor": list(sel.anchor) if sel.anchor else None,
-                        "mode": screen.mode},
-               "pointy": pointy,
-               "levels": [{"id": lv.id, "name": lv.name} for lv in doc.levels],
-               "stack": stack,
+        screen.sent_theme = theme_msg
+        screen.sent_themes = themes_list if dm else None
+        view = {"sheet": list(key), "pan": screen.pan, "zoom": screen.zoom,
+                "mode": screen.mode if dm else "showcase"}
+        if dm:
+            view["selection"] = [list(h) for h in sel.hexes]
+            view["anchor"] = list(sel.anchor) if sel.anchor else None
+        levels = [{"id": lv.id, "name": lv.name} for lv in doc.levels
+                  if screen.sight.level(lv.id, doc)]
+        msg = {"t": "snapshot", "map": info, "theme": theme_msg,
+               "settings": settings, "view": view, "pointy": pointy,
+               "levels": levels, "stack": stack,
                "hexes": [list(h) for h in order],
                "focus": focus if len(focus) != len(order) else None,
                "images": images, "routes": routes, "others": others,
@@ -1056,20 +1166,33 @@ class Engine:
                "land": list(screen.land) if screen.land is not None else None,
                "looks": looks, "fills": fills.table, "icons": screen.icons.take_new(),
                "workAlpha": next((op for lid, op in stack if lid == key[0]), 1.0)}
-        screen.sent_selection = self.selection_of(screen)
-        _default_paint(self, screen)
-        msg["strip"] = screen.sent_strip = self.strip_of(screen)
-        msg["paint"] = screen.sent_paint = self.paint_of(screen)
-        door_tools.snapshot_parts(self, screen, msg)
-        door_layers.snapshot_parts(self, screen, msg)
-        door_tags.snapshot_parts(self, screen, msg)
-        door_modes.snapshot_parts(self, screen, msg)
-        screen.sent_hints = msg["hints"]
-        msg["icons"].update(screen.icons.take_new())   # the chips' icons too
+        if dm:
+            keys = self.key_table()
+            screen.sent_keys = keys
+            msg["themes"] = themes_list
+            msg["keys"] = keys
+            screen.sent_selection = self.selection_of(screen)
+            _default_paint(self, screen)
+            msg["strip"] = screen.sent_strip = self.strip_of(screen)
+            msg["paint"] = screen.sent_paint = self.paint_of(screen)
+            door_tools.snapshot_parts(self, screen, msg)
+            door_layers.snapshot_parts(self, screen, msg)
+            door_tags.snapshot_parts(self, screen, msg)
+            door_modes.snapshot_parts(self, screen, msg)
+            screen.sent_hints = msg["hints"]
+            msg["icons"].update(screen.icons.take_new())   # the chips' icons too
+            if self.notices:
+                msg["notices"] = [list(n) for n in self.notices]
+                self.notices = []
+        else:
+            pv = doc.player_view
+            screen.sent_pv_sheets = (tuple(pv["levels"]), tuple(pv["scales"]))
+            screen.sent_pv_hide = tuple(pv["hide"])
+            screen.sent_keys = None
+            screen.sent_selection = None
+            screen.sent_strip = None
+            screen.sent_paint = None
         screen.fit_to = screen.land = None   # one-shot: this snapshot carries them
-        if self.notices and screen.sight.everything:
-            msg["notices"] = [list(n) for n in self.notices]
-            self.notices = []
         self._numbered(screen, msg)
 
     # ------------------------------------------------------------ files
@@ -1086,7 +1209,7 @@ class Engine:
         self.doc.load(data)
         for s in self.screens.values():
             s.selection.clear()
-            s.sheet = self.doc.sheet.key
+            s.sheet = self._default_sheet_for(s.sight)
             s.needs_snapshot = True
         return notice
 
@@ -1164,11 +1287,15 @@ class Engine:
             self.doc.commit()
         self.doc.seal_history()
 
-    def picture(self, name):
+    def picture(self, name, sight=None):
         """A picture the map uses (a photo, an image layer, an icon picture) by its
-        content name, as (bytes, content type), or None. Runs on the engine thread."""
+        content name, as (bytes, content type), or None. Runs on the engine thread.
+        When `sight` is given and not the DM's, refuses pictures `sight` isn't sent."""
         def find(engine):
             doc = engine.doc
+            if sight is not None and not sight.everything:
+                if name not in allowed_pictures(doc, sight):
+                    return None
             for prefix in ("assets/photos/", "assets/images/"):
                 data = doc.assets.get(prefix + name)
                 if data is not None:
@@ -1231,6 +1358,8 @@ def op_view(engine, screen, args):
     if want is not None and want != screen.sheet:
         if not engine._valid_sheet(want):
             raise RequestError("That Level or Scale isn't on this map.")
+        if not screen.sight.sheet_allowed(want, doc):
+            raise RequestError("That Level or Scale isn't open to players.")
         doc.show_sheet(want)
 
 
@@ -1371,7 +1500,7 @@ def op_new(engine, screen, args):
     engine.doc.new_map()
     for s in engine.screens.values():
         s.selection.clear()
-        s.sheet = engine.doc.sheet.key
+        s.sheet = engine._default_sheet_for(s.sight)
         s.needs_snapshot = True
 
 
@@ -1566,6 +1695,19 @@ def op_level_step(engine, screen, args):
     delta = int(args.get("delta", 1))
     if screen.stroke is not None:
         engine._end_stroke(screen)
+    if not screen.sight.everything:
+        levels = [lv for lv in doc.levels if screen.sight.level(lv.id, doc)]
+        ids = [lv.id for lv in levels]
+        if doc.sheet.level not in ids:
+            return None
+        i = ids.index(doc.sheet.level) + delta
+        if not 0 <= i < len(ids):
+            if len(ids) == 1:
+                return _note("This map has one open Level.")
+            return _note("Already on the bottom Level." if delta > 0 else
+                         "Already on the top Level.")
+        doc.show_level(ids[i])
+        return None
     if doc.step_level(delta) is None:
         if len(doc.levels) == 1:
             return _note("This map has one Level. Add more in the Layers section.")
@@ -1578,6 +1720,8 @@ def op_level_show(engine, screen, args):
     """The Level control: put a Level on screen, at the Scale and place on screen."""
     if engine.doc.level(args.get("level")) is None:
         raise RequestError("That Level isn't on this map.")
+    if not screen.sight.level(args["level"], engine.doc):
+        raise RequestError("That Level isn't open to players.")
     engine.doc.show_level(args["level"])
 
 
@@ -1610,6 +1754,8 @@ def op_scale_dive(engine, screen, args):
     if doc.sheet.scale >= doc.bottom_scale:
         return _note(f"{doc.scale_name()} is the smallest Scale. Add a smaller one in the "
                      "Layers section.")
+    if not screen.sight.scale(doc.sheet.scale + 1, doc):
+        raise RequestError("That Scale isn't open to players.")
     if screen.stroke is not None:
         engine._end_stroke(screen)
     big = doc.scale_name()
@@ -1629,6 +1775,8 @@ def op_scale_up(engine, screen, args):
     doc = engine.doc
     if doc.sheet.scale <= doc.top_scale:
         return _note("Already on the top Scale. Alt+click a hex to see it smaller.")
+    if not screen.sight.scale(doc.sheet.scale - 1, doc):
+        raise RequestError("That Scale isn't open to players.")
     if screen.stroke is not None:
         engine._end_stroke(screen)
     h = doc.sheet.focus
@@ -1647,6 +1795,27 @@ def op_scale_show(engine, screen, args):
     """A breadcrumb or the Scales list: Scale k (app.show_scale)."""
     doc = engine.doc
     k = int(args["scale"])
+    if not screen.sight.everything:
+        if not doc.has_scale(k):
+            raise RequestError("That Scale isn't on this map.")
+        if not screen.sight.scale(k, doc):
+            raise RequestError("That Scale isn't open to players.")
+        if k == doc.sheet.scale:
+            return None
+        if k <= 0:
+            doc.show_sheet(sheet_key(doc.sheet.level, k))
+            screen.selection.clear()
+        elif k < doc.sheet.scale:
+            focus = doc.sheet.focus
+            cur = doc.sheet.scale
+            while cur > k:
+                focus = doc.owner(cur, focus)
+                cur -= 1
+            doc.show_sheet(sheet_key(doc.sheet.level, k, focus))
+            screen.selection.clear()
+        else:
+            return _note("Alt+click a hex to see it at the next smaller Scale.")
+        return None
     while k < doc.sheet.scale:
         before = doc.sheet.scale
         op_scale_up(engine, screen, {})
@@ -1671,11 +1840,11 @@ def op_hover(engine, screen, args):
     doc = engine.doc
     h = args.get("h")
     h = parse_hex(h) if h is not None else None
-    if h is not None and (h not in doc.view_set or not screen.sight.hex(screen.sheet, h)):
+    if h is not None and (h not in doc.view_set or not screen.sight.hex(screen.sheet, h, doc)):
         h = None
     s = engine.settings
     kinds = {k for k in ("crossing", "bordering", "endpoints") if s.get(f"hover_{k}")}
-    got = describe.for_screen(doc, h, kinds, screen.selection.anchor)
+    got = describe.for_screen(doc, h, kinds, screen.selection.anchor, sight=screen.sight)
     got["h"] = list(h) if h is not None else None
     return got
 
@@ -1692,16 +1861,28 @@ def op_portal_go(engine, screen, args):
         raise RequestError("Not a portal's end.")
     if doc.level(layer[0]) is None or not doc.has_scale(layer[1]):
         return _note("That portal leads to a Level or Scale that no longer exists.")
+    if not screen.sight.everything:
+        if screen.sight.hides_kind("portals", doc):
+            raise RequestError("Portals are hidden from players.")
+        if not (screen.sight.level(layer[0], doc) and screen.sight.scale(layer[1], doc)):
+            raise RequestError("That Level or Scale isn't open to players.")
+        vdoc = doc.for_sight(screen.sight)
+        if not any(l.end == (layer, h) and l.can_go for hh in doc.cells for l in vdoc.links(hh)):
+            raise RequestError("That portal isn't open to players.")
     if screen.stroke is not None:
         engine._end_stroke(screen)
     key = doc.sheet_key_for(layer, h)
+    if not screen.sight.sheet_allowed(key, doc):
+        raise RequestError("That Level or Scale isn't open to players.")
     if key != doc.sheet.key:
         doc.show_sheet(key)
         screen.land = h
     screen.selection.clear()
     out = _note(f"Went through the portal to {describe.link_text(doc, (layer, h))}.")
-    if h in doc.view_set:
+    if h in doc.view_set and screen.sight.everything:
         screen.selection.set_many({h}, anchor=h)
+        out["center"] = list(h)
+    elif h in doc.view_set:
         out["center"] = list(h)
     return out
 

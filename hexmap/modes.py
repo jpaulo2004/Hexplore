@@ -11,7 +11,7 @@ it comes from.
 
 from .model import (EDIT_CLEAR, EDIT_DETAILS, EDIT_GRID, EDIT_ICONS, EDIT_LEVELS, EDIT_LIBRARY,
                     EDIT_MOVE, EDIT_PAINT, EDIT_PALETTES, EDIT_PATH_STYLES, EDIT_PATHS,
-                    EDIT_ICON_PALETTES, EDIT_TAGS)
+                    EDIT_ICON_PALETTES, EDIT_PLAYER_VIEW, EDIT_TAGS)
 
 PAINT = "paint"
 ANNOTATE = "annotate"
@@ -43,6 +43,7 @@ _PAINT_ONLY = {
     EDIT_PATH_STYLES: "Editing route palettes and their styles",
     EDIT_GRID: "Changing the grid",
     EDIT_LEVELS: "Changing the Levels, Scales or image layers",
+    EDIT_PLAYER_VIEW: "Changing players' view settings",
 }
 
 
