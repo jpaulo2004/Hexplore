@@ -114,6 +114,10 @@ class Screen:
         self.sheet = None            # (level, scale, focus) on screen
         self.pan = None              # [x, y]: where hex (0, 0)'s centre is, kept for it
         self.zoom = None             # hex radius in pixels, kept for it
+        self.center = None           # [x, y]: map center in hex radii from (0, 0) (16.02)
+        self.is_player_view = False  # local Player View Window (16.02)
+        self.sent_player_view = None
+        self.follow_dirty = False
         self.selection = Selection()
         self.sent_selection = None   # the selection as last sent (12.15)
         self.sent_strip = None       # the Swatch Tool's strip as last sent (12.16)
@@ -183,6 +187,7 @@ class Engine:
         # to call to open the window again after Cancel (12.02).
         self.native = native
         self.on_reopen = None
+        self.on_open_player_view = None
         self.on_window_closed = None   # instead of the dialogs, where there is no native
         self._first_path = path
         self.files = None
@@ -207,6 +212,8 @@ class Engine:
         self._pending_exports = {}   # single-use token -> {path, fmt} for /export (15.15)
         self._keys = (None, None)    # the shortcut settings and the key table made from them
         self._themes_sent = None     # (theme picked, the themes, its message, their list)
+        self.player_view_locked = False
+        self.dm_view = None          # latest DM {sheet, pan, zoom, center} (16.02)
 
     # ------------------------------------------------------------ the thread
     def start(self):
@@ -357,10 +364,19 @@ class Engine:
         if screen is None:
             person = THE_PLAYERS if msg.get("role") == "player" else THE_DM
             screen = Screen(uuid.uuid4().hex[:12], person, self.doc)
+            screen.is_player_view = bool(person.role == "player" and msg.get("player_view", True))
             screen.sheet = (self.doc.sheet.key if person.role == "dm"
                             else self._default_sheet_for(screen.sight))
             if self.files is not None and person.role == "dm":   # the mode last worked in (14.09)
                 screen.mode = door_modes.start_mode(self)
+            if (screen.is_player_view and not self.player_view_locked
+                    and self.dm_view is not None
+                    and self._valid_sheet(self.dm_view["sheet"])
+                    and screen.sight.sheet_allowed(self.dm_view["sheet"], self.doc)):
+                screen.sheet = self.dm_view["sheet"]
+                screen.pan = self.dm_view["pan"]
+                screen.zoom = self.dm_view["zoom"]
+                screen.center = self.dm_view["center"]
             self.screens[screen.id] = screen
         else:
             screen.sight.doc = self.doc
@@ -372,7 +388,11 @@ class Engine:
             screen.sheet = self._default_sheet_for(screen.sight)
             screen.needs_snapshot = True
         screen.conn, screen.left_at, screen.closing = conn, None, False
-        self._window_seen = True
+        if screen.sight.everything:
+            self._window_seen = True
+            if self.dm_view is None:
+                self.dm_view = {"sheet": screen.sheet, "pan": screen.pan,
+                                "zoom": screen.zoom, "center": screen.center}
         p = screen.person
         self._send(screen, {"t": "welcome", "screen": screen.id,
                             "person": {"id": p.id, "name": p.name, "role": p.role}})
@@ -401,7 +421,7 @@ class Engine:
         """No DM screen came back: the window was closed (12.02). With unsaved changes
         the old screen's question is asked (in the system's own window, as the app
         window is gone): Save, Don't Save, or Cancel, which opens the window again."""
-        if any(s.conn is not None for s in self.screens.values()) or not self._window_seen:
+        if any(s.conn is not None and s.sight.everything for s in self.screens.values()) or not self._window_seen:
             return
         if self.quitting:   # File > Quit: the screen asked already (12.11)
             self.post("stop")
@@ -501,11 +521,28 @@ class Engine:
         focus = self.doc.centre_hex(0, base_hex, sc - 1) if sc - 1 > 0 else base_hex
         return sheet_key(lid, sc, focus)
 
+    def player_view_state(self):
+        return {
+            "open": any(s.is_player_view and s.conn is not None and not s.closing
+                        for s in self.screens.values()),
+            "locked": bool(self.player_view_locked),
+        }
+
+    def _follow_payload(self, screen):
+        if not screen.is_player_view or self.player_view_locked or self.dm_view is None:
+            return None
+        dm = self.dm_view
+        if not self._valid_sheet(dm["sheet"]) or not screen.sight.sheet_allowed(dm["sheet"], self.doc):
+            return None
+        return {"sheet": list(dm["sheet"]), "pan": dm["pan"], "zoom": dm["zoom"],
+                "center": dm["center"]}
+
     def _enter(self, screen, op=None):
         """Get the Document ready for a request from `screen`: its sheet on screen, its
         mode's permissions, its person as the actor. Another screen's open stroke ends
         here (kept as the step it made so far), so it can't take in this request."""
         doc = self.doc
+        screen._entered_sheet = screen.sheet
         if screen.sight.everything or op not in READ_ONLY_PLAYER_OPS:
             for other in self.screens.values():
                 if other is not screen and other.stroke is not None:
@@ -526,6 +563,13 @@ class Engine:
         if self.doc.sheet.key != screen.sheet:   # undo went to its step's sheet (Edit.view)
             screen.sheet = self.doc.sheet.key
             screen.needs_snapshot = True
+        if screen.sight.everything:
+            if screen.sheet != getattr(screen, "_entered_sheet", screen.sheet):
+                screen.pan = screen.zoom = screen.center = None
+                self.dm_view = {"sheet": screen.sheet, "pan": None, "zoom": None, "center": None}
+            elif self.dm_view is None:
+                self.dm_view = {"sheet": screen.sheet, "pan": screen.pan,
+                                "zoom": screen.zoom, "center": screen.center}
 
     # ------------------------------------------------------------ requests
     def _request(self, screen, msg):
@@ -599,7 +643,25 @@ class Engine:
         keys = self.key_table() if self.files is not None else None
         render_sig = self._render_sig()
         theme_msg, _themes_list = self.theme_messages()
+        pv_state = self.player_view_state()
         for screen in list(self.screens.values()):
+            if (screen.is_player_view and not self.player_view_locked
+                    and self.dm_view is not None):
+                dm_v = self.dm_view
+                if (self._valid_sheet(dm_v["sheet"])
+                        and screen.sight.sheet_allowed(dm_v["sheet"], self.doc)):
+                    if screen.sheet != dm_v["sheet"]:
+                        screen.sheet = dm_v["sheet"]
+                        screen.pan = dm_v["pan"]
+                        screen.zoom = dm_v["zoom"]
+                        screen.center = dm_v["center"]
+                        screen.needs_snapshot = True
+                    elif (dm_v["pan"], dm_v["zoom"], dm_v["center"]) != (
+                            screen.pan, screen.zoom, screen.center):
+                        screen.pan = dm_v["pan"]
+                        screen.zoom = dm_v["zoom"]
+                        screen.center = dm_v["center"]
+                        screen.follow_dirty = True
             if screen.needs_snapshot:
                 self._snapshot(screen)
             else:
@@ -609,12 +671,15 @@ class Engine:
                         or render_sig != getattr(screen, "sent_render_sig", None)
                         or theme_msg != screen.sent_theme
                         or (dm and keys != screen.sent_keys)
+                        or (dm and pv_state != screen.sent_player_view)
                         or screen.routes_wanted
+                        or screen.follow_dirty
                         or (dm and screen.tools_dirty)
                         or (dm and self.selection_of(screen) != screen.sent_selection)
                         or (dm and self.paint_of(screen) != screen.sent_paint)):
                     self._update(screen, changes)
             screen.tools_dirty = False
+            screen.follow_dirty = False
 
     def _update(self, screen, changes):
         """Turn change notices into "these hexes look like this now" for one screen."""
@@ -625,7 +690,7 @@ class Engine:
             return
         dm = screen.sight.everything
         key = screen.sheet
-        everything, dirty = False, set()
+        everything, dirty, hover_changed = False, set(), False
         if not dm and any(ch.player_view for _at, ch in changes):
             pv = doc.player_view
             sheets_sig = (tuple(pv["levels"]), tuple(pv["scales"]))
@@ -637,6 +702,10 @@ class Engine:
                 screen.sent_pv_hide = hide_sig
                 everything = True
                 screen.routes_wanted = True
+            hover_sig = tuple(pv["hover"])
+            if hover_sig != getattr(screen, "sent_pv_hover", None):
+                screen.sent_pv_hover = hover_sig
+                hover_changed = True
         for at, ch in changes:
             if ch.reset or ch.grid or ch.levels:
                 self._snapshot(screen)
@@ -658,6 +727,8 @@ class Engine:
                 elif at[1] < key[1] and (dm or screen.sight.level(at[0], doc)):
                     everything = True        # another Scale: what this one inherits
         msg = {"t": "change"}
+        if hover_changed:
+            msg["hoverRefresh"] = True
         settings = self.screen_settings_for(screen) or {}
         render_sig = self._render_sig()
         theme_msg, themes_list = self.theme_messages()
@@ -749,8 +820,16 @@ class Engine:
             if keys != screen.sent_keys:
                 screen.sent_keys = keys
                 msg["keys"] = keys
+            pv_state = self.player_view_state()
+            if pv_state != screen.sent_player_view:
+                screen.sent_player_view = pv_state
+                msg["playerView"] = pv_state
             if any(ch.names for _at, ch in changes):
                 msg["names"] = True
+        elif screen.follow_dirty:
+            follow = self._follow_payload(screen)
+            if follow is not None:
+                msg["follow"] = follow
         if len(msg) > 1:
             self._numbered(screen, msg)
 
@@ -1171,6 +1250,7 @@ class Engine:
             screen.sent_keys = keys
             msg["themes"] = themes_list
             msg["keys"] = keys
+            screen.sent_player_view = msg["playerView"] = self.player_view_state()
             screen.sent_selection = self.selection_of(screen)
             _default_paint(self, screen)
             msg["strip"] = screen.sent_strip = self.strip_of(screen)
@@ -1188,10 +1268,15 @@ class Engine:
             pv = doc.player_view
             screen.sent_pv_sheets = (tuple(pv["levels"]), tuple(pv["scales"]))
             screen.sent_pv_hide = tuple(pv["hide"])
+            screen.sent_pv_hover = tuple(pv["hover"])
             screen.sent_keys = None
             screen.sent_selection = None
             screen.sent_strip = None
             screen.sent_paint = None
+            follow = self._follow_payload(screen)
+            if follow is not None:
+                msg["follow"] = follow
+        screen.follow_dirty = False
         screen.fit_to = screen.land = None   # one-shot: this snapshot carries them
         self._numbered(screen, msg)
 
@@ -1207,8 +1292,10 @@ class Engine:
         else:   # an older .json map is imported; saving writes a new .hexmap
             self.current_path, self.display_name = None, f"{name} (imported)"
         self.doc.load(data)
+        self.dm_view = {"sheet": self.doc.sheet.key, "pan": None, "zoom": None, "center": None}
         for s in self.screens.values():
             s.selection.clear()
+            s.pan = s.zoom = s.center = None
             s.sheet = self._default_sheet_for(s.sight)
             s.needs_snapshot = True
         return notice
@@ -1348,6 +1435,8 @@ def op_view(engine, screen, args):
         screen.pan = [float(v) for v in args["pan"]][:2]
     if "zoom" in args:
         screen.zoom = float(args["zoom"])
+    if "center" in args and args["center"] is not None:
+        screen.center = [float(v) for v in args["center"]][:2]
     want = None
     if "level" in args:
         _lv, scale, focus = key_parts(screen.sheet)
@@ -1361,6 +1450,9 @@ def op_view(engine, screen, args):
         if not screen.sight.sheet_allowed(want, doc):
             raise RequestError("That Level or Scale isn't open to players.")
         doc.show_sheet(want)
+    elif screen.sight.everything:
+        engine.dm_view = {"sheet": screen.sheet, "pan": screen.pan,
+                          "zoom": screen.zoom, "center": screen.center}
 
 
 def op_palette(engine, screen, args):
@@ -1498,8 +1590,10 @@ def op_new(engine, screen, args):
     engine.current_path = None
     engine.display_name = "Untitled"
     engine.doc.new_map()
+    engine.dm_view = {"sheet": engine.doc.sheet.key, "pan": None, "zoom": None, "center": None}
     for s in engine.screens.values():
         s.selection.clear()
+        s.pan = s.zoom = s.center = None
         s.sheet = engine._default_sheet_for(s.sight)
         s.needs_snapshot = True
 
@@ -1525,6 +1619,10 @@ def op_quit(engine, screen, args):
     """File > Quit (app.quit): the screen asked its questions; it closes its window, and
     the engine stops once the window has gone (or in a moment if it can't close)."""
     engine.quitting = True
+    for s in list(engine.screens.values()):
+        if s.is_player_view:
+            s.closing = True
+            engine._send(s, {"t": "close"})
     timer = threading.Timer(QUIT_WAIT, lambda: engine.post("stop"))
     timer.daemon = True
     timer.start()
@@ -1887,6 +1985,48 @@ def op_portal_go(engine, screen, args):
     return out
 
 
+def op_player_view_window(engine, screen, args):
+    """Open or close the local Player View Window (16.02)."""
+    want_open = bool(args.get("open", True))
+    if want_open:
+        already = any(s.is_player_view and s.conn is not None and not s.closing
+                      for s in engine.screens.values())
+        if not already and engine.on_open_player_view is not None:
+            engine.on_open_player_view()
+            return {"open": True, "launched": True}
+        return {"open": True, "launched": False, "url": "player.html"}
+    for s in list(engine.screens.values()):
+        if s.is_player_view:
+            s.closing = True
+            engine._send(s, {"t": "close"})
+    return {"open": False}
+
+
+def op_player_view_lock(engine, screen, args):
+    """Lock or unlock the Player View Window's view following (16.02)."""
+    locked = bool(args.get("locked"))
+    engine.player_view_locked = locked
+    if not locked and engine.dm_view is not None:
+        dm_v = engine.dm_view
+        for s in engine.screens.values():
+            if not s.is_player_view or s.conn is None or s.closing:
+                continue
+            if (engine._valid_sheet(dm_v["sheet"])
+                    and s.sight.sheet_allowed(dm_v["sheet"], engine.doc)):
+                if s.sheet != dm_v["sheet"]:
+                    s.sheet = dm_v["sheet"]
+                    s.pan = dm_v["pan"]
+                    s.zoom = dm_v["zoom"]
+                    s.center = dm_v["center"]
+                    s.needs_snapshot = True
+                else:
+                    s.pan = dm_v["pan"]
+                    s.zoom = dm_v["zoom"]
+                    s.center = dm_v["center"]
+                    s.follow_dirty = True
+    return {"locked": engine.player_view_locked}
+
+
 def op_ping(engine, screen, args):
     """Nothing: an answer to show the engine is there (and for the tests)."""
     return args.get("echo")
@@ -1920,6 +2060,8 @@ OPS = {
     "scale.dive": op_scale_dive,
     "scale.up": op_scale_up,
     "scale.show": op_scale_show,
+    "player_view.window": op_player_view_window,
+    "player_view.lock": op_player_view_lock,
     "ping": op_ping,
     **door_tools.OPS,
     **door_layers.OPS,   # the left panel's Layers and Scales (14.03)

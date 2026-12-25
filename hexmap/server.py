@@ -58,6 +58,10 @@ class Door:
         return f"http://127.0.0.1:{self.port}/s/{self.secret}/"
 
     @property
+    def player_url(self):
+        return f"http://127.0.0.1:{self.port}/s/{self.secret}/player.html"
+
+    @property
     def ws_url(self):
         return f"ws://127.0.0.1:{self.port}/s/{self.secret}/ws"
 

@@ -41,16 +41,55 @@ QUIET_FLAGS = (
 )
 
 
-def profile_dir():
+def profile_dir(name="Screen"):
     """Where the window's browser keeps its profile: the system's place for an app's
     local data, not the portable user_data folder."""
     if sys.platform.startswith("win"):
         base = os.environ.get("LOCALAPPDATA") or os.path.expanduser("~\\AppData\\Local")
-        return os.path.join(base, "Hexplore", "Screen")
+        return os.path.join(base, "Hexplore", name)
     if sys.platform == "darwin":
-        return os.path.expanduser("~/Library/Application Support/Hexplore/Screen")
+        return os.path.expanduser(f"~/Library/Application Support/Hexplore/{name}")
     base = os.environ.get("XDG_CACHE_HOME") or os.path.expanduser("~/.cache")
-    return os.path.join(base, "hexplore", "screen")
+    return os.path.join(base, "hexplore", name.lower())
+
+
+def second_monitor_bounds():
+    """Work area (x, y, width, height) of a non-primary monitor on Windows, or None."""
+    if not sys.platform.startswith("win"):
+        return None
+    try:
+        import ctypes
+        from ctypes import wintypes
+
+        class RECT(ctypes.Structure):
+            _fields_ = [("left", ctypes.c_long), ("top", ctypes.c_long),
+                        ("right", ctypes.c_long), ("bottom", ctypes.c_long)]
+
+        class MONITORINFO(ctypes.Structure):
+            _fields_ = [("cbSize", wintypes.DWORD), ("rcMonitor", RECT),
+                        ("rcWork", RECT), ("dwFlags", wintypes.DWORD)]
+
+        found = []
+        proc_type = ctypes.WINFUNCTYPE(wintypes.BOOL, wintypes.HMONITOR, wintypes.HDC,
+                                       ctypes.POINTER(RECT), wintypes.LPARAM)
+
+        def callback(hmon, _hdc, _rect, _lparam):
+            info = MONITORINFO()
+            info.cbSize = ctypes.sizeof(MONITORINFO)
+            if ctypes.windll.user32.GetMonitorInfoW(hmon, ctypes.byref(info)):
+                r = info.rcWork
+                found.append((bool(info.dwFlags & 1),
+                              (r.left, r.top, max(MIN_SIZE[0], r.right - r.left),
+                               max(MIN_SIZE[1], r.bottom - r.top))))
+            return True
+
+        ctypes.windll.user32.EnumDisplayMonitors(0, 0, proc_type(callback), 0)
+        for primary, bounds in found:
+            if not primary:
+                return bounds
+    except Exception:
+        return None
+    return None
 
 
 def _windows_candidates():
@@ -119,8 +158,13 @@ def window_size(settings):
     return w, h, bool(settings.get("screen_window_zoomed"))
 
 
-def command(browser, url, settings, profile=None, extra=()):
+def command(browser, url, settings, profile=None, extra=(), bounds=None):
     """The command line that opens the app window."""
+    if bounds is not None:
+        x, y, w, h = bounds
+        args = [browser, f"--app={url}", f"--user-data-dir={profile or profile_dir()}",
+                f"--window-position={x},{y}", f"--window-size={w},{h}", *QUIET_FLAGS, *extra]
+        return args
     w, h, zoomed = window_size(settings)
     args = [browser, f"--app={url}", f"--user-data-dir={profile or profile_dir()}",
             f"--window-size={w},{h}", *QUIET_FLAGS, *extra]
@@ -132,11 +176,13 @@ def command(browser, url, settings, profile=None, extra=()):
 class AppWindow:
     """The new screen's window: opened (and opened again after Cancel) by `open`."""
 
-    def __init__(self, url, settings, browser=None, extra=()):
+    def __init__(self, url, settings, browser=None, extra=(), bounds=None, profile_name="Screen"):
         self.url = url
         self.settings = settings
         self.browser = browser if browser is not None else find_browser()
         self.extra = extra
+        self.bounds = bounds
+        self.profile_name = profile_name
         self.process = None
 
     @property
@@ -147,13 +193,13 @@ class AppWindow:
         if self.browser is None:
             webbrowser.open(self.url)   # a tab: Hexplore gets fewer keys there
             return None
-        prof = profile_dir()
+        prof = profile_dir(self.profile_name)
         os.makedirs(prof, exist_ok=True)
         flags = 0
         if sys.platform.startswith("win"):
             flags = getattr(subprocess, "CREATE_NO_WINDOW", 0)
         self.process = subprocess.Popen(command(self.browser, self.url, self.settings, prof,
-                                                self.extra),
+                                                self.extra, bounds=self.bounds),
                                         stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
                                         creationflags=flags)
         return self.process

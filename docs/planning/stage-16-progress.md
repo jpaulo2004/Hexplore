@@ -5,18 +5,23 @@ date in every step's commit.
 
 ## Done
 - 16.01 Players in the engine: the player's sight and the players' view settings (Ran 1070 tests in 1251.476s, OK (skipped=1); 7 new tests in `tests/test_stage16.py`)
+- 16.02 The player view window (Ran 1074 tests in 1317.270s, OK (skipped=1); 3 engine tests in `tests/test_stage16.py`, 1 screen test in `tests/test_screen_stage16.py`, dark & light screenshots inspected)
 
 ## Next
-- 16.02 The player view window
+- 16.03 Players' View settings, and hiding items
 
 ## For the hand-off
 - Choice (16.01): Portals whose far end lies on an unopened Level or Scale are hidden from players (not sent in looks or hover) so unopened Level names and hexes cannot leak.
 - Choice (16.01): Changing players' view settings (`EDIT_PLAYER_VIEW`) is Paint-only (matching `Edit > Placeholder Names...` and `Edit > Auto-tag Rules...`); hiding individual icons, routes or portals still works in Annotate as well.
 - Choice (16.01): Players' hover `Terrain` shows the hex's swatch name (or photo mode / tag name / color when unswatched), while standard fields (`Elevation`, `Obstructed View?`) show under `Fields`.
 - Choice (16.01): Players' `names` list stores unique non-empty player names (`player_view.players`), omitted from `map.json` when `player_view` matches map defaults.
+- Choice (16.02): Unlocked Player View Window follows the DM's active sheet, center, and zoom (`center` sent in `report`, `REPORT_MS=120`) and snaps to the second monitor via Windows `EnumDisplayMonitors` when available, with a dedicated `Player` Chromium profile.
+- Choice (16.02): Player View Window displays the standalone `PlayerHover` card with the 5 player hover sections (`Terrain`, `Routes`, `Portals`, `Tags`, `Fields`) plus Name and Notes, auto-refreshing when `player_view.hover` changes, and closes or shows a stopped notice when the DM closes Hexplore.
 
 ## Notes
 - `hexmap/visibility.py`: `Person`, `DM`, `PLAYER`, `THE_DM`, `THE_PLAYERS`, `Sight`, `VisibleDoc`, `visible_doc`, `allowed_pictures`.
 - `Engine._leave(screen)` restores `doc.permits = None` and `doc.actor = THE_DM.id` after every request.
-- `Door` WebSocket `hello` accepts `"role": "player"` on new `Screen` creation to open a `THE_PLAYERS` screen.
-- `tests/test_stage16.py` has `Step1601PlayerSightTest` and `_player_screen(case)` helper.
+- `Door` WebSocket `hello` accepts `"role": "player"` on new `Screen` creation to open a `THE_PLAYERS` screen (`"player_view": True` marks local player view window; `hoverRefresh` triggers `PlayerHover.refresh()`).
+- `tests/test_stage16.py` has `Step1601PlayerSightTest`, `Step1602PlayerViewWindowTest`, `_player_screen(case)`; `tests/test_screen_stage16.py` has `Step1602PlayerViewScreenTest`.
+- Note: `Step1514PicturePersonTest` can fail with `5 != 2` if dirty `user_data` from prior runs lingers; always `git checkout -- user_data` before full suite runs.
+- Reminder for 16.03: `test_screen_stage12.py` checks exact `View` (and possibly `Edit`) menu lists in `Step1210FrameTest`; keep it updated when adding menu items.

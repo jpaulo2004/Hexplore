@@ -464,5 +464,103 @@ def _setup_pictures_and_levels(e):
     }
 
 
+class Step1602PlayerViewWindowTest(EngineCase, unittest.TestCase):
+    """16.02: player view window launch/close, following DM Level/Scale/pan/zoom,
+    Lock Player View, and closing Hexplore."""
+
+    def test_app_window_second_monitor_command(self):
+        from hexmap import app_window
+        args = app_window.command("msedge.exe", "http://127.0.0.1:9999/s/abc/player.html",
+                                  {}, profile="C:\\temp\\prof", bounds=(1920, 0, 1920, 1040))
+        self.assertIn("--window-position=1920,0", args)
+        self.assertIn("--window-size=1920,1040", args)
+        self.assertNotIn("--start-maximized", args)
+
+    def test_open_close_follow_and_lock(self):
+        dm = self.screen()
+        opened = []
+        self.engine.on_open_player_view = lambda: opened.append(True)
+        r = dm.request("player_view.window", {"open": True})
+        self.assertTrue(r["ok"])
+        self.assertEqual(r["value"], {"open": True, "launched": True})
+        self.assertEqual(opened, [True])
+
+        # Connect a Player View Window client (as player.js does).
+        pv = ScreenClient(self.door)
+        self.clients.append(pv)
+        pv.send({"t": "hello", "role": "player", "player_view": True})
+        pv.pump(lambda m: m.get("t") == "snapshot")
+        dm.pump(lambda m: m.get("playerView", {}).get("open") is True)
+
+        # Refused from player view screen.
+        self.assertFalse(pv.request("player_view.window", {"open": False})["ok"])
+        self.assertFalse(pv.request("player_view.lock", {"locked": True})["ok"])
+
+        # DM pan/zoom pushes follow to unlocked player view.
+        n_pv = pv.n
+        dm.request("view", {"pan": [120, 80], "zoom": 36, "center": [3.5, 2.5]})
+        msg = pv.pump(lambda m: m.get("n", 0) > n_pv and "follow" in m)
+        self.assertEqual(msg["follow"]["zoom"], 36.0)
+        self.assertEqual(msg["follow"]["center"], [3.5, 2.5])
+
+        # DM switches to an opened Level -> player view follows with snapshot.
+        caves = self.on_engine(lambda e: e.doc.add_level("Caves", 1))
+        self.on_engine(lambda e: e.doc.show_level(SURFACE))
+        self.on_engine(lambda e: e.doc.set_player_level(caves, True))
+        # Also add an unopened Secret Level.
+        secret = self.on_engine(lambda e: e.doc.add_level("Secret", 2))
+        self.on_engine(lambda e: e.doc.show_level(SURFACE))
+        pv.pump()
+
+        n_pv = pv.n
+        dm.request("level.show", {"level": caves})
+        snap = pv.pump(lambda m: m.get("n", 0) > n_pv and m.get("t") == "snapshot")
+        self.assertEqual(snap["view"]["sheet"][0], caves)
+
+        # DM switches to unopened Secret Level -> player view does NOT follow there.
+        n_pv = pv.n
+        dm.request("level.show", {"level": secret})
+        pv.pump()
+        self.assertEqual(self.on_engine(lambda e: [s.sheet for s in e.screens.values()
+                                                   if s.is_player_view][0][0]), caves)
+
+        # Lock Player View keeps player view where it is; unlocking brings it to DM's view.
+        dm.request("level.show", {"level": SURFACE})
+        pv.pump(lambda m: m.get("t") == "snapshot" and m["view"]["sheet"][0] == SURFACE)
+        self.assertTrue(dm.request("player_view.lock", {"locked": True})["ok"])
+        n_pv = pv.n
+        dm.request("level.show", {"level": caves})
+        dm.request("view", {"pan": [10, 20], "zoom": 42, "center": [1.0, 1.0]})
+        pv.pump()
+        self.assertEqual(pv.n, n_pv)
+
+        # Unlocking brings player view to Caves with center [1.0, 1.0] and zoom 42.
+        dm.request("player_view.lock", {"locked": False})
+        snap2 = pv.pump(lambda m: m.get("n", 0) > n_pv and m.get("t") == "snapshot")
+        self.assertEqual(snap2["view"]["sheet"][0], caves)
+        self.assertEqual(snap2["follow"]["zoom"], 42.0)
+        self.assertEqual(snap2["follow"]["center"], [1.0, 1.0])
+
+        # Closing via player_view.window sends {"t": "close"} to player view.
+        dm.request("player_view.window", {"open": False})
+        pv.pump(lambda m: m.get("t") == "close")
+
+    def test_closing_dm_window_triggers_close_even_with_player_view_open(self):
+        closed = []
+        self.engine.on_window_closed = lambda e: closed.append(True)
+        dm = self.screen()
+        pv = ScreenClient(self.door)
+        self.clients.append(pv)
+        pv.send({"t": "hello", "role": "player", "player_view": True})
+        pv.pump(lambda m: m.get("t") == "snapshot")
+        dm.send({"t": "bye"})
+        dm.close()
+        import time
+        deadline = time.monotonic() + 5.0
+        while time.monotonic() < deadline and not closed:
+            time.sleep(0.05)
+        self.assertEqual(closed, [True])
+
+
 if __name__ == "__main__":
     unittest.main()

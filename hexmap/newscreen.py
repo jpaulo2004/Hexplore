@@ -8,7 +8,7 @@ Don't Save / Cancel question if there are unsaved changes) or when it fails.
 
 import sys
 
-from .app_window import AppWindow
+from .app_window import AppWindow, second_monitor_bounds
 from .door import Engine
 from .native import Native
 from .server import Door
@@ -22,6 +22,9 @@ def run(path=None, browser=None):
         "screen_window_size", "screen_window_zoomed")})
     window = AppWindow(door.url, settings, browser=browser)
     engine.on_reopen = window.open
+    engine.on_open_player_view = lambda: AppWindow(
+        door.player_url, settings, browser=browser,
+        bounds=second_monitor_bounds(), profile_name="Player").open()
     window.open()
     print(f"Hexplore's new screen: {door.url}", file=sys.stderr)
     try:

@@ -1398,6 +1398,7 @@ class Step1210FrameTest(FrameCase):
             "Elevation Shading", "Elevation Shading...", "Show Images on Other Scales", "Routes from Other Levels",
             "Portals from Other Levels", "-", "Left Panel", "Right Panel", "Hover Window",
             "Routes in the Hover Window", "Show Other Levels", "Reset Panel Layout", "-",
+            "Player View Window", "Lock Player View", "-",
             "Auto-expand Canvas", "-", "Theme"])
         # Nothing greyed out for later: every item can be used.
         self.assertTrue(all(v[3] for v in view if not isinstance(v, str)))

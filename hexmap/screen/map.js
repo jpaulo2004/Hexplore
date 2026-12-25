@@ -29,7 +29,7 @@ const TILE_BASE = 2.5;        // a tiled photo's tile height at scale 1, in hex 
 const FIT_MARGIN = 36, FIT_MARGIN_AROUND = 90;
 const DARKNESS = 0.45;        // a shadow band: black at this much (shadows.DARKNESS)
 const LABEL_MAX_PX = 15;
-const REPORT_MS = 400;        // the view is told to the engine this long after it stops
+const REPORT_MS = 120;        // the view is told to the engine this long after it stops
 const TILE = 256;             // a tile's side, in pixels (CSS) of the map at its zoom
 const AHEAD = 0.5;            // tiles are drawn ahead this share of a view past each side
 const AHEAD_BUDGET_MS = 8;    // and at most this long at a time
@@ -210,6 +210,21 @@ export class MapView {
     return this.looks.get(key) || DEFAULT_LOOK;
   }
 
+  applyFollow(follow) {
+    if (!follow || !follow.zoom) return;
+    this.size = clamp(follow.zoom);
+    if (follow.center && this.cssW > 0 && this.cssH > 0) {
+      this.ox = this.cssW / 2 - follow.center[0] * this.size;
+      this.oy = this.cssH / 2 - follow.center[1] * this.size;
+    } else if (follow.pan) {
+      this.ox = follow.pan[0];
+      this.oy = follow.pan[1];
+    }
+    this.autoFit = false;
+    this.glide = null;
+    this.viewChanged();
+  }
+
   // ------------------------------------------------------------ the view
   centerOf(q, r) {
     const [x, y] = hexToPixel(q, r, this.size, this.pointy);
@@ -364,10 +379,14 @@ export class MapView {
   }
 
   report() {
+    if (this.ignoreReport) return;
     clearTimeout(this.reportTimer);
     this.reportTimer = setTimeout(() => {
       const target = this.glide ? this.glide.to : this;
-      this.screen.link.request("view", { pan: [target.ox, target.oy], zoom: target.size })
+      const center = this.cssW > 0 && this.cssH > 0
+        ? [(this.cssW / 2 - target.ox) / target.size, (this.cssH / 2 - target.oy) / target.size]
+        : null;
+      this.screen.link.request("view", { pan: [target.ox, target.oy], zoom: target.size, center })
         .catch(() => {});
     }, REPORT_MS);
   }

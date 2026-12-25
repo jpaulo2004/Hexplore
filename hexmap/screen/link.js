@@ -17,6 +17,7 @@ export class Link {
     this.tries = 0;
     this.everConnected = false;
     this.stopped = false;
+    this.hello = {};
   }
 
   on(type, fn) {
@@ -39,7 +40,7 @@ export class Link {
     ws.onopen = () => {
       this.tries = 0;
       this.everConnected = true;
-      ws.send(JSON.stringify({ t: "hello", screen: this.screen, after: this.n }));
+      ws.send(JSON.stringify(Object.assign({ t: "hello", screen: this.screen, after: this.n }, this.hello)));
       this.emit("open", {});
     };
     ws.onmessage = (e) => this.receive(JSON.parse(e.data));

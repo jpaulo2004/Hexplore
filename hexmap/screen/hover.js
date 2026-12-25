@@ -17,6 +17,8 @@ import { HOVER_OUTLINE } from "./colors.js";
 
 export const SECTIONS = [["coords", "Coordinates"], ["routes", "Routes"], ["portals", "Portals"],
   ["tags", "Tags & Fields"], ["icons", "Icons"]];
+export const PLAYER_SECTIONS = [["terrain", "Terrain"], ["routes", "Routes"], ["portals", "Portals"],
+  ["tags", "Tags"], ["fields", "Fields"]];
 export const ROUTE_KINDS = [["crossing", "Crossing"], ["bordering", "Bordering"], ["endpoints", "Endpoints"]];
 const WIDTH = 300;
 const SAMPLE_W = 30;
@@ -58,8 +60,9 @@ function sample(r, height) {
 
 // The content, the same in the floating and the docked window.
 class HoverView {
-  constructor(owner) {
+  constructor(owner, sections = SECTIONS) {
     this.owner = owner;
+    this.sections = sections;
     this.el = el("div", "hx-hover-content");
     this.key = null;
   }
@@ -70,9 +73,9 @@ class HoverView {
     this.key = key;
     const root = this.el;
     root.replaceChildren();
-    root.appendChild(el("div", "hx-hover-title" + (c.muted ? " hx-placeholder" : ""), c.title));
+    if (c.title) root.appendChild(el("div", "hx-hover-title" + (c.muted ? " hx-placeholder" : ""), c.title));
     if (c.body) root.appendChild(el("div", "hx-hover-body", c.body));
-    for (const [k, name] of SECTIONS) {
+    for (const [k, name] of this.sections) {
       const lines = this.lines(k, c);
       if (!lines) continue;
       const row = el("div", "hx-hover-fold hx-keeps-hover");
@@ -338,6 +341,105 @@ export class HoverWindow {
 
   goThrough(end) {
     this.ctx.link.request("portal.go", { end }).then((r) => this.ctx.onGo(r)).catch(() => {});
+  }
+}
+
+export class PlayerHover {
+  constructor(ctx) {
+    this.ctx = ctx;
+    this.tips = ctx.tips;
+    this.content = null;
+    this.asked = 0;
+    this.inFlight = false;
+    this.again = false;
+    this.foldedSet = new Set();
+    this.view = new HoverView(this, PLAYER_SECTIONS);
+    const host = {
+      mapHost: ctx.mapHost,
+      mapSize: () => [ctx.mapHost.clientWidth || window.innerWidth,
+        ctx.mapHost.clientHeight || window.innerHeight],
+      tips: ctx.tips,
+      floaters: [],
+      settings: () => ({}),
+    };
+    const f = this.floater = new Floater(host, "player-hover", "Hover", {
+      width: WIDTH, place: new Spot(MARGIN, MARGIN, "left", "bottom"), gripLast: true,
+      onStash: false, spot: () => this.savedSpot || null,
+      save: (d) => { this.savedSpot = d; },
+    });
+    f.el.classList.add("hx-hover-float");
+    f.body.appendChild(this.view.el);
+    const map = ctx.map;
+    map.onHover = () => this.ask();
+    map.marks.push((g) => {
+      if (map.hovered) map.outline(g, map.hovered, HOVER_OUTLINE);
+    });
+  }
+
+  hasContent(c) {
+    if (!c) return false;
+    if (c.title || c.body) return true;
+    if ((c.routes && c.routes.length) || (c.portals && c.portals.length)) return true;
+    return Object.values(c.sections || {}).some(Boolean);
+  }
+
+  toggleFold(k) {
+    if (this.foldedSet.has(k)) this.foldedSet.delete(k);
+    else this.foldedSet.add(k);
+    this.render();
+  }
+
+  ask() {
+    if (this.inFlight) {
+      this.again = true;
+      return;
+    }
+    const h = this.ctx.map.hovered;
+    if (!h) {
+      this.show(null);
+      return;
+    }
+    this.inFlight = true;
+    this.asked += 1;
+    this.ctx.link.request("hover", { h }).then((r) => {
+      this.inFlight = false;
+      const now = this.ctx.map.hovered;
+      if (r && r.ok && r.value && now && r.value.h && r.value.h[0] === now[0] && r.value.h[1] === now[1]) {
+        this.show(r.value);
+      }
+      if (this.again || !now || !r || !r.value || !r.value.h
+          || r.value.h[0] !== now[0] || r.value.h[1] !== now[1]) {
+        this.again = false;
+        this.ask();
+      }
+    }).catch(() => {
+      this.inFlight = false;
+    });
+  }
+
+  refresh() {
+    if (this.ctx.map.hovered) this.ask();
+  }
+
+  show(c) {
+    this.content = c;
+    this.render();
+  }
+
+  render() {
+    if (!this.hasContent(this.content)) {
+      this.floater.hide();
+      return;
+    }
+    this.view.render(this.content, this.foldedSet);
+    this.floater.show();
+    this.floater.layout();
+  }
+
+  goThrough(end) {
+    this.ctx.link.request("portal.go", { end }).then((r) => {
+      if (r && r.value && r.value.center) this.ctx.map.centerOn(r.value.center[0], r.value.center[1]);
+    }).catch(() => {});
   }
 }
 export { sample as routeSample };   // Showcase's card draws them too (14.09)

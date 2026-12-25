@@ -616,6 +616,9 @@ let mapInfo = null;
 let selected = 0;
 let themes = [];      // View > Theme's choices (12.13)
 let theme = null;
+let playerViewOpen = false;
+let playerViewLocked = false;
+let playerViewPopup = null;
 
 function statusRight() {
   frame.statusRight(map.size, selected);
@@ -707,6 +710,10 @@ link.on("snapshot", (m) => {
   tagPiece.load(m.tags);
   if (m.modeRules) modeRules = m.modeRules;
   if (m.mode) modes.apply(m.mode);
+  if (m.playerView) {
+    playerViewOpen = !!m.playerView.open;
+    playerViewLocked = !!m.playerView.locked;
+  }
   refreshDetails();
   windows.notifyMap(m, "snapshot");
   tellPieces(m, "snapshot");
@@ -771,6 +778,10 @@ link.on("change", (m) => {
   loadPanels(m.panels);
   if (m.tags) tagPiece.load(m.tags);
   if (m.mode) modes.apply(m.mode);
+  if (m.playerView) {
+    playerViewOpen = !!m.playerView.open;
+    playerViewLocked = !!m.playerView.locked;
+  }
   refreshDetails();   // what the hexes have may have changed
   if (modes.mode === "showcase") modes.refreshCard();
   if (select.overlays.range && (m.looks || m.map)) refreshRange(true);   // costs may have changed
@@ -1014,6 +1025,30 @@ commands.add("view.pan_right", () => map.panBy(-PAN_STEP, 0));
 commands.add("view.pan_up", () => map.panBy(0, PAN_STEP));
 commands.add("view.pan_down", () => map.panBy(0, -PAN_STEP));
 
+function togglePlayerViewWindow() {
+  const want = !playerViewOpen;
+  ask("player_view.window", { open: want }).then((r) => {
+    if (!r || !r.ok || !r.value) return;
+    if (want && !r.value.launched && r.value.url) {
+      if (!playerViewPopup || playerViewPopup.closed) {
+        playerViewPopup = window.open(r.value.url, "hexplore-player-view",
+          "popup=yes,width=1024,height=700");
+      } else {
+        playerViewPopup.focus();
+      }
+    } else if (!want && playerViewPopup && !playerViewPopup.closed) {
+      playerViewPopup.close();
+      playerViewPopup = null;
+    }
+  });
+}
+
+function toggleLockPlayerView() {
+  ask("player_view.lock", { locked: !playerViewLocked }).then((r) => {
+    if (r && r.ok && r.value) playerViewLocked = !!r.value.locked;
+  });
+}
+
 function toggleSetting(key) {
   frame.setSetting(key, !settings[key]);
 }
@@ -1102,6 +1137,9 @@ frame.menubar.add("View", [
     frame.resetLayout();
     annotateBar.reset();
   } },
+  { sep: true },
+  { label: "Player View Window", check: () => playerViewOpen, run: () => togglePlayerViewWindow() },
+  { label: "Lock Player View", check: () => playerViewLocked, run: () => toggleLockPlayerView() },
   { sep: true },
   { label: "Auto-expand Canvas", cid: "view.auto_expand", check: () => !!settings.auto_expand,
     run: run("view.auto_expand") },
@@ -1213,6 +1251,8 @@ window.hexplore = {
   get settings() { return settings; },
   get theme() { return theme; },
   get themes() { return themes; },
+  get playerViewOpen() { return playerViewOpen; },
+  get playerViewLocked() { return playerViewLocked; },
   snapshotsTaken: () => snapshots,
   // Whether the first snapshot has come and been drawn (the bench waits for it).
   ready: () => snapshots > 0,
