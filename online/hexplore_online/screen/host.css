@@ -11,9 +11,12 @@
   border: 1px solid var(--hx-borders); background: var(--hx-fields); padding: 4px 8px;
   display: flex; flex-direction: column; gap: 4px; }
 .hx-host-empty { color: var(--hx-muted); font-size: 12px; padding: 6px 2px; font-style: italic; }
-.hx-host-pending-row, .hx-host-player-row { display: flex; align-items: center; gap: 6px;
+.hx-host-pending-row, .hx-host-player-row, .hx-host-char-row { display: flex; align-items: center; gap: 6px;
   padding: 3px 0; border-bottom: 1px solid var(--hx-borders); }
-.hx-host-pending-row:last-child, .hx-host-player-row:last-child { border-bottom: none; }
+.hx-host-pending-row:last-child, .hx-host-player-row:last-child, .hx-host-char-row:last-child { border-bottom: none; }
+.hx-host-char-row { cursor: grab; }
+.hx-host-char-img { width: 28px; height: 28px; flex: none; border-radius: 50%; object-fit: cover;
+  border: 1px solid var(--hx-borders); background: var(--hx-panels); }
 .hx-host-pname { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis;
   white-space: nowrap; }
 .hx-host-pstatus { font-size: 11px; color: var(--hx-muted); flex: none; }

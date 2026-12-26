@@ -859,6 +859,189 @@ class Step1610PlayerScreenAndTokensTest(EngineCase, unittest.TestCase):
             ws_b.close()
 
 
+class Step1611PlayerCharactersTest(EngineCase, unittest.TestCase):
+    """16.11: Player-made characters (visible icons, PNG validation, deny, approve, drop/anchor)."""
+
+    def setUp(self):
+        self._tmp_addons = tempfile.mkdtemp(prefix="hexplore-1611-")
+        self._env_save = {k: os.environ.get(k) for k in (
+            "HEXPLORE_ADDONS_DIR", "HEXPLORE_ONLINE_FROM",
+            "HEXPLORE_TEST_LOOPBACK", "HEXPLORE_TEST_LAN_IP",
+        )}
+        os.environ["HEXPLORE_ADDONS_DIR"] = self._tmp_addons
+        os.environ["HEXPLORE_ONLINE_FROM"] = os.path.join(ROOT, "dist", "hexplore-online.zip")
+        os.environ["HEXPLORE_TEST_LOOPBACK"] = "1"
+        os.environ["HEXPLORE_TEST_LAN_IP"] = "127.0.0.1"
+        addons.install_online()
+        super().setUp()
+
+    def tearDown(self):
+        super().tearDown()
+        for k, v in self._env_save.items():
+            if v is None:
+                os.environ.pop(k, None)
+            else:
+                os.environ[k] = v
+        for k in list(sys.modules):
+            if k == "hexplore_online" or k.startswith("hexplore_online."):
+                sys.modules.pop(k, None)
+        shutil.rmtree(self._tmp_addons, ignore_errors=True)
+
+    def _make_png(self, w, h, color=(200, 80, 40, 255)):
+        import struct, zlib
+        def chunk(tag, data):
+            crc = zlib.crc32(tag + data) & 0xffffffff
+            return struct.pack(">I", len(data)) + tag + data + struct.pack(">I", crc)
+        row = b"\x00" + (bytes(color) * w)
+        raw = zlib.compress(row * h)
+        ihdr = struct.pack(">IIBBBBB", w, h, 8, 6, 0, 0, 0)
+        return b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", ihdr) + chunk(b"IDAT", raw) + chunk(b"IEND", b"")
+
+    def _join(self, dm, port, name):
+        from hexmap import websocket
+        ws = websocket.connect(f"ws://127.0.0.1:{port}/ws", origin=f"http://127.0.0.1:{port}")
+        ws.sock.settimeout(4.0)
+        ws.send(json.dumps({"t": "hello"}))
+        ws.receive()
+        ws.send(json.dumps({"t": "join_pick", "name": name}))
+        ws.receive()
+        pending = dm.request("online.host.state", {})["value"]["pending"]
+        req_id = next(p["id"] for p in pending if p["name"] == name)
+        dm.request("online.host.allow", {"id": req_id})
+        key = json.loads(ws.receive())["key"]
+        ws.send(json.dumps({"t": "join_enter", "playerKey": key}))
+        while json.loads(ws.receive()).get("t") != "snapshot":
+            pass
+        return ws, key
+
+    def _req(self, ws, rid, op, args=None):
+        ws.send(json.dumps({"t": "req", "id": rid, "op": op, "args": args or {}}))
+        while True:
+            m = json.loads(ws.receive())
+            if m.get("t") == "reply" and m.get("id") == rid:
+                return m
+
+    def test_icon_picture_validation_deny_and_approve(self):
+        import base64
+        import urllib.error
+        import urllib.request
+        from hexmap.icons import IMAGE, Icon
+        from hexmap.model import SCOPE_MAP
+        from hexmap.photos import photo_name
+
+        secret_png = self._make_png(8, 8, (10, 20, 30, 255))
+        secret_name = photo_name(secret_png)
+        ids = {}
+
+        def setup_map(e):
+            d = e.doc
+            d.player_view["players"] = ["Alice", "Bob"]
+            d.assets["assets/photos/" + secret_name] = secret_png
+            secret_ic = Icon(shape=IMAGE, picture=secret_name, name="SecretMonster")
+            pid = d.create_icon_palette("SecretPics", icons=[secret_ic])
+            ids["secret_pal"] = pid
+            ids["secret_ic"] = d.icon_palette(pid).icons[0].id
+
+        self.on_engine(setup_map)
+        dm = self.screen()
+        st = dm.request("online.host.start", {"sameHouse": True, "internet": False})["value"]
+        port = st["port"]
+        ws_a, key_a = self._join(dm, port, "Alice")
+        ws_b, _key_b = self._join(dm, port, "Bob")
+        try:
+            # 1. Palettes exclude secret picture icon not visible on the map!
+            pal_rep = self._req(ws_a, 1, "online.char.palettes")
+            self.assertTrue(pal_rep["ok"])
+            all_ids = {
+                it["id"]
+                for _pid, _nm, items in pal_rep["value"]["palettes"]
+                for it in items
+            }
+            self.assertNotIn(ids["secret_ic"], all_ids)
+            self.assertIn("p_star", all_ids)
+
+            # Submitting secret palette icon directly is refused!
+            bad_ic = self._req(ws_a, 2, "online.char.submit", {
+                "name": "Sneaky", "paletteId": ids["secret_pal"], "iconId": ids["secret_ic"],
+            })
+            self.assertFalse(bad_ic["ok"])
+
+            # 2. Wrong uploads refused: text/GIF, bad CRC, >256x256, >250 KB.
+            for bad_raw in (
+                b"GIF89a\x01\x00\x01\x00",
+                b"hello plain text",
+                self._make_png(257, 16),
+                self._make_png(16, 257),
+                self._make_png(8, 8)[:-1] + b"\xff",
+                b"\x89PNG\r\n\x1a\n" + b"\x00" * (251 * 1024),
+            ):
+                b64 = base64.b64encode(bad_raw).decode("ascii")
+                bad_up = self._req(ws_a, 3, "online.char.submit", {"name": "BadPic", "imageBase64": b64})
+                self.assertFalse(bad_up["ok"])
+
+            # 3. Valid icon character -> DM sees notice, then Denies -> no token created.
+            sub_ic = self._req(ws_a, 4, "online.char.submit", {
+                "name": "Aria", "paletteId": "ipal_shapes", "iconId": "p_star",
+            })
+            self.assertTrue(sub_ic["ok"])
+            dm.pump()
+            self.assertTrue(any(m.get("onlineNotice") == "Alice made a character" for m in dm.numbered))
+            hst = dm.request("online.host.state", {})["value"]
+            self.assertEqual(len(hst["characters"]), 1)
+            cid1 = hst["characters"][0]["id"]
+            self.assertTrue(dm.request("online.char.deny", {"id": cid1})["value"]["ok"])
+            self.assertEqual(self.on_engine(lambda e: len(e.doc.player_layer.tokens)), 0)
+
+            # 4. Valid 16x16 PNG upload -> stored in photo store, unseen on /pic/ until approved.
+            good_png = self._make_png(16, 16, (40, 180, 90, 255))
+            good_name = photo_name(good_png)
+            good_b64 = base64.b64encode(good_png).decode("ascii")
+            sub_pic = self._req(ws_a, 5, "online.char.submit", {
+                "name": "Moss", "imageBase64": good_b64,
+            })
+            self.assertTrue(sub_pic["ok"])
+            hst2 = dm.request("online.host.state", {})["value"]
+            cid2 = hst2["characters"][0]["id"]
+            self.assertEqual(hst2["characters"][0]["picName"], good_name)
+
+            # Picture in photo_store / assets, blocked on PlayersDoor until approved!
+            try:
+                urllib.request.urlopen(f"http://127.0.0.1:{port}/pic/{good_name}?k={key_a}", timeout=5)
+                self.fail("Unapproved character picture should not be served to players")
+            except urllib.error.HTTPError as e:
+                self.assertEqual(e.code, 404)
+
+            # 5. Approve on drop hex (3, 2) -> creates token owned by Alice, DM can edit/delete!
+            app = dm.request("online.char.approve", {"id": cid2, "h": [3, 2]})["value"]
+            self.assertTrue(app["ok"])
+            tid = app["tokenId"]
+            tok = self.on_engine(lambda e: e.doc.token(tid))
+            self.assertIsNotNone(tok)
+            self.assertEqual(tok.name, "Moss")
+            self.assertEqual(tok.owners, ["Alice"])
+            self.assertFalse(tok.everyone)
+            self.assertEqual(tok.h, (3, 2))
+            self.assertEqual(tok.icon.picture, good_name)
+
+            # Now PlayersDoor serves the approved picture to authenticated players!
+            with urllib.request.urlopen(f"http://127.0.0.1:{port}/pic/{good_name}?k={key_a}", timeout=5) as r:
+                self.assertEqual(r.status, 200)
+                self.assertEqual(r.read(), good_png)
+
+            # Alice can move her approved character, Bob cannot!
+            self.assertTrue(self._req(ws_a, 6, "token.move", {"id": tid, "h": [4, 2]})["ok"])
+            self.assertFalse(self._req(ws_b, 7, "token.move", {"id": tid, "h": [5, 2]})["ok"])
+
+            # DM can edit and delete it like any token!
+            self.assertTrue(dm.request("token.edit", {"id": tid, "name": "Mossy"})["ok"])
+            self.assertEqual(self.on_engine(lambda e: e.doc.token(tid).name), "Mossy")
+            self.assertTrue(dm.request("token.delete", {"id": tid})["ok"])
+            self.assertIsNone(self.on_engine(lambda e: e.doc.token(tid)))
+        finally:
+            ws_a.close()
+            ws_b.close()
+
+
 
 if __name__ == "__main__":
     unittest.main()

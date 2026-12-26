@@ -1,5 +1,9 @@
 """Hexplore Online Play add-on package (loaded only from addons/hexplore_online/)."""
 
+from hexmap.door import RequestError
+from hexmap.icons import Icon
+
+from .characters import CharacterError, parse_submitted_character, visible_icon_palettes
 from .hosting import HostManager
 from . import tunnel
 
@@ -35,6 +39,64 @@ def _remove(host, name):
     return {"ok": True, "state": val}
 
 
+def _char_palettes(engine, screen, _args):
+    doc = engine.doc_for(screen)
+    palettes = visible_icon_palettes(doc, screen)
+    return {"palettes": palettes, "icons": screen.icons.take_new()}
+
+
+def _char_submit(host, engine, screen, args):
+    try:
+        char_name, icon, pic_name = parse_submitted_character(engine, screen, args)
+    except CharacterError as exc:
+        raise RequestError(str(exc))
+    ok, res = host.submit_character(screen.person.name, char_name, icon, pic_name)
+    if not ok:
+        raise RequestError(res)
+    return res
+
+
+def _char_approve(host, screen, args):
+    ok, val = host.approve_character(args.get("id"), hex_coords=args.get("h"), dm_screen=screen)
+    if not ok:
+        return {"ok": False, "error": val, "state": host.state()}
+    return {"ok": True, "tokenId": val["tokenId"], "state": val["state"]}
+
+
+def _char_deny(host, args):
+    ok, val = host.deny_character(args.get("id"))
+    if not ok:
+        return {"ok": False, "error": val, "state": host.state()}
+    return {"ok": True, "state": val}
+
+
+def _with_char_refs(engine, screen, st, msg):
+    chars = st.get("characters")
+    if not chars:
+        return st
+    out = dict(st)
+    enriched = []
+    for c in chars:
+        item = dict(c)
+        item["ref"] = screen.icons.ref(Icon.from_dict(c["look"]), engine.doc.pointy)
+        enriched.append(item)
+    out["characters"] = enriched
+    new_icons = screen.icons.take_new()
+    if new_icons:
+        msg.setdefault("icons", {}).update(new_icons)
+    return out
+
+
+def _host_state(host, engine, screen):
+    st = host.state()
+    msg = {}
+    out = _with_char_refs(engine, screen, st, msg)
+    if msg.get("icons"):
+        out = dict(out)
+        out["icons"] = msg["icons"]
+    return out
+
+
 def register(api):
     """Register Online Play features through `hexmap/addons.py` hooks."""
     host = HostManager(api)
@@ -45,7 +107,7 @@ def register(api):
     api.add_menu("File", "Host Game...", after="Clear Player Layer...")
 
     api.add_op("online.info", lambda _e, _s, _a: {"version": VERSION})
-    api.add_op("online.host.state", lambda _e, _s, _a: host.state())
+    api.add_op("online.host.state", lambda e, s, _a: _host_state(host, e, s))
     api.add_op(
         "online.host.start",
         lambda _e, _s, a: host.start(a.get("sameHouse"), a.get("internet")),
@@ -60,17 +122,21 @@ def register(api):
     api.add_op("online.host.allow", lambda _e, _s, a: _allow(host, a.get("id")))
     api.add_op("online.host.deny", lambda _e, _s, a: _deny(host, a.get("id")))
     api.add_op("online.host.remove", lambda _e, _s, a: _remove(host, a.get("name")))
+    api.add_op("online.char.palettes", _char_palettes, player=True)
+    api.add_op("online.char.submit", lambda e, s, a: _char_submit(host, e, s, a), player=True)
+    api.add_op("online.char.approve", lambda _e, s, a: _char_approve(host, s, a))
+    api.add_op("online.char.deny", lambda _e, _s, a: _char_deny(host, a))
 
-    def on_dm_snapshot(_eng, screen, msg):
+    def on_dm_snapshot(eng, screen, msg):
         st = host.state()
         host._sent_state = st
-        msg["onlineHost"] = st
+        msg["onlineHost"] = _with_char_refs(eng, screen, st, msg)
 
-    def on_dm_update(_eng, screen, _changes, msg):
+    def on_dm_update(eng, screen, _changes, msg):
         st = host.state()
         if st != host._sent_state:
             host._sent_state = st
-            msg["onlineHost"] = st
+            msg["onlineHost"] = _with_char_refs(eng, screen, st, msg)
         notices = host.pop_notices()
         if notices:
             msg["onlineNotice"] = notices[-1]
@@ -85,12 +151,18 @@ def register(api):
         if here != getattr(screen, "_sent_here", None):
             screen._sent_here = here
             msg["onlineHere"] = here
+        pnotices = host.pop_player_notices(screen.person.name)
+        if pnotices:
+            msg["onlineNotice"] = pnotices[-1]
 
     def needs_update(_eng, screen):
         if screen.sight.everything:
             return host.state() != host._sent_state or len(host.dm_notices) > 0
         if not screen.is_player_view:
-            return host.here_list() != getattr(screen, "_sent_here", None)
+            return (
+                host.here_list() != getattr(screen, "_sent_here", None)
+                or host.has_player_notice(screen.person.name)
+            )
         return False
 
     api.on("dm_snapshot", on_dm_snapshot)

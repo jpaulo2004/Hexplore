@@ -529,5 +529,143 @@ class Step1610PlayerScreenTest(ScreenCase):
             pt2.close()
 
 
+@unittest.skipIf(CHROME is None, NO_CHROME)
+class Step1611PlayerCharactersScreenTest(ScreenCase):
+    """16.11: Add your character dialog, browser resize to <=256 PNG, DM preview, Approve & Deny."""
+
+    def setUp(self):
+        self._tmp_addons = tempfile.mkdtemp(prefix="hexplore-1611-scr-")
+        self._env_save = {k: os.environ.get(k) for k in (
+            "HEXPLORE_ADDONS_DIR", "HEXPLORE_ONLINE_FROM",
+            "HEXPLORE_TEST_LOOPBACK", "HEXPLORE_TEST_LAN_IP",
+        )}
+        os.environ["HEXPLORE_ADDONS_DIR"] = self._tmp_addons
+        os.environ["HEXPLORE_ONLINE_FROM"] = os.path.join(ROOT, "dist", "hexplore-online.zip")
+        os.environ["HEXPLORE_TEST_LOOPBACK"] = "1"
+        os.environ["HEXPLORE_TEST_LAN_IP"] = "127.0.0.1"
+        addons.install_online()
+        super().setUp()
+
+    def tearDown(self):
+        super().tearDown()
+        for k, v in self._env_save.items():
+            if v is None:
+                os.environ.pop(k, None)
+            else:
+                os.environ[k] = v
+        for k in list(sys.modules):
+            if k == "hexplore_online" or k.startswith("hexplore_online."):
+                sys.modules.pop(k, None)
+        shutil.rmtree(self._tmp_addons, ignore_errors=True)
+
+    def test_add_character_upload_shrink_preview_and_approve(self):
+        def add_players(e):
+            e.doc.player_view["players"] = ["Alice"]
+        self.on_engine(add_players)
+
+        p = self.page
+        p.wait("hexplore.ready()")
+        p.wait("hexplore.frame.menubar.read(['File']).some(x => Array.isArray(x) && x[0] === 'Host Game...')")
+        # DM clicks hex (3, 2) so clicking Approve uses the hex the DM chose last.
+        hx, hy = p.eval(
+            "(() => { const r = hexplore.map.el.getBoundingClientRect();"
+            " const [x, y] = hexplore.map.centerOf(3, 2); return [r.left + x, r.top + y]; })()"
+        )
+        p.send("Input.dispatchMouseEvent", {
+            "type": "mousePressed", "x": hx, "y": hy, "button": "left", "clickCount": 1, "buttons": 1,
+        })
+        p.send("Input.dispatchMouseEvent", {
+            "type": "mouseReleased", "x": hx, "y": hy, "button": "left", "buttons": 0,
+        })
+        p.settle()
+
+        p.eval("(hexplore.frame.menubar.invoke(['File', 'Host Game...']), true)")
+        p.wait("!!document.querySelector('.hx-host-window') && "
+               "document.querySelector('[data-host-url=\"sameHouse\"]').value.startsWith('http://')")
+        url = p.eval("document.querySelector('[data-host-url=\"sameHouse\"]').value")
+
+        pt = self.browser.new_page(url, (920, 560))
+        try:
+            pt.wait("hexplore.joinReady && hexplore.joinReady()")
+            pt.click_element("[data-join-name='Alice']")
+            p.wait("!!document.querySelector('.hx-host-pending-row .hx-host-allow')")
+            p.click_element(".hx-host-pending-row .hx-host-allow")
+            pt.wait("hexplore.ready()")
+            pt.settle()
+
+            # Open Add your character...
+            pt.click_element("[data-action='add-character']")
+            pt.wait("!!document.querySelector('.hx-char-dialog')")
+
+            # Bad file type rejected in browser immediately.
+            pt.eval("""(() => {
+                const f = new File(['not an image'], 'bad.gif', { type: 'image/gif' });
+                const dt = new DataTransfer();
+                dt.items.add(f);
+                const inp = document.querySelector('.hx-char-file');
+                inp.files = dt.files;
+                inp.dispatchEvent(new Event('change'));
+            })()""")
+            pt.wait("document.querySelector('.hx-char-error').textContent.includes('PNG or JPEG')")
+
+            # Upload a 400x300 PNG -> shrunk in browser to 256x192 PNG!
+            pt.eval("""(async () => {
+                const c = document.createElement('canvas');
+                c.width = 400; c.height = 300;
+                const g = c.getContext('2d');
+                g.fillStyle = '#4f9d69'; g.fillRect(0, 0, 400, 300);
+                g.fillStyle = '#ffd54f'; g.beginPath(); g.arc(200, 150, 90, 0, 2*Math.PI); g.fill();
+                const blob = await new Promise(r => c.toBlob(r, 'image/png'));
+                const f = new File([blob], 'hero.png', { type: 'image/png' });
+                const dt = new DataTransfer();
+                dt.items.add(f);
+                const inp = document.querySelector('.hx-char-file');
+                inp.files = dt.files;
+                inp.dispatchEvent(new Event('change'));
+                document.querySelector('.hx-char-name').value = 'Lyra';
+            })()""")
+            pt.wait("document.querySelector('.hx-char-name').value === 'Lyra' && "
+                    "document.querySelector('.hx-char-error').textContent === ''")
+            pt.settle()
+
+            shot_dir = os.environ.get("HEXPLORE_SHOTS")
+            if shot_dir:
+                os.makedirs(shot_dir, exist_ok=True)
+                with open(os.path.join(shot_dir, "1611-char-player.png"), "wb") as f:
+                    f.write(pt.screenshot(whole=True))
+
+            pt.click_element(".hx-char-dialog .hx-main")
+            pt.wait("!document.querySelector('.hx-char-dialog')")
+
+            # DM sees "<name> made a character" with loaded picture preview & Approve/Deny.
+            p.wait("!!document.querySelector('.hx-host-char-row img.hx-host-char-img')")
+            p.wait("document.querySelector('.hx-host-char-row img.hx-host-char-img').complete && "
+                   "document.querySelector('.hx-host-char-row img.hx-host-char-img').naturalWidth > 0")
+            self.assertLessEqual(p.eval("document.querySelector('.hx-host-char-row img').naturalWidth"), 256)
+            self.assertLessEqual(p.eval("document.querySelector('.hx-host-char-row img').naturalHeight"), 256)
+
+            if shot_dir:
+                p.settle()
+                with open(os.path.join(shot_dir, "1611-char-dark.png"), "wb") as f:
+                    f.write(p.screenshot(whole=True))
+                p.eval("hexplore.frame.setSetting('theme', 'a-manns-mint-light')")
+                p.wait("document.documentElement.style.colorScheme === 'light'")
+                p.settle()
+                with open(os.path.join(shot_dir, "1611-char-light.png"), "wb") as f:
+                    f.write(p.screenshot(whole=True))
+                p.eval("hexplore.frame.setSetting('theme', 'color-no-216-190-216')")
+                p.wait("document.documentElement.style.colorScheme === 'dark'")
+
+            # Approve -> placed on DM's last chosen hex (3, 2), owned by Alice.
+            p.click_element(".hx-host-char-approve")
+            p.wait("hexplore.tokens.list.some(t => t.name === 'Lyra')")
+            pt.wait("hexplore.tokens.list.some(t => t.name === 'Lyra')")
+            tok = pt.eval("hexplore.tokens.list.find(t => t.name === 'Lyra')")
+            self.assertEqual([tok["q"], tok["r"]], [3, 2])
+            self.assertEqual(tok["owners"], ["Alice"])
+        finally:
+            pt.close()
+
+
 if __name__ == "__main__":
     unittest.main()

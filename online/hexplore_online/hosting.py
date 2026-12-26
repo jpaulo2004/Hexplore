@@ -5,8 +5,11 @@ import secrets
 import threading
 import time
 
+from hexmap.icons import Icon
+from hexmap.model import TagError
 from hexmap.visibility import PLAYER, Person
 
+from .characters import MAX_PENDING_CHARS
 from .players_door import PlayersDoor
 from .tunnel import QuickTunnel, TunnelError
 
@@ -32,6 +35,10 @@ class HostManager:
         self.sessions = {}      # key -> {"key", "name", "person", "removed", "conns"}
         self.dm_notices = []    # queued short status-bar notices for DM
         self._req_seq = 0
+        # 16.11: player-made character requests & per-player notices
+        self.pending_chars = {}  # req_id -> {"id", "player", "name", "look", "picName", "created"}
+        self.player_notices = {}  # player_name -> [text, ...]
+        self._char_seq = 0
 
     @property
     def hosting(self):
@@ -59,9 +66,20 @@ class HostManager:
             players_list = [
                 {
                     "name": s["name"],
+                    "role": "player",
                     "connected": len(s["conns"]) > 0,
                 }
                 for s in self.sessions.values() if not s["removed"]
+            ]
+            chars_list = [
+                {
+                    "id": c["id"],
+                    "player": c["player"],
+                    "name": c["name"],
+                    "look": c["look"],
+                    "picName": c["picName"],
+                }
+                for c in self.pending_chars.values()
             ]
         return {
             "hosting": d is not None,
@@ -75,6 +93,7 @@ class HostManager:
             "tunnelError": self.tunnel_error,
             "pending": pending_list,
             "players": players_list,
+            "characters": chars_list,
             "seq": self._state_seq,
         }
 
@@ -82,6 +101,87 @@ class HostManager:
         with self._lock:
             out, self.dm_notices = self.dm_notices, []
         return out
+
+    def pop_player_notices(self, player_name):
+        with self._lock:
+            return self.player_notices.pop(player_name, [])
+
+    def has_player_notice(self, player_name):
+        with self._lock:
+            return bool(self.player_notices.get(player_name))
+
+    # ------------------------------------------------------------ player-made characters (16.11)
+    def submit_character(self, player_name, char_name, icon, pic_name):
+        with self._lock:
+            if len(self.pending_chars) >= MAX_PENDING_CHARS:
+                return False, "Too many characters are waiting for approval."
+            mine = sum(1 for c in self.pending_chars.values() if c["player"] == player_name)
+            if mine >= 5:
+                return False, "You already have several characters waiting for approval."
+            self._char_seq += 1
+            cid = f"char-{self._char_seq}"
+            self.pending_chars[cid] = {
+                "id": cid,
+                "player": player_name,
+                "name": char_name,
+                "look": icon.to_dict(),
+                "picName": pic_name,
+                "created": time.monotonic(),
+            }
+            self.dm_notices.append(f"{player_name} made a character")
+            self._state_seq += 1
+        return True, {"id": cid, "name": char_name}
+
+    def approve_character(self, req_id, hex_coords=None, dm_screen=None):
+        with self._lock:
+            req = self.pending_chars.get(req_id)
+            if req is None:
+                return False, "That character request is no longer waiting."
+        doc = self.engine.doc
+        if hex_coords is not None:
+            try:
+                h = (int(hex_coords[0]), int(hex_coords[1]))
+            except (TypeError, ValueError, IndexError):
+                return False, "Invalid hex coordinate."
+            if h not in doc.view_set:
+                return False, "Drop the character on a hex of the map."
+        else:
+            anchor = dm_screen.selection.anchor if dm_screen is not None else None
+            if anchor is not None and anchor in doc.view_set:
+                h = anchor
+            elif doc.view_order:
+                h = doc.view_order[len(doc.view_order) // 2]
+            else:
+                h = (0, 0)
+        icon = Icon.from_dict(req["look"])
+        try:
+            tid = doc.place_token(
+                name=req["name"],
+                icon=icon,
+                h=h,
+                owners=[req["player"]],
+                everyone=False,
+            )
+        except TagError as exc:
+            return False, str(exc)
+        with self._lock:
+            self.pending_chars.pop(req_id, None)
+            self.player_notices.setdefault(req["player"], []).append(
+                f"Your character '{req['name']}' was approved."
+            )
+            self._state_seq += 1
+        return True, {"tokenId": tid, "state": self.state()}
+
+    def deny_character(self, req_id):
+        with self._lock:
+            req = self.pending_chars.pop(req_id, None)
+            if req is None:
+                return False, "That character request is no longer waiting."
+            self.player_notices.setdefault(req["player"], []).append(
+                f"Your character '{req['name']}' was declined."
+            )
+            self._state_seq += 1
+        return True, self.state()
 
     def here_list(self):
         with self._lock:
@@ -363,6 +463,8 @@ class HostManager:
             for sess in self.sessions.values():
                 sess["removed"] = True
             self.sessions.clear()
+            self.pending_chars.clear()
+            self.player_notices.clear()
             self.dm_notices.clear()
             self._state_seq += 1
         if door is not None:

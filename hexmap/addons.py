@@ -20,8 +20,8 @@ import zipfile
 from .settings import PROJECT_ROOT
 
 ONLINE_URL = "https://raw.githubusercontent.com/jpaulo2004/Hexplore/online-v1/dist/hexplore-online.zip"
-ONLINE_SHA256 = "a2f3f673e0ee2f02f5cf59f840e703371dd3224dad0eff19fb1eaed99c013bfa"
-ONLINE_SIZE = 22191
+ONLINE_SHA256 = "6410cc85cef4ddc9d36dcfb97e46fa158f4c50f95d661848ef4a4d0dfaccbcd8"
+ONLINE_SIZE = 29931
 
 
 class OnlineInstallError(Exception):
@@ -214,8 +214,9 @@ def load_addons(engine):
     if not is_installed():
         return False
     base = os.path.abspath(addons_dir())
-    if base not in sys.path:
-        sys.path.insert(0, base)
+    if base in sys.path:
+        sys.path.remove(base)
+    sys.path.insert(0, base)
     # Reload cleanly if sys.modules points to a different addons directory (e.g. across tests).
     expected_init = os.path.realpath(os.path.join(online_dir(), "__init__.py"))
     existing = sys.modules.get("hexplore_online")

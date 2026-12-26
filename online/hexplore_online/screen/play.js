@@ -10,12 +10,14 @@ import { TokenLayer } from "./tokens.js";
 import { PlayerHover } from "./hover.js";
 import { Tips } from "./tips.js";
 import { iconsLoading } from "./uiicons.js";
-import { messageBox } from "./dialogs.js";
+import { messageBox, takeTyping } from "./dialogs.js";
 import { hexToPixel } from "./hexmath.js";
 
 const KEY_STORAGE = "hexplore-player-key";
 const SLOP = 4;
 const SLIDE_MS = 220;
+const CHAR_MAX_SIDE = 256;
+const CHAR_MAX_BYTES = 250 * 1024;
 
 function el(tag, cls, text) {
   const e = document.createElement(tag);
@@ -158,9 +160,14 @@ function renderSheetBar() {
   if (myName) {
     sheetBar.appendChild(el("span", "hx-play-bar-lbl hx-play-me", myName));
   }
+  const addCharBtn = el("button", "hx-button hx-small hx-play-pill", "Add your character...");
+  addCharBtn.type = "button";
+  addCharBtn.dataset.action = "add-character";
+  addCharBtn.addEventListener("click", () => openAddCharacter());
+  sheetBar.appendChild(addCharBtn);
 
   if (levels.length > 1) {
-    if (myName) sheetBar.appendChild(el("span", "hx-play-sep"));
+    sheetBar.appendChild(el("span", "hx-play-sep"));
     sheetBar.appendChild(el("span", "hx-play-bar-lbl", "Level"));
     for (const lv of levels) {
       const btn = el("button", "hx-button hx-small hx-play-pill" + (lv.id === curLevel ? " hx-active" : ""), lv.name);
@@ -191,6 +198,242 @@ function renderSheetBar() {
   }
 
   sheetBar.classList.toggle("hx-hidden", sheetBar.children.length === 0);
+}
+
+function drawCharCanvas(canvas, ref, c, uploadedImg, pxSize) {
+  const dpr = window.devicePixelRatio || 1;
+  canvas.style.width = `${pxSize}px`;
+  canvas.style.height = `${pxSize}px`;
+  const w = Math.round(pxSize * dpr);
+  if (canvas.width !== w || canvas.height !== w) {
+    canvas.width = w;
+    canvas.height = w;
+  }
+  const g = canvas.getContext("2d");
+  g.setTransform(dpr, 0, 0, dpr, 0, 0);
+  g.clearRect(0, 0, pxSize, pxSize);
+  const cx = pxSize / 2, cy = pxSize / 2, rad = pxSize * 0.42;
+  const styles = getComputedStyle(document.documentElement);
+  g.beginPath();
+  g.arc(cx, cy, rad, 0, 2 * Math.PI);
+  g.fillStyle = styles.getPropertyValue("--hx-panels").trim() || "#25222e";
+  g.fill();
+  g.lineWidth = Math.max(1.5, rad * 0.14);
+  g.strokeStyle = styles.getPropertyValue("--hx-accent").trim() || "#5b8cff";
+  g.stroke();
+
+  if (uploadedImg) {
+    g.save();
+    g.beginPath();
+    g.arc(cx, cy, rad * 0.88, 0, 2 * Math.PI);
+    g.clip();
+    const s = Math.min((rad * 1.85) / uploadedImg.width, (rad * 1.85) / uploadedImg.height);
+    const dw = uploadedImg.width * s, dh = uploadedImg.height * s;
+    g.drawImage(uploadedImg, cx - dw / 2, cy - dh / 2, dw, dh);
+    g.restore();
+    return;
+  }
+  const d = ref ? icons.table.get(ref) : null;
+  if (d) {
+    g.save();
+    g.beginPath();
+    g.arc(cx, cy, rad * 0.88, 0, 2 * Math.PI);
+    g.clip();
+    const fakeMap = {
+      wt: { dpr, rect: [0, 0] },
+      worldTransform(ctx) { ctx.setTransform(dpr, 0, 0, dpr, 0, 0); },
+    };
+    const savedMap = icons.map;
+    icons.map = fakeMap;
+    try {
+      icons.drawIcon(g, d, ref, cx, cy, rad * 1.85, c || null, 1, 1);
+    } finally {
+      icons.map = savedMap;
+    }
+    g.restore();
+  }
+}
+
+async function shrinkPictureFileToPng(file) {
+  const mime = (file.type || "").toLowerCase();
+  const ext = (file.name || "").toLowerCase();
+  const okMime = mime === "image/png" || mime === "image/jpeg";
+  const okExt = ext.endsWith(".png") || ext.endsWith(".jpg") || ext.endsWith(".jpeg");
+  if (!okMime && !(mime === "" && okExt)) {
+    throw new Error("Choose a PNG or JPEG picture.");
+  }
+  const url = URL.createObjectURL(file);
+  try {
+    const img = new Image();
+    await new Promise((res, rej) => {
+      img.onload = res;
+      img.onerror = () => rej(new Error("Could not read that picture file."));
+      img.src = url;
+    });
+    const w0 = img.naturalWidth || img.width;
+    const h0 = img.naturalHeight || img.height;
+    if (!w0 || !h0) throw new Error("Empty picture.");
+    const scale = Math.min(1, CHAR_MAX_SIDE / Math.max(w0, h0));
+    const w = Math.max(1, Math.round(w0 * scale));
+    const h = Math.max(1, Math.round(h0 * scale));
+    const c = document.createElement("canvas");
+    c.width = w;
+    c.height = h;
+    const g = c.getContext("2d");
+    g.drawImage(img, 0, 0, w, h);
+    const dataUrl = c.toDataURL("image/png");
+    const b64 = dataUrl.split(",", 2)[1] || "";
+    const byteLen = Math.floor((b64.length * 3) / 4);
+    if (byteLen > CHAR_MAX_BYTES) {
+      throw new Error("The PNG picture is over 250 KB after resizing.");
+    }
+    return { b64, img: c, w, h };
+  } finally {
+    URL.revokeObjectURL(url);
+  }
+}
+
+async function openAddCharacter() {
+  const res = await ask("online.char.palettes", {});
+  if (!res || !res.ok || !res.value) return;
+  const data = res.value;
+  if (data.icons) icons.add(data.icons);
+  const palettes = data.palettes || [];
+  let chosenPalId = palettes[0] ? palettes[0][0] : null;
+  let chosenIcon = palettes[0] && palettes[0][2][0] ? palettes[0][2][0] : null;
+  let uploaded = null; // { b64, img, w, h }
+
+  const shade = el("div", "hx-shade");
+  const box = el("div", "hx-dialog hx-char-dialog");
+  box.tabIndex = -1;
+  box.appendChild(el("div", "hx-dialog-title", "Add your character"));
+
+  const form = el("div", "hx-char-form");
+  const nameRow = el("div", "hx-char-row");
+  nameRow.appendChild(el("label", "hx-char-lbl", "Name"));
+  const nameIn = el("input", "hx-entry hx-char-name");
+  nameIn.type = "text";
+  nameIn.maxLength = 60;
+  nameIn.value = myName || "Character";
+  nameRow.appendChild(nameIn);
+  form.appendChild(nameRow);
+
+  const topLook = el("div", "hx-char-look-top");
+  const preview = el("canvas", "hx-char-preview");
+  const ctrl = el("div", "hx-char-ctrl");
+  const palSel = el("select", "hx-select hx-char-pal");
+  for (const [pid, pname] of palettes) palSel.appendChild(new Option(pname, pid));
+  const fileLabel = el("label", "hx-button hx-small hx-char-file-btn", "Choose picture...");
+  const fileIn = el("input", "hx-char-file");
+  fileIn.type = "file";
+  fileIn.accept = ".png,.jpg,.jpeg,image/png,image/jpeg";
+  fileLabel.appendChild(fileIn);
+  ctrl.append(palSel, fileLabel);
+  topLook.append(preview, ctrl);
+  form.appendChild(topLook);
+
+  const grid = el("div", "hx-char-grid");
+  const errEl = el("div", "hx-char-error");
+
+  const redrawPreview = () => {
+    if (uploaded) drawCharCanvas(preview, null, null, uploaded.img, 56);
+    else if (chosenIcon) drawCharCanvas(preview, chosenIcon.ref, chosenIcon.c || null, null, 56);
+    else drawCharCanvas(preview, null, null, null, 56);
+  };
+
+  const renderGrid = () => {
+    const pal = palettes.find(([pid]) => pid === palSel.value) || palettes[0];
+    chosenPalId = pal ? pal[0] : null;
+    const items = pal ? pal[2] : [];
+    grid.replaceChildren(...items.map((it) => {
+      const btn = el("button", "hx-char-chip" + (!uploaded && chosenIcon && chosenIcon.id === it.id ? " hx-chosen" : ""));
+      btn.type = "button";
+      btn.title = it.label;
+      btn.dataset.iconId = it.id;
+      const c = document.createElement("canvas");
+      drawCharCanvas(c, it.ref, it.c || null, null, 32);
+      btn.appendChild(c);
+      btn.addEventListener("click", () => {
+        uploaded = null;
+        chosenIcon = it;
+        errEl.textContent = "";
+        renderGrid();
+        redrawPreview();
+      });
+      return btn;
+    }));
+  };
+
+  palSel.addEventListener("change", () => {
+    const pal = palettes.find(([pid]) => pid === palSel.value);
+    if (pal && pal[2][0] && !uploaded) chosenIcon = pal[2][0];
+    renderGrid();
+    redrawPreview();
+  });
+  fileIn.addEventListener("change", async () => {
+    const f = fileIn.files && fileIn.files[0];
+    if (!f) return;
+    try {
+      errEl.textContent = "";
+      uploaded = await shrinkPictureFileToPng(f);
+      renderGrid();
+      redrawPreview();
+    } catch (err) {
+      errEl.textContent = (err && err.message) || "Could not use this picture.";
+      fileIn.value = "";
+    }
+  });
+  renderGrid();
+  redrawPreview();
+
+  const btns = el("div", "hx-dialog-buttons");
+  const sendBtn = el("button", "hx-button hx-main", "Send");
+  sendBtn.type = "button";
+  const cancelBtn = el("button", "hx-button", "Cancel");
+  cancelBtn.type = "button";
+  btns.append(sendBtn, cancelBtn);
+  box.append(form, grid, errEl, btns);
+  shade.appendChild(box);
+  document.body.appendChild(shade);
+
+  const close = () => {
+    shade.remove();
+    window.removeEventListener("keydown", onKey, true);
+  };
+  const submit = async () => {
+    const nm = nameIn.value.trim();
+    if (!nm) {
+      errEl.textContent = "A character needs a name.";
+      nameIn.focus();
+      return;
+    }
+    const payload = uploaded
+      ? { name: nm, imageBase64: uploaded.b64 }
+      : { name: nm, paletteId: chosenPalId, iconId: chosenIcon ? chosenIcon.id : null };
+    sendBtn.disabled = true;
+    const r = await link.request("online.char.submit", payload).catch(() => null);
+    sendBtn.disabled = false;
+    if (!r || !r.ok) {
+      errEl.textContent = (r && r.error) || "Could not send character.";
+      return;
+    }
+    close();
+    showNote(`Sent "${nm}" to the DM for approval.`);
+  };
+  const onKey = (ev) => {
+    if (ev.key === "Escape") {
+      ev.preventDefault();
+      ev.stopPropagation();
+      close();
+    } else if (ev.key === "Enter" && ev.target === nameIn) {
+      ev.preventDefault();
+      submit();
+    }
+  };
+  window.addEventListener("keydown", onKey, true);
+  sendBtn.addEventListener("click", submit);
+  cancelBtn.addEventListener("click", close);
+  takeTyping(nameIn);
 }
 
 // Drag preview marks for token moving.
@@ -517,6 +760,7 @@ link.on("change", (m) => {
   }
   if (m.tokens) tokens.load(m.tokens);
   if (m.onlineHere) renderHere(m.onlineHere);
+  if (m.onlineNotice) showNote(m.onlineNotice);
   if (typeof m.workAlpha === "number" && m.workAlpha !== icons.workAlpha) {
     icons.workAlpha = m.workAlpha;
     map.invalidateAll();

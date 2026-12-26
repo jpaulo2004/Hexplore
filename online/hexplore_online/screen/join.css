@@ -66,3 +66,25 @@
 .hx-play-chat-log { flex: 1 1 auto; min-height: 0; overflow-y: auto; padding: 8px 10px;
   display: flex; flex-direction: column; gap: 6px; }
 .hx-play-chat-empty { color: var(--hx-muted); font-size: 12px; font-style: italic; }
+
+/* Player-made character dialog (16.11). */
+.hx-char-dialog { width: 380px; max-width: calc(100vw - 32px); display: flex;
+  flex-direction: column; gap: 10px; }
+.hx-char-form { display: flex; flex-direction: column; gap: 10px; }
+.hx-char-row { display: flex; align-items: center; gap: 8px; }
+.hx-char-lbl { width: 52px; flex: none; color: var(--hx-muted); font-size: 12px; }
+.hx-char-name { flex: 1 1 auto; min-width: 0; }
+.hx-char-look-top { display: flex; align-items: center; gap: 10px; }
+.hx-char-preview { width: 56px; height: 56px; flex: none; }
+.hx-char-ctrl { flex: 1 1 auto; display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.hx-char-pal { width: 100%; }
+.hx-char-file-btn { display: inline-flex; align-items: center; justify-content: center;
+  cursor: pointer; position: relative; overflow: hidden; }
+.hx-char-file { position: absolute; inset: 0; opacity: 0; cursor: pointer; }
+.hx-char-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(38px, 1fr));
+  gap: 5px; max-height: 170px; overflow-y: auto; padding: 6px;
+  background: var(--hx-fields); border: 1px solid var(--hx-borders); }
+.hx-char-chip { background: var(--hx-panels); border: 1px solid var(--hx-borders);
+  padding: 2px; cursor: pointer; display: flex; align-items: center; justify-content: center; }
+.hx-char-chip.hx-chosen { border-color: var(--hx-accent); box-shadow: 0 0 0 1px var(--hx-accent); }
+.hx-char-error { color: var(--hx-warning); font-size: 12px; min-height: 16px; }
