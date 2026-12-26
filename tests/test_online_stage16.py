@@ -1042,6 +1042,214 @@ class Step1611PlayerCharactersTest(EngineCase, unittest.TestCase):
             ws_b.close()
 
 
+class Step1612ChatWhispersPingsLookHereTest(EngineCase, unittest.TestCase):
+    """16.12: Shared chat, DM whispers vs player-to-player whispers, pings by sight, look here."""
+
+    def setUp(self):
+        self._tmp_addons = tempfile.mkdtemp(prefix="hexplore-1612-")
+        self._env_save = {k: os.environ.get(k) for k in (
+            "HEXPLORE_ADDONS_DIR", "HEXPLORE_ONLINE_FROM",
+            "HEXPLORE_TEST_LOOPBACK", "HEXPLORE_TEST_LAN_IP",
+        )}
+        os.environ["HEXPLORE_ADDONS_DIR"] = self._tmp_addons
+        os.environ["HEXPLORE_ONLINE_FROM"] = os.path.join(ROOT, "dist", "hexplore-online.zip")
+        os.environ["HEXPLORE_TEST_LOOPBACK"] = "1"
+        os.environ["HEXPLORE_TEST_LAN_IP"] = "127.0.0.1"
+        addons.install_online()
+        super().setUp()
+
+    def tearDown(self):
+        super().tearDown()
+        for k, v in self._env_save.items():
+            if v is None:
+                os.environ.pop(k, None)
+            else:
+                os.environ[k] = v
+        for k in list(sys.modules):
+            if k == "hexplore_online" or k.startswith("hexplore_online."):
+                sys.modules.pop(k, None)
+        shutil.rmtree(self._tmp_addons, ignore_errors=True)
+
+    def _join(self, dm, port, name):
+        from hexmap import websocket
+        ws = websocket.connect(f"ws://127.0.0.1:{port}/ws", origin=f"http://127.0.0.1:{port}")
+        ws.sock.settimeout(3.0)
+        ws.send(json.dumps({"t": "hello"}))
+        ws.receive()
+        ws.send(json.dumps({"t": "join_pick", "name": name}))
+        ws.receive()
+        pending = dm.request("online.host.state", {})["value"]["pending"]
+        req_id = next(p["id"] for p in pending if p["name"] == name)
+        dm.request("online.host.allow", {"id": req_id})
+        key = json.loads(ws.receive())["key"]
+        ws.send(json.dumps({"t": "join_enter", "playerKey": key}))
+        while json.loads(ws.receive()).get("t") != "snapshot":
+            pass
+        return ws, key
+
+    def _req(self, ws, rid, op, args=None):
+        ws.send(json.dumps({"t": "req", "id": rid, "op": op, "args": args or {}}))
+        seen = []
+        while True:
+            m = json.loads(ws.receive())
+            if m.get("t") == "reply" and m.get("id") == rid:
+                return m, seen
+            seen.append(m)
+
+    def _drain_matching(self, ws, pred):
+        hits = []
+        old_to = ws.sock.gettimeout()
+        ws.sock.settimeout(0.35)
+        try:
+            while True:
+                m = json.loads(ws.receive())
+                if pred(m):
+                    hits.append(m)
+        except Exception:
+            pass
+        finally:
+            ws.sock.settimeout(old_to)
+        return hits
+
+    def test_chat_whispers_saved_vs_ephemeral_pings_and_look_here(self):
+        from hexmap.model import SURFACE
+        from hexmap.storage import read_map, write_map
+
+        ids = {}
+        def setup_map(e):
+            d = e.doc
+            caves = d.add_level("Caves", len(d.levels))
+            secret = d.add_level("Secret", len(d.levels))
+            d.show_level(SURFACE)
+            d.player_view["players"] = ["Alice", "Bob"]
+            d.player_view["levels"] = [SURFACE, caves]
+            ids["caves"] = caves
+            ids["secret"] = secret
+
+        self.on_engine(setup_map)
+        dm = self.screen()
+        st = dm.request("online.host.start", {"sameHouse": True, "internet": False})["value"]
+        port = st["port"]
+        ws_a, key_a = self._join(dm, port, "Alice")
+        ws_b, key_b = self._join(dm, port, "Bob")
+        try:
+            # 1. Length limit (500 max).
+            r501, _ = self._req(ws_a, 1, "online.chat.send", {"text": "x" * 501})
+            self.assertFalse(r501["ok"])
+            r500, _ = self._req(ws_a, 2, "online.chat.send", {"text": "x" * 500})
+            self.assertTrue(r500["ok"])
+            self._drain_matching(ws_b, lambda m: "onlineChat" in m)
+            dm.pump()
+
+            # 2. Shared chat -> saved, sent to DM + Alice + Bob.
+            r_pub, seq_a = self._req(ws_a, 3, "online.chat.send", {"text": "<b>Hi all</b>"})
+            self.assertTrue(r_pub["ok"])
+            bob_pub = self._drain_matching(ws_b, lambda m: "onlineChat" in m)
+            dm.pump()
+            self.assertEqual(bob_pub[-1]["onlineChat"][-1]["text"], "<b>Hi all</b>")
+            self.assertTrue(any(
+                any(c["text"] == "<b>Hi all</b>" for c in m.get("onlineChat", ()))
+                for m in dm.numbered
+            ))
+
+            # 3. Whisper to DM -> saved, sent ONLY to Alice & DM (not Bob!).
+            r_wdm, _ = self._req(ws_a, 4, "online.chat.send", {"text": "Secret trap", "to": "DM"})
+            self.assertTrue(r_wdm["ok"])
+            self.assertEqual(self._drain_matching(ws_b, lambda m: "onlineChat" in m), [])
+            dm.pump()
+            self.assertTrue(any(
+                any(c["text"] == "Secret trap" and c["to"] == "DM" for c in m.get("onlineChat", ()))
+                for m in dm.numbered
+            ))
+
+            # 4. Player-to-player whisper -> ONLY Alice & Bob get it, NEVER saved, NEVER sent to DM!
+            dm_before = len(dm.numbered)
+            r_p2p, p2p_seq = self._req(ws_a, 5, "online.chat.send", {"text": "Psst Bob", "to": "Bob"})
+            self.assertTrue(r_p2p["ok"])
+            self.assertTrue(any(
+                any(c["text"] == "Psst Bob" and c["to"] == "Bob" for c in m.get("onlineChat", ()))
+                for m in p2p_seq
+            ))
+            bob_p2p = self._drain_matching(ws_b, lambda m: "onlineChat" in m)
+            self.assertTrue(any(
+                any(c["text"] == "Psst Bob" and c["sender"] == "Alice" for c in m.get("onlineChat", ()))
+                for m in bob_p2p
+            ))
+            dm.pump()
+            self.assertFalse(any(
+                "onlineChat" in m and any(c["text"] == "Psst Bob" for c in m["onlineChat"])
+                for m in dm.numbered[dm_before:]
+            ))
+
+            # Check saved vs unsaved on player_layer and save/reload round-trip!
+            saved_texts = self.on_engine(lambda e: [c["text"] for c in e.doc.player_layer.chat])
+            self.assertIn("<b>Hi all</b>", saved_texts)
+            self.assertIn("Secret trap", saved_texts)
+            self.assertNotIn("Psst Bob", saved_texts)
+            map_path = os.path.join(self.tmp, "chat_save.hexmap")
+            self.on_engine(lambda e: write_map(map_path, e.doc))
+            loaded, _notice = read_map(map_path)
+            self.assertEqual([c["text"] for c in loaded.player_layer.chat], saved_texts)
+
+            # Reconnecting player snapshot includes shared + own DM whispers only.
+            from hexmap import websocket
+            ws_b2 = websocket.connect(f"ws://127.0.0.1:{port}/ws", origin=f"http://127.0.0.1:{port}")
+            ws_b2.sock.settimeout(3.0)
+            ws_b2.send(json.dumps({"t": "hello", "playerKey": key_b}))
+            snap_b2 = None
+            while True:
+                m = json.loads(ws_b2.receive())
+                if m.get("t") == "snapshot":
+                    snap_b2 = m
+                    break
+            try:
+                snap_texts = [c["text"] for c in snap_b2["onlineChatSnapshot"]]
+                self.assertIn("<b>Hi all</b>", snap_texts)
+                self.assertNotIn("Secret trap", snap_texts)
+                self.assertNotIn("Psst Bob", snap_texts)
+            finally:
+                ws_b2.close()
+
+            # Rebuild clean Bob socket on Surface for ping test, move ws_b to Caves first.
+            self._req(ws_b, 6, "level.show", {"level": ids["caves"]})
+            self._drain_matching(ws_b, lambda m: False)
+
+            # 5. Pings: Alice on Surface pings (2, 2) -> DM gets it, Bob (on Caves) does NOT! Pings never saved.
+            p_ok, _ = self._req(ws_a, 7, "online.ping", {"h": [2, 2]})
+            self.assertTrue(p_ok["ok"])
+            self.assertEqual(self._drain_matching(ws_b, lambda m: "onlinePings" in m), [])
+            dm.pump()
+            self.assertTrue(any(
+                any(p["h"] == [2, 2] and p["who"] == "Alice" for p in m.get("onlinePings", ()))
+                for m in dm.numbered
+            ))
+            # Out-of-bounds hex ping refused.
+            p_bad, _ = self._req(ws_a, 8, "online.ping", {"h": [999, 999]})
+            self.assertFalse(p_bad["ok"])
+
+            # 6. Look here: DM moves view on Surface -> brings Bob back from Caves to Surface at DM center!
+            lh = dm.request("online.host.look_here", {
+                "sheet": [SURFACE, 0, None], "pan": [12.0, 34.0], "zoom": 44.0, "center": [3.5, 2.5],
+            })["value"]
+            self.assertEqual(lh["moved"], 2)
+            bob_lh = self._drain_matching(ws_b, lambda m: m.get("t") == "snapshot" or "onlineLookHere" in m)
+            self.assertTrue(any(
+                m.get("view", {}).get("sheet", [None])[0] == SURFACE for m in bob_lh if m.get("t") == "snapshot"
+            ))
+            self.assertTrue(any(
+                m.get("onlineLookHere", {}).get("center") == [3.5, 2.5] for m in bob_lh
+            ))
+
+            # Unopened secret sheet in look_here does NOT switch players to secret!
+            dm.request("online.host.look_here", {
+                "sheet": [ids["secret"], 0, None], "pan": [0.0, 0.0], "zoom": 30.0, "center": [1.0, 1.0],
+            })
+            self.assertEqual(self._drain_matching(ws_b, lambda m: m.get("t") == "snapshot"), [])
+        finally:
+            ws_a.close()
+            ws_b.close()
+
+
 
 if __name__ == "__main__":
     unittest.main()

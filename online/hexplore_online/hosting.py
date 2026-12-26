@@ -6,7 +6,9 @@ import threading
 import time
 
 from hexmap.icons import Icon
+from hexmap.looks import key_parts, parse_hex
 from hexmap.model import TagError
+from hexmap.sheets import sheet_key
 from hexmap.visibility import PLAYER, Person
 
 from .characters import MAX_PENDING_CHARS
@@ -14,6 +16,7 @@ from .players_door import PlayersDoor
 from .tunnel import QuickTunnel, TunnelError
 
 MAX_PENDING = 24
+MAX_CHAT_LEN = 500
 
 
 class HostManager:
@@ -39,6 +42,12 @@ class HostManager:
         self.pending_chars = {}  # req_id -> {"id", "player", "name", "look", "picName", "created"}
         self.player_notices = {}  # player_name -> [text, ...]
         self._char_seq = 0
+        # 16.12: per-screen chat, pings, look-here queues
+        self.pending_chat = {}       # screen_id -> [entry, ...]
+        self.pending_pings = {}      # screen_id -> [ping, ...]
+        self.pending_look_here = {}  # screen_id -> follow dict
+        self._chat_seq = 0
+        self._ping_seq = 0
 
     @property
     def hosting(self):
@@ -182,6 +191,159 @@ class HostManager:
             )
             self._state_seq += 1
         return True, self.state()
+
+    # ------------------------------------------------------------ chat, whispers, pings, look here (16.12)
+    def chat_snapshot_for(self, screen):
+        doc = self.engine.doc_for(screen)
+        saved = doc.player_layer.chat or ()
+        if screen.sight.everything:
+            return [dict(m) for m in saved]
+        pname = screen.person.name
+        return [
+            dict(m) for m in saved
+            if m.get("to") is None or m.get("sender") == pname or m.get("to") == pname
+        ]
+
+    def send_chat(self, screen, text, to=None):
+        if not isinstance(text, str):
+            return False, "Message text is required."
+        clean = text.strip()
+        if not clean:
+            return False, "Enter a message to send."
+        if len(clean) > MAX_CHAT_LEN:
+            return False, f"Messages can be at most {MAX_CHAT_LEN} characters."
+        sender = "DM" if screen.sight.everything else screen.person.name
+        target = None if to in (None, "", "all", "Everyone") else str(to).strip()
+        doc = self.engine.doc
+        if target is not None:
+            valid_players = set(doc.player_view.get("players") or ())
+            if target != "DM" and target not in valid_players:
+                return False, "Choose someone in the game to whisper to."
+            if target == sender:
+                return False, "Choose someone else to whisper to."
+        is_saved = (sender == "DM" or target in (None, "DM"))
+        with self._lock:
+            self._chat_seq += 1
+            entry = {
+                "id": f"chat-{self._chat_seq}",
+                "sender": sender,
+                "to": target,
+                "text": clean,
+                "ephemeral": not is_saved,
+            }
+            if is_saved:
+                saved_entry = {
+                    "id": entry["id"],
+                    "sender": sender,
+                    "to": target,
+                    "text": clean,
+                }
+                doc.player_layer.chat.append(saved_entry)
+                doc._untracked_dirty = True
+                if self.engine.hold and self.engine.released_doc is not None:
+                    self.engine.released_doc.player_layer.chat.append(dict(saved_entry))
+            for s in self.engine.screens.values():
+                if not s.sight.everything and s.is_player_view:
+                    continue
+                if target is None:
+                    self.pending_chat.setdefault(s.id, []).append(dict(entry))
+                elif s.sight.everything:
+                    # Player-to-player whispers are NEVER shown or sent to the DM.
+                    if is_saved and ("DM" in (sender, target)):
+                        self.pending_chat.setdefault(s.id, []).append(dict(entry))
+                else:
+                    pname = s.person.name
+                    if pname in (sender, target):
+                        self.pending_chat.setdefault(s.id, []).append(dict(entry))
+        return True, {"id": entry["id"], "ephemeral": not is_saved}
+
+    def send_ping(self, screen, h_arg):
+        try:
+            h = parse_hex(h_arg)
+        except Exception:
+            return False, "Click a hex on the map to ping it."
+        doc = self.engine.doc_for(screen)
+        sheet = screen.sheet
+        with doc.on_sheet(sheet):
+            in_view = h in doc.view_set
+        if not in_view or not screen.sight.hex(sheet, h, doc):
+            return False, "That hex isn't visible here."
+        who = "DM" if screen.sight.everything else screen.person.name
+        with self._lock:
+            self._ping_seq += 1
+            ping = {"id": f"ping-{self._ping_seq}", "h": [h[0], h[1]], "who": who}
+            for s in self.engine.screens.values():
+                if not s.sight.everything and s.is_player_view:
+                    continue
+                if s.sheet != sheet:
+                    continue
+                sdoc = self.engine.doc_for(s)
+                with sdoc.on_sheet(sheet):
+                    s_in = h in sdoc.view_set
+                if not s_in:
+                    continue
+                if s.sight.everything or s.sight.hex(sheet, h, sdoc):
+                    self.pending_pings.setdefault(s.id, []).append(dict(ping))
+        return True, ping
+
+    def look_here(self, dm_screen, args=None):
+        args = args or {}
+        if "sheet" in args and args["sheet"] is not None:
+            s_arg = list(args["sheet"]) + [None]
+            target_sheet = sheet_key(
+                s_arg[0], int(s_arg[1]), parse_hex(s_arg[2]) if s_arg[2] is not None else None,
+            )
+        else:
+            target_sheet = dm_screen.sheet
+        if not self.engine._valid_sheet(target_sheet, self.engine.doc):
+            return False, "Invalid sheet."
+        pan = ([float(v) for v in args["pan"]][:2]
+               if args.get("pan") is not None else dm_screen.pan)
+        zoom = float(args["zoom"]) if args.get("zoom") is not None else dm_screen.zoom
+        center = ([float(v) for v in args["center"]][:2]
+                  if args.get("center") is not None else dm_screen.center)
+        if center is None and self.engine.dm_view is not None and self.engine.dm_view["sheet"] == target_sheet:
+            center = self.engine.dm_view["center"]
+            zoom = zoom if zoom is not None else self.engine.dm_view["zoom"]
+            pan = pan if pan is not None else self.engine.dm_view["pan"]
+        follow = {"sheet": list(target_sheet), "pan": pan, "zoom": zoom, "center": center}
+        moved = 0
+        with self._lock:
+            for s in self.engine.screens.values():
+                if s.sight.everything or s.is_player_view:
+                    continue
+                sdoc = self.engine.doc_for(s)
+                if not (self.engine._valid_sheet(target_sheet, sdoc)
+                        and s.sight.sheet_allowed(target_sheet, sdoc)):
+                    continue
+                if s.sheet != target_sheet:
+                    s.sheet = target_sheet
+                    s.selection.clear()
+                    s.needs_snapshot = True
+                s.pan = list(pan) if pan is not None else None
+                s.zoom = zoom
+                s.center = list(center) if center is not None else None
+                self.pending_look_here[s.id] = dict(follow)
+                if s.conn is not None and not s.closing:
+                    moved += 1
+        return True, {"moved": moved}
+
+    def pop_screen_events(self, screen_id, clear_chat=False):
+        with self._lock:
+            chat = [] if clear_chat else self.pending_chat.pop(screen_id, [])
+            if clear_chat:
+                self.pending_chat.pop(screen_id, None)
+            pings = self.pending_pings.pop(screen_id, [])
+            look = self.pending_look_here.pop(screen_id, None)
+        return chat, pings, look
+
+    def has_screen_events(self, screen_id):
+        with self._lock:
+            return bool(
+                self.pending_chat.get(screen_id)
+                or self.pending_pings.get(screen_id)
+                or self.pending_look_here.get(screen_id)
+            )
 
     def here_list(self):
         with self._lock:
@@ -465,6 +627,9 @@ class HostManager:
             self.sessions.clear()
             self.pending_chars.clear()
             self.player_notices.clear()
+            self.pending_chat.clear()
+            self.pending_pings.clear()
+            self.pending_look_here.clear()
             self.dm_notices.clear()
             self._state_seq += 1
         if door is not None:

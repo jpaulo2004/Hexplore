@@ -18,6 +18,8 @@ const SLOP = 4;
 const SLIDE_MS = 220;
 const CHAR_MAX_SIDE = 256;
 const CHAR_MAX_BYTES = 250 * 1024;
+const CHAT_MAX = 500;
+const PING_MS = 1400;
 
 function el(tag, cls, text) {
   const e = document.createElement(tag);
@@ -56,8 +58,24 @@ hereSec.appendChild(hereList);
 const chatSec = el("div", "hx-play-sec hx-play-sec-chat");
 chatSec.appendChild(el("div", "hx-play-sec-head", "Chat"));
 const chatLog = el("div", "hx-play-chat-log");
-chatLog.appendChild(el("div", "hx-play-chat-empty", "No messages yet."));
-chatSec.appendChild(chatLog);
+const chatEmpty = el("div", "hx-play-chat-empty", "No messages yet.");
+chatLog.appendChild(chatEmpty);
+const chatCompose = el("div", "hx-play-chat-compose");
+const chatWRow = el("div", "hx-play-chat-wrow");
+chatWRow.appendChild(el("span", "hx-play-chat-wlbl", "Whisper to"));
+const chatToSel = el("select", "hx-select hx-play-chat-to");
+chatToSel.appendChild(new Option("Everyone", ""));
+chatWRow.appendChild(chatToSel);
+const chatIRow = el("div", "hx-play-chat-irow");
+const chatIn = el("input", "hx-entry hx-play-chat-input");
+chatIn.type = "text";
+chatIn.maxLength = CHAT_MAX;
+chatIn.placeholder = "Message...";
+const chatSendBtn = el("button", "hx-button hx-small hx-main hx-play-chat-send", "Send");
+chatSendBtn.type = "button";
+chatIRow.append(chatIn, chatSendBtn);
+chatCompose.append(chatWRow, chatIRow);
+chatSec.append(chatLog, chatCompose);
 
 side.append(hereSec, chatSec);
 root.append(stage, side);
@@ -107,6 +125,10 @@ let toastTimer = null;
 let drag = null;
 let slideAnim = 0;
 let refusedCount = 0;
+let chatMsgs = [];
+let seenChatIds = new Set();
+let activePings = [];
+let pingFrame = 0;
 
 function showNote(text) {
   if (!text) return;
@@ -130,9 +152,67 @@ function canMoveToken(tok) {
   return !!(myName && Array.isArray(tok.owners) && tok.owners.includes(myName));
 }
 
+function renderChat() {
+  chatLog.replaceChildren();
+  if (!chatMsgs.length) {
+    chatLog.appendChild(chatEmpty);
+    return;
+  }
+  for (const m of chatMsgs) {
+    const line = el("div", "hx-chat-line" + (m.to ? " hx-chat-whisper" : ""));
+    if (m.to) {
+      const tag = m.sender === myName ? `[Whisper to ${m.to}] ` : `[Whisper] `;
+      line.appendChild(el("span", "hx-chat-tag", tag));
+    }
+    line.appendChild(el("span", "hx-chat-sender", `${m.sender}: `));
+    line.appendChild(el("span", "hx-chat-text", m.text));
+    chatLog.appendChild(line);
+  }
+  chatLog.scrollTop = chatLog.scrollHeight;
+}
+
+function sendChatMessage() {
+  const text = chatIn.value.trim();
+  if (!text) return;
+  const to = chatToSel.value || null;
+  ask("online.chat.send", { text, to }).then((r) => {
+    if (r && r.ok) chatIn.value = "";
+  });
+}
+
+chatSendBtn.addEventListener("click", sendChatMessage);
+chatIn.addEventListener("keydown", (ev) => {
+  if (ev.key === "Enter") {
+    ev.preventDefault();
+    sendChatMessage();
+  }
+});
+takeTyping(chatIn);
+
+function addPings(list) {
+  if (!Array.isArray(list) || !list.length) return;
+  const now = performance.now();
+  for (const p of list) {
+    if (!p || !Array.isArray(p.h)) continue;
+    activePings.push({ q: p.h[0], r: p.h[1], who: p.who || "", t0: now });
+  }
+  map.marksChanged();
+  if (!pingFrame) {
+    const tick = () => {
+      const t = performance.now();
+      activePings = activePings.filter((p) => t - p.t0 < PING_MS);
+      map.marksChanged();
+      pingFrame = activePings.length ? requestAnimationFrame(tick) : 0;
+    };
+    pingFrame = requestAnimationFrame(tick);
+  }
+}
+
 function renderHere(list) {
   herePeople = Array.isArray(list) ? list : [];
   hereList.replaceChildren();
+  const prevTo = chatToSel.value;
+  chatToSel.replaceChildren(new Option("Everyone", ""));
   for (const person of herePeople) {
     const row = el("div", "hx-play-here-row");
     row.dataset.hereName = person.name;
@@ -141,8 +221,13 @@ function renderHere(list) {
     row.append(dot, nm);
     if (person.role === "player" && myName && person.name === myName) {
       row.appendChild(el("span", "hx-play-here-tag", "(you)"));
+    } else {
+      chatToSel.appendChild(new Option(person.name, person.name));
     }
     hereList.appendChild(row);
+  }
+  if (prevTo && [...chatToSel.options].some((o) => o.value === prevTo)) {
+    chatToSel.value = prevTo;
   }
 }
 
@@ -436,8 +521,36 @@ async function openAddCharacter() {
   takeTyping(nameIn);
 }
 
-// Drag preview marks for token moving.
+// Drag preview marks for token moving, and ping pulses.
 map.marks.push((g) => {
+  if (activePings.length) {
+    const now = performance.now();
+    const accent = getComputedStyle(document.documentElement).getPropertyValue("--hx-accent").trim() || "#5b8cff";
+    for (const p of activePings) {
+      const u = Math.max(0, Math.min(1, (now - p.t0) / PING_MS));
+      if (u >= 1) continue;
+      const [cx, cy] = map.centerOf(p.q, p.r);
+      g.save();
+      for (const shift of [0, 0.25]) {
+        const v = (u - shift) / (1 - shift);
+        if (v <= 0 || v >= 1) continue;
+        g.globalAlpha = (1 - v) * 0.9;
+        g.beginPath();
+        g.arc(cx, cy, map.size * (0.35 + v * 1.35), 0, 2 * Math.PI);
+        g.lineWidth = Math.max(2, 4 * (1 - v));
+        g.strokeStyle = accent;
+        g.stroke();
+      }
+      if (p.who) {
+        g.globalAlpha = 1 - Math.pow(u, 2);
+        g.font = "600 12px sans-serif";
+        g.textAlign = "center";
+        g.fillStyle = accent;
+        g.fillText(p.who, cx, cy - map.size * 0.7);
+      }
+      g.restore();
+    }
+  }
   if (!drag || !drag.moved || !drag.target) return;
   const accent = getComputedStyle(document.documentElement).getPropertyValue("--hx-accent").trim() || "#5b8cff";
   map.outline(g, drag.target, accent, true);
@@ -483,11 +596,20 @@ function slideTokenBack(tokId, fromQ, fromR, toQ, toR) {
   requestAnimationFrame(step);
 }
 
-// Pointer handling: Alt+click to dive, drag owned token, or left-drag empty map to pan.
+// Pointer handling: Alt+click to dive, Shift+click / right-click to ping, drag owned token, or left-drag map to pan.
+map.onRightClick = (_e, x, y) => {
+  const h = map.hexAt(x, y);
+  if (map.has(h[0], h[1])) ask("online.ping", { h });
+};
 map.onLeftDown = (e, x, y) => {
   if (e.altKey) {
     const h = map.hexAt(x, y);
     if (map.has(h[0], h[1])) ask("scale.dive", { h });
+    return;
+  }
+  if (e.shiftKey) {
+    const h = map.hexAt(x, y);
+    if (map.has(h[0], h[1])) ask("online.ping", { h });
     return;
   }
   const hit = tokens.atScreen(x, y);
@@ -737,6 +859,26 @@ link.on("snapshot", (m) => {
   icons.others = m.others || [];
   tokens.load(m.tokens);
   if (m.onlineHere) renderHere(m.onlineHere);
+  if (m.onlineChatSnapshot) {
+    const keptEphemeral = chatMsgs.filter((c) => c.ephemeral);
+    chatMsgs = [];
+    seenChatIds = new Set();
+    for (const c of m.onlineChatSnapshot) {
+      if (c && !seenChatIds.has(c.id)) {
+        seenChatIds.add(c.id);
+        chatMsgs.push(c);
+      }
+    }
+    for (const c of keptEphemeral) {
+      if (c && !seenChatIds.has(c.id)) {
+        seenChatIds.add(c.id);
+        chatMsgs.push(c);
+      }
+    }
+    renderChat();
+  }
+  if (m.onlineLookHere) map.applyFollow(m.onlineLookHere);
+  if (m.onlinePings) addPings(m.onlinePings);
   renderSheetBar();
   map.updateHover();
   hover.refresh();
@@ -761,6 +903,19 @@ link.on("change", (m) => {
   if (m.tokens) tokens.load(m.tokens);
   if (m.onlineHere) renderHere(m.onlineHere);
   if (m.onlineNotice) showNote(m.onlineNotice);
+  if (m.onlineChat && Array.isArray(m.onlineChat)) {
+    let added = false;
+    for (const c of m.onlineChat) {
+      if (c && !seenChatIds.has(c.id)) {
+        seenChatIds.add(c.id);
+        chatMsgs.push(c);
+        added = true;
+      }
+    }
+    if (added) renderChat();
+  }
+  if (m.onlinePings) addPings(m.onlinePings);
+  if (m.onlineLookHere) map.applyFollow(m.onlineLookHere);
   if (typeof m.workAlpha === "number" && m.workAlpha !== icons.workAlpha) {
     icons.workAlpha = m.workAlpha;
     map.invalidateAll();
@@ -790,6 +945,8 @@ window.hexplore = {
   ready: () => snapshots > 0,
   me: () => myName,
   here: () => herePeople,
+  chatMessages: () => chatMsgs.slice(),
+  activePings: () => activePings.length,
   refusedCount: () => refusedCount,
   settle: async () => {
     for (let i = 0; i < 1000; i++) {

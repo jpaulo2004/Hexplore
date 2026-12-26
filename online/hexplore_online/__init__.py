@@ -70,6 +70,27 @@ def _char_deny(host, args):
     return {"ok": True, "state": val}
 
 
+def _chat_send(host, screen, args):
+    ok, val = host.send_chat(screen, args.get("text"), args.get("to"))
+    if not ok:
+        raise RequestError(val)
+    return val
+
+
+def _ping(host, screen, args):
+    ok, val = host.send_ping(screen, args.get("h"))
+    if not ok:
+        raise RequestError(val)
+    return val
+
+
+def _look_here(host, screen, args):
+    ok, val = host.look_here(screen, args)
+    if not ok:
+        raise RequestError(val)
+    return val
+
+
 def _with_char_refs(engine, screen, st, msg):
     chars = st.get("characters")
     if not chars:
@@ -126,11 +147,18 @@ def register(api):
     api.add_op("online.char.submit", lambda e, s, a: _char_submit(host, e, s, a), player=True)
     api.add_op("online.char.approve", lambda _e, s, a: _char_approve(host, s, a))
     api.add_op("online.char.deny", lambda _e, _s, a: _char_deny(host, a))
+    api.add_op("online.chat.send", lambda _e, s, a: _chat_send(host, s, a), player=True)
+    api.add_op("online.ping", lambda _e, s, a: _ping(host, s, a), player=True)
+    api.add_op("online.host.look_here", lambda _e, s, a: _look_here(host, s, a))
 
     def on_dm_snapshot(eng, screen, msg):
         st = host.state()
         host._sent_state = st
         msg["onlineHost"] = _with_char_refs(eng, screen, st, msg)
+        msg["onlineChatSnapshot"] = host.chat_snapshot_for(screen)
+        _c, pings, _lh = host.pop_screen_events(screen.id, clear_chat=True)
+        if pings:
+            msg["onlinePings"] = pings
 
     def on_dm_update(eng, screen, _changes, msg):
         st = host.state()
@@ -140,11 +168,22 @@ def register(api):
         notices = host.pop_notices()
         if notices:
             msg["onlineNotice"] = notices[-1]
+        chat, pings, _lh = host.pop_screen_events(screen.id)
+        if chat:
+            msg["onlineChat"] = chat
+        if pings:
+            msg["onlinePings"] = pings
 
     def on_player_snapshot(_eng, screen, msg):
         here = host.here_list()
         screen._sent_here = here
         msg["onlineHere"] = here
+        msg["onlineChatSnapshot"] = host.chat_snapshot_for(screen)
+        _c, pings, look = host.pop_screen_events(screen.id, clear_chat=True)
+        if pings:
+            msg["onlinePings"] = pings
+        if look:
+            msg["onlineLookHere"] = look
 
     def on_player_update(_eng, screen, _changes, msg):
         here = host.here_list()
@@ -154,14 +193,26 @@ def register(api):
         pnotices = host.pop_player_notices(screen.person.name)
         if pnotices:
             msg["onlineNotice"] = pnotices[-1]
+        chat, pings, look = host.pop_screen_events(screen.id)
+        if chat:
+            msg["onlineChat"] = chat
+        if pings:
+            msg["onlinePings"] = pings
+        if look:
+            msg["onlineLookHere"] = look
 
     def needs_update(_eng, screen):
         if screen.sight.everything:
-            return host.state() != host._sent_state or len(host.dm_notices) > 0
+            return (
+                host.state() != host._sent_state
+                or len(host.dm_notices) > 0
+                or host.has_screen_events(screen.id)
+            )
         if not screen.is_player_view:
             return (
                 host.here_list() != getattr(screen, "_sent_here", None)
                 or host.has_player_notice(screen.person.name)
+                or host.has_screen_events(screen.id)
             )
         return False
 

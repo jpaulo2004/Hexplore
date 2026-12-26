@@ -667,5 +667,146 @@ class Step1611PlayerCharactersScreenTest(ScreenCase):
             pt.close()
 
 
+@unittest.skipIf(CHROME is None, NO_CHROME)
+class Step1612ChatPingsLookHereScreenTest(ScreenCase):
+    """16.12: Shared chat, XSS plain-text check, whispers, hex pings, and Look here."""
+
+    def setUp(self):
+        self._tmp_addons = tempfile.mkdtemp(prefix="hexplore-1612-scr-")
+        self._env_save = {k: os.environ.get(k) for k in (
+            "HEXPLORE_ADDONS_DIR", "HEXPLORE_ONLINE_FROM",
+            "HEXPLORE_TEST_LOOPBACK", "HEXPLORE_TEST_LAN_IP",
+        )}
+        os.environ["HEXPLORE_ADDONS_DIR"] = self._tmp_addons
+        os.environ["HEXPLORE_ONLINE_FROM"] = os.path.join(ROOT, "dist", "hexplore-online.zip")
+        os.environ["HEXPLORE_TEST_LOOPBACK"] = "1"
+        os.environ["HEXPLORE_TEST_LAN_IP"] = "127.0.0.1"
+        addons.install_online()
+        super().setUp()
+
+    def tearDown(self):
+        super().tearDown()
+        for k, v in self._env_save.items():
+            if v is None:
+                os.environ.pop(k, None)
+            else:
+                os.environ[k] = v
+        for k in list(sys.modules):
+            if k == "hexplore_online" or k.startswith("hexplore_online."):
+                sys.modules.pop(k, None)
+        shutil.rmtree(self._tmp_addons, ignore_errors=True)
+
+    def _join_tab(self, dm, url, name):
+        pt = self.browser.new_page(url, (920, 560))
+        pt.wait("hexplore.joinReady && hexplore.joinReady()")
+        pt.click_element(f"[data-join-name='{name}']")
+        dm.wait(f"!![...document.querySelectorAll('.hx-host-pending-row')]"
+                f".find(r => r.textContent.includes({json.dumps(name)}))")
+        dm.eval(
+            f"[...document.querySelectorAll('.hx-host-pending-row')]"
+            f".find(r => r.textContent.includes({json.dumps(name)}))"
+            f".querySelector('.hx-host-allow').click()"
+        )
+        pt.wait("hexplore.ready()")
+        pt.settle()
+        return pt
+
+    def test_chat_whispers_pings_and_look_here_in_chrome(self):
+        from hexmap.model import SURFACE
+
+        caves_id = {}
+        def setup_map(e):
+            d = e.doc
+            caves = d.add_level("Caves", len(d.levels))
+            d.show_level(SURFACE)
+            d.player_view["players"] = ["Alice", "Bob"]
+            d.player_view["levels"] = [SURFACE, caves]
+            caves_id["caves"] = caves
+
+        self.on_engine(setup_map)
+        p = self.page
+        p.wait("hexplore.ready()")
+        p.wait("hexplore.frame.menubar.read(['File']).some(x => Array.isArray(x) && x[0] === 'Host Game...')")
+        p.eval("(hexplore.frame.menubar.invoke(['File', 'Host Game...']), true)")
+        p.wait("!!document.querySelector('.hx-host-window') && "
+               "document.querySelector('[data-host-url=\"sameHouse\"]').value.startsWith('http://')")
+        url = p.eval("document.querySelector('[data-host-url=\"sameHouse\"]').value")
+
+        pt1 = self._join_tab(p, url, "Alice")
+        pt2 = self._join_tab(p, url, "Bob")
+        try:
+            # Shared chat & XSS payload rendered as plain text ONLY.
+            pt1.eval("""(() => {
+                document.querySelector('.hx-play-chat-to').value = '';
+                document.querySelector('.hx-play-chat-input').value = '<img src=x onerror=alert(1)> Hello';
+                document.querySelector('.hx-play-chat-send').click();
+            })()""")
+            p.wait("document.querySelector('.hx-host-chat-log').textContent.includes('Hello')")
+            pt2.wait("document.querySelector('.hx-play-chat-log').textContent.includes('Hello')")
+            self.assertEqual(p.eval("document.querySelectorAll('.hx-host-chat-log img').length"), 0)
+            self.assertEqual(pt2.eval("document.querySelectorAll('.hx-play-chat-log img').length"), 0)
+
+            # Player-to-player whisper (Alice -> Bob): Bob sees it, DM NEVER sees it!
+            pt1.wait("[...document.querySelector('.hx-play-chat-to').options].some(o => o.value === 'Bob')")
+            pt1.eval("""(() => {
+                document.querySelector('.hx-play-chat-to').value = 'Bob';
+                document.querySelector('.hx-play-chat-input').value = 'Flank left';
+                document.querySelector('.hx-play-chat-send').click();
+            })()""")
+            pt2.wait("document.querySelector('.hx-play-chat-log').textContent.includes('Flank left')")
+            pt1.wait("document.querySelector('.hx-play-chat-log').textContent.includes('Flank left')")
+            self.assertNotIn("Flank left", p.eval("document.querySelector('.hx-host-chat-log').textContent"))
+
+            # DM replies in shared chat & whispers to Alice.
+            p.eval("""(() => {
+                document.querySelector('.hx-host-chat-to').value = '';
+                document.querySelector('.hx-host-chat-input').value = 'Roll initiative!';
+                document.querySelector('.hx-host-chat-send').click();
+            })()""")
+            pt1.wait("document.querySelector('.hx-play-chat-log').textContent.includes('Roll initiative!')")
+
+            # Ping: Alice Shift+clicks hex (2, 2) -> both Bob and DM see active pulse.
+            hx, hy = pt1.eval(
+                "(() => { const r = hexplore.map.el.getBoundingClientRect();"
+                " const [x, y] = hexplore.map.centerOf(2, 2); return [r.left + x, r.top + y]; })()"
+            )
+            pt1.send("Input.dispatchMouseEvent", {
+                "type": "mousePressed", "x": hx, "y": hy, "button": "left", "clickCount": 1,
+                "modifiers": 8, "buttons": 1,
+            })
+            pt1.send("Input.dispatchMouseEvent", {
+                "type": "mouseReleased", "x": hx, "y": hy, "button": "left",
+                "modifiers": 8, "buttons": 0,
+            })
+            pt2.wait("hexplore.activePings() > 0")
+            p.wait("window._hxHostPings() > 0")
+
+            # Alice switches to Caves, then DM clicks Look here -> brings Alice back to Surface!
+            pt1.click_element(f"[data-level-id='{caves_id['caves']}']")
+            pt1.wait(f"hexplore.map.sheet[0] === {json.dumps(caves_id['caves'])}")
+            p.click_element("[data-action='look-here']")
+            pt1.wait(f"hexplore.map.sheet[0] === {json.dumps(SURFACE)}")
+            pt1.settle()
+
+            shot_dir = os.environ.get("HEXPLORE_SHOTS")
+            if shot_dir:
+                os.makedirs(shot_dir, exist_ok=True)
+                with open(os.path.join(shot_dir, "1612-chat-player.png"), "wb") as f:
+                    f.write(pt1.screenshot(whole=True))
+                p.settle()
+                with open(os.path.join(shot_dir, "1612-chat-dark.png"), "wb") as f:
+                    f.write(p.screenshot(whole=True))
+                p.eval("hexplore.frame.setSetting('theme', 'a-manns-mint-light')")
+                p.wait("document.documentElement.style.colorScheme === 'light'")
+                p.settle()
+                with open(os.path.join(shot_dir, "1612-chat-light.png"), "wb") as f:
+                    f.write(p.screenshot(whole=True))
+                p.eval("hexplore.frame.setSetting('theme', 'color-no-216-190-216')")
+                p.wait("document.documentElement.style.colorScheme === 'dark'")
+        finally:
+            pt1.close()
+            pt2.close()
+
+
 if __name__ == "__main__":
     unittest.main()
