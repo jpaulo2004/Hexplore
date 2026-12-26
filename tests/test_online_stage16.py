@@ -677,6 +677,188 @@ class Step1609JoinTest(EngineCase, unittest.TestCase):
                         pass
 
 
+class Step1610PlayerScreenAndTokensTest(EngineCase, unittest.TestCase):
+    """16.10: Player sight, independent Level/Scale switching & pan/zoom, here list, and owned token moves."""
+
+    def setUp(self):
+        self._tmp_addons = tempfile.mkdtemp(prefix="hexplore-1610-")
+        self._env_save = {k: os.environ.get(k) for k in (
+            "HEXPLORE_ADDONS_DIR", "HEXPLORE_ONLINE_FROM",
+            "HEXPLORE_TEST_LOOPBACK", "HEXPLORE_TEST_LAN_IP",
+        )}
+        os.environ["HEXPLORE_ADDONS_DIR"] = self._tmp_addons
+        os.environ["HEXPLORE_ONLINE_FROM"] = os.path.join(ROOT, "dist", "hexplore-online.zip")
+        os.environ["HEXPLORE_TEST_LOOPBACK"] = "1"
+        os.environ["HEXPLORE_TEST_LAN_IP"] = "127.0.0.1"
+        addons.install_online()
+        super().setUp()
+
+    def tearDown(self):
+        super().tearDown()
+        for k, v in self._env_save.items():
+            if v is None:
+                os.environ.pop(k, None)
+            else:
+                os.environ[k] = v
+        for k in list(sys.modules):
+            if k == "hexplore_online" or k.startswith("hexplore_online."):
+                sys.modules.pop(k, None)
+        shutil.rmtree(self._tmp_addons, ignore_errors=True)
+
+    def _join_player(self, dm, port, name):
+        from hexmap import websocket
+        ws = websocket.connect(f"ws://127.0.0.1:{port}/ws", origin=f"http://127.0.0.1:{port}")
+        ws.sock.settimeout(4.0)
+        ws.send(json.dumps({"t": "hello"}))
+        self.assertEqual(json.loads(ws.receive())["t"], "join_menu")
+        ws.send(json.dumps({"t": "join_pick", "name": name}))
+        self.assertEqual(json.loads(ws.receive())["t"], "join_waiting")
+        pending = dm.request("online.host.state", {})["value"]["pending"]
+        req_id = next(p["id"] for p in pending if p["name"] == name)
+        self.assertTrue(dm.request("online.host.allow", {"id": req_id})["value"]["ok"])
+        allowed = json.loads(ws.receive())
+        key = allowed["key"]
+        ws.send(json.dumps({"t": "join_enter", "playerKey": key}))
+        snap = None
+        while True:
+            m = json.loads(ws.receive())
+            if m.get("t") == "snapshot":
+                snap = m
+                break
+        return ws, key, snap
+
+    def _req(self, ws, rid, op, args=None):
+        ws.send(json.dumps({"t": "req", "id": rid, "op": op, "args": args or {}}))
+        seen = []
+        while True:
+            m = json.loads(ws.receive())
+            if m.get("t") == "reply" and m.get("id") == rid:
+                return m, seen
+            seen.append(m)
+
+    def _recv_until(self, ws, pred, timeout=3.0):
+        import time
+        end = time.monotonic() + timeout
+        while time.monotonic() < end:
+            m = json.loads(ws.receive())
+            if pred(m):
+                return m
+        raise AssertionError("Timed out waiting for matching WS message")
+
+    def test_player_snapshot_independent_navigation_and_token_ownership(self):
+        from hexmap.icons import Icon
+        from hexmap.model import SURFACE
+
+        ids = {}
+        def setup_map(e):
+            d = e.doc
+            caves = d.add_level("Caves", len(d.levels))
+            secret = d.add_level("Secret", len(d.levels))
+            d.show_level(SURFACE)
+            d.set_name([(2, 2)], "Surface Camp")
+            d.show_level(caves)
+            d.set_name([(2, 2)], "Caves Cavern")
+            d.show_level(SURFACE)
+            d.player_view["players"] = ["Alice", "Bob"]
+            d.player_view["levels"] = [SURFACE, caves]
+
+            # Visible and hidden tokens, owned and unowned.
+            ids["caves"] = caves
+            ids["secret"] = secret
+            ids["t_alice"] = d.place_token(
+                "Hero", Icon(shape="star", name="Star"), (1, 1),
+                owners=["Alice"], everyone=False,
+            )
+            ids["t_bob"] = d.place_token(
+                "Wizard", Icon(shape="star", name="Star"), (2, 2),
+                owners=["Bob"], everyone=False,
+            )
+            ids["t_hidden"] = d.place_token(
+                "Ghost", Icon(shape="star", name="Star"), (3, 3),
+                owners=["Alice"], everyone=False, hidden=True,
+            )
+
+        self.on_engine(setup_map)
+        dm = self.screen()
+        st = dm.request("online.host.start", {"sameHouse": True, "internet": False})["value"]
+        port = st["port"]
+
+        ws_a, _ka, snap_a = self._join_player(dm, port, "Alice")
+        ws_b, _kb, snap_b = self._join_player(dm, port, "Bob")
+        try:
+            # What player is sent: open levels only, no secret, no DM keys/strip/paint, own tokens visible (no hidden).
+            self.assertEqual(snap_a["me"], "Alice")
+            self.assertEqual([lv["id"] for lv in snap_a["levels"]], [SURFACE, ids["caves"]])
+            self.assertNotIn("keys", snap_a)
+            self.assertNotIn("strip", snap_a)
+            self.assertNotIn("paint", snap_a)
+            self.assertNotIn("selection", snap_a)
+            tok_ids = {t["id"] for t in snap_a["tokens"]}
+            self.assertEqual(tok_ids, {ids["t_alice"], ids["t_bob"]})
+            self.assertEqual(
+                {(h["name"], h["connected"]) for h in snap_a["onlineHere"]},
+                {("DM", True), ("Alice", True)},
+            )
+            self.assertEqual(
+                {(h["name"], h["connected"]) for h in snap_b["onlineHere"]},
+                {("DM", True), ("Alice", True), ("Bob", True)},
+            )
+            alice_here = self._recv_until(
+                ws_a,
+                lambda m: any(h.get("name") == "Bob" and h.get("connected") for h in m.get("onlineHere", ())),
+            )
+            self.assertEqual(
+                {(h["name"], h["connected"]) for h in alice_here["onlineHere"]},
+                {("DM", True), ("Alice", True), ("Bob", True)},
+            )
+
+            # Alice switches independently to Caves -> DM & Bob stay on Surface!
+            rep, seq = self._req(ws_a, 1, "level.show", {"level": ids["caves"]})
+            self.assertTrue(rep["ok"])
+            caves_snap = next(m for m in seq if m.get("t") == "snapshot")
+            self.assertEqual(caves_snap["view"]["sheet"][0], ids["caves"])
+            # Hover on Alice evaluates on Caves, while DM doc stays on Surface!
+            h_rep, _ = self._req(ws_a, 2, "hover", {"h": [2, 2]})
+            self.assertEqual(h_rep["value"]["title"], "Caves Cavern")
+            self.assertEqual(self.on_engine(lambda e: e.doc.sheet.level), SURFACE)
+            # Switching to unopened secret level is refused.
+            s_rep, _ = self._req(ws_a, 3, "level.show", {"level": ids["secret"]})
+            self.assertFalse(s_rep["ok"])
+
+            # Alice switches back to Surface cleanly.
+            back_rep, back_seq = self._req(ws_a, 4, "level.show", {"level": SURFACE})
+            self.assertTrue(back_rep["ok"])
+            self.assertTrue(any(m.get("t") == "snapshot" and m["view"]["sheet"][0] == SURFACE for m in back_seq))
+
+            # Alice tries moving Bob's token -> refused.
+            bad_own, _ = self._req(ws_a, 5, "token.move", {"id": ids["t_bob"], "h": [4, 4]})
+            self.assertFalse(bad_own["ok"])
+
+            # Alice tries moving hidden token -> refused.
+            bad_hid, _ = self._req(ws_a, 6, "token.move", {"id": ids["t_hidden"], "h": [4, 4]})
+            self.assertFalse(bad_hid["ok"])
+
+            # Alice tries moving her own token off-map -> refused.
+            bad_hex, _ = self._req(ws_a, 7, "token.move", {"id": ids["t_alice"], "h": [999, 999]})
+            self.assertFalse(bad_hex["ok"])
+
+            # Alice moves her own token to (4, 3) -> succeeds, DM and Bob both see it!
+            ok_move, _ = self._req(ws_a, 8, "token.move", {"id": ids["t_alice"], "h": [4, 3]})
+            self.assertTrue(ok_move["ok"])
+
+            dm_chg = dm.pump(lambda m: "tokens" in m)
+            self.assertEqual(
+                next(t for t in dm_chg["tokens"] if t["id"] == ids["t_alice"])["q"], 4,
+            )
+            bob_chg = self._recv_until(ws_b, lambda m: "tokens" in m)
+            self.assertEqual(
+                next(t for t in bob_chg["tokens"] if t["id"] == ids["t_alice"])["q"], 4,
+            )
+        finally:
+            ws_a.close()
+            ws_b.close()
+
+
 
 if __name__ == "__main__":
     unittest.main()

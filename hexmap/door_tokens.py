@@ -170,8 +170,24 @@ def op_token_edit(engine, screen, args):
 
 
 def op_token_move(engine, screen, args):
+    tid = args.get("id")
+    nh = _hex(args)
+    if not screen.sight.everything:
+        vis_doc = engine.doc_for(screen)
+        vtok = vis_doc.for_sight(screen.sight).token(tid)
+        if vtok is None or engine.doc.token(tid) is None:
+            raise _req("That token isn't here.")
+        pname = screen.person.name
+        if not vtok.everyone and pname not in vtok.owners:
+            raise _req("You can only move tokens you own.")
+        if (vtok.level, vtok.scale) != screen.sheet[:2]:
+            raise _req("That token isn't on this sheet.")
+        with vis_doc.on_sheet(screen.sheet):
+            in_view = nh in vis_doc.view_set
+        if not in_view or not screen.sight.hex(screen.sheet, nh, vis_doc):
+            raise _req("You can't move that token there.")
     try:
-        engine.doc.move_token(args.get("id"), _hex(args))
+        engine.doc.move_token(tid, nh)
     except TagError as exc:
         raise _req(str(exc))
     return {"ok": True}

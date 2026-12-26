@@ -16,7 +16,14 @@ export class TokenLayer {
     this.map = map;
     this.icons = icons;
     this.list = [];
+    this.offsets = new Map();
     map.layers.tokens = (ctx, r) => this.draw(ctx, r);
+  }
+
+  setOffset(id, offset) {
+    if (offset) this.offsets.set(id, offset);
+    else this.offsets.delete(id);
+    this.map.invalidateAll();
   }
 
   load(tokens) {
@@ -47,13 +54,25 @@ export class TokenLayer {
     for (const arr of groups.values()) {
       const [cx, cy] = hexToPixel(arr[0].q, arr[0].r, size, pointy);
       if (arr.length === 1) {
-        out.push({ tok: arr[0], x: cx, y: cy, r });
+        const off = this.offsets.get(arr[0].id);
+        out.push({
+          tok: arr[0],
+          x: cx + (off ? off[0] : 0),
+          y: cy + (off ? off[1] : 0),
+          r,
+        });
         continue;
       }
       const spread = r * 0.68;
       for (let i = 0; i < arr.length; i++) {
         const a = (2 * Math.PI * i) / arr.length - Math.PI / 2;
-        out.push({ tok: arr[i], x: cx + Math.cos(a) * spread, y: cy + Math.sin(a) * spread, r });
+        const off = this.offsets.get(arr[i].id);
+        out.push({
+          tok: arr[i],
+          x: cx + Math.cos(a) * spread + (off ? off[0] : 0),
+          y: cy + Math.sin(a) * spread + (off ? off[1] : 0),
+          r,
+        });
       }
     }
     return out;

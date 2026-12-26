@@ -75,13 +75,28 @@ def register(api):
         if notices:
             msg["onlineNotice"] = notices[-1]
 
+    def on_player_snapshot(_eng, screen, msg):
+        here = host.here_list()
+        screen._sent_here = here
+        msg["onlineHere"] = here
+
+    def on_player_update(_eng, screen, _changes, msg):
+        here = host.here_list()
+        if here != getattr(screen, "_sent_here", None):
+            screen._sent_here = here
+            msg["onlineHere"] = here
+
     def needs_update(_eng, screen):
-        return screen.sight.everything and (
-            host.state() != host._sent_state or len(host.dm_notices) > 0
-        )
+        if screen.sight.everything:
+            return host.state() != host._sent_state or len(host.dm_notices) > 0
+        if not screen.is_player_view:
+            return host.here_list() != getattr(screen, "_sent_here", None)
+        return False
 
     api.on("dm_snapshot", on_dm_snapshot)
     api.on("dm_update", on_dm_update)
+    api.on("player_snapshot", on_player_snapshot)
+    api.on("player_update", on_player_update)
     api.on("needs_update", needs_update)
     api.on("stop", lambda _e: host.stop())
     return True

@@ -1,5 +1,6 @@
 """Browser screen tests for Stage 16 Online Play UI (16.06–16.15)."""
 
+import json
 import os
 import shutil
 import sys
@@ -339,6 +340,193 @@ class Step1609JoinScreenTest(ScreenCase):
                     "document.querySelectorAll('[data-join-name=\"Alice\"]').length === 1")
         finally:
             pt.close()
+
+
+@unittest.skipIf(CHROME is None, NO_CHROME)
+class Step1610PlayerScreenTest(ScreenCase):
+    """16.10: Remote player screen HUD, Levels/Scales, Who's here, owned drag & slide-back on refusal."""
+
+    def setUp(self):
+        self._tmp_addons = tempfile.mkdtemp(prefix="hexplore-1610-scr-")
+        self._env_save = {k: os.environ.get(k) for k in (
+            "HEXPLORE_ADDONS_DIR", "HEXPLORE_ONLINE_FROM",
+            "HEXPLORE_TEST_LOOPBACK", "HEXPLORE_TEST_LAN_IP",
+        )}
+        os.environ["HEXPLORE_ADDONS_DIR"] = self._tmp_addons
+        os.environ["HEXPLORE_ONLINE_FROM"] = os.path.join(ROOT, "dist", "hexplore-online.zip")
+        os.environ["HEXPLORE_TEST_LOOPBACK"] = "1"
+        os.environ["HEXPLORE_TEST_LAN_IP"] = "127.0.0.1"
+        addons.install_online()
+        super().setUp()
+
+    def tearDown(self):
+        super().tearDown()
+        for k, v in self._env_save.items():
+            if v is None:
+                os.environ.pop(k, None)
+            else:
+                os.environ[k] = v
+        for k in list(sys.modules):
+            if k == "hexplore_online" or k.startswith("hexplore_online."):
+                sys.modules.pop(k, None)
+        shutil.rmtree(self._tmp_addons, ignore_errors=True)
+
+    def _join_tab(self, dm, url, name):
+        pt = self.browser.new_page(url, (920, 560))
+        pt.wait("hexplore.joinReady && hexplore.joinReady()")
+        pt.click_element(f"[data-join-name='{name}']")
+        dm.wait(f"!![...document.querySelectorAll('.hx-host-pending-row')]"
+                f".find(r => r.textContent.includes({json.dumps(name)}))")
+        dm.eval(
+            f"[...document.querySelectorAll('.hx-host-pending-row')]"
+            f".find(r => r.textContent.includes({json.dumps(name)}))"
+            f".querySelector('.hx-host-allow').click()"
+        )
+        pt.wait("hexplore.ready()")
+        pt.settle()
+        return pt
+
+    def _hex_pt(self, page, q, r):
+        return page.eval(
+            f"(() => {{ const r = hexplore.map.el.getBoundingClientRect();"
+            f" const [x, y] = hexplore.map.centerOf({q}, {r});"
+            f" return [r.left + x, r.top + y]; }})()"
+        )
+
+    def _drag(self, page, x0, y0, x1, y1, steps=8):
+        page.send("Input.dispatchMouseEvent", {
+            "type": "mousePressed", "x": x0, "y": y0, "button": "left", "clickCount": 1, "buttons": 1,
+        })
+        for i in range(1, steps + 1):
+            t = i / steps
+            page.send("Input.dispatchMouseEvent", {
+                "type": "mouseMoved", "x": x0 + (x1 - x0) * t, "y": y0 + (y1 - y0) * t, "buttons": 1,
+            })
+        page.send("Input.dispatchMouseEvent", {
+            "type": "mouseReleased", "x": x1, "y": y1, "button": "left", "buttons": 0,
+        })
+
+    def test_player_screen_navigation_here_theme_and_token_drag(self):
+        from hexmap.icons import Icon
+        from hexmap.model import SURFACE
+
+        ids = {}
+        def setup_map(e):
+            d = e.doc
+            caves = d.add_level("Caves", len(d.levels))
+            d.show_level(SURFACE)
+            d.set_paint((2, 2), "#5c8c5a")
+            d.set_paint((4, 3), "#4d6fa3")
+            d.set_name((2, 2), "Camp")
+            d.set_name((4, 3), "Watchtower")
+            d.show_level(caves)
+            d.set_paint((2, 2), "#7a4e36")
+            d.set_name((2, 2), "Cavern")
+            d.show_level(SURFACE)
+            d.player_view["players"] = ["Alice", "Bob"]
+            d.player_view["levels"] = [SURFACE, caves]
+            ids["caves"] = caves
+            ids["hero"] = d.place_token(
+                "Hero", Icon(shape="star", fill="#ffd54f", name="Star"), (2, 2),
+                owners=["Alice"], everyone=False,
+            )
+            ids["guard"] = d.place_token(
+                "Guard", Icon(shape="star", fill="#8ab4f8", name="Star"), (5, 2),
+                owners=["Bob"], everyone=False,
+            )
+
+        self.on_engine(setup_map)
+        p = self.page
+        p.wait("hexplore.ready()")
+        p.wait("hexplore.frame.menubar.read(['File']).some(x => Array.isArray(x) && x[0] === 'Host Game...')")
+        p.eval("(hexplore.frame.menubar.invoke(['File', 'Host Game...']), true)")
+        p.wait("!!document.querySelector('.hx-host-window') && "
+               "document.querySelector('[data-host-url=\"sameHouse\"]').value.startsWith('http://')")
+        url = p.eval("document.querySelector('[data-host-url=\"sameHouse\"]').value")
+
+        pt1 = self._join_tab(p, url, "Alice")
+        pt2 = self._join_tab(p, url, "Bob")
+        try:
+            # No DM menus, toolbar, editing tools, or DM windows.
+            self.assertFalse(pt1.eval("!!document.querySelector('.hx-menubar')"))
+            self.assertFalse(pt1.eval("!!document.querySelector('.hx-toolbar')"))
+            self.assertTrue(pt1.eval("!!document.querySelector('.hx-hover-float')"))
+            self.assertTrue(pt1.eval("!!document.querySelector('.hx-play-here-list')"))
+
+            # Who's here lists DM, Alice (you), Bob.
+            pt1.wait("document.querySelectorAll('.hx-play-here-row').length === 3")
+            here_txt = pt1.eval("document.querySelector('.hx-play-here-list').textContent")
+            self.assertIn("DM", here_txt)
+            self.assertIn("Alice", here_txt)
+            self.assertIn("(you)", here_txt)
+            self.assertIn("Bob", here_txt)
+
+            # Levels bar switches only Alice to Caves and back while DM stays on Surface.
+            pt1.click_element(f"[data-level-id='{ids['caves']}']")
+            pt1.wait(f"hexplore.map.sheet[0] === {json.dumps(ids['caves'])}")
+            pt1.settle()
+            self.assertEqual(p.eval("hexplore.map.sheet[0]"), SURFACE)
+            pt1.click_element(f"[data-level-id='{SURFACE}']")
+            pt1.wait(f"hexplore.map.sheet[0] === {json.dumps(SURFACE)}")
+            pt1.settle()
+
+            # Own pan/zoom does not move DM or Bob.
+            dm_ox = p.eval("hexplore.map.ox")
+            bob_ox = pt2.eval("hexplore.map.ox")
+            empty_x, empty_y = self._hex_pt(pt1, 1, 1)
+            self._drag(pt1, empty_x, empty_y, empty_x + 40, empty_y + 20)
+            pt1.settle()
+            self.assertNotEqual(pt1.eval("hexplore.map.ox"), empty_x)
+            self.assertEqual(p.eval("hexplore.map.ox"), dm_ox)
+            self.assertEqual(pt2.eval("hexplore.map.ox"), bob_ox)
+            pt1.eval("hexplore.map.fit(false)")
+            pt1.settle()
+
+            # Drag owned Hero from (2, 2) to (4, 3): Alice moves immediately; DM & Bob see live!
+            hx0, hy0 = self._hex_pt(pt1, 2, 2)
+            hx1, hy1 = self._hex_pt(pt1, 4, 3)
+            self._drag(pt1, hx0, hy0, hx1, hy1)
+            pt1.wait(f"hexplore.tokens.list.find(t => t.id === {json.dumps(ids['hero'])}).q === 4")
+            p.wait(f"hexplore.tokens.list.find(t => t.id === {json.dumps(ids['hero'])}).q === 4")
+            pt2.wait(f"hexplore.tokens.list.find(t => t.id === {json.dumps(ids['hero'])}).q === 4")
+
+            # Drag unowned Guard (Bob's token) on Alice's screen -> stays at (5, 2).
+            gx0, gy0 = self._hex_pt(pt1, 5, 2)
+            gx1, gy1 = self._hex_pt(pt1, 3, 2)
+            self._drag(pt1, gx0, gy0, gx1, gy1)
+            pt1.settle()
+            self.assertEqual(
+                pt1.eval(f"hexplore.tokens.list.find(t => t.id === {json.dumps(ids['guard'])}).q"),
+                5,
+            )
+
+            # Drag owned Hero off-map -> engine refuses and slides smoothly back to (4, 3)!
+            hx_cur_x, hx_cur_y = self._hex_pt(pt1, 4, 3)
+            self._drag(pt1, hx_cur_x, hx_cur_y, 20, 20)
+            pt1.wait("hexplore.refusedCount() >= 1")
+            pt1.wait("hexplore.tokens.offsets.size === 0")
+            self.assertEqual(
+                pt1.eval(f"hexplore.tokens.list.find(t => t.id === {json.dumps(ids['hero'])}).q"),
+                4,
+            )
+
+            # Screenshots in DM dark & light themes (player screen tracks DM theme live!).
+            shot_dir = os.environ.get("HEXPLORE_SHOTS")
+            if shot_dir:
+                os.makedirs(shot_dir, exist_ok=True)
+                pt1.settle()
+                with open(os.path.join(shot_dir, "1610-player-dark.png"), "wb") as f:
+                    f.write(pt1.screenshot(whole=True))
+                p.eval("hexplore.frame.setSetting('theme', 'a-manns-mint-light')")
+                pt1.wait("document.documentElement.style.colorScheme === 'light'")
+                pt1.settle()
+                with open(os.path.join(shot_dir, "1610-player-light.png"), "wb") as f:
+                    f.write(pt1.screenshot(whole=True))
+                p.eval("hexplore.frame.setSetting('theme', 'color-no-216-190-216')")
+                pt1.wait("document.documentElement.style.colorScheme === 'dark'")
+        finally:
+            pt1.close()
+            pt2.close()
 
 
 if __name__ == "__main__":

@@ -83,6 +83,18 @@ class HostManager:
             out, self.dm_notices = self.dm_notices, []
         return out
 
+    def here_list(self):
+        with self._lock:
+            players = [
+                {
+                    "name": s["name"],
+                    "role": "player",
+                    "connected": len(s["conns"]) > 0,
+                }
+                for s in self.sessions.values() if not s["removed"]
+            ]
+        return [{"name": "DM", "role": "dm", "connected": True}] + players
+
     def _wake_engine(self):
         try:
             self.engine.post("call_soon", lambda _e: None)

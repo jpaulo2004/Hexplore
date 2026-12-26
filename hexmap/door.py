@@ -38,7 +38,7 @@ import uuid
 from .hexmath import hex_line, hex_neighbors
 from .looks import (DEFAULT_LOOK, GHOST_ALPHA, Colors, Fills, IconTable, LookBuilder, hex_key,
                     key_parts, parse_hex, photo_dict)
-from .model import EDIT_PAINT, EditBlocked, Selection
+from .model import EDIT_PAINT, EDIT_TOKENS, EditBlocked, Selection
 from .modes import PAINT, allows, blocked_message
 from .photos import AIR, VOID
 from .shadows import LIGHTS as _SHADING_LIGHTS
@@ -59,8 +59,9 @@ QUIT_WAIT = 2.0            # File > Quit: the engine stops this long after, at t
 PLAYER_OPS = frozenset({
     "ping", "view", "routes", "hover",
     "level.step", "level.show", "scale.dive", "scale.up", "scale.show", "portal.go",
+    "token.move",
 })
-READ_ONLY_PLAYER_OPS = PLAYER_OPS
+READ_ONLY_PLAYER_OPS = PLAYER_OPS - {"token.move"}
 
 
 # The settings the screens read (shared with the old screen through settings.json), and
@@ -173,7 +174,7 @@ class Screen:
 
     def permits(self, kind):
         if not self.sight.everything:
-            return False
+            return (not self.is_player_view) and (kind == EDIT_TOKENS)
         return allows(self.mode, kind)
 
 
@@ -639,6 +640,7 @@ class Engine:
         here (kept as the step it made so far), so it can't take in this request."""
         doc = self.doc_for(screen)
         screen._entered_sheet = screen.sheet
+        screen._prev_doc_sheet = doc.sheet.key
         if screen.sight.everything or op not in READ_ONLY_PLAYER_OPS:
             for other in self.screens.values():
                 if other is not screen and other.stroke is not None:
@@ -660,16 +662,20 @@ class Engine:
         doc.actor = THE_DM.id
         self.doc.permits = None
         self.doc.actor = THE_DM.id
-        if doc.sheet.key != screen.sheet:   # undo went to its step's sheet (Edit.view)
-            screen.sheet = doc.sheet.key
-            screen.needs_snapshot = True
         if screen.sight.everything:
+            if doc.sheet.key != screen.sheet:   # undo went to its step's sheet (Edit.view)
+                screen.sheet = doc.sheet.key
+                screen.needs_snapshot = True
             if screen.sheet != getattr(screen, "_entered_sheet", screen.sheet):
                 screen.pan = screen.zoom = screen.center = None
                 self.dm_view = {"sheet": screen.sheet, "pan": None, "zoom": None, "center": None}
             elif self.dm_view is None:
                 self.dm_view = {"sheet": screen.sheet, "pan": screen.pan,
                                 "zoom": screen.zoom, "center": screen.center}
+        else:
+            prev = getattr(screen, "_prev_doc_sheet", None)
+            if prev is not None and doc.sheet.key != prev and self._valid_sheet(prev, doc):
+                doc._activate(prev)
 
     # ------------------------------------------------------------ requests
     def _request(self, screen, msg):
@@ -984,6 +990,12 @@ class Engine:
             follow = self._follow_payload(screen)
             if follow is not None:
                 msg["follow"] = follow
+        if not dm and not screen.is_player_view:
+            for fn in self.addon_hooks.get("player_update", ()):
+                try:
+                    fn(self, screen, changes, msg)
+                except Exception:
+                    traceback.print_exc()
         if len(msg) > 1:
             self._numbered(screen, msg)
 
@@ -1441,6 +1453,7 @@ class Engine:
                 self.notices = []
         else:
             pv = doc.player_view
+            msg["me"] = screen.person.name
             screen.sent_pv_sheets = (tuple(pv["levels"]), tuple(pv["scales"]))
             screen.sent_pv_hide = tuple(pv["hide"])
             screen.sent_pv_hover = tuple(pv["hover"])
@@ -1451,6 +1464,12 @@ class Engine:
             follow = self._follow_payload(screen)
             if follow is not None:
                 msg["follow"] = follow
+            if not screen.is_player_view:
+                for fn in self.addon_hooks.get("player_snapshot", ()):
+                    try:
+                        fn(self, screen, msg)
+                    except Exception:
+                        traceback.print_exc()
         screen.follow_dirty = False
         screen.fit_to = screen.land = None   # one-shot: this snapshot carries them
         self._numbered(screen, msg)
@@ -1628,7 +1647,13 @@ def op_view(engine, screen, args):
             raise RequestError("That Level or Scale isn't on this map.")
         if not screen.sight.sheet_allowed(want, doc):
             raise RequestError("That Level or Scale isn't open to players.")
-        doc.show_sheet(want)
+        if screen.sight.everything:
+            doc.show_sheet(want)
+        else:
+            screen.sheet = want
+            screen.pan = screen.zoom = screen.center = None
+            screen.selection.clear()
+            screen.needs_snapshot = True
     elif screen.sight.everything:
         engine.dm_view = {"sheet": screen.sheet, "pan": screen.pan,
                           "zoom": screen.zoom, "center": screen.center}
@@ -1975,15 +2000,22 @@ def op_level_step(engine, screen, args):
     if not screen.sight.everything:
         levels = [lv for lv in doc.levels if screen.sight.level(lv.id, doc)]
         ids = [lv.id for lv in levels]
-        if doc.sheet.level not in ids:
+        cur_lid, cur_sc, cur_focus = key_parts(screen.sheet)
+        if cur_lid not in ids:
             return None
-        i = ids.index(doc.sheet.level) + delta
+        i = ids.index(cur_lid) + delta
         if not 0 <= i < len(ids):
             if len(ids) == 1:
                 return _note("This map has one open Level.")
             return _note("Already on the bottom Level." if delta > 0 else
                          "Already on the top Level.")
-        doc.show_level(ids[i])
+        want = sheet_key(ids[i], cur_sc, cur_focus)
+        if not engine._valid_sheet(want, doc):
+            want = engine._default_sheet_for(screen.sight, doc)
+        screen.sheet = want
+        screen.pan = screen.zoom = screen.center = None
+        screen.selection.clear()
+        screen.needs_snapshot = True
         return None
     if doc.step_level(delta) is None:
         if len(doc.levels) == 1:
@@ -2000,6 +2032,17 @@ def op_level_show(engine, screen, args):
         raise RequestError("That Level isn't on this map.")
     if not screen.sight.level(args["level"], doc):
         raise RequestError("That Level isn't open to players.")
+    if not screen.sight.everything:
+        _lid, cur_sc, cur_focus = key_parts(screen.sheet)
+        want = sheet_key(args["level"], cur_sc, cur_focus)
+        if not engine._valid_sheet(want, doc):
+            want = sheet_key(args["level"], doc.top_scale, None)
+        if want != screen.sheet:
+            screen.sheet = want
+            screen.pan = screen.zoom = screen.center = None
+            screen.selection.clear()
+            screen.needs_snapshot = True
+        return None
     doc.show_level(args["level"])
 
 
@@ -2023,6 +2066,26 @@ def op_scale_dive(engine, screen, args):
     base, the hex's small hexes and those around; the base and the Scales above shown
     whole, with the view on the hex's small hexes."""
     doc = engine.doc_for(screen)
+    if not screen.sight.everything:
+        cur_lid, cur_sc, _cur_focus = key_parts(screen.sheet)
+        with doc.on_sheet(screen.sheet):
+            h = screen.selection.anchor if args.get("h") is None else _hex_arg(args)
+            if h is None or h not in doc.view_set or not screen.sight.hex(screen.sheet, h, doc):
+                return None
+            if cur_sc >= doc.bottom_scale:
+                return _note(f"{doc.scale_name(cur_sc)} is the smallest Scale.")
+            next_sc = cur_sc + 1
+            if not screen.sight.scale(next_sc, doc):
+                raise RequestError("That Scale isn't open to players.")
+            big = doc.scale_name(cur_sc)
+            focus = h if next_sc > 0 else None
+            if next_sc <= 0:
+                screen.fit_to = doc.small_hexes(cur_sc, h, next_sc)
+            screen.sheet = sheet_key(cur_lid, next_sc, focus)
+            screen.pan = screen.zoom = screen.center = None
+            screen.selection.clear()
+            screen.needs_snapshot = True
+            return _note(f"{doc.scale_name(next_sc)}: the {big} hex ({h[0]}, {h[1]}).")
     if args.get("h") is None:
         h = screen.selection.anchor
     else:
@@ -2051,6 +2114,26 @@ def op_scale_up(engine, screen, args):
     """B: back up one Scale, landing on the big hex the view was in (below the base) or
     the one holding the selected hex (from a Scale shown whole) (app.scale_up)."""
     doc = engine.doc_for(screen)
+    if not screen.sight.everything:
+        cur_lid, cur_sc, cur_focus = key_parts(screen.sheet)
+        if cur_sc <= doc.top_scale:
+            return _note("Already on the top Scale. Alt+click a hex to see it smaller.")
+        prev_sc = cur_sc - 1
+        if not screen.sight.scale(prev_sc, doc):
+            raise RequestError("That Scale isn't open to players.")
+        parent_focus = doc.owner(prev_sc, cur_focus) if prev_sc > 0 and cur_focus is not None else None
+        h = cur_focus
+        anchor = screen.selection.anchor
+        if cur_sc <= 0 and anchor is not None:
+            h = doc.owner(cur_sc, anchor)
+        screen.sheet = sheet_key(cur_lid, prev_sc, parent_focus)
+        screen.pan = screen.zoom = screen.center = None
+        screen.selection.clear()
+        with doc.on_sheet(screen.sheet):
+            if h is not None and h in doc.view_set:
+                screen.land = h
+        screen.needs_snapshot = True
+        return None
     if doc.sheet.scale <= doc.top_scale:
         return _note("Already on the top Scale. Alt+click a hex to see it smaller.")
     if not screen.sight.scale(doc.sheet.scale - 1, doc):
@@ -2078,19 +2161,24 @@ def op_scale_show(engine, screen, args):
             raise RequestError("That Scale isn't on this map.")
         if not screen.sight.scale(k, doc):
             raise RequestError("That Scale isn't open to players.")
-        if k == doc.sheet.scale:
+        cur_lid, cur_sc, cur_focus = key_parts(screen.sheet)
+        if k == cur_sc:
             return None
         if k <= 0:
-            doc.show_sheet(sheet_key(doc.sheet.level, k))
+            screen.sheet = sheet_key(cur_lid, k, None)
+            screen.pan = screen.zoom = screen.center = None
             screen.selection.clear()
-        elif k < doc.sheet.scale:
-            focus = doc.sheet.focus
-            cur = doc.sheet.scale
-            while cur > k:
+            screen.needs_snapshot = True
+        elif k < cur_sc:
+            focus = cur_focus
+            cur = cur_sc
+            while cur > k and focus is not None:
                 focus = doc.owner(cur, focus)
                 cur -= 1
-            doc.show_sheet(sheet_key(doc.sheet.level, k, focus))
+            screen.sheet = sheet_key(cur_lid, k, focus)
+            screen.pan = screen.zoom = screen.center = None
             screen.selection.clear()
+            screen.needs_snapshot = True
         else:
             return _note("Alt+click a hex to see it at the next smaller Scale.")
         return None
@@ -2118,11 +2206,12 @@ def op_hover(engine, screen, args):
     doc = engine.doc_for(screen)
     h = args.get("h")
     h = parse_hex(h) if h is not None else None
-    if h is not None and (h not in doc.view_set or not screen.sight.hex(screen.sheet, h, doc)):
-        h = None
-    s = engine.settings
-    kinds = {k for k in ("crossing", "bordering", "endpoints") if s.get(f"hover_{k}")}
-    got = describe.for_screen(doc, h, kinds, screen.selection.anchor, sight=screen.sight)
+    with doc.on_sheet(screen.sheet):
+        if h is not None and (h not in doc.view_set or not screen.sight.hex(screen.sheet, h, doc)):
+            h = None
+        s = engine.settings
+        kinds = {k for k in ("crossing", "bordering", "endpoints") if s.get(f"hover_{k}")}
+        got = describe.for_screen(doc, h, kinds, screen.selection.anchor, sight=screen.sight)
     got["h"] = list(h) if h is not None else None
     return got
 
@@ -2152,16 +2241,26 @@ def op_portal_go(engine, screen, args):
     key = doc.sheet_key_for(layer, h)
     if not screen.sight.sheet_allowed(key, doc):
         raise RequestError("That Level or Scale isn't open to players.")
-    if key != doc.sheet.key:
-        doc.show_sheet(key)
-        screen.land = h
-    screen.selection.clear()
-    out = _note(f"Went through the portal to {describe.link_text(doc, (layer, h))}.")
-    if h in doc.view_set and screen.sight.everything:
-        screen.selection.set_many({h}, anchor=h)
-        out["center"] = list(h)
-    elif h in doc.view_set:
-        out["center"] = list(h)
+    with doc.on_sheet(key):
+        in_view = h in doc.view_set
+        out = _note(f"Went through the portal to {describe.link_text(doc, (layer, h))}.")
+    if screen.sight.everything:
+        if key != doc.sheet.key:
+            doc.show_sheet(key)
+            screen.land = h
+        screen.selection.clear()
+        if in_view:
+            screen.selection.set_many({h}, anchor=h)
+            out["center"] = list(h)
+    else:
+        if key != screen.sheet:
+            screen.sheet = key
+            screen.pan = screen.zoom = screen.center = None
+            screen.land = h
+            screen.needs_snapshot = True
+        screen.selection.clear()
+        if in_view:
+            out["center"] = list(h)
     return out
 
 

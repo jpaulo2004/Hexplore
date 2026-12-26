@@ -312,6 +312,10 @@ class VisibleDoc:
         doc, sight = self.doc, self.sight
         return [link for link in doc.links(h) if sight.portal(link, doc)]
 
+    def token(self, tid):
+        t = self.doc.token(tid)
+        return t if (t is not None and self.sight.token(t, self.doc)) else None
+
     def tokens_on_sheet(self, layer=None):
         doc, sight = self.doc, self.sight
         return [t for t in doc.tokens_on_sheet(layer) if sight.token(t, doc)]
