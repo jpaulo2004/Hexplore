@@ -258,11 +258,6 @@ class Engine:
             self._ready.set()
             self._stopped.set()
             return
-        for fn in self.addon_hooks.get("stop", ()):
-            try:
-                fn(self)
-            except Exception:
-                traceback.print_exc()
         self._ready.set()
         while True:
             job = self._jobs.get()
@@ -281,6 +276,11 @@ class Engine:
         for fn in self.on_stop:
             try:
                 fn()
+            except Exception:
+                traceback.print_exc()
+        for fn in self.addon_hooks.get("stop", ()):
+            try:
+                fn(self)
             except Exception:
                 traceback.print_exc()
         self._stopped.set()
@@ -382,8 +382,12 @@ class Engine:
         from_players = bool(getattr(conn, "players_door", False))
         sid = msg.get("screen")
         screen = self.screens.get(sid) if isinstance(sid, str) else None
-        if from_players and screen is not None and (screen.sight.everything or screen.is_player_view):
-            screen = None
+        if from_players and screen is not None:
+            p = getattr(conn, "player_person", None)
+            if (screen.sight.everything or screen.is_player_view
+                    or not screen.from_players_door
+                    or (p is not None and screen.person.id != p.id)):
+                screen = None
         if screen is None:
             if from_players:
                 person = getattr(conn, "player_person", None) or THE_PLAYERS

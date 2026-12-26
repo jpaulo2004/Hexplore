@@ -1,13 +1,9 @@
-"""The players' door (16.07): a separate HTTP and WebSocket server for remote players.
+"""The players' door (16.07, 16.09): a separate HTTP and WebSocket server for remote players.
 
 Serves only:
-- the player screen's HTML, CSS, JS, and UI icons it needs
-- the map pictures allowed by that player's Sight (checked one by one)
-- a WebSocket for player connections
-
-Nothing else: never the DM screen (`index.html`, `main.js`), DM endpoints (`/s/...`,
-`/export`), parent folders (`..`), or pictures not sent to players. Every request
-checks Host, Origin, and Sec-Fetch-Site.
+- the remote player screen (`play.html`, `play.js`, `join.css`) and shared read-only map viewer modules
+- the map pictures allowed by that authenticated player's Sight (checked one by one)
+- a WebSocket for joining (name pick + DM approval) and player gameplay
 """
 
 import json
@@ -16,10 +12,12 @@ import os
 import socket
 import threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
-from urllib.parse import unquote, urlsplit
+from urllib.parse import parse_qs, unquote, urlsplit
 
 from hexmap import websocket
 from hexmap.visibility import Sight, THE_PLAYERS
+
+ONLINE_SCREEN_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "screen")
 
 TYPES = {
     ".html": "text/html; charset=utf-8",
@@ -29,10 +27,10 @@ TYPES = {
     ".png": "image/png",
 }
 
+ONLINE_SCREEN_FILES = frozenset({"play.html", "play.js", "join.css"})
+
 PLAYER_SCREEN_FILES = frozenset({
-    "player.html",
     "screen.css",
-    "player.js",
     "link.js",
     "theme.js",
     "map.js",
@@ -91,9 +89,11 @@ class _PlayersConn:
 
     players_door = True
 
-    def __init__(self, raw_conn, person=THE_PLAYERS):
+    def __init__(self, raw_conn):
         self._conn = raw_conn
-        self.player_person = person
+        self.authenticated = False
+        self.player_key = None
+        self.player_person = THE_PLAYERS
 
     def send(self, text):
         return self._conn.send(text)
@@ -108,11 +108,12 @@ class _PlayersConn:
 class PlayersDoor:
     """Second server in `hexplore_online` serving only the player screen and player WS."""
 
-    def __init__(self, engine, screen_dir, icon_dir, same_house=False, port=0,
-                 tunnel_host=None):
+    def __init__(self, engine, screen_dir, icon_dir, host_mgr=None, same_house=False,
+                 port=0, tunnel_host=None):
         self.engine = engine
         self.screen_dir = screen_dir
         self.icon_dir = icon_dir
+        self.host_mgr = host_mgr
         self.same_house = bool(same_house)
         self.lan_ip = local_lan_ip()
         self.tunnel_host = tunnel_host
@@ -246,7 +247,7 @@ class _Handler(BaseHTTPRequestHandler):
         if rest.startswith("pic/"):
             self._picture(rest[4:])
             return
-        self._screen_file(rest or "player.html")
+        self._screen_file(rest or "play.html")
 
     def do_HEAD(self):
         self._refuse(405)
@@ -288,10 +289,13 @@ class _Handler(BaseHTTPRequestHandler):
         door = self.door
         if len(parts) == 1:
             fname = parts[0]
-            if fname not in PLAYER_SCREEN_FILES:
+            if fname in ONLINE_SCREEN_FILES:
+                path = os.path.join(ONLINE_SCREEN_DIR, fname)
+            elif fname in PLAYER_SCREEN_FILES:
+                path = os.path.join(door.screen_dir, fname)
+            else:
                 self._refuse(404)
                 return
-            path = os.path.join(door.screen_dir, fname)
         elif len(parts) == 2 and parts[0] == "icons":
             iname = parts[1]
             ext = os.path.splitext(iname)[1].lower()
@@ -317,9 +321,20 @@ class _Handler(BaseHTTPRequestHandler):
         if "/" in name or "\\" in name or ".." in name or not name:
             self._refuse(404)
             return
+        door = self.door
+        query = parse_qs(urlsplit(self.path).query)
+        key = (query.get("k") or [""])[0] or self.headers.get("X-Player-Key", "")
+        if door.host_mgr is not None:
+            sess = door.host_mgr.lookup_session(key)
+            if sess is None:
+                self._refuse(403)
+                return
+            person = sess["person"]
+        else:
+            person = THE_PLAYERS
         clean = os.path.basename(name)
         try:
-            got = self.door.engine.picture(clean, sight=Sight(THE_PLAYERS))
+            got = door.engine.picture(clean, sight=Sight(person))
         except Exception:
             got = None
         if got is None:
@@ -329,7 +344,7 @@ class _Handler(BaseHTTPRequestHandler):
         self._send_bytes(
             data,
             ctype or mimetypes.guess_type(clean)[0] or "application/octet-stream",
-            "max-age=31536000, immutable",
+            "private, max-age=31536000",
         )
 
     def _websocket(self):
@@ -344,11 +359,10 @@ class _Handler(BaseHTTPRequestHandler):
         self.end_headers()
         self.wfile.flush()
         raw = websocket.Connection(self.connection)
-        conn = _PlayersConn(raw, THE_PLAYERS)
-        door, engine = self.door, self.door.engine
+        conn = _PlayersConn(raw)
+        door, engine, mgr = self.door, self.door.engine, self.door.host_mgr
         with door._lock:
             door.sockets.add(conn)
-        engine.connected(conn)
         try:
             while True:
                 text = conn.receive()
@@ -356,7 +370,72 @@ class _Handler(BaseHTTPRequestHandler):
                     msg = json.loads(text)
                 except ValueError:
                     continue
-                if isinstance(msg, dict) and msg.get("t") == "hello":
+                if not isinstance(msg, dict):
+                    continue
+                t = msg.get("t")
+                if not conn.authenticated:
+                    if t in ("hello", "join_enter"):
+                        pkey = msg.get("playerKey")
+                        if mgr is None:
+                            conn.authenticated = True
+                            conn.player_person = THE_PLAYERS
+                        elif pkey:
+                            sess = mgr.authenticate(pkey, conn)
+                            if sess is None:
+                                conn.send(json.dumps({
+                                    "t": "join_rejected",
+                                    "reason": "Your session expired or was removed. Pick a name to join.",
+                                    "names": mgr.available_names(),
+                                    "mapName": engine.display_name,
+                                }))
+                                continue
+                            conn.authenticated = True
+                            conn.player_key = pkey
+                            conn.player_person = sess["person"]
+                        else:
+                            conn.send(json.dumps({
+                                "t": "join_menu",
+                                "names": mgr.available_names(),
+                                "mapName": engine.display_name,
+                            }))
+                            continue
+                        engine.connected(conn)
+                        msg["t"] = "hello"
+                        msg["role"] = "player"
+                        msg["player_view"] = False
+                        engine.received(conn, json.dumps(msg))
+                    elif t == "join_list":
+                        conn.send(json.dumps({
+                            "t": "join_menu",
+                            "names": mgr.available_names() if mgr else [],
+                            "mapName": engine.display_name,
+                        }))
+                    elif t == "join_pick":
+                        ok, res = mgr.request_join(conn, msg.get("name"))
+                        if ok:
+                            conn.send(json.dumps({"t": "join_waiting", "name": res}))
+                        else:
+                            conn.send(json.dumps({
+                                "t": "join_error",
+                                "error": res,
+                                "names": mgr.available_names(),
+                            }))
+                    elif t == "req":
+                        conn.send(json.dumps({
+                            "t": "reply",
+                            "id": msg.get("id"),
+                            "ok": False,
+                            "error": "Join first.",
+                        }))
+                    continue
+
+                if mgr is not None and mgr.lookup_session(conn.player_key) is None:
+                    conn.send(json.dumps({
+                        "t": "join_removed",
+                        "reason": "You were removed by the DM.",
+                    }))
+                    break
+                if t == "hello":
                     msg["role"] = "player"
                     msg["player_view"] = False
                     text = json.dumps(msg)
@@ -367,5 +446,8 @@ class _Handler(BaseHTTPRequestHandler):
             with door._lock:
                 door.sockets.discard(conn)
             conn.close()
-            engine.disconnected(conn)
+            if mgr is not None:
+                mgr.disconnected(conn)
+            if conn.authenticated:
+                engine.disconnected(conn)
             self.close_connection = True

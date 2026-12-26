@@ -9,6 +9,17 @@ export class Pictures {
     if (onLoad) this.listeners.add(onLoad);
     this.items = new Map();   // name -> {img, ready, failed}
     this.pending = false;
+    this.key = null;
+  }
+
+  setKey(key) {
+    const next = key || null;
+    if (this.key === next) return;
+    this.key = next;
+    // Clear failed loads (e.g. attempted before auth key arrived).
+    for (const [k, it] of this.items.entries()) {
+      if (it.failed) this.items.delete(k);
+    }
   }
 
   listen(fn) {
@@ -30,7 +41,9 @@ export class Pictures {
       img.onerror = () => {
         it.failed = true;
       };
-      img.src = `pic/${encodeURIComponent(name)}`;
+      img.src = this.key
+        ? `pic/${encodeURIComponent(name)}?k=${encodeURIComponent(this.key)}`
+        : `pic/${encodeURIComponent(name)}`;
     }
     return it.ready ? it.img : null;
   }

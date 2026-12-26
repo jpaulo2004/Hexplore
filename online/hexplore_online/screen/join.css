@@ -1,0 +1,19 @@
+/* Remote player join gate (16.09). */
+.hx-join-screen { position: fixed; inset: 0; display: flex; align-items: center;
+  justify-content: center; background: var(--hx-background); color: var(--hx-text);
+  z-index: 200; }
+.hx-join-screen.hx-hidden { display: none; }
+.hx-join-card { background: var(--hx-panels); border: 1px solid var(--hx-borders);
+  padding: 20px 24px; width: 340px; max-width: calc(100vw - 32px);
+  box-shadow: 0 8px 28px rgba(0, 0, 0, 0.45);
+  display: flex; flex-direction: column; gap: 12px; }
+.hx-join-title { font-size: 16px; font-weight: 600; color: var(--hx-text); }
+.hx-join-subtitle { color: var(--hx-muted); font-size: 13px; }
+.hx-join-names { display: flex; flex-direction: column; gap: 6px;
+  max-height: 240px; overflow-y: auto; }
+.hx-join-name { width: 100%; text-align: left; padding: 8px 12px; font-weight: 500; }
+.hx-join-empty { color: var(--hx-muted); padding: 8px 2px; font-style: italic; }
+.hx-join-status { padding: 8px 10px; background: var(--hx-fields);
+  border: 1px solid var(--hx-borders); color: var(--hx-text); font-size: 13px; }
+.hx-join-status.hx-join-warn { border-color: var(--hx-warning); color: var(--hx-warning); }
+.hx-join-actions { display: flex; justify-content: flex-end; gap: 8px; }

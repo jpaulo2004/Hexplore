@@ -165,6 +165,50 @@ function buildWindow() {
     netNote.textContent = st.tunnelError || (st.internet && !st.internetUrl ? "Starting tunnel..." : "");
     netNote.classList.toggle("hx-hidden", !netNote.textContent);
 
+    const pending = Array.isArray(st.pending) ? st.pending : [];
+    const players = Array.isArray(st.players) ? st.players : [];
+    playersBox.replaceChildren();
+    if (!pending.length && !players.length) {
+      playersBox.appendChild(playersEmpty);
+    } else {
+      for (const p of pending) {
+        const row = el("div", "hx-host-pending-row");
+        row.dataset.pendingId = p.id;
+        row.appendChild(el("span", "hx-host-pname", `${p.name} wants to join`));
+        const allowBtn = el("button", "hx-button hx-small hx-main hx-host-allow", "Allow");
+        allowBtn.type = "button";
+        allowBtn.addEventListener("click", () => {
+          ask("online.host.allow", { id: p.id }).then((r) => {
+            if (r && r.ok && r.value) syncState(r.value.state || r.value);
+          });
+        });
+        const denyBtn = el("button", "hx-button hx-small hx-host-deny", "Deny");
+        denyBtn.type = "button";
+        denyBtn.addEventListener("click", () => {
+          ask("online.host.deny", { id: p.id }).then((r) => {
+            if (r && r.ok && r.value) syncState(r.value.state || r.value);
+          });
+        });
+        row.append(allowBtn, denyBtn);
+        playersBox.appendChild(row);
+      }
+      for (const pl of players) {
+        const row = el("div", "hx-host-player-row");
+        row.dataset.playerName = pl.name;
+        row.appendChild(el("span", "hx-host-pname", pl.name));
+        row.appendChild(el("span", "hx-host-pstatus", pl.connected ? "Connected" : "Disconnected"));
+        const remBtn = el("button", "hx-button hx-small hx-host-remove", "Remove");
+        remBtn.type = "button";
+        remBtn.addEventListener("click", () => {
+          ask("online.host.remove", { name: pl.name }).then((r) => {
+            if (r && r.ok && r.value) syncState(r.value.state || r.value);
+          });
+        });
+        row.appendChild(remBtn);
+        playersBox.appendChild(row);
+      }
+    }
+
     stopBtn.textContent = st.hosting ? "Stop Hosting" : "Start Hosting";
     win.layout();
   };
@@ -176,6 +220,9 @@ function buildWindow() {
 }
 
 function syncState(st) {
+  if (!st) return;
+  if (lastState && typeof lastState.seq === "number" && typeof st.seq === "number"
+      && st.seq < lastState.seq) return;
   lastState = st;
   if (hostWin && hostWin.sync) hostWin.sync(st);
 }
@@ -186,6 +233,10 @@ export function onMenu(entry) {
 
 export function setup(ctx) {
   ctxRef = ctx;
-  ctx.on("snapshot", (m) => { if (m.onlineHost) syncState(m.onlineHost); });
-  ctx.on("change", (m) => { if (m.onlineHost) syncState(m.onlineHost); });
+  const onMsg = (m) => {
+    if (m.onlineHost) syncState(m.onlineHost);
+    if (m.onlineNotice) ctx.note(m.onlineNotice);
+  };
+  ctx.on("snapshot", onMsg);
+  ctx.on("change", onMsg);
 }

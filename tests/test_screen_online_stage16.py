@@ -156,10 +156,10 @@ class Step1607HostGameScreenTest(ScreenCase):
             p.eval("hexplore.frame.setSetting('theme', 'color-no-216-190-216')")
             p.wait("document.documentElement.style.colorScheme === 'dark'")
 
-        # Open the player URL in a second Chrome tab -> loads the map over PlayersDoor.
+        # Open the player URL in a second Chrome tab -> shows the join card over PlayersDoor.
         pt = self.browser.new_page(url, (860, 540))
         try:
-            pt.wait("hexplore.ready && hexplore.ready()")
+            pt.wait("hexplore.joinReady && hexplore.joinReady()")
             pt.settle()
 
             # Closing Host Game window keeps hosting alive!
@@ -254,6 +254,91 @@ class Step1608InternetTunnelScreenTest(ScreenCase):
 
         p.click_element(".hx-host-stop")
         p.wait("document.querySelector('.hx-host-stop').textContent === 'Start Hosting'")
+
+
+@unittest.skipIf(CHROME is None, NO_CHROME)
+class Step1609JoinScreenTest(ScreenCase):
+    """16.09: Browser join UI, DM Allow/Deny/Remove, sessionStorage reload, and lockouts."""
+
+    def setUp(self):
+        self._tmp_addons = tempfile.mkdtemp(prefix="hexplore-join-scr-")
+        self._env_save = {k: os.environ.get(k) for k in (
+            "HEXPLORE_ADDONS_DIR", "HEXPLORE_ONLINE_FROM",
+            "HEXPLORE_TEST_LOOPBACK", "HEXPLORE_TEST_LAN_IP",
+        )}
+        os.environ["HEXPLORE_ADDONS_DIR"] = self._tmp_addons
+        os.environ["HEXPLORE_ONLINE_FROM"] = os.path.join(ROOT, "dist", "hexplore-online.zip")
+        os.environ["HEXPLORE_TEST_LOOPBACK"] = "1"
+        os.environ["HEXPLORE_TEST_LAN_IP"] = "127.0.0.1"
+        addons.install_online()
+        super().setUp()
+
+    def tearDown(self):
+        super().tearDown()
+        for k, v in self._env_save.items():
+            if v is None:
+                os.environ.pop(k, None)
+            else:
+                os.environ[k] = v
+        for k in list(sys.modules):
+            if k == "hexplore_online" or k.startswith("hexplore_online."):
+                sys.modules.pop(k, None)
+        shutil.rmtree(self._tmp_addons, ignore_errors=True)
+
+    def test_browser_join_allow_reload_and_remove(self):
+        def add_players(e):
+            e.doc.player_view["players"] = ["Alice", "Bob"]
+        self.on_engine(add_players)
+        p = self.page
+        p.wait("hexplore.ready()")
+        p.wait("hexplore.frame.menubar.read(['File']).some(x => Array.isArray(x) && x[0] === 'Host Game...')")
+
+        p.eval("(hexplore.frame.menubar.invoke(['File', 'Host Game...']), true)")
+        p.wait("!!document.querySelector('.hx-host-window') && "
+               "document.querySelector('[data-host-url=\"sameHouse\"]').value.startsWith('http://')")
+        url = p.eval("document.querySelector('[data-host-url=\"sameHouse\"]').value")
+
+        pt = self.browser.new_page(url, (860, 540))
+        try:
+            pt.wait("hexplore.joinReady && hexplore.joinReady()")
+            pt.wait("document.querySelectorAll('.hx-join-name').length === 2")
+            pt.click_element("[data-join-name='Alice']")
+            pt.wait("hexplore.joinPhase() === 'waiting'")
+
+            p.wait("!!document.querySelector('.hx-host-pending-row .hx-host-allow')")
+            p.settle()
+            shot_dir = os.environ.get("HEXPLORE_SHOTS")
+            if shot_dir:
+                os.makedirs(shot_dir, exist_ok=True)
+                with open(os.path.join(shot_dir, "1609-join-player.png"), "wb") as f:
+                    f.write(pt.screenshot(whole=True))
+                with open(os.path.join(shot_dir, "1609-join-dark.png"), "wb") as f:
+                    f.write(p.screenshot(whole=True))
+                p.eval("hexplore.frame.setSetting('theme', 'a-manns-mint-light')")
+                p.wait("document.documentElement.style.colorScheme === 'light'")
+                p.settle()
+                with open(os.path.join(shot_dir, "1609-join-light.png"), "wb") as f:
+                    f.write(p.screenshot(whole=True))
+                p.eval("hexplore.frame.setSetting('theme', 'color-no-216-190-216')")
+                p.wait("document.documentElement.style.colorScheme === 'dark'")
+
+            # DM clicks Allow -> player loads the map.
+            p.click_element(".hx-host-pending-row .hx-host-allow")
+            pt.wait("hexplore.ready()")
+            pt.settle()
+            p.wait("document.querySelector('[data-player-name=\"Alice\"] .hx-host-pstatus')?.textContent === 'Connected'")
+
+            # Reloading the player tab reconnects immediately via sessionStorage without DM Allow.
+            pt.goto(url)
+            pt.wait("hexplore.ready()")
+            pt.settle()
+
+            # DM clicks Remove -> player tab returns to join card with notice and Alice available again.
+            p.click_element("[data-player-name='Alice'] .hx-host-remove")
+            pt.wait("!document.querySelector('.hx-join-screen').classList.contains('hx-hidden') && "
+                    "document.querySelectorAll('[data-join-name=\"Alice\"]').length === 1")
+        finally:
+            pt.close()
 
 
 if __name__ == "__main__":

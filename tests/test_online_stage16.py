@@ -252,13 +252,14 @@ class Step1607PlayersDoorTest(EngineCase, unittest.TestCase):
         self.assertEqual(st["sameHouseUrl"], f"http://192.168.1.42:{port}/")
         self.assertEqual(self.on_engine(lambda e: e.online_host.door.requested_bind_host), "0.0.0.0")
 
-        # Allowed files: root, player.html, player.js, screen.css, icons.
-        for path in ("/", "/player.html", "/player.js", "/screen.css", "/icons/app-icon-16.png"):
+        # Allowed files: root, play.html, play.js, join.css, screen.css, icons.
+        for path in ("/", "/play.html", "/play.js", "/join.css", "/screen.css", "/icons/app-icon-16.png"):
             code, _ = self._pget(port, path, {"Host": f"192.168.1.42:{port}"})
             self.assertEqual(code, 200, path)
 
-        # Disallowed: DM page/scripts, traversal, DM secret URL, export.
+        # Disallowed: DM page/scripts, unauthenticated player.html/js, traversal, DM secret URL, export.
         for bad in (
+            "/player.html", "/player.js",
             "/index.html", "/main.js", "/frame.js", "/palettes.js",
             f"/s/{self.door.secret}/", f"/s/{self.door.secret}/index.html",
             "/../model.py", "/%2e%2e/model.py", "/export",
@@ -268,26 +269,45 @@ class Step1607PlayersDoorTest(EngineCase, unittest.TestCase):
         code_post, _ = self._pget(port, "/export", {"Host": f"192.168.1.42:{port}"}, method="POST")
         self.assertEqual(code_post, 405)
 
-        # Pictures: visible allowed, hidden refused (checked one by one).
-        c_vis, b_vis = self._pget(port, f"/pic/{vis_name}", {"Host": f"127.0.0.1:{port}"})
-        self.assertEqual(c_vis, 200)
-        self.assertEqual(b_vis, vis_png)
-        c_hid, _ = self._pget(port, f"/pic/{hid_name}", {"Host": f"127.0.0.1:{port}"})
-        self.assertEqual(c_hid, 404)
+        # Pictures BEFORE joining: refused (403)!
+        c_unauth, _ = self._pget(port, f"/pic/{vis_name}", {"Host": f"127.0.0.1:{port}"})
+        self.assertEqual(c_unauth, 403)
 
         # Host & Origin checks: wrong Host or wrong Origin refused (403).
-        c_bad_host, _ = self._pget(port, "/player.html", {"Host": f"evil.example:{port}"})
+        c_bad_host, _ = self._pget(port, "/play.html", {"Host": f"evil.example:{port}"})
         self.assertEqual(c_bad_host, 403)
-        c_bad_orig, _ = self._pget(port, "/player.html", {
+        c_bad_orig, _ = self._pget(port, "/play.html", {
             "Host": f"192.168.1.42:{port}",
             "Origin": "http://evil.example",
         })
         self.assertEqual(c_bad_orig, 403)
 
-        # WebSocket connects as player even if it sends role="dm" or DM's screen id!
+        # Add a player slot so this test can authenticate via the join gate.
+        def add_alice(e):
+            e.doc.player_view["players"] = ["Alice"]
+        self.on_engine(add_alice)
+
+        # Unauthenticated WS sending role="dm" gets ONLY join_menu (no map snapshot).
         ws = websocket.connect(f"ws://127.0.0.1:{port}/ws", origin=f"http://192.168.1.42:{port}")
         try:
             ws.send(json.dumps({"t": "hello", "role": "dm", "screen": dm.screen}))
+            m0 = json.loads(ws.receive())
+            self.assertEqual(m0.get("t"), "join_menu")
+            self.assertEqual(m0.get("names"), ["Alice"])
+
+            # Join as Alice and have DM Allow.
+            ws.send(json.dumps({"t": "join_pick", "name": "Alice"}))
+            self.assertEqual(json.loads(ws.receive()).get("t"), "join_waiting")
+            req_id = dm.request("online.host.state", {})["value"]["pending"][0]["id"]
+            self.assertTrue(dm.request("online.host.allow", {"id": req_id})["value"]["ok"])
+            allowed = json.loads(ws.receive())
+            self.assertEqual(allowed.get("t"), "join_allowed")
+            pkey = allowed["key"]
+
+            # Enter map with key (even trying to pass role="dm" & dm.screen stays a player).
+            ws.send(json.dumps({
+                "t": "join_enter", "playerKey": pkey, "role": "dm", "screen": dm.screen,
+            }))
             msgs = []
             while True:
                 m = json.loads(ws.receive())
@@ -296,7 +316,18 @@ class Step1607PlayersDoorTest(EngineCase, unittest.TestCase):
                     break
             welcome = next(m for m in msgs if m.get("t") == "welcome")
             self.assertEqual(welcome["person"]["role"], "player")
+            self.assertEqual(welcome["person"]["id"], "player:Alice")
             self.assertNotEqual(welcome["screen"], dm.screen)
+
+            # Pictures WITH key: visible allowed, hidden refused, bad key 403.
+            c_vis, b_vis = self._pget(port, f"/pic/{vis_name}?k={pkey}", {"Host": f"127.0.0.1:{port}"})
+            self.assertEqual(c_vis, 200)
+            self.assertEqual(b_vis, vis_png)
+            c_hid, _ = self._pget(port, f"/pic/{hid_name}?k={pkey}", {"Host": f"127.0.0.1:{port}"})
+            self.assertEqual(c_hid, 404)
+            c_badk, _ = self._pget(port, f"/pic/{vis_name}?k=wrong", {"Host": f"127.0.0.1:{port}"})
+            self.assertEqual(c_badk, 403)
+
             # Trying a DM op is refused.
             ws.send(json.dumps({"t": "req", "id": 1, "op": "player_view.state", "args": {}}))
             reply = json.loads(ws.receive())
@@ -308,7 +339,7 @@ class Step1607PlayersDoorTest(EngineCase, unittest.TestCase):
             st2 = dm.request("online.host.set", {"sameHouse": False})["value"]
             self.assertIsNone(st2["sameHouseUrl"])
             self.assertEqual(self.on_engine(lambda e: e.online_host.door.requested_bind_host), "127.0.0.1")
-            c_lan_off, _ = self._pget(st2["port"], "/player.html", {"Host": f"192.168.1.42:{st2['port']}"})
+            c_lan_off, _ = self._pget(st2["port"], "/play.html", {"Host": f"192.168.1.42:{st2['port']}"})
             self.assertEqual(c_lan_off, 403)
         finally:
             try:
@@ -319,8 +350,7 @@ class Step1607PlayersDoorTest(EngineCase, unittest.TestCase):
         # Stop Hosting closes player WebSocket and shuts down PlayersDoor.
         ws2 = websocket.connect(f"ws://127.0.0.1:{port}/ws", origin=f"http://127.0.0.1:{port}")
         ws2.send(json.dumps({"t": "hello"}))
-        while json.loads(ws2.receive()).get("t") != "snapshot":
-            pass
+        self.assertEqual(json.loads(ws2.receive()).get("t"), "join_menu")
         dm.request("online.host.stop", {})
         # Remote screen disconnected and stopped.
         closed = False
@@ -338,7 +368,7 @@ class Step1607PlayersDoorTest(EngineCase, unittest.TestCase):
         except Exception:
             pass
         with self.assertRaises(Exception):
-            self._pget(port, "/player.html", {"Host": f"127.0.0.1:{port}"})
+            self._pget(port, "/play.html", {"Host": f"127.0.0.1:{port}"})
 
 
 class Step1608TunnelTest(EngineCase, unittest.TestCase):
@@ -434,7 +464,7 @@ class Step1608TunnelTest(EngineCase, unittest.TestCase):
 
         # PlayersDoor accepts Host/Origin of THAT tunnel link and refuses other tunnels.
         def pget(headers, port_num=port):
-            req = urllib.request.Request(f"http://127.0.0.1:{port_num}/player.html", headers=headers)
+            req = urllib.request.Request(f"http://127.0.0.1:{port_num}/play.html", headers=headers)
             try:
                 with urllib.request.urlopen(req, timeout=5) as r:
                     return r.status
@@ -476,6 +506,176 @@ class Step1608TunnelTest(EngineCase, unittest.TestCase):
         self.assertTrue(cur2["hosting"])
         self.assertTrue(cur2["sameHouse"])
         self.assertEqual(pget({"Host": f"127.0.0.1:{cur2['port']}"}, port_num=cur2["port"]), 200)
+
+
+class Step1609JoinTest(EngineCase, unittest.TestCase):
+    """16.09: Player join flow, Allow/Deny/Remove, sessionStorage reconnect, and bad-key refusal."""
+
+    def setUp(self):
+        self._tmp_addons = tempfile.mkdtemp(prefix="hexplore-join-")
+        self._env_save = {k: os.environ.get(k) for k in (
+            "HEXPLORE_ADDONS_DIR", "HEXPLORE_ONLINE_FROM",
+            "HEXPLORE_TEST_LOOPBACK", "HEXPLORE_TEST_LAN_IP",
+        )}
+        os.environ["HEXPLORE_ADDONS_DIR"] = self._tmp_addons
+        os.environ["HEXPLORE_ONLINE_FROM"] = os.path.join(ROOT, "dist", "hexplore-online.zip")
+        os.environ["HEXPLORE_TEST_LOOPBACK"] = "1"
+        os.environ["HEXPLORE_TEST_LAN_IP"] = "127.0.0.1"
+        addons.install_online()
+        super().setUp()
+
+    def tearDown(self):
+        super().tearDown()
+        for k, v in self._env_save.items():
+            if v is None:
+                os.environ.pop(k, None)
+            else:
+                os.environ[k] = v
+        for k in list(sys.modules):
+            if k == "hexplore_online" or k.startswith("hexplore_online."):
+                sys.modules.pop(k, None)
+        shutil.rmtree(self._tmp_addons, ignore_errors=True)
+
+    def _ws(self, port):
+        from hexmap import websocket
+        return websocket.connect(f"ws://127.0.0.1:{port}/ws", origin=f"http://127.0.0.1:{port}")
+
+    def _recv_until(self, ws, pred):
+        seen = []
+        while True:
+            m = json.loads(ws.receive())
+            seen.append(m)
+            if pred(m):
+                return m, seen
+
+    def test_join_deny_allow_reconnect_and_remove(self):
+        import time
+        def add_players(e):
+            e.doc.player_view["players"] = ["Alice", "Bob"]
+        self.on_engine(add_players)
+        dm = self.screen()
+        st = dm.request("online.host.start", {"sameHouse": True, "internet": False})["value"]
+        port = st["port"]
+
+        ws1 = self._ws(port)
+        ws2 = self._ws(port)
+        ws_recon = None
+        try:
+            # 1. Both unauthenticated clients receive only join_menu.
+            ws1.send(json.dumps({"t": "hello"}))
+            m1 = json.loads(ws1.receive())
+            self.assertEqual(m1["t"], "join_menu")
+            self.assertEqual(m1["names"], ["Alice", "Bob"])
+
+            ws2.send(json.dumps({"t": "hello"}))
+            m2 = json.loads(ws2.receive())
+            self.assertEqual(m2["t"], "join_menu")
+
+            # Wrong/spoofed session key is refused before any map data is sent.
+            ws2.send(json.dumps({"t": "hello", "playerKey": "spoofed-key"}))
+            rej = json.loads(ws2.receive())
+            self.assertEqual(rej["t"], "join_rejected")
+
+            # 2. Player 1 picks Alice -> waiting, DM gets "Alice wants to join" notice once.
+            ws1.send(json.dumps({"t": "join_pick", "name": "Alice"}))
+            self.assertEqual(json.loads(ws1.receive())["t"], "join_waiting")
+            st_p = dm.request("online.host.state", {})["value"]
+            self.assertEqual(len(st_p["pending"]), 1)
+            req_id = st_p["pending"][0]["id"]
+            self.assertEqual(st_p["pending"][0]["name"], "Alice")
+            # DM screen update carries notice once.
+            dm.pump()
+            self.assertTrue(any(
+                m.get("onlineNotice") == "Alice wants to join" for m in dm.numbered
+            ), dm.numbered)
+
+            # Duplicate pick for same name is refused while pending.
+            ws2.send(json.dumps({"t": "join_pick", "name": "Alice"}))
+            err = json.loads(ws2.receive())
+            self.assertEqual(err["t"], "join_error")
+
+            # 3. DM denies Alice -> ws1 gets join_denied, no session created.
+            dres = dm.request("online.host.deny", {"id": req_id})["value"]
+            self.assertTrue(dres["ok"])
+            denied = json.loads(ws1.receive())
+            self.assertEqual(denied["t"], "join_denied")
+            self.assertEqual(denied["names"], ["Alice", "Bob"])
+
+            # 4. Player 1 picks Alice again -> DM allows -> key issued -> enters map.
+            ws1.send(json.dumps({"t": "join_pick", "name": "Alice"}))
+            self.assertEqual(json.loads(ws1.receive())["t"], "join_waiting")
+            req2 = dm.request("online.host.state", {})["value"]["pending"][0]["id"]
+            ares = dm.request("online.host.allow", {"id": req2})["value"]
+            self.assertTrue(ares["ok"])
+            allowed1 = json.loads(ws1.receive())
+            self.assertEqual(allowed1["t"], "join_allowed")
+            key1 = allowed1["key"]
+
+            ws1.send(json.dumps({"t": "join_enter", "playerKey": key1}))
+            snap1, seq1 = self._recv_until(ws1, lambda m: m.get("t") == "snapshot")
+            w1 = next(m for m in seq1 if m.get("t") == "welcome")
+            self.assertEqual(w1["person"]["id"], "player:Alice")
+
+            # Available list for other browsers no longer includes Alice.
+            ws2.send(json.dumps({"t": "join_list"}))
+            menu2 = json.loads(ws2.receive())
+            self.assertEqual(menu2["names"], ["Bob"])
+
+            # 5. Player 2 joins as Bob concurrently.
+            ws2.send(json.dumps({"t": "join_pick", "name": "Bob"}))
+            self.assertEqual(json.loads(ws2.receive())["t"], "join_waiting")
+            req_bob = dm.request("online.host.state", {})["value"]["pending"][0]["id"]
+            self.assertTrue(dm.request("online.host.allow", {"id": req_bob})["value"]["ok"])
+            key2 = json.loads(ws2.receive())["key"]
+            ws2.send(json.dumps({"t": "join_enter", "playerKey": key2}))
+            _, seq2 = self._recv_until(ws2, lambda m: m.get("t") == "snapshot")
+            w2 = next(m for m in seq2 if m.get("t") == "welcome")
+            self.assertEqual(w2["person"]["id"], "player:Bob")
+
+            st_both = dm.request("online.host.state", {})["value"]
+            self.assertEqual(
+                {(pl["name"], pl["connected"]) for pl in st_both["players"]},
+                {("Alice", True), ("Bob", True)},
+            )
+
+            # 6. Dropped connection reconnects seamlessly using saved key without DM Allow.
+            ws1.close()
+            deadline = time.monotonic() + 3.0
+            while time.monotonic() < deadline:
+                cur = dm.request("online.host.state", {})["value"]
+                alice_row = next((pl for pl in cur["players"] if pl["name"] == "Alice"), None)
+                if alice_row and not alice_row["connected"]:
+                    break
+                time.sleep(0.05)
+
+            ws_recon = self._ws(port)
+            ws_recon.send(json.dumps({"t": "hello", "playerKey": key1}))
+            _, seq_r = self._recv_until(ws_recon, lambda m: m.get("t") == "snapshot")
+            wr = next(m for m in seq_r if m.get("t") == "welcome")
+            self.assertEqual(wr["person"]["id"], "player:Alice")
+
+            # 7. DM clicks Remove on Alice -> notified, disconnected, old key rejected!
+            rres = dm.request("online.host.remove", {"name": "Alice"})["value"]
+            self.assertTrue(rres["ok"])
+            rem_msg, _ = self._recv_until(ws_recon, lambda m: m.get("t") == "join_removed")
+            self.assertEqual(rem_msg["t"], "join_removed")
+
+            ws_old = self._ws(port)
+            try:
+                ws_old.send(json.dumps({"t": "hello", "playerKey": key1}))
+                old_rej = json.loads(ws_old.receive())
+                self.assertEqual(old_rej["t"], "join_rejected")
+                self.assertEqual(old_rej["names"], ["Alice"])
+            finally:
+                ws_old.close()
+        finally:
+            for s in (ws1, ws2, ws_recon):
+                if s is not None:
+                    try:
+                        s.close()
+                    except Exception:
+                        pass
+
 
 
 if __name__ == "__main__":

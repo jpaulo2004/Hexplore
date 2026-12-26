@@ -1268,15 +1268,6 @@ function addonCtx() {
 }
 async function loadAddons(addonsMsg) {
   if (!addonsMsg) return;
-  for (const entry of addonsMsg.menus || []) {
-    frame.menubar.insertItem(entry.menu, {
-      label: entry.label,
-      run: () => {
-        if (entry.op) ask(entry.op, entry.arg || {});
-        else addonModules.forEach((mod) => mod.onMenu && mod.onMenu(entry));
-      },
-    }, entry.after || null);
-  }
   for (const url of addonsMsg.scripts || []) {
     if (loadedAddonScripts.has(url)) continue;
     loadedAddonScripts.add(url);
@@ -1287,6 +1278,15 @@ async function loadAddons(addonsMsg) {
     } catch (err) {
       console.error("Failed to load addon script", url, err);
     }
+  }
+  for (const entry of addonsMsg.menus || []) {
+    frame.menubar.insertItem(entry.menu, {
+      label: entry.label,
+      run: () => {
+        if (entry.op) ask(entry.op, entry.arg || {});
+        else addonModules.forEach((mod) => mod.onMenu && mod.onMenu(entry));
+      },
+    }, entry.after || null);
   }
 }
 // For the tests (and 14.03, 14.09): the pieces' hook-ups.

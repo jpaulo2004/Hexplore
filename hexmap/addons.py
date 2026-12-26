@@ -20,8 +20,8 @@ import zipfile
 from .settings import PROJECT_ROOT
 
 ONLINE_URL = "https://raw.githubusercontent.com/jpaulo2004/Hexplore/online-v1/dist/hexplore-online.zip"
-ONLINE_SHA256 = "345559bca81327780d96281e43c19f24251d30914388a55900ed669466a522f1"
-ONLINE_SIZE = 11941
+ONLINE_SHA256 = "672469ee1c4334e6293f238651cc15e84cb92419c17a84bdd0aa9df567ec873a"
+ONLINE_SIZE = 18688
 
 
 class OnlineInstallError(Exception):
