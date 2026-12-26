@@ -46,6 +46,7 @@ import { openShading } from "./shading.js";
 import { openThemes } from "./themes.js";
 import { openNaming } from "./naming.js";
 import { openRules } from "./rules.js";
+import { openPlayerView } from "./playerview.js";
 import { openIconEditor, openModalIconEditor } from "./iconeditor.js";
 import { openPalettes } from "./palettes.js";
 import { openIconPalettes } from "./iconpalettes.js";
@@ -875,6 +876,9 @@ commands.add("edit.rules", () => openRules({
   windows, frame, ask: (op, args) => ask(op, args),
   openRuleSyntax: () => helpMenu.openRuleSyntax(helpCtx),
 }));
+commands.add("edit.player_view", () => openPlayerView({
+  windows, frame, ask: (op, args) => ask(op, args),
+}));
 commands.add("edit.palettes", () => openPalettes({
   windows, frame, ask: (op, args) => ask(op, args),
   tagPiece, needPillow,
@@ -1100,6 +1104,7 @@ frame.menubar.add("Edit", [
   { label: "Route Palettes...", cid: "edit.path_styles", run: run("edit.path_styles") },
   { label: "Placeholder Names...", cid: "edit.placeholder", enabled: inPaint, run: run("edit.placeholder") },
   { label: "Auto-tag Rules...", cid: "edit.rules", enabled: inPaint, run: run("edit.rules") },
+  { label: "Players' View...", cid: "edit.player_view", enabled: inPaint, run: run("edit.player_view") },
   { label: "Find...", cid: "find.focus", shown: () => find.BUILT, run: run("find.focus") },
   { sep: true },
   { label: "Shortcuts...", cid: "edit.shortcuts", run: run("edit.shortcuts") },

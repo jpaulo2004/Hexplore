@@ -70,7 +70,7 @@ export class IconLayer {
   drawMarkerList(ctx, marks, x, y, size, alpha) {
     for (const m of marks) {
       if (Array.isArray(m)) {
-        this.drawRing(ctx, x + m[1] * size, y + m[2] * size, size, alpha);
+        this.drawRing(ctx, x + m[1] * size, y + m[2] * size, size, alpha * (m[3] ?? 1));
         continue;
       }
       const d = this.table.get(m);

@@ -280,7 +280,7 @@ class VisibleDoc:
         doc = self.doc
         return [p for p in self.paths_at(h) if tid in doc.path_style_tags(p.style)]
 
-    def route_topology(self, pointy, layer=None):
+    def route_topology(self, pointy, layer=None, split_hidden=False):
         doc = self.doc
         layer = layer or doc.sheet.layer
         paths = self.sheet_paths(layer)
@@ -288,12 +288,13 @@ class VisibleDoc:
         looks = tuple(sorted((sid,) + ((st.width, st.shape, st.line, st.color, st.border,
                                         st.border_color) if st is not None else ())
                              for sid in styles for st in (doc.path_style(sid),)))
-        key = (pointy, doc._paths_rev, looks)
+        key = (pointy, doc._paths_rev, looks, bool(split_hidden))
         got = self._joints.get(layer)
         if got is None or got[0] != key:
             got = self._joints[layer] = (
                 key, topology(paths, style_lookup(doc), pointy,
-                              self._joint_px.setdefault(layer, {})))
+                              self._joint_px.setdefault(layer, {}),
+                              split_hidden=bool(split_hidden)))
         return got[1]
 
     def links(self, h):

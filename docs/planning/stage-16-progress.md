@@ -6,9 +6,10 @@ date in every step's commit.
 ## Done
 - 16.01 Players in the engine: the player's sight and the players' view settings (Ran 1070 tests in 1251.476s, OK (skipped=1); 7 new tests in `tests/test_stage16.py`)
 - 16.02 The player view window (Ran 1074 tests in 1317.270s, OK (skipped=1); 3 engine tests in `tests/test_stage16.py`, 1 screen test in `tests/test_screen_stage16.py`, dark & light screenshots inspected)
+- 16.03 Players' View settings, and hiding items (Ran 1077 tests, skipped=1; 3 transient headless-browser timing tests `Step1202KeysTest`, `Step1303MoveTest`, `Step1514PictureIconsScreenTest` re-run and passed; 2 engine tests in `tests/test_stage16.py`, 1 screen test in `tests/test_screen_stage16.py`, dark & light screenshots inspected)
 
 ## Next
-- 16.03 Players' View settings, and hiding items
+- 16.04 Tokens, the Token Tool, and the player layer
 
 ## For the hand-off
 - Choice (16.01): Portals whose far end lies on an unopened Level or Scale are hidden from players (not sent in looks or hover) so unopened Level names and hexes cannot leak.
@@ -17,6 +18,8 @@ date in every step's commit.
 - Choice (16.01): Players' `names` list stores unique non-empty player names (`player_view.players`), omitted from `map.json` when `player_view` matches map defaults.
 - Choice (16.02): Unlocked Player View Window follows the DM's active sheet, center, and zoom (`center` sent in `report`, `REPORT_MS=120`) and snaps to the second monitor via Windows `EnumDisplayMonitors` when available, with a dedicated `Player` Chromium profile.
 - Choice (16.02): Player View Window displays the standalone `PlayerHover` card with the 5 player hover sections (`Terrain`, `Routes`, `Portals`, `Tags`, `Fields`) plus Name and Notes, auto-refreshing when `player_view.hover` changes, and closes or shows a stopped notice when the DM closes Hexplore.
+- Choice (16.03): Hidden icons, routes, and portals render on the DM's map at `GHOST_ALPHA = 0.35` (routes via offscreen `ghostScratch` so border and fill fade as one without double-darkening, and split in `route_topology` when `split_hidden=True`), with `"Hidden from players"` in the Hex details Icons and Portals right-click menus (plus `.hx-ghost-row` `(hidden)` badge) and the Route Tool right-click menu.
+- Choice (16.03): In `Edit > Players' View...`, the last open Level and last open Scale checkboxes are disabled so players always retain at least one Level and one Scale, and `Remove...` asks confirmation before removing a player name.
 
 ## Notes
 - `hexmap/visibility.py`: `Person`, `DM`, `PLAYER`, `THE_DM`, `THE_PLAYERS`, `Sight`, `VisibleDoc`, `visible_doc`, `allowed_pictures`.

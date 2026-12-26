@@ -365,6 +365,25 @@ export class DetailsForm {
     this.portalList.addEventListener("dblclick", (e) => {
       if (e.target.closest("[data-i]")) this.portalGo();
     });
+    this.portalList.addEventListener("contextmenu", (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      const row = e.target.closest("[data-i]");
+      if (!row) return;
+      this.portalPicked = Number(row.dataset.i);
+      this.renderPortals();
+      const link = this.pickedPortal();
+      if (!link) return;
+      const menus = this.frame.menubar;
+      menus.close();
+      menus.popup([
+        { label: "Go", enabled: () => !!link.canGo, run: () => this.portalGo() },
+        { label: "Marker...", run: () => this.portalMarker() },
+        { label: "Hidden from players", check: () => !!link.hidden, run: () => this.portalHidden(link) },
+        { sep: true },
+        { label: "Remove", run: () => this.portalRemove() },
+      ], e.clientX, e.clientY, null);
+    });
     const row = el("div", "hx-button-row");
     this.portalButtons = {};
     for (const [text, run] of [["Portal...", () => this.portalWindow()], ["Go", () => this.portalGo()],
@@ -420,6 +439,27 @@ export class DetailsForm {
       this.renderIcons();
     });
     this.iconList.addEventListener("dblclick", () => this.openIconEditor());
+    this.iconList.addEventListener("contextmenu", (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      const row = e.target.closest("[data-i]");
+      if (!row) return;
+      const it = this.data.icons.rows[Number(row.dataset.i)];
+      if (!it) return;
+      this.iconPicked = [it.id, it.inherited];
+      this.renderIcons();
+      const menus = this.frame.menubar;
+      menus.close();
+      const items = it.inherited
+        ? [{ label: it.off ? "Bring back" : "Delete", run: () => this.iconDelete() }]
+        : [
+          { label: "Edit icons...", run: () => this.openIconEditor() },
+          { label: "Hidden from players", check: () => !!it.hidden, run: () => this.iconHidden(it) },
+          { sep: true },
+          { label: "Delete", run: () => this.iconDelete() },
+        ];
+      menus.popup(items, e.clientX, e.clientY, null);
+    });
     const row = el("div", "hx-button-row");
     this.iconButtons = {};
     for (const [text, run] of [["Edit icons...", () => this.openIconEditor()],
@@ -552,7 +592,11 @@ export class DetailsForm {
     const p = this.data.portals;
     if (this.portalPicked !== null && !p.rows[this.portalPicked]) this.portalPicked = null;
     this.portalList.replaceChildren(...p.rows.map((r, i) => {
-      const row = el("div", "hx-details-row" + (i === this.portalPicked ? " hx-picked" : ""), r.text);
+      const cls = "hx-details-row" + (r.hidden ? " hx-ghost-row" : "")
+        + (i === this.portalPicked ? " hx-picked" : "");
+      const row = el("div", cls);
+      row.append(el("span", "", r.text));
+      if (r.hidden) row.append(el("span", "hx-ghost-badge", "(hidden)"));
       row.dataset.i = String(i);
       row.style.color = r.color;
       return row;
@@ -573,6 +617,13 @@ export class DetailsForm {
   portalRemove() {
     const link = this.pickedPortal();
     if (link) this.ctx.ask("details.portal_remove", { hexes: this.targets(), end: link.end });
+  }
+
+  portalHidden(link) {
+    if (link) {
+      this.ctx.ask("details.portal_hidden",
+        { hexes: this.targets(), end: link.end, hidden: !link.hidden });
+    }
   }
 
   async portalMarker() {
@@ -740,8 +791,11 @@ export class DetailsForm {
     if (!this.pickedIcon()) this.iconPicked = null;
     const picked = this.pickedIcon();
     this.iconList.replaceChildren(...ic.rows.map((r, i) => {
-      const row = el("div", "hx-details-row" + (r.inherited ? " hx-muted" : "")
-        + (r === picked ? " hx-picked" : ""), r.label);
+      const cls = "hx-details-row" + (r.inherited ? " hx-muted" : "")
+        + (r.hidden ? " hx-ghost-row" : "") + (r === picked ? " hx-picked" : "");
+      const row = el("div", cls);
+      row.append(el("span", "", r.label));
+      if (r.hidden) row.append(el("span", "hx-ghost-badge", "(hidden)"));
       row.dataset.i = String(i);
       return row;
     }));
@@ -767,6 +821,12 @@ export class DetailsForm {
   iconDelete() {
     const it = this.pickedIcon();
     if (it) this.ask("details.icon_delete", { hexes: this.targets(), icon: it.id, inherited: it.inherited, off: it.off });
+  }
+
+  iconHidden(it) {
+    if (it && !it.inherited) {
+      this.ask("details.icon_hidden", { hexes: this.targets(), icon: it.id, hidden: !it.hidden });
+    }
   }
 
   render() {

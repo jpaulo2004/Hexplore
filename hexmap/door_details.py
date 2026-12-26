@@ -372,7 +372,8 @@ def _icons(engine, targets, cells, args):
     if len(targets) != 1:
         return {"single": False, "rows": [], "note": "Select a single hex to edit its icons."}
     h = targets[0]
-    rows = [{"id": i.id, "label": i.label(), "inherited": False, "off": False}
+    rows = [{"id": i.id, "label": i.label(), "inherited": False, "off": False,
+             "hidden": bool(i.hidden)}
             for i in reversed(cells[0].icons)]
     inherited = doc.inherited_icons(h)
     for icon, src, tag in reversed(inherited):
@@ -380,7 +381,7 @@ def _icons(engine, targets, cells, args):
         where = f"tag {doc.tags[tag].name}" if src == "tag" else "color"
         rows.append({"id": icon.id, "label": f"{icon.label()} (from {where}"
                                              f"{', taken off' if off else ''})",
-                     "inherited": True, "off": bool(off)})
+                     "inherited": True, "off": bool(off), "hidden": False})
     keys = str(args.get("stampKeys") or "") or "no key"
     note = "" if rows else (f"No icons. Use the Icon Tool ({keys}), drag one from its strip, "
                             "or Edit icons.")
@@ -395,7 +396,7 @@ def _portals(doc, targets, cells):
         return {"single": False, "rows": [], "note": "Select a single hex to give it a portal."}
     links = list(cells[0].links)
     rows = [{"text": link_line(doc, k), "color": k.color or LINK_MARK, "canGo": bool(k.can_go),
-             "end": [list(k.end[0]), list(k.end[1])]} for k in links]
+             "end": [list(k.end[0]), list(k.end[1])], "hidden": bool(k.hidden)} for k in links]
     if any(not k.can_go for k in links):
         note = ("Go (or double-click) goes through a portal. \"Portal from\" is a one-way "
                 "portal from that hex to this one: it can't be used from here.")
@@ -727,6 +728,14 @@ def op_icon_delete(engine, screen, args):
         doc.remove_icons([(targets[0], args.get("icon"))])
 
 
+def op_icon_hidden(engine, screen, args):
+    """Hide or show one placed icon for players (16.03)."""
+    targets = _targets(engine, args)
+    if len(targets) != 1:
+        raise RequestError("Select a single hex to edit its icons.")
+    engine.doc.set_icon_hidden(targets[0], args.get("icon"), bool(args.get("hidden")))
+
+
 # ------------------------------------------------------------------ Portals' requests
 def _end(args):
     try:
@@ -768,6 +777,14 @@ def op_portal_remove(engine, screen, args):
     doc = engine.doc
     h, end = _one(engine, args), _end(args)
     doc.remove_link((doc.sheet.layer, h), end)
+
+
+def op_portal_hidden(engine, screen, args):
+    """Hide or show one portal for players (16.03)."""
+    doc = engine.doc
+    h, end = _one(engine, args), _end(args)
+    _link(doc, h, end)
+    doc.set_link_hidden((doc.sheet.layer, h), end, bool(args.get("hidden")))
 
 
 def op_marker_window(engine, screen, args):
@@ -921,8 +938,10 @@ OPS = {
     "details.field_add": op_field_add,
     "details.icon_move": op_icon_move,
     "details.icon_delete": op_icon_delete,
+    "details.icon_hidden": op_icon_hidden,
     "details.portal_go": op_portal_go,
     "details.portal_remove": op_portal_remove,
+    "details.portal_hidden": op_portal_hidden,
     "details.marker_window": op_marker_window,
     "details.marker_set": op_marker_set,
     "details.portal_window": op_portal_window,

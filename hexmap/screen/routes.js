@@ -127,8 +127,35 @@ export class RouteLayer {
     for (const u of units) {
       const b = u.b;
       if (b[2] * k < x0 || b[0] * k > x1 || b[3] * k < y0 || b[1] * k > y1) continue;
+      if (typeof u.a === "number" && u.a < 1) {
+        this.drawUnitFaded(ctx, r, u, k);
+        ctx.setTransform(k * dpr, 0, 0, k * dpr, -w.rect[0] * dpr, -w.rect[1] * dpr);
+        continue;
+      }
       drawStrokes(ctx, u.s, 1 / (k * dpr));
     }
     map.worldTransform(ctx);
+  }
+
+  // Draw a hidden route whole on a scratch canvas first, then fade it once so its border
+  // and line never double-darken on the DM's map (16.03).
+  drawUnitFaded(ctx, r, u, k) {
+    const tile = this.map.wt, dpr = tile.dpr, region = r.rect;
+    const rx0 = region[0], ry0 = region[1];
+    const wpx = Math.max(1, Math.ceil((region[2] - rx0) * dpr));
+    const hpx = Math.max(1, Math.ceil((region[3] - ry0) * dpr));
+    if (!this.ghostScratch || this.ghostScratch.width < wpx || this.ghostScratch.height < hpx) {
+      this.ghostScratch = new OffscreenCanvas(Math.max(wpx, 256), Math.max(hpx, 256));
+    }
+    const g = this.ghostScratch.getContext("2d");
+    g.setTransform(1, 0, 0, 1, 0, 0);
+    g.clearRect(0, 0, wpx, hpx);
+    g.setTransform(k * dpr, 0, 0, k * dpr, -rx0 * dpr, -ry0 * dpr);
+    drawStrokes(g, u.s, 1 / (k * dpr));
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.globalAlpha = u.a;
+    ctx.drawImage(this.ghostScratch, 0, 0, wpx, hpx,
+      (rx0 - tile.rect[0]) * dpr, (ry0 - tile.rect[1]) * dpr, wpx, hpx);
+    ctx.globalAlpha = 1;
   }
 }

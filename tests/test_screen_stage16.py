@@ -142,5 +142,142 @@ class Step1602PlayerViewScreenTest(ScreenCase):
         self.assertEqual(pv.errors, [])
 
 
+@unittest.skipIf(CHROME is None, NO_CHROME)
+class Step1603PlayersViewScreenTest(ScreenCase):
+    """16.03: Edit > Players' View... ToolWindow, hiding whole kinds / hover sections /
+    Levels & Scales / players list, and hiding individual icons, routes & portals."""
+
+    size = (1280, 820)
+    right_panel = True
+
+    def prepare(self, engine):
+        doc = engine.doc
+        pal = doc.palette("pal_terrain")
+        sw = next(s for s in pal.swatches if "water" in s.name.lower() or "grass" in s.name.lower())
+        doc.set_paint((2, 2), sw.fill, link=(pal.id, sw.id))
+        doc.set_name([(2, 2)], "Riverford")
+        doc.set_notes([(2, 2)], "Crossing.")
+        doc.place_icon([(2, 2)], doc.palette_icon("p_star"))
+        doc.draw_path(THROUGH, [(2, 2), (3, 2)], "ps_road", name="North Road")
+        doc.add_link(((SURFACE, 0), (2, 2)), ((SURFACE, 0), (4, 2)))
+        caves = doc.add_level("Caves", 1)
+        doc.add_scale("Local", 3)
+        doc.show_level(SURFACE)
+        self.caves = caves
+
+    def _open_pv(self):
+        pv = self.browser.new_page(self.door.player_url, (900, 560))
+        pv.wait("hexplore.ready && hexplore.ready()")
+        pv.settle()
+        return pv
+
+    def test_players_view_window_and_one_at_a_time_hiding(self):
+        p = self.page
+        pv = self._open_pv()
+        try:
+            # Open Edit > Players' View...
+            p.eval("hexplore.frame.menubar.invoke(['Edit', \"Players' View...\"])")
+            p.wait("!!document.querySelector('.hx-pv-window')")
+            p.settle()
+
+            # Check all 4 parts exist.
+            for part in ("hide", "hover", "sheets", "players"):
+                self.assertIsNotNone(
+                    p.eval(f"document.querySelector('.hx-pv-section[data-part=\"{part}\"]')"), part)
+
+            # Hide from players: toggle Routes and Icons -> player view updates immediately.
+            p.click_element(".hx-pv-section[data-part='hide'] [data-kind='routes']")
+            pv.wait("hexplore.routes.data && hexplore.routes.data.units.length === 0")
+            p.click_element(".hx-pv-section[data-part='hide'] [data-kind='routes']")
+            pv.wait("hexplore.routes.data && hexplore.routes.data.units.length > 0")
+
+            # Hover window: tick Terrain, hover (2, 2) on pv, then untick Name.
+            p.click_element(".hx-pv-section[data-part='hover'] [data-section='terrain']")
+            p.wait("document.querySelector(\".hx-pv-section[data-part='hover'] [data-section='terrain']\").getAttribute('aria-checked') === 'true'")
+            xy = pv.eval("hexplore.map.centerOf(2, 2)")
+            pv.move(xy[0], xy[1])
+            pv.wait("hexplore.hover.floater.visible === true && document.querySelectorAll('.hx-hover-fold').length === 1")
+
+            # Levels and Scales: last open Level & Scale are disabled; opening Caves enables closing Surface.
+            self.assertTrue(p.eval("document.querySelector(\".hx-pv-window [data-level='surface']\").disabled"))
+            self.assertTrue(p.eval("document.querySelector(\".hx-pv-window [data-scale='0']\").disabled"))
+            p.click_element(f".hx-pv-window [data-level={self.caves!r}]")
+            p.wait("document.querySelector(\".hx-pv-window [data-level='surface']\").disabled === false")
+
+            # Players list: Add..., Rename..., Remove...
+            p.click_element(".hx-pv-section[data-part='players'] button:nth-of-type(1)")
+            p.wait("!!document.querySelector('.hx-dialog input')")
+            p.eval("(() => { const i = document.querySelector('.hx-dialog input'); i.value = 'Alice'; i.dispatchEvent(new Event('input', {bubbles:true})); })()")
+            p.click_element(".hx-dialog .hx-main")
+            p.wait("!!document.querySelector(\".hx-pv-row[data-name='Alice']\")")
+
+            p.click_element(".hx-pv-row[data-name='Alice']")
+            p.click_element(".hx-pv-section[data-part='players'] button:nth-of-type(2)")
+            p.wait("!!document.querySelector('.hx-dialog input')")
+            p.eval("(() => { const i = document.querySelector('.hx-dialog input'); i.value = 'Alicia'; i.dispatchEvent(new Event('input', {bubbles:true})); })()")
+            p.click_element(".hx-dialog .hx-main")
+            p.wait("!!document.querySelector(\".hx-pv-row[data-name='Alicia']\")")
+
+            p.click_element(".hx-pv-row[data-name='Alicia']")
+            p.click_element(".hx-pv-section[data-part='players'] button:nth-of-type(3)")
+            p.wait("!!document.querySelector('.hx-dialog')")
+            p.click_element(".hx-dialog .hx-main")
+            p.wait("!document.querySelector(\".hx-pv-row[data-name='Alicia']\")")
+
+            # Close Players' View window so it doesn't sit over hex (2, 2), then test
+            # one-at-a-time hiding, and re-open it beside the faded ghost items for shots.
+            p.eval("hexplore.windows.close('player-view'); true")
+            p.wait("!document.querySelector('.hx-pv-window')")
+
+            # 1) Hide icon on (2, 2) via Hex details' Icons list right-click menu.
+            before_i = pv.eval("(hexplore.map.look('2,2').i || []).length")
+            p.click(*p.eval("hexplore.map.centerOf(2, 2)"))
+            p.wait("document.querySelectorAll('.hx-icon-list [data-i]').length >= 1")
+            r = p.eval("(() => { const e = document.querySelector('.hx-icon-list [data-i=\"0\"]'); e.scrollIntoView({block:'center'}); const b = e.getBoundingClientRect(); return [b.left + b.width/2, b.top + b.height/2]; })()")
+            p.page_click(r[0], r[1], button="right")
+            p.wait("!!document.querySelector('.hx-menu')")
+            p.eval("[...document.querySelectorAll('.hx-menu .hx-menu-item')].find(e => e.textContent.includes('Hidden from players')).dispatchEvent(new PointerEvent('pointerup', { button: 0, bubbles: true }))")
+            p.wait("document.querySelector('.hx-icon-list [data-i=\"0\"]').classList.contains('hx-ghost-row')")
+            pv.wait(f"(hexplore.map.look('2,2').i || []).length === {before_i - 1}")
+
+            # 2) Hide portal on (2, 2) via Hex details' Portals list right-click menu.
+            r2 = p.eval("(() => { const e = document.querySelector('.hx-portal-list [data-i=\"0\"]'); e.scrollIntoView({block:'center'}); const b = e.getBoundingClientRect(); return [b.left + b.width/2, b.top + b.height/2]; })()")
+            p.page_click(r2[0], r2[1], button="right")
+            p.wait("!!document.querySelector('.hx-menu')")
+            p.eval("[...document.querySelectorAll('.hx-menu .hx-menu-item')].find(e => e.textContent.includes('Hidden from players')).dispatchEvent(new PointerEvent('pointerup', { button: 0, bubbles: true }))")
+            p.wait("document.querySelector('.hx-portal-list [data-i=\"0\"]').classList.contains('hx-ghost-row')")
+            pv.wait("!hexplore.map.look('2,2').m")
+
+            # 3) Hide route (2,2)-(3,2) via Route Tool right-click menu.
+            p.eval("[...document.querySelectorAll('.hx-toolbar button')].find(b => b.textContent.trim() === 'Routes').click(); true")
+            p.wait("hexplore.frame.tool === 'path'")
+            xy1 = p.eval("hexplore.map.centerOf(2, 2)")
+            xy2 = p.eval("hexplore.map.centerOf(3, 2)")
+            p.click((xy1[0] + xy2[0]) / 2, (xy1[1] + xy2[1]) / 2, button="right")
+            p.wait("!!document.querySelector('.hx-menu')")
+            p.eval("[...document.querySelectorAll('.hx-menu .hx-menu-item')].find(e => e.textContent.includes('Hidden from players')).dispatchEvent(new PointerEvent('pointerup', { button: 0, bubbles: true }))")
+            p.wait("hexplore.routes.data && hexplore.routes.data.units.some(u => u.a && u.a < 1)")
+            pv.wait("hexplore.routes.data && hexplore.routes.data.units.length === 0")
+
+            p.eval("hexplore.frame.menubar.invoke(['Edit', \"Players' View...\"])")
+            p.wait("!!document.querySelector('.hx-pv-window')")
+            p.settle()
+
+            shot_dir = os.environ.get("HEXPLORE_SHOTS")
+            if shot_dir:
+                os.makedirs(shot_dir, exist_ok=True)
+                with open(os.path.join(shot_dir, "1603-pv-dialog-dark.png"), "wb") as f:
+                    f.write(p.screenshot())
+                p.eval("hexplore.frame.setSetting('theme', 'a-manns-mint-light')")
+                p.wait("document.documentElement.style.colorScheme === 'light'")
+                p.settle()
+                with open(os.path.join(shot_dir, "1603-pv-dialog-light.png"), "wb") as f:
+                    f.write(p.screenshot())
+                p.eval("hexplore.frame.setSetting('theme', 'color-no-216-190-216')")
+                p.wait("document.documentElement.style.colorScheme === 'dark'")
+        finally:
+            pv.close()
+
+
 if __name__ == "__main__":
     unittest.main()

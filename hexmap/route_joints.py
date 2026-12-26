@@ -84,7 +84,7 @@ def _dot(a, b):
     return a[0] * b[0] + a[1] * b[1]
 
 
-def topology(paths, style_of, pointy, px_cache=None):
+def topology(paths, style_of, pointy, px_cache=None, split_hidden=False):
     """Find the joints of these routes (one Level and Scale, in drawing order: oldest
     first). `style_of(path)` gives a route's PathStyle. `px_cache` ({path id: (points,
     pointy, map points)}), kept by the caller, saves working out the points of routes
@@ -103,6 +103,7 @@ def topology(paths, style_of, pointy, px_cache=None):
         del cache[pid]
     width = {p.id: style_of(p).width for p in paths}
     shape = {p.id: style_of(p).shape for p in paths}
+    hidden = {p.id: bool(getattr(p, "hidden", False)) for p in paths}
 
     def arriving(end):
         """The direction a route travels as it reaches its end (pid, 0 or 1)."""
@@ -126,7 +127,7 @@ def topology(paths, style_of, pointy, px_cache=None):
         return max(candidates, key=lambda c: (round(_dot(come, c[1]), 6), width[c[0]]))
 
     def pair(a, b):
-        if shape[a[0]] == shape[b[0]]:
+        if shape[a[0]] == shape[b[0]] and (not split_hidden or hidden[a[0]] == hidden[b[0]]):
             link[a], link[b] = b, a
         else:
             join[a] = join[b] = (MEET,)

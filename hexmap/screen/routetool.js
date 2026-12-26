@@ -361,6 +361,8 @@ export class RouteTool {
           run: () => this.ctx.ask("route.restyle", { id: m.id, style: sid }),
         })),
       })) },
+      { label: "Hidden from players", check: () => !!m.hidden, enabled: on,
+        run: () => this.ctx.ask("route.hidden", { id: m.id, hidden: !m.hidden }) },
     ];
     const menus = this.frame.menubar;
     menus.close();

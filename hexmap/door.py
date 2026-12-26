@@ -36,8 +36,8 @@ import traceback
 import uuid
 
 from .hexmath import hex_line, hex_neighbors
-from .looks import (DEFAULT_LOOK, Colors, Fills, IconTable, LookBuilder, hex_key, key_parts,
-                    parse_hex, photo_dict)
+from .looks import (DEFAULT_LOOK, GHOST_ALPHA, Colors, Fills, IconTable, LookBuilder, hex_key,
+                    key_parts, parse_hex, photo_dict)
 from .model import EDIT_PAINT, EditBlocked, Selection
 from .modes import PAINT, allows, blocked_message
 from .photos import AIR, VOID
@@ -46,8 +46,8 @@ from .sheets import sheet_key
 from .visibility import THE_DM, THE_PLAYERS, allowed_pictures, sight_for
 from . import (door_details, door_editor, door_export, door_find, door_help, door_icon_palettes,
                door_icons, door_images, door_layers, door_modes, door_naming, door_palettes,
-               door_pillow, door_route_palettes, door_rules, door_shading, door_shortcuts,
-               door_tags, door_themes, door_tools)
+               door_pillow, door_playerview, door_route_palettes, door_rules, door_shading,
+               door_shortcuts, door_tags, door_themes, door_tools)
 
 LOG_KEEP = 2000            # numbered messages kept per screen for catching up
 CLOSE_WAIT = 0.8           # seconds after a page's goodbye before its window counts as closed
@@ -826,6 +826,8 @@ class Engine:
                 msg["playerView"] = pv_state
             if any(ch.names for _at, ch in changes):
                 msg["names"] = True
+            if any(ch.player_view or ch.levels for _at, ch in changes):
+                msg["playerViewSettings"] = door_playerview.state_of(doc)
         elif screen.follow_dirty:
             follow = self._follow_payload(screen)
             if follow is not None:
@@ -976,7 +978,6 @@ class Engine:
         bottom first, each as strongly as its colors show (Renderer.other_strengths): its
         opacity when its eye is open; Air's fade where the working Level's air looks
         down onto it; the stronger. Routes at the screen's zoom; markers by hex."""
-        from .route_joints import geometry, style_lookup
         doc = self.doc
         s = self.settings
         want_routes = (bool(s.get("other_routes"))
@@ -1003,17 +1004,12 @@ class Engine:
             entry = {"id": lid, "k": round(k, 4)}
             if want_routes and screen.route_size:
                 layer = (lid, scale)
-                topo = vdoc.route_topology(doc.pointy, layer)
+                topo = vdoc.route_topology(doc.pointy, layer,
+                                           split_hidden=screen.sight.everything)
                 paths = {p.id: p for p in vdoc.sheet_paths(layer)}
                 cache = screen.route_cache.setdefault(("others", lid), {})
-                entry["routes"] = {"size": screen.route_size, "units": [
-                    {"b": [round(v, 2) for v in ud.box],
-                     "s": [[[round(v, 2) for p in st.pts for v in p], round(st.width, 3),
-                            st.color, list(st.dash) if st.dash else None,
-                            (1 if st.round0 else 0) | (2 if st.round1 else 0),
-                            1 if st.band else 0] for st in ud.strokes]}
-                    for ud in geometry(topo, paths, style_lookup(doc), screen.route_size,
-                                       doc.pointy, cache) if ud.box is not None]}
+                entry["routes"] = self._route_units(
+                    topo, paths, screen.route_size, cache, ghost_hidden=screen.sight.everything)
             if want_portals:
                 marks = {}
                 with doc.on_sheet(sheet_key(lid, scale, focus)):
@@ -1028,28 +1024,38 @@ class Engine:
         return out
 
     # ------------------------------------------------------------ routes (12.07)
+    def _route_units(self, topo, paths, size, cache, ghost_hidden=False):
+        from .route_joints import geometry, style_lookup
+        doc = self.doc
+        units = []
+        for ud in geometry(topo, paths, style_lookup(doc), size, doc.pointy, cache):
+            if ud.box is None:
+                continue
+            entry = {
+                "b": [round(v, 2) for v in ud.box],
+                "s": [[[round(v, 2) for p in st.pts for v in p], round(st.width, 3),
+                       st.color, list(st.dash) if st.dash else None,
+                       (1 if st.round0 else 0) | (2 if st.round1 else 0),
+                       1 if st.band else 0] for st in ud.strokes],
+            }
+            if ghost_hidden and any(getattr(paths[pid], "hidden", False) for pid in ud.shapes):
+                entry["a"] = GHOST_ALPHA
+            units.append(entry)
+        return {"size": size, "units": units}
+
     def route_strokes(self, screen):
         """The sheet's routes at the screen's zoom, as route_joints draws them:
         [{"b": box, "s": [[flat points, width, color, dash, ends, band]]}] in map pixels
         (relative to hex (0, 0)) at `size`; ends: 1 for a round start, 2 a round end."""
-        from .route_joints import geometry, style_lookup
         doc = self.doc
         size = screen.route_size
         if screen.sight.hides_kind("routes", doc):
             return {"size": size, "units": []}
         vdoc = doc.for_sight(screen.sight)
-        topo = vdoc.route_topology(doc.pointy)
+        topo = vdoc.route_topology(doc.pointy, split_hidden=screen.sight.everything)
         paths = {p.id: p for p in vdoc.sheet_paths()}
-        units = []
-        for ud in geometry(topo, paths, style_lookup(doc), size, doc.pointy, screen.route_cache):
-            if ud.box is None:
-                continue
-            units.append({"b": [round(v, 2) for v in ud.box],
-                          "s": [[[round(v, 2) for p in st.pts for v in p], round(st.width, 3),
-                                 st.color, list(st.dash) if st.dash else None,
-                                 (1 if st.round0 else 0) | (2 if st.round1 else 0),
-                                 1 if st.band else 0] for st in ud.strokes]})
-        return {"size": size, "units": units}
+        return self._route_units(
+            topo, paths, size, screen.route_cache, ghost_hidden=screen.sight.everything)
 
     # ------------------------------------------------------------ snapshots
     def colors(self, screen):
@@ -2083,6 +2089,7 @@ OPS = {
     **door_palettes.OPS,   # Edit > Palettes... (15.10)
     **door_icon_palettes.OPS,  # Edit > Icon Palettes... (15.12)
     **door_route_palettes.OPS,  # Edit > Route Palettes... (15.13)
-    **door_export.OPS,     # File > Export Image... (15.15)
+    **door_export.OPS,          # File > Export Image... (15.15)
+    **door_playerview.OPS,      # Edit > Players' View... (16.03)
 }
 

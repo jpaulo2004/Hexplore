@@ -632,7 +632,8 @@ class Step1304RouteToolTest(ToolCase):
         p.release_mouse(x, y, button="right")
         p.wait("!!document.querySelector('.hx-menu')")
         rows = p.eval("[...document.querySelectorAll('.hx-menu .hx-menu-item')].map(e => [e.querySelector('.hx-menu-label').textContent, !e.classList.contains('hx-disabled')])")
-        self.assertEqual(rows, [["River", False], ["Rename...", True], ["Change style", True]])
+        self.assertEqual(rows, [["River", False], ["Rename...", True], ["Change style", True],
+                                ["Hidden from players", True]])
         # Change style: a submenu per route palette, the route's style ticked.
         pals = self.on_engine(lambda e: [(q.name, [s.name for s in q.styles]) for q in e.doc.all_route_palettes()])
         self.menu_item("Change style")

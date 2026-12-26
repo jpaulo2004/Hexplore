@@ -562,5 +562,148 @@ class Step1602PlayerViewWindowTest(EngineCase, unittest.TestCase):
         self.assertEqual(closed, [True])
 
 
+class Step1603PlayersViewRequestsTest(EngineCase, unittest.TestCase):
+    """16.03: Edit > Players' View... requests, one-at-a-time hiding (icons, routes,
+    portals), and faded ghost rendering on the DM's map."""
+
+    def test_players_view_requests_and_player_gating(self):
+        dm = self.screen()
+        self.on_engine(lambda e: _setup_rich_map(e, self.tmp))
+        caves = self.on_engine(lambda e: next(lv.id for lv in e.doc.levels if lv.name == "Caves"))
+        local = self.on_engine(lambda e: next(
+            i for i in range(e.doc.top_scale, e.doc.bottom_scale + 1)
+            if e.doc.scale_of(i).name == "Local"))
+        dm.pump()
+        pv = _player_screen(self)
+
+        # Initial state returned to DM; refused for a player screen.
+        st = dm.request("player_view.state", {})["value"]
+        self.assertEqual(st["hide"], [])
+        self.assertEqual(st["hover"], ["name"])
+        self.assertEqual([[lv[1], lv[2]] for lv in st["levels"]],
+                         [["Surface", True], ["Caves", False]])
+        self.assertEqual([[sc[0], sc[2]] for sc in st["scales"]],
+                         [[0, True], [local, False]])
+        self.assertEqual(st["players"], [])
+        bad = pv.request("player_view.state", {})
+        self.assertFalse(bad["ok"])
+
+        # Hide kinds -> DM receives playerViewSettings, player hides them, undo reverses.
+        pv.request("routes", {"size": 24})
+        for kind in HIDE_KINDS:
+            n_pv = pv.n
+            res = dm.request("player_view.hide", {"kind": kind, "hidden": True})
+            self.assertTrue(res["ok"])
+            self.assertIn(kind, res["value"]["hide"])
+            msg = pv.pump(lambda m: m.get("n", 0) > n_pv)
+            self.assertIsNotNone(msg)
+            dm.request("undo", {})
+            pv.pump()
+            res2 = dm.request("player_view.state", {})["value"]
+            self.assertNotIn(kind, res2["hide"])
+
+        # Hover sections -> hoverRefresh reaches player view.
+        self.on_engine(lambda e: e.doc.set_paint((1, 1), "#338844"))
+        dm.pump()
+        pv.pump()
+        n_pv = pv.n
+        self.assertTrue(dm.request("player_view.hover", {"section": "terrain", "shown": True})["ok"])
+        msg = pv.pump(lambda m: m.get("n", 0) > n_pv)
+        self.assertTrue(msg.get("hoverRefresh"))
+        dm.request("player_view.hover", {"section": "name", "shown": False})
+        hov = pv.request("hover", {"h": [1, 1]})["value"]
+        self.assertEqual(hov["title"], "")
+        self.assertTrue(hov["sections"]["terrain"])
+
+        # Levels & Scales -> opening Caves/Local sends new snapshot to player; cannot close last.
+        n_pv = pv.n
+        dm.request("player_view.level", {"level": caves, "open": True})
+        snap = pv.pump(lambda m: m.get("n", 0) > n_pv and m.get("t") == "snapshot")
+        self.assertEqual([lv["id"] for lv in snap["levels"]], [SURFACE, caves])
+        dm.request("player_view.scale", {"scale": local, "open": True})
+        snap2 = pv.pump(lambda m: m.get("t") == "snapshot" and len(m["scales"]) == 2)
+        self.assertEqual([sc["scale"] for sc in snap2["scales"]], [0, local])
+
+        dm.request("player_view.level", {"level": caves, "open": False})
+        self.assertFalse(dm.request("player_view.level", {"level": SURFACE, "open": False})["ok"])
+        dm.request("player_view.scale", {"scale": local, "open": False})
+        self.assertFalse(dm.request("player_view.scale", {"scale": 0, "open": False})["ok"])
+
+        # Players list: add, duplicate/empty error, rename, remove, undo.
+        r1 = dm.request("player_view.player_add", {"name": "Alice"})
+        self.assertEqual(r1["value"]["players"], ["Alice"])
+        self.assertFalse(dm.request("player_view.player_add", {"name": "alice"})["ok"])
+        self.assertFalse(dm.request("player_view.player_add", {"name": "   "})["ok"])
+        r2 = dm.request("player_view.player_rename", {"old": "Alice", "name": "Alicia"})
+        self.assertEqual(r2["value"]["players"], ["Alicia"])
+        dm.request("undo", {})
+        self.assertEqual(dm.request("player_view.state", {})["value"]["players"], ["Alice"])
+        r3 = dm.request("player_view.player_remove", {"name": "Alice"})
+        self.assertEqual(r3["value"]["players"], [])
+
+    def test_one_at_a_time_hidden_items_and_ghost_rendering(self):
+        from hexmap.looks import GHOST_ALPHA
+        dm = self.screen()
+        self.on_engine(lambda e: _setup_rich_map(e, self.tmp))
+        dm.request("routes", {"size": 24})
+        dm.pump()
+        pv = _player_screen(self)
+        pv.request("routes", {"size": 24})
+        pv.pump()
+
+        # Icon: find placed star on (2, 2) and hide via details.icon_hidden.
+        det2 = dm.request("details.of", {"hexes": [[2, 2]]})["value"]
+        star_row = next(r for r in det2["icons"]["rows"] if not r["inherited"])
+        self.assertFalse(star_row["hidden"])
+        n_dm, n_pv = dm.n, pv.n
+        self.assertTrue(dm.request("details.icon_hidden",
+                                   {"hexes": [[2, 2]], "icon": star_row["id"], "hidden": True})["ok"])
+        dm_msg = next(m for m in dm.numbered if m.get("n", 0) > n_dm)
+        pv_msg = pv.pump(lambda m: m.get("n", 0) > n_pv)
+        # DM receives faded icon def (a == GHOST_ALPHA); player loses the icon.
+        dm_ids = [item[0] for item in dm_msg["looks"]["2,2"]["i"]]
+        self.assertTrue(any(dm_msg["icons"][ref]["a"] == GHOST_ALPHA for ref in dm_ids))
+        self.assertNotIn("i", pv_msg["looks"]["2,2"])
+        self.assertTrue(dm.request("details.of", {"hexes": [[2, 2]]})["value"]["icons"]["rows"][0]["hidden"])
+
+        # Portal: hide portal (1, 1) -> (3, 1) via details.portal_hidden.
+        det = dm.request("details.of", {"hexes": [[1, 1]]})["value"]
+        p_row = det["portals"]["rows"][0]
+        n_dm, n_pv = dm.n, pv.n
+        self.assertTrue(dm.request("details.portal_hidden",
+                                   {"hexes": [[1, 1]], "end": p_row["end"], "hidden": True})["ok"])
+        dm_msg = next(m for m in dm.numbered if m.get("n", 0) > n_dm)
+        pv_msg = pv.pump(lambda m: m.get("n", 0) > n_pv)
+        mref = dm_msg["looks"]["1,1"]["m"][0]
+        self.assertEqual(dm_msg["icons"][mref]["a"], GHOST_ALPHA)
+        self.assertNotIn("m", pv_msg["looks"]["1,1"])
+
+        # Route: add a second joined route so hiding only one splits DM ghost vs visible,
+        # and player sees only the visible one.
+        pid1 = self.on_engine(lambda e: next(iter(e.doc.paths)))
+        pid2 = self.on_engine(lambda e: e.doc.draw_path(THROUGH, [(2, 1), (3, 1)], "ps_river", name="East River"))
+        dm.pump()
+        pv.pump()
+        menu = dm.request("route.menu", {"id": pid1})["value"]
+        self.assertFalse(menu["hidden"])
+        n_dm, n_pv = dm.n, pv.n
+        self.assertTrue(dm.request("route.hidden", {"id": pid1, "hidden": True})["ok"])
+        dm_msg = next(m for m in dm.numbered if m.get("n", 0) > n_dm)
+        pv_msg = pv.pump(lambda m: m.get("n", 0) > n_pv)
+        dm_units = dm_msg["routes"]["units"]
+        self.assertEqual(len(dm_units), 2)
+        self.assertEqual(sum(1 for u in dm_units if u.get("a") == GHOST_ALPHA), 1)
+        self.assertEqual(sum(1 for u in dm_units if "a" not in u), 1)
+        self.assertEqual(len(pv_msg["routes"]["units"]), 1)
+
+        # Undo unhides route immediately for both.
+        n_dm, n_pv = dm.n, pv.n
+        dm.request("undo", {})
+        dm_msg = next(m for m in dm.numbered if m.get("n", 0) > n_dm)
+        pv_msg = pv.pump(lambda m: m.get("n", 0) > n_pv)
+        self.assertTrue(all("a" not in u for u in dm_msg["routes"]["units"]))
+        self.assertTrue(dm.request("route.menu", {"id": pid1})["value"]["hidden"] is False)
+
+
 if __name__ == "__main__":
     unittest.main()

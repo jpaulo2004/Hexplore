@@ -159,12 +159,15 @@ class IconTable:
         self.ids = {}
         self.new = {}
 
-    def ref(self, icon, pointy):
-        key = (icon.look_key(), round(icon.x, 5), round(icon.y, 5), bool(pointy))
+    def ref(self, icon, pointy, ghost=False):
+        key = (icon.look_key(), round(icon.x, 5), round(icon.y, 5), bool(pointy), bool(ghost))
         got = self.ids.get(key)
         if got is None:
             got = self.ids[key] = f"i{len(self.ids)}"
-            self.new[got] = icon_def(icon, pointy)
+            d = icon_def(icon, pointy)
+            if ghost:
+                d = dict(d, a=round(d["a"] * GHOST_ALPHA, 4))
+            self.new[got] = d
         return got
 
     def take_new(self):
@@ -180,6 +183,7 @@ class Colors:
 
 
 DEFAULT_LOOK = {"s": EMPTY}
+GHOST_ALPHA = 0.35   # hidden icons, routes and portals drawn faded on the DM's map (16.03)
 
 
 class LookBuilder:
@@ -368,11 +372,13 @@ class LookBuilder:
         out = []
         for i, link in enumerate(links):
             spot = MARKER_SPOTS[min(i, len(MARKER_SPOTS) - 1)]
+            ghost = bool(self.sight.everything and getattr(link, "hidden", False))
             if link.shape is None:
-                out.append(["ring", spot[0], spot[1]])
+                out.append(["ring", spot[0], spot[1], GHOST_ALPHA] if ghost
+                           else ["ring", spot[0], spot[1]])
             else:
                 out.append(self.icons.ref(marker_icon(link.shape, link.color, link.way, *spot),
-                                          self.doc.pointy))
+                                          self.doc.pointy, ghost=ghost))
         return out
 
     # ------------------------------------------------------------ one hex
@@ -412,7 +418,8 @@ class LookBuilder:
             pointy = doc.pointy
             icons = []
             for icon, _source in shown:
-                ref = self.icons.ref(icon, pointy)
+                ghost = bool(self.sight.everything and getattr(icon, "hidden", False))
+                ref = self.icons.ref(icon, pointy, ghost=ghost)
                 if icon.shape == PATTERN and not icon.fill:
                     icons.append([ref, patterns.mark_color(color or CELL, icon.side)])
                 else:

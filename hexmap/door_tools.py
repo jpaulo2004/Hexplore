@@ -557,7 +557,7 @@ def op_route_menu(engine, screen, args):
     if p is None:
         return None
     return {"id": p.id, "label": doc.path_label(p), "name": p.name, "style": p.style,
-            "allowed": doc.allows(EDIT_PATHS),
+            "hidden": bool(p.hidden), "allowed": doc.allows(EDIT_PATHS),
             "palettes": [[pal.id, pal.name, [[st.id, st.name] for st in pal.styles]]
                          for pal in doc.all_route_palettes()]}
 
@@ -579,6 +579,14 @@ def op_route_restyle(engine, screen, args):
     if args.get("id") not in doc.paths or doc.path_style(args.get("style")) is None:
         raise ToolError("That route or style isn't here.")
     doc.restyle_path(args["id"], args["style"])
+
+
+def op_route_hidden(engine, screen, args):
+    """Hide or show a single route for players (16.03)."""
+    doc = engine.doc
+    if args.get("id") not in doc.paths:
+        raise ToolError("That route isn't here.")
+    doc.set_path_hidden(args["id"], bool(args.get("hidden")))
 
 
 # ------------------------------------------------------------ strokes
@@ -972,6 +980,7 @@ OPS = {
     "route.menu": op_route_menu,
     "route.rename": op_route_rename,
     "route.restyle": op_route_restyle,
+    "route.hidden": op_route_hidden,
     "move.begin": op_move_begin,
     "move.plan": op_move_plan,
     "move.drop": op_move_drop,

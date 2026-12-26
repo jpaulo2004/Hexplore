@@ -3459,12 +3459,6 @@ class Document:
             self._cells_changed(changed)
         return changed
 
-    def set_icon_hidden(self, h, iid, hidden):
-        """Hide or show a single placed icon for players."""
-        hidden = bool(hidden)
-        label = "Hide icon from players" if hidden else "Show icon to players"
-        return bool(self.update_icons([(h, iid)], {"hidden": hidden}, label=label))
-
     def unassign_tag(self, hexes, tid, with_descendants=False, label="Remove tag"):
         """Remove a tag from hexes. Field values are kept, so re-adding the tag restores them."""
         drop = {tid} | (self.descendants(tid) if with_descendants else set())
@@ -3480,12 +3474,6 @@ class Document:
         if changed:
             self._cells_changed(changed)
         return changed
-
-    def set_icon_hidden(self, h, iid, hidden):
-        """Hide or show a single placed icon for players."""
-        hidden = bool(hidden)
-        label = "Hide icon from players" if hidden else "Show icon to players"
-        return bool(self.update_icons([(h, iid)], {"hidden": hidden}, label=label))
 
     def _tags_cell(self, h):
         """A hex about to get its own tags. Below the top Scale a hex still showing its
@@ -3515,12 +3503,6 @@ class Document:
         if changed:
             self._cells_changed(changed)
         return changed
-
-    def set_icon_hidden(self, h, iid, hidden):
-        """Hide or show a single placed icon for players."""
-        hidden = bool(hidden)
-        label = "Hide icon from players" if hidden else "Show icon to players"
-        return bool(self.update_icons([(h, iid)], {"hidden": hidden}, label=label))
 
     def erase(self, h, parts=(ERASE_PAINT,), label="Erase"):
         """The Erase tool on one hex of the sheet on show (7.09). `parts` holds any of:
@@ -3611,12 +3593,6 @@ class Document:
             self._cells_changed(changed)
         return changed
 
-    def set_icon_hidden(self, h, iid, hidden):
-        """Hide or show a single placed icon for players."""
-        hidden = bool(hidden)
-        label = "Hide icon from players" if hidden else "Show icon to players"
-        return bool(self.update_icons([(h, iid)], {"hidden": hidden}, label=label))
-
     def set_name(self, hexes, name, merge=True):
         return self._set_attr(hexes, "name", name, "Edit name", merge)
 
@@ -3648,12 +3624,6 @@ class Document:
             self._cells_changed(changed)
         return changed
 
-    def set_icon_hidden(self, h, iid, hidden):
-        """Hide or show a single placed icon for players."""
-        hidden = bool(hidden)
-        label = "Hide icon from players" if hidden else "Show icon to players"
-        return bool(self.update_icons([(h, iid)], {"hidden": hidden}, label=label))
-
     def set_standard(self, hexes, fid, value, merge=True, drop_same=False):
         """Give hexes their own value for a standard field (9.10), or with None, take it
         away so they follow their tags again. With `drop_same`, a hex whose tags give
@@ -3682,12 +3652,6 @@ class Document:
             self._cells_changed(changed)
         return changed
 
-    def set_icon_hidden(self, h, iid, hidden):
-        """Hide or show a single placed icon for players."""
-        hidden = bool(hidden)
-        label = "Hide icon from players" if hidden else "Show icon to players"
-        return bool(self.update_icons([(h, iid)], {"hidden": hidden}, label=label))
-
     def add_local_field(self, hexes, fdef):
         """Add a field that belongs only to these hexes (they share one field id)."""
         changed = set()
@@ -3701,12 +3665,6 @@ class Document:
         if changed:
             self._cells_changed(changed)
         return changed
-
-    def set_icon_hidden(self, h, iid, hidden):
-        """Hide or show a single placed icon for players."""
-        hidden = bool(hidden)
-        label = "Hide icon from players" if hidden else "Show icon to players"
-        return bool(self.update_icons([(h, iid)], {"hidden": hidden}, label=label))
 
     def remove_local_field(self, hexes, fid):
         changed = set()
@@ -3723,12 +3681,6 @@ class Document:
         if changed:
             self._cells_changed(changed)
         return changed
-
-    def set_icon_hidden(self, h, iid, hidden):
-        """Hide or show a single placed icon for players."""
-        hidden = bool(hidden)
-        label = "Hide icon from players" if hidden else "Show icon to players"
-        return bool(self.update_icons([(h, iid)], {"hidden": hidden}, label=label))
 
     # ------------------------------------------------------------ icons
     def palette_icon(self, iid):
@@ -3792,12 +3744,6 @@ class Document:
             self._cells_changed(changed)
         return changed
 
-    def set_icon_hidden(self, h, iid, hidden):
-        """Hide or show a single placed icon for players."""
-        hidden = bool(hidden)
-        label = "Hide icon from players" if hidden else "Show icon to players"
-        return bool(self.update_icons([(h, iid)], {"hidden": hidden}, label=label))
-
     def update_icons(self, targets, props, label="Edit icon", merge_key=None):
         """Set icon properties (for example {"rotation": 30}) on every target icon."""
         changed = set()
@@ -3848,12 +3794,6 @@ class Document:
         if changed:
             self._cells_changed(changed)
         return changed
-
-    def set_icon_hidden(self, h, iid, hidden):
-        """Hide or show a single placed icon for players."""
-        hidden = bool(hidden)
-        label = "Hide icon from players" if hidden else "Show icon to players"
-        return bool(self.update_icons([(h, iid)], {"hidden": hidden}, label=label))
 
     def icon_targets(self, h, iid, scope="hex", tag_ids=()):
         """The icons an edit reaches. scope is "hex" (just this icon), "copies" (every
@@ -4897,12 +4837,6 @@ class Document:
             self._cells_changed(changed)
         return changed
 
-    def set_icon_hidden(self, h, iid, hidden):
-        """Hide or show a single placed icon for players."""
-        hidden = bool(hidden)
-        label = "Hide icon from players" if hidden else "Show icon to players"
-        return bool(self.update_icons([(h, iid)], {"hidden": hidden}, label=label))
-
     # ------------------------------------------------------------ moving hexes (8.13)
     def move_plan(self, hexes, delta, mode=MOVE):
         """What moving `hexes` of the sheet on screen by `delta` (axial dq, dr) would do,
@@ -5052,7 +4986,7 @@ class Document:
             self._end_index.pop(layer, None)
         self._paths_rev += 1
 
-    def route_topology(self, pointy, layer=None):
+    def route_topology(self, pointy, layer=None, split_hidden=False):
         """The joints of a layer's routes (route_joints.topology; the sheet on screen's
         by default), kept until its routes or their styles change."""
         layer = layer or self.sheet.layer
@@ -5061,11 +4995,12 @@ class Document:
         looks = tuple(sorted((sid,) + ((st.width, st.shape, st.line, st.color, st.border,
                                         st.border_color) if st is not None else ())
                              for sid in styles for st in (self.path_style(sid),)))
-        key = (pointy, self._paths_rev, looks)
+        key = (pointy, self._paths_rev, looks, bool(split_hidden))
         got = self._joints.get(layer)
         if got is None or got[0] != key:
             got = self._joints[layer] = (key, topology(paths, style_lookup(self), pointy,
-                                                       self._joint_px.setdefault(layer, {})))
+                                                       self._joint_px.setdefault(layer, {}),
+                                                       split_hidden=bool(split_hidden)))
         return got[1]
 
     def sheet_paths(self, layer=None):
