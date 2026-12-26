@@ -808,5 +808,94 @@ class Step1612ChatPingsLookHereScreenTest(ScreenCase):
             pt2.close()
 
 
+@unittest.skipIf(CHROME is None, NO_CHROME)
+class Step1613AutosaveHoldUndoScreenTest(Step1612ChatPingsLookHereScreenTest):
+    """16.13 live browser test: Hold preserves tokens until Release, DM Undo skips
+    player moves and shows a status bar note when a player moved that token since."""
+
+    def test_hold_and_dm_undo_note_in_browser(self):
+        p = self.page
+        p.wait("hexplore.ready()")
+        p.wait("hexplore.frame.menubar.read(['File']).some(x => Array.isArray(x) && x[0] === 'Host Game...')")
+
+        def setup(e):
+            from hexmap.icons import Icon
+            e.doc.player_view["players"] = ["Alice"]
+            e.doc.set_paint((2, 2), "#227744")
+            tid = e.doc.place_token(
+                "Hero", owners=["Alice"], everyone=False,
+                icon=Icon("star", "#ffd166"), h=(2, 2),
+            )
+            e.doc.move_token(tid, (3, 2))
+            return tid
+
+        tid = self.on_engine(setup)
+        p.wait("document.querySelector('.hx-hold-button') !== null")
+
+        p.eval("(hexplore.frame.menubar.invoke(['File', 'Host Game...']), true)")
+        p.wait("!!document.querySelector('.hx-host-window') && "
+               "document.querySelector('[data-host-url=\"sameHouse\"]').value.startsWith('http://')")
+        url = p.eval("document.querySelector('[data-host-url=\"sameHouse\"]').value")
+
+        pt = self._join_tab(p, url, "Alice")
+        try:
+            # Alice drags Hero from (3, 2) to (4, 3).
+            x0, y0 = pt.eval(
+                "(() => { const r = hexplore.map.el.getBoundingClientRect();"
+                " const [x, y] = hexplore.map.centerOf(3, 2); return [r.left + x, r.top + y]; })()"
+            )
+            x1, y1 = pt.eval(
+                "(() => { const r = hexplore.map.el.getBoundingClientRect();"
+                " const [x, y] = hexplore.map.centerOf(4, 3); return [r.left + x, r.top + y]; })()"
+            )
+            pt.send("Input.dispatchMouseEvent", {
+                "type": "mousePressed", "x": x0, "y": y0, "button": "left", "clickCount": 1, "buttons": 1,
+            })
+            for i in range(1, 9):
+                t = i / 8
+                pt.send("Input.dispatchMouseEvent", {
+                    "type": "mouseMoved", "x": x0 + (x1 - x0) * t, "y": y0 + (y1 - y0) * t, "buttons": 1,
+                })
+            pt.send("Input.dispatchMouseEvent", {
+                "type": "mouseReleased", "x": x1, "y": y1, "button": "left", "buttons": 0,
+            })
+            pt.wait(f"(() => {{ const t = hexplore.tokens.list.find(x => x.id === {json.dumps(tid)});"
+                    " return t && t.q === 4 && t.r === 3; })()")
+
+            # DM clicks Hold, paints (4, 3), Alice still sees old paint at (4, 3) until Release.
+            p.click_element(".hx-hold-button")
+            p.wait("document.querySelector('.hx-hold-button').getAttribute('aria-checked') === 'true'")
+            self.on_engine(lambda e: e.doc.set_paint((4, 3), "#993333"))
+            p.settle()
+            self.assertFalse(pt.eval("JSON.stringify(hexplore.map.looks.get('4,3') || {}).includes('#993333')"))
+            p.click_element(".hx-hold-release")
+            pt.wait("JSON.stringify(hexplore.map.looks.get('4,3') || {}).includes('#993333')")
+            p.click_element(".hx-hold-button")
+
+            # DM clicks Undo twice: 1st undoes DM's Paint (4, 3); 2nd hits DM's Move Hero (moved by Alice since)
+            # and shows the status bar note while leaving Hero at (4, 3).
+            p.eval("hexplore.commands.run('edit.undo')")
+            p.wait("!JSON.stringify(hexplore.map.looks.get('4,3') || {}).includes('#993333')")
+            p.eval("hexplore.commands.run('edit.undo')")
+            p.wait("hexplore.frame.statusLeftEl.textContent.includes('Alice')")
+            self.assertEqual(self.on_engine(lambda e: e.doc.token(tid).h), (4, 3))
+            p.settle()
+
+            shot_dir = os.environ.get("HEXPLORE_SHOTS")
+            if shot_dir:
+                os.makedirs(shot_dir, exist_ok=True)
+                with open(os.path.join(shot_dir, "1613-hold-undo-dark.png"), "wb") as f:
+                    f.write(p.screenshot(whole=True))
+                p.eval("hexplore.frame.setSetting('theme', 'a-manns-mint-light')")
+                p.wait("document.documentElement.style.colorScheme === 'light'")
+                p.settle()
+                with open(os.path.join(shot_dir, "1613-hold-undo-light.png"), "wb") as f:
+                    f.write(p.screenshot(whole=True))
+                p.eval("hexplore.frame.setSetting('theme', 'color-no-216-190-216')")
+                p.wait("document.documentElement.style.colorScheme === 'dark'")
+        finally:
+            pt.close()
+
+
 if __name__ == "__main__":
     unittest.main()

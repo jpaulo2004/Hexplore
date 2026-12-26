@@ -102,7 +102,10 @@ export async function openHostWindow() {
   ensureCss();
   if (!lastState || !lastState.hosting) {
     const r = await ctxRef.ask("online.host.start", { sameHouse: true, internet: false });
-    if (r && r.ok && r.value) lastState = r.value;
+    if (r && r.ok && r.value) {
+      if (r.value.cancelled) return null;
+      lastState = r.value;
+    }
   }
   const win = ctxRef.windows.open("host", () => buildWindow());
   if (win && win.sync) win.sync(lastState);

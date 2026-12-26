@@ -221,5 +221,6 @@ def register(api):
     api.on("player_snapshot", on_player_snapshot)
     api.on("player_update", on_player_update)
     api.on("needs_update", needs_update)
+    api.on("change", lambda _e, ch: host.note_change(ch))
     api.on("stop", lambda _e: host.stop())
     return True

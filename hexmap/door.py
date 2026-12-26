@@ -745,6 +745,11 @@ class Engine:
                 got["dirty"].update(change.cells)
         if self.files is not None:
             self.files.save_after(change)
+        for fn in self.addon_hooks.get("change", ()):
+            try:
+                fn(self, change)
+            except Exception:
+                traceback.print_exc()
 
     def screen_settings_for(self, screen):
         if self.files is None:
@@ -766,7 +771,16 @@ class Engine:
                 self._hold_dirty = False
                 self.held_changes = (self._hold_sig(self.doc) != self._hold_sig_base)
             if self.released_doc is not None and any(ch.tokens for _at, ch in changes):
-                self.released_doc.player_layer = self.doc.player_layer.copy()
+                prev_tokens = list(self.released_doc.player_layer.tokens)
+                new_pl = self.doc.player_layer.copy()
+                live_ids = {t.id for t in new_pl.tokens}
+                # Keep released tokens whose Level/Scale only vanished in held DM changes.
+                for rt in prev_tokens:
+                    if rt.id not in live_ids and (
+                        self.doc.level(rt.level) is None or not self.doc.has_scale(rt.scale)
+                    ):
+                        new_pl.tokens.append(rt.copy())
+                self.released_doc.player_layer = new_pl
         keys = self.key_table() if self.files is not None else None
         render_sig = self._render_sig()
         theme_msg, _themes_list = self.theme_messages()
@@ -1254,7 +1268,7 @@ class Engine:
             return {"name": self.display_name,
                     "title": f"{self.display_name}{place} - Hexplore",
                     "others_shown": others}
-        undo, redo = doc.next_undo(), doc.next_redo()
+        undo, redo = doc.next_undo(who=THE_DM.id), doc.next_redo(who=THE_DM.id)
         where = []
         if len(doc.levels) > 1 and doc.level(level) is not None:
             where.append(doc.level(level).name)
@@ -1750,7 +1764,12 @@ def op_undo(engine, screen, args):
                            "press Apply, or Close and choose.")
     if screen.stroke is not None:
         engine._end_stroke(screen)
-    edit = engine.doc.undo()
+    edit, note = engine.doc.undo_for(THE_DM.id)
+    if note:
+        out = {"note": note}
+        if edit is not None:
+            out["label"] = edit.label
+        return out
     return edit.label if edit else None
 
 
@@ -1760,7 +1779,7 @@ def op_redo(engine, screen, args):
                            "press Apply, or Close and choose.")
     if screen.stroke is not None:
         engine._end_stroke(screen)
-    edit = engine.doc.redo()
+    edit = engine.doc.redo(actor=THE_DM.id)
     return edit.label if edit else None
 
 

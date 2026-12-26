@@ -3230,38 +3230,148 @@ class Document:
     def seal_history(self):
         self.history.seal()
 
-    def next_undo(self):
+    def next_undo(self, who=None):
         """The step Undo would take back, or None."""
-        stack = self.history.undo_stack
-        return stack[-1] if stack else None
-
-    def next_redo(self):
-        stack = self.history.redo_stack
-        return stack[-1] if stack else None
-
-    def undo(self):
-        """Take back the last step. Raises EditBlocked if the mode doesn't allow its kind:
-        undoing a step is an edit of the same kind as the step."""
-        self.commit()
-        top = self.next_undo()
-        if top is not None:
-            self._check(top.kind)
-        edit = self.history.pop_undo()
-        if edit is not None:
-            self._apply(edit, 0)
+        if who is None:
+            stack = self.history.undo_stack
+            return stack[-1] if stack else None
+        _idx, edit = self.history.find_undo(who)
         return edit
 
-    def redo(self):
-        self.commit()
-        top = self.next_redo()
-        if top is not None:
-            self._check(top.kind)
-        edit = self.history.pop_redo()
-        if edit is not None:
-            self._apply(edit, 1)
+    def next_redo(self, who=None):
+        if who is None:
+            stack = self.history.redo_stack
+            return stack[-1] if stack else None
+        _idx, edit = self.history.find_redo(who)
         return edit
 
-    def _apply(self, edit, side):
+    @staticmethod
+    def _player_layer_touched_tokens(before_pl, after_pl):
+        """Return token ids added, removed, or modified between two PlayerLayers."""
+        bmap = {t.id: t.to_dict() for t in before_pl.tokens} if before_pl is not None else {}
+        amap = {t.id: t.to_dict() for t in after_pl.tokens} if after_pl is not None else {}
+        return {tid for tid in bmap.keys() | amap.keys() if bmap.get(tid) != amap.get(tid)}
+
+    @staticmethod
+    def _apply_player_layer_diff(cur_pl, before_pl, after_pl, side, skip_tokens=()):
+        """Apply only the token delta from `from_pl` -> `to_pl` onto `cur_pl`, preserving
+        unrelated tokens (e.g. player moves) and non-token fields like chat."""
+        from_pl = after_pl if side == 0 else before_pl
+        to_pl = before_pl if side == 0 else after_pl
+        out = cur_pl.copy()
+        touched = Document._player_layer_touched_tokens(from_pl, to_pl)
+        skip = set(skip_tokens or ())
+        to_map = {t.id: t for t in to_pl.tokens} if to_pl is not None else {}
+        by_id = {t.id: i for i, t in enumerate(out.tokens)}
+        for tid in touched:
+            if tid in skip:
+                continue
+            target = to_map.get(tid)
+            pos = by_id.get(tid)
+            if target is None:
+                if pos is not None:
+                    out.tokens[pos] = None
+            elif pos is not None:
+                out.tokens[pos] = target.copy()
+            else:
+                out.tokens.append(target.copy())
+        out.tokens = [t for t in out.tokens if t is not None]
+        # Clear player layer -> Undo restores non-token fields only if empty now.
+        if to_pl is not None:
+            if to_pl.explored and not out.explored:
+                out.explored = snapshot(to_pl.explored)
+            if to_pl.characters and not out.characters:
+                out.characters = snapshot(to_pl.characters)
+            if to_pl.chat and not out.chat:
+                out.chat = snapshot(to_pl.chat)
+            if to_pl.extra and not out.extra:
+                out.extra = snapshot(to_pl.extra)
+        return out
+
+    @staticmethod
+    def _conflict_note(conflicts, edit, cur_pl, moved_by):
+        names = []
+        for tid in conflicts:
+            tok = cur_pl.token(tid) if cur_pl is not None else None
+            if tok is None and "player_layer" in edit.state:
+                b, a = edit.state["player_layer"]
+                tok = (a.token(tid) if a is not None else None) or (b.token(tid) if b is not None else None)
+            names.append(tok.name if tok is not None else "that token")
+        if len(names) == 1:
+            tid = next(iter(conflicts))
+            who = moved_by.get(tid) or "a player"
+            return f"Left {names[0]} where {who} moved it (moved by a player since)."
+        return "Left those tokens where players moved them since."
+
+    def undo_for(self, actor=None):
+        """Take back the latest step by `actor` (or anyone when None).
+        Returns `(edit, note)`: `note` is set when a player moved a touched token since."""
+        self.commit()
+        if actor is None:
+            idx = len(self.history.undo_stack) - 1
+            top = self.history.undo_stack[idx] if idx >= 0 else None
+        else:
+            idx, top = self.history.find_undo(actor)
+        if top is None:
+            return None, None
+        self._check(top.kind)
+        note = None
+        skip_tokens = set()
+        if actor is not None and "player_layer" in top.state:
+            before_pl, after_pl = top.state["player_layer"]
+            dm_tokens = self._player_layer_touched_tokens(before_pl, after_pl)
+            moved_by = {}
+            for later in self.history.undo_stack[idx + 1:]:
+                if later.who == actor or "player_layer" not in later.state:
+                    continue
+                who_name = later.who.split(":", 1)[1] if str(later.who).startswith("player:") else str(later.who)
+                lb, la = later.state["player_layer"]
+                for tid in self._player_layer_touched_tokens(lb, la):
+                    moved_by[tid] = who_name
+            conflicts = dm_tokens & moved_by.keys()
+            if conflicts:
+                note = self._conflict_note(conflicts, top, self.player_layer, moved_by)
+                only_conflicted = (
+                    not top.cells
+                    and not top.tags
+                    and set(top.state) <= {"player_layer"}
+                    and dm_tokens <= conflicts
+                )
+                if only_conflicted:
+                    was_below = idx < len(self.history.undo_stack) - 1
+                    self.history.pop_undo_at(idx, push_redo=False)
+                    if was_below:
+                        self._untracked_dirty = True
+                    self._emit(Change(history=True))
+                    return top, note
+                skip_tokens = conflicts
+        was_below = idx < len(self.history.undo_stack) - 1
+        edit = self.history.pop_undo_at(idx, push_redo=True)
+        if was_below:
+            self._untracked_dirty = True
+        self._apply(edit, 0, skip_tokens=skip_tokens)
+        return edit, note
+
+    def undo(self, actor=None):
+        """Take back the last step (optionally filtered to `actor`)."""
+        edit, _note = self.undo_for(actor=actor)
+        return edit
+
+    def redo(self, actor=None):
+        self.commit()
+        if actor is None:
+            idx = len(self.history.redo_stack) - 1
+            top = self.history.redo_stack[idx] if idx >= 0 else None
+        else:
+            idx, top = self.history.find_redo(actor)
+        if top is None:
+            return None
+        self._check(top.kind)
+        edit = self.history.pop_redo_at(idx)
+        self._apply(edit, 1)
+        return edit
+
+    def _apply(self, edit, side, skip_tokens=()):
         # Undo shows where the step happened: a step on another Level brings it on
         # screen first.
         view = getattr(edit, "view", None)
@@ -3291,7 +3401,12 @@ class Document:
         if pathed:   # the hexes the sheet's paths touch before and after (9.12)
             touched_before = {h for p in self.sheet_paths() for h in p.touched()}
         for name, pair in edit.state.items():
-            setattr(self, name, snapshot(pair[side]))
+            if name == "player_layer":
+                self.player_layer = self._apply_player_layer_diff(
+                    self.player_layer, pair[0], pair[1], side, skip_tokens=skip_tokens,
+                )
+            else:
+                setattr(self, name, snapshot(pair[side]))
         if "route_palettes" in edit.state:
             self._style_index = None
         if pathed:

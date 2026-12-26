@@ -95,11 +95,45 @@ class History:
         self.undo_stack.append(edit)
         return edit
 
-    def undo_label(self):
-        return self.undo_stack[-1].label if self.undo_stack else None
+    def find_undo(self, who):
+        """Return (index, edit) for the latest undoable step by `who`, or (-1, None)."""
+        for idx in range(len(self.undo_stack) - 1, -1, -1):
+            if self.undo_stack[idx].who == who:
+                return idx, self.undo_stack[idx]
+        return -1, None
 
-    def redo_label(self):
-        return self.redo_stack[-1].label if self.redo_stack else None
+    def find_redo(self, who):
+        """Return (index, edit) for the latest redoable step by `who`, or (-1, None)."""
+        for idx in range(len(self.redo_stack) - 1, -1, -1):
+            if self.redo_stack[idx].who == who:
+                return idx, self.redo_stack[idx]
+        return -1, None
+
+    def pop_undo_at(self, idx, push_redo=True):
+        """Pop the undo step at `idx` (sealing merges). Optionally push it to redo."""
+        self._sealed = True
+        edit = self.undo_stack.pop(idx)
+        if push_redo:
+            self.redo_stack.append(edit)
+        return edit
+
+    def pop_redo_at(self, idx):
+        self._sealed = True
+        edit = self.redo_stack.pop(idx)
+        self.undo_stack.append(edit)
+        return edit
+
+    def undo_label(self, who=None):
+        if who is None:
+            return self.undo_stack[-1].label if self.undo_stack else None
+        _idx, edit = self.find_undo(who)
+        return edit.label if edit is not None else None
+
+    def redo_label(self, who=None):
+        if who is None:
+            return self.redo_stack[-1].label if self.redo_stack else None
+        _idx, edit = self.find_redo(who)
+        return edit.label if edit is not None else None
 
     def top_id(self):
         return self.undo_stack[-1].id if self.undo_stack else 0

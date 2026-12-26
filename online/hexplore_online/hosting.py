@@ -1,6 +1,7 @@
 """Hosting, tunnel, join requests, and player session manager (16.07–16.09)."""
 
 import json
+import os
 import secrets
 import threading
 import time
@@ -48,6 +49,10 @@ class HostManager:
         self.pending_look_here = {}  # screen_id -> follow dict
         self._chat_seq = 0
         self._ping_seq = 0
+        # 16.13: debounced autosave while hosting
+        env_delay = os.environ.get("HEXPLORE_TEST_AUTOSAVE_SEC")
+        self.autosave_delay = float(env_delay) if env_delay else 3.0
+        self._autosave_timer = None
 
     @property
     def hosting(self):
@@ -242,6 +247,7 @@ class HostManager:
                 doc._untracked_dirty = True
                 if self.engine.hold and self.engine.released_doc is not None:
                     self.engine.released_doc.player_layer.chat.append(dict(saved_entry))
+                self._schedule_autosave()
             for s in self.engine.screens.values():
                 if not s.sight.everything and s.is_player_view:
                     continue
@@ -521,6 +527,52 @@ class HostManager:
         except Exception:
             pass
 
+    # ------------------------------------------------------------ autosave while hosting (16.13)
+    def _cancel_autosave_locked(self):
+        t, self._autosave_timer = self._autosave_timer, None
+        if t is not None:
+            t.cancel()
+
+    def _schedule_autosave(self):
+        with self._lock:
+            self._cancel_autosave_locked()
+            if self.door is None or self.engine.current_path is None:
+                return
+            delay = max(0.02, float(self.autosave_delay))
+            t = threading.Timer(delay, self._fire_autosave)
+            t.daemon = True
+            self._autosave_timer = t
+            t.start()
+
+    def note_change(self, change):
+        if getattr(change, "reset", False):
+            with self._lock:
+                self._cancel_autosave_locked()
+            return
+        if self.hosting and self.engine.current_path is not None:
+            self._schedule_autosave()
+
+    def _fire_autosave(self):
+        try:
+            self.engine.post("call_soon", self._autosave_on_engine)
+        except Exception:
+            pass
+
+    def _autosave_on_engine(self, _engine=None):
+        with self._lock:
+            if self.door is None or self.engine.current_path is None:
+                return
+            self._autosave_timer = None
+        doc = self.engine.doc
+        if doc._tx is not None:
+            self._schedule_autosave()
+            return
+        if doc.dirty:
+            try:
+                self.engine.save()
+            except Exception:
+                pass
+
     # ------------------------------------------------------------ tunnel & hosting lifecycle
     def _start_tunnel_locked(self):
         if self.tunnel is not None or self.door is None:
@@ -564,6 +616,12 @@ class HostManager:
 
     def start(self, same_house=None, internet=None):
         with self._lock:
+            if self.door is None and self.engine.current_path is None and self.engine.native is not None:
+                saved = self.engine.save()
+                if not saved:
+                    out = self.state()
+                    out["cancelled"] = True
+                    return out
             if same_house is not None:
                 self.same_house = bool(same_house)
             if internet is not None:
@@ -597,6 +655,8 @@ class HostManager:
             else:
                 self._stop_tunnel_locked()
             self._state_seq += 1
+        if self.engine.doc.dirty and self.engine.current_path is not None:
+            self._schedule_autosave()
         return self.state()
 
     def set_options(self, same_house=None, internet=None):
@@ -614,6 +674,7 @@ class HostManager:
 
     def stop(self):
         with self._lock:
+            self._cancel_autosave_locked()
             self.internet = False
             self.same_house = False
             self.tunnel_error = None

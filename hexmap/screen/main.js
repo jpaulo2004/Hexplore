@@ -863,6 +863,7 @@ commands.add("tool.token", () => frame.setTool("token"));
 const freeze = new HoverFreeze({ keys, map, frame, card, tips: frame.tips, routeTool, hover });
 commands.add(FREEZE, () => freeze.start());
 commands.add("edit.undo", () => ask("undo").then((r) => {
+  if (r && r.ok && r.value && r.value.note) note(r.value.note);
   if (r && !r.ok && r.error && windows.get("rules") && windows.get("rules").sayPending) {
     windows.get("rules").sayPending(r.error);
   }

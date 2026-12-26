@@ -1250,6 +1250,184 @@ class Step1612ChatWhispersPingsLookHereTest(EngineCase, unittest.TestCase):
             ws_b.close()
 
 
+class Step1613AutosaveHoldUndoTest(Step1612ChatWhispersPingsLookHereTest):
+    """16.13: Save prompt & autosave while hosting, Hold token safety, and DM undo
+    respecting player token moves with a status-bar note."""
+
+    def test_save_before_hosting_and_autosave_only_while_hosting(self):
+        import time
+        from hexmap import storage
+        from hexmap.model import Document
+        dm = self.screen()
+        with tempfile.TemporaryDirectory() as td:
+            save_path = os.path.join(td, "campaign.hexmap")
+            asked = []
+
+            class FakeNative:
+                def __init__(self, answers):
+                    self._answers = list(answers)
+
+                def ask_save_path(self, initial, start=None):
+                    asked.append(initial)
+                    return self._answers.pop(0) if self._answers else None
+
+            def saved_paint(path, h):
+                mdata, _ = storage.read_map(path)
+                d = Document()
+                d.load(mdata)
+                return d.effective_fill(h)
+
+            # Never-saved map with cancelled Save prompt -> hosting does NOT start.
+            self.on_engine(lambda e: setattr(e, "native", FakeNative([None, save_path])))
+            r_cancel = dm.request("online.host.start", {"sameHouse": True, "internet": False})["value"]
+            self.assertFalse(r_cancel["hosting"])
+            self.assertTrue(r_cancel.get("cancelled"))
+            self.assertEqual(len(asked), 1)
+            self.assertFalse(os.path.exists(save_path))
+
+            # Confirmed Save prompt -> saves map first, then starts hosting.
+            r_ok = dm.request("online.host.start", {"sameHouse": True, "internet": False})["value"]
+            self.assertTrue(r_ok["hosting"])
+            self.assertTrue(os.path.isfile(save_path))
+            self.assertEqual(self.on_engine(lambda e: e.current_path), save_path)
+
+            # Speed up debounce for deterministic timing check.
+            self.on_engine(lambda e: setattr(e.online_host, "autosave_delay", 0.45))
+            self.on_engine(lambda e: e.doc.set_paint((1, 1), "#336699"))
+            dm.pump()
+            # Immediately after change (before debounce elapses), disk still has old save.
+            self.assertNotEqual(saved_paint(save_path, (1, 1)), "#336699")
+            # Wait for autosave debounce after changes stop.
+            deadline = time.time() + 3.0
+            while time.time() < deadline:
+                if not self.on_engine(lambda e: e.doc.dirty):
+                    break
+                time.sleep(0.05)
+            self.assertFalse(self.on_engine(lambda e: e.doc.dirty))
+            self.assertEqual(saved_paint(save_path, (1, 1)), "#336699")
+
+            # Stop hosting -> changes NEVER autosave while not hosting.
+            dm.request("online.host.stop", {})
+            self.on_engine(lambda e: e.doc.set_paint((2, 2), "#aa4444"))
+            dm.pump()
+            time.sleep(0.25)
+            self.assertTrue(self.on_engine(lambda e: e.doc.dirty))
+            self.assertNotEqual(saved_paint(save_path, (2, 2)), "#aa4444")
+
+    def test_hold_and_dm_undo_with_players(self):
+        from hexmap.icons import Icon
+        from hexmap.model import SURFACE
+        dm = self.screen()
+
+        def setup(e):
+            e.doc.player_view["players"] = ["Alice"]
+            lid = e.doc.add_level("Caves", len(e.doc.levels))
+            e.doc.show_level(SURFACE)
+            e.doc.set_player_level(lid, True)
+            e.doc.set_paint((1, 1), "#226644")
+            t1 = e.doc.place_token(
+                "Hero", owners=["Alice"], everyone=False,
+                icon=Icon("star", "#ffd166"), h=(1, 1),
+            )
+            t2 = e.doc.place_token(
+                "Scout", owners=["Alice"], everyone=False,
+                icon=Icon("star", "#66aaff"), h=(2, 2), level=lid,
+            )
+            t3 = e.doc.place_token(
+                "Villain", owners=[], everyone=False,
+                icon=Icon("star", "#ff5566"), h=(5, 5),
+            )
+            return lid, t1, t2, t3
+
+        caves_id, t1, t2, t3 = self.on_engine(setup)
+        dm.pump()
+
+        st = dm.request("online.host.start", {"sameHouse": True, "internet": False})["value"]
+        port = st["port"]
+        ws_a, _ = self._join(dm, port, "Alice")
+        try:
+            self._req(ws_a, 1, "hello", {"view": "player"})
+            self._drain_matching(ws_a, lambda m: m.get("t") == "snapshot")
+
+            # Hold ON: DM deletes Caves level & paints Hero's hex (1, 1) red.
+            dm.request("hold", {"on": True})
+            self.on_engine(lambda e: e.doc.delete_level(caves_id))
+            self.on_engine(lambda e: e.doc.set_paint((1, 1), "#bb2222"))
+            dm.pump()
+            # Even after Hero moves on released Surface during Hold, Scout on Caves stays in released_doc!
+            r_mv = self._req(ws_a, 2, "token.move", {"id": t1, "h": [2, 1]})[0]
+            self.assertTrue(r_mv["ok"])
+            self.assertIsNotNone(self.on_engine(lambda e: e.released_doc.token(t2)))
+            # Release: now held level deletion & red hex arrive.
+            dm.request("hold.release", {})
+            self._drain_matching(ws_a, lambda m: m.get("t") == "snapshot")
+            self.assertIsNone(self.on_engine(lambda e: e.released_doc.token(t2)))
+            dm.request("hold", {"on": False})
+        finally:
+            ws_a.close()
+            dm.request("online.host.stop", {})
+
+        # Fresh hosting session to test DM Undo ordering and player token move conflict.
+        dm2 = self.screen()
+        def setup2(e):
+            e.doc.player_view["players"] = ["Alice"]
+            th = e.doc.place_token(
+                "Hero", owners=["Alice"], everyone=False,
+                icon=Icon("star", "#ffd166"), h=(1, 1),
+            )
+            e.doc.set_paint((0, 0), "#3355aa")
+            e.doc.move_token(th, (2, 2))
+            ts = e.doc.place_token(
+                "Goblin", owners=[], everyone=False,
+                icon=Icon("star", "#ff4444"), h=(4, 4),
+            )
+            return th, ts
+
+        t_hero, t_side = self.on_engine(setup2)
+        dm2.pump()
+
+        st2 = dm2.request("online.host.start", {"sameHouse": True, "internet": False})["value"]
+        ws2, _ = self._join(dm2, st2["port"], "Alice")
+        try:
+            self._req(ws2, 1, "hello", {"view": "player"})
+            self._drain_matching(ws2, lambda m: m.get("t") == "snapshot")
+
+            # Alice moves Hero from (2, 2) to (3, 3).
+            self.assertTrue(self._req(ws2, 2, "token.move", {"id": t_hero, "h": [3, 3]})[0]["ok"])
+            # DM's next_undo skips Alice's move and still shows DM's last step ("Place token Goblin").
+            dm2.pump()
+            last_map = next(m["map"] for m in reversed(dm2.numbered) if "map" in m)
+            self.assertEqual(last_map["undo"], "Place token Goblin")
+            self.assertEqual(
+                self.on_engine(lambda e: e.map_info(e.screens[dm2.screen])["undo"]),
+                "Place token Goblin",
+            )
+
+            # 1st DM Undo: undoes Goblin cleanly while Hero stays at (3, 3).
+            u1 = dm2.request("undo", {})
+            self.assertTrue(u1["ok"])
+            self.assertEqual(u1["value"], "Place token Goblin")
+            self.assertIsNone(self.on_engine(lambda e: e.doc.token(t_side)))
+            self.assertEqual(self.on_engine(lambda e: e.doc.token(t_hero).h), (3, 3))
+
+            # 2nd DM Undo: DM's "Move token Hero" was before Alice moved Hero -> leaves Hero + note!
+            u2 = dm2.request("undo", {})
+            self.assertTrue(u2["ok"])
+            self.assertIsInstance(u2["value"], dict)
+            self.assertIn("note", u2["value"])
+            self.assertIn("Alice", u2["value"]["note"])
+            self.assertEqual(self.on_engine(lambda e: e.doc.token(t_hero).h), (3, 3))
+
+            # 3rd DM Undo: undoes DM's Paint (0, 0), STILL leaving Hero at (3, 3)!
+            u3 = dm2.request("undo", {})
+            self.assertTrue(u3["ok"])
+            self.assertEqual(u3["value"], "Paint")
+            self.assertEqual(self.on_engine(lambda e: e.doc.token(t_hero).h), (3, 3))
+            self.assertNotEqual(self.on_engine(lambda e: e.doc.effective_fill((0, 0))), "#3355aa")
+        finally:
+            ws2.close()
+            dm2.request("online.host.stop", {})
+
 
 if __name__ == "__main__":
     unittest.main()
