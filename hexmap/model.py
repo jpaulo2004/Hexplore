@@ -5715,6 +5715,24 @@ class Document:
     def new_map(self, grid=None):
         self.load(MapData(grid=grid or GridSpec()))
 
+    def clone(self):
+        """Return an isolated copy of this Document for Hold mode (16.05)."""
+        from . import storage
+        lib_tags = [t.copy() for t in self.tags.values()
+                    if t.scope == SCOPE_LIBRARY and t.in_library]
+        ipals = [p for p in self.icon_palettes if p.scope == SCOPE_GLOBAL]
+        pals = [p for p in self.palettes if p.scope == SCOPE_GLOBAL]
+        rpals = [p for p in self.route_palettes if p.scope == STYLE_GLOBAL]
+        copy_doc = Document(lib_tags, ipals, pals, rpals)
+        copy_doc.global_naming = dict(self.global_naming)
+        copy_doc.images_other_scales = self.images_other_scales
+        copy_doc.hide_around = self.hide_around
+        copy_doc.image_data = dict(self.image_data)
+        md = storage.dict_to_mapdata(storage.map_to_dict(self), dict(self.assets))
+        copy_doc.load(md)
+        copy_doc._activate(self.sheet.key)
+        return copy_doc
+
     def _normalize_membership(self, priority):
         """Make in_map and priority consistent after loading: every tag used on a hex,
         every ancestor of an in-map tag, and every map-only tag is in the map, and the

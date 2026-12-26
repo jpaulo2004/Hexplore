@@ -135,7 +135,7 @@ def send_late(engine):
         engine.tags_timer.start()
         return
     for screen in list(engine.screens.values()):
-        if screen.conn is None or screen.needs_snapshot:
+        if screen.conn is None or screen.needs_snapshot or not screen.sight.everything:
             continue
         got = tags_of(engine, screen)
         if got != getattr(screen, "sent_tags", None):

@@ -1365,7 +1365,8 @@ class Step1210FrameTest(FrameCase):
         self.assertEqual(p.eval("document.querySelector('.hx-tool-row:not(.hx-hidden)').textContent"),
                          "Click a hex to select it. Double-click opens it in a window.")
         self.assertEqual(p.eval("[...document.querySelectorAll('.hx-bar-right button')].map(b => [b.textContent, b.disabled])"),
-                         [["Undo", True], ["Redo", True], ["Clear paint", False]])
+                         [["Undo", True], ["Redo", True], ["Clear paint", False],
+                          ["Hold", False], ["Release", False]])   # Hold/Release: 16.05
         # The status bar: Select's hint at the left, the grid at the right.
         self.assertTrue(p.eval("document.querySelector('.hx-status-left').textContent")
                         .startswith("Click a hex to select it, Ctrl+click to add more"))

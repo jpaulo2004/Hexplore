@@ -117,6 +117,7 @@ class Screen:
         self.center = None           # [x, y]: map center in hex radii from (0, 0) (16.02)
         self.is_player_view = False  # local Player View Window (16.02)
         self.sent_player_view = None
+        self.sent_hold = None
         self.follow_dirty = False
         self.selection = Selection()
         self.sent_selection = None   # the selection as last sent (12.15)
@@ -214,6 +215,11 @@ class Engine:
         self._themes_sent = None     # (theme picked, the themes, its message, their list)
         self.player_view_locked = False
         self.dm_view = None          # latest DM {sheet, pan, zoom, center} (16.02)
+        self.hold = False
+        self.released_doc = None
+        self.held_changes = False
+        self._hold_sig_base = None
+        self._hold_dirty = False
 
     # ------------------------------------------------------------ the thread
     def start(self):
@@ -497,28 +503,89 @@ class Engine:
                 return
 
     # ------------------------------------------------------------ views
-    def _valid_sheet(self, key):
-        doc = self.doc
+    def doc_for(self, screen):
+        """Document visible to `screen`: the released snapshot during Hold for players,
+        the live Document otherwise (16.05)."""
+        if not screen.sight.everything and self.hold and self.released_doc is not None:
+            return self.released_doc
+        return self.doc
+
+    @staticmethod
+    def _hold_sig(doc):
+        """Comparable snapshot signature excluding the live player_layer."""
+        from . import storage
+        d = storage.map_to_dict(doc)
+        d.pop("player_layer", None)
+        return (d, dict(doc.global_naming))
+
+    def hold_state(self):
+        return {"on": bool(self.hold), "held": bool(self.held_changes)}
+
+    def set_hold(self, on):
+        """Turn Hold on or off (turning off releases any held changes to players)."""
+        on = bool(on)
+        if on == self.hold:
+            return self.hold_state()
+        if on:
+            self.doc.commit()
+            self.hold = True
+            self.released_doc = self.doc.clone()
+            self._hold_sig_base = self._hold_sig(self.released_doc)
+            self.held_changes = False
+            self._hold_dirty = False
+        else:
+            if self.held_changes:
+                for s in self.screens.values():
+                    if not s.sight.everything:
+                        s.needs_snapshot = True
+            self.hold = False
+            self.released_doc = None
+            self._hold_sig_base = None
+            self.held_changes = False
+            self._hold_dirty = False
+        return self.hold_state()
+
+    def release_hold(self):
+        """Send all held changes at once to every player screen while keeping Hold on."""
+        if not self.hold:
+            return self.hold_state()
+        self.doc.commit()
+        if self.held_changes:
+            self.released_doc = self.doc.clone()
+            self._hold_sig_base = self._hold_sig(self.released_doc)
+            self.held_changes = False
+            for s in self.screens.values():
+                if not s.sight.everything:
+                    s.needs_snapshot = True
+        self._hold_dirty = False
+        return self.hold_state()
+
+    def _valid_sheet(self, key, doc=None):
+        doc = doc if doc is not None else self.doc
         level, scale, focus = key_parts(key)
         if doc.level(level) is None or not doc.has_scale(scale):
             return False
         return scale <= 0 or (focus is not None and doc.hex_exists(scale - 1, focus))
 
     def _valid_sheet_for(self, screen):
-        return (self._valid_sheet(screen.sheet)
-                and screen.sight.sheet_allowed(screen.sheet, self.doc))
+        doc = self.doc_for(screen)
+        return (self._valid_sheet(screen.sheet, doc)
+                and screen.sight.sheet_allowed(screen.sheet, doc))
 
-    def _default_sheet_for(self, sight):
+    def _default_sheet_for(self, sight, doc=None):
+        if doc is None:
+            doc = (self.released_doc if (not sight.everything and self.hold
+                                         and self.released_doc is not None) else self.doc)
         if sight.everything:
-            return self.doc.sheet.key
-        pv = self.doc.player_view
-        lid = next((x for x in pv["levels"] if self.doc.level(x) is not None),
-                   self.doc.levels[0].id)
-        sc = next((k for k in pv["scales"] if self.doc.has_scale(k)), self.doc.top_scale)
+            return doc.sheet.key
+        pv = doc.player_view
+        lid = next((x for x in pv["levels"] if doc.level(x) is not None),
+                   doc.levels[0].id)
+        sc = next((k for k in pv["scales"] if doc.has_scale(k)), doc.top_scale)
         if sc <= 0:
             return sheet_key(lid, sc, None)
-        base_hex = self.doc._grid_order[0] if self.doc._grid_order else (0, 0)
-        focus = self.doc.centre_hex(0, base_hex, sc - 1) if sc - 1 > 0 else base_hex
+        base_hex = doc._grid_order[0] if doc._grid_order else (0, 0)
+        focus = doc.centre_hex(0, base_hex, sc - 1) if sc - 1 > 0 else base_hex
         return sheet_key(lid, sc, focus)
 
     def player_view_state(self):
@@ -532,7 +599,8 @@ class Engine:
         if not screen.is_player_view or self.player_view_locked or self.dm_view is None:
             return None
         dm = self.dm_view
-        if not self._valid_sheet(dm["sheet"]) or not screen.sight.sheet_allowed(dm["sheet"], self.doc):
+        doc = self.doc_for(screen)
+        if not self._valid_sheet(dm["sheet"], doc) or not screen.sight.sheet_allowed(dm["sheet"], doc):
             return None
         return {"sheet": list(dm["sheet"]), "pan": dm["pan"], "zoom": dm["zoom"],
                 "center": dm["center"]}
@@ -541,27 +609,31 @@ class Engine:
         """Get the Document ready for a request from `screen`: its sheet on screen, its
         mode's permissions, its person as the actor. Another screen's open stroke ends
         here (kept as the step it made so far), so it can't take in this request."""
-        doc = self.doc
+        doc = self.doc_for(screen)
         screen._entered_sheet = screen.sheet
         if screen.sight.everything or op not in READ_ONLY_PLAYER_OPS:
             for other in self.screens.values():
                 if other is not screen and other.stroke is not None:
-                    doc.commit()
+                    self.doc.commit()
                     other.stroke["open"] = False
         if not self._valid_sheet_for(screen):
-            screen.sheet = self._default_sheet_for(screen.sight)
+            screen.sheet = self._default_sheet_for(screen.sight, doc)
             screen.needs_snapshot = True
         if doc.sheet.key != screen.sheet:
-            doc.commit()
+            if doc is self.doc:
+                doc.commit()
             doc._activate(screen.sheet)
         doc.permits = screen.permits
         doc.actor = screen.person.id
 
     def _leave(self, screen):
+        doc = self.doc_for(screen)
+        doc.permits = None
+        doc.actor = THE_DM.id
         self.doc.permits = None
         self.doc.actor = THE_DM.id
-        if self.doc.sheet.key != screen.sheet:   # undo went to its step's sheet (Edit.view)
-            screen.sheet = self.doc.sheet.key
+        if doc.sheet.key != screen.sheet:   # undo went to its step's sheet (Edit.view)
+            screen.sheet = doc.sheet.key
             screen.needs_snapshot = True
         if screen.sight.everything:
             if screen.sheet != getattr(screen, "_entered_sheet", screen.sheet):
@@ -616,6 +688,18 @@ class Engine:
     # ------------------------------------------------------------ change notices
     def _on_change(self, change):
         self._changes.append((self.doc.sheet.key, change))
+        if change.reset:
+            self.hold = False
+            self.released_doc = None
+            self.held_changes = False
+            self._hold_sig_base = None
+            self._hold_dirty = False
+        elif self.hold and not getattr(change, "strip_only", False):
+            if (change.cells or change.paths or change.route_palettes or change.images
+                    or change.stack or change.levels or change.rules or change.names
+                    or change.palettes or change.icon_palettes or change.tags
+                    or change.priority or change.grid or change.player_view):
+                self._hold_dirty = True
         if change.tags or change.rules or change.grid or change.reset or change.levels:
             self._counts.clear()
         elif change.cells:   # only these hexes are counted again (status)
@@ -640,16 +724,24 @@ class Engine:
 
     def _flush(self):
         changes, self._changes = self._changes, []
+        if self.hold:
+            if self._hold_dirty:
+                self._hold_dirty = False
+                self.held_changes = (self._hold_sig(self.doc) != self._hold_sig_base)
+            if self.released_doc is not None and any(ch.tokens for _at, ch in changes):
+                self.released_doc.player_layer = self.doc.player_layer.copy()
         keys = self.key_table() if self.files is not None else None
         render_sig = self._render_sig()
         theme_msg, _themes_list = self.theme_messages()
         pv_state = self.player_view_state()
+        hold_state = self.hold_state()
         for screen in list(self.screens.values()):
+            pdoc = self.doc_for(screen)
             if (screen.is_player_view and not self.player_view_locked
                     and self.dm_view is not None):
                 dm_v = self.dm_view
-                if (self._valid_sheet(dm_v["sheet"])
-                        and screen.sight.sheet_allowed(dm_v["sheet"], self.doc)):
+                if (self._valid_sheet(dm_v["sheet"], pdoc)
+                        and screen.sight.sheet_allowed(dm_v["sheet"], pdoc)):
                     if screen.sheet != dm_v["sheet"]:
                         screen.sheet = dm_v["sheet"]
                         screen.pan = dm_v["pan"]
@@ -667,26 +759,28 @@ class Engine:
             else:
                 dm = screen.sight.everything
                 settings = self.screen_settings_for(screen)
-                if (changes or settings != screen.sent_settings
+                screen_changes = changes if (dm or not self.hold) else []
+                if (screen_changes or settings != screen.sent_settings
                         or render_sig != getattr(screen, "sent_render_sig", None)
                         or theme_msg != screen.sent_theme
                         or (dm and keys != screen.sent_keys)
                         or (dm and pv_state != screen.sent_player_view)
+                        or (dm and hold_state != getattr(screen, "sent_hold", None))
                         or screen.routes_wanted
                         or screen.follow_dirty
                         or (dm and screen.tools_dirty)
                         or (dm and self.selection_of(screen) != screen.sent_selection)
                         or (dm and self.paint_of(screen) != screen.sent_paint)
                         or self._tokens_sig(screen) != getattr(screen, "sent_tokens_sig", None)):
-                    self._update(screen, changes)
+                    self._update(screen, screen_changes)
             screen.tools_dirty = False
             screen.follow_dirty = False
 
     def _update(self, screen, changes):
         """Turn change notices into "these hexes look like this now" for one screen."""
-        doc = self.doc
+        doc = self.doc_for(screen)
         if not self._valid_sheet_for(screen):
-            screen.sheet = self._default_sheet_for(screen.sight)
+            screen.sheet = self._default_sheet_for(screen.sight, doc)
             self._snapshot(screen)
             return
         dm = screen.sight.everything
@@ -829,6 +923,10 @@ class Engine:
             if pv_state != screen.sent_player_view:
                 screen.sent_player_view = pv_state
                 msg["playerView"] = pv_state
+            hold_state = self.hold_state()
+            if hold_state != getattr(screen, "sent_hold", None):
+                screen.sent_hold = hold_state
+                msg["hold"] = hold_state
             if any(ch.names for _at, ch in changes):
                 msg["names"] = True
             if any(ch.player_view or ch.levels for _at, ch in changes):
@@ -937,7 +1035,7 @@ class Engine:
                               s.get("tree_width") if unique else None)
 
     def builder(self, screen, key, fills, images=()):
-        return LookBuilder(self.doc, key, screen.sight, self.colors(screen), fills,
+        return LookBuilder(self.doc_for(screen), key, screen.sight, self.colors(screen), fills,
                            screen.icons, self.shading(), [e["below"] for e in images])
 
     # ------------------------------------------------------------ image layers (12.07)
@@ -948,7 +1046,7 @@ class Engine:
         its opacity, how many stack entries are under it, and `f`, map pixels per base
         hex at a hex size of 1."""
         from .images import UNIT
-        doc = self.doc
+        doc = self.doc_for(screen)
         if not screen.sight.everything and screen.sight.hides_kind("image_layers", doc):
             return []
         out = []
@@ -966,7 +1064,7 @@ class Engine:
     def update_air(self, screen, builder, hexes=None):
         """Where the working Level's air sees each other Level ({level: set of hexes}),
         for all of the sheet's hexes, or again for `hexes` that changed."""
-        doc = self.doc
+        doc = self.doc_for(screen)
         if hexes is None or screen.air_reach is None:
             screen.air_reach = {}
             hexes = doc.view_order
@@ -983,7 +1081,7 @@ class Engine:
         bottom first, each as strongly as its colors show (Renderer.other_strengths): its
         opacity when its eye is open; Air's fade where the working Level's air looks
         down onto it; the stronger. Routes at the screen's zoom; markers by hex."""
-        doc = self.doc
+        doc = self.doc_for(screen)
         s = self.settings
         want_routes = (bool(s.get("other_routes"))
                        and not screen.sight.hides_kind("routes", doc))
@@ -1014,7 +1112,8 @@ class Engine:
                 paths = {p.id: p for p in vdoc.sheet_paths(layer)}
                 cache = screen.route_cache.setdefault(("others", lid), {})
                 entry["routes"] = self._route_units(
-                    topo, paths, screen.route_size, cache, ghost_hidden=screen.sight.everything)
+                    topo, paths, screen.route_size, cache,
+                    ghost_hidden=screen.sight.everything, doc=doc)
             if want_portals:
                 marks = {}
                 with doc.on_sheet(sheet_key(lid, scale, focus)):
@@ -1029,9 +1128,9 @@ class Engine:
         return out
 
     # ------------------------------------------------------------ routes (12.07)
-    def _route_units(self, topo, paths, size, cache, ghost_hidden=False):
+    def _route_units(self, topo, paths, size, cache, ghost_hidden=False, doc=None):
         from .route_joints import geometry, style_lookup
-        doc = self.doc
+        doc = doc if doc is not None else self.doc
         units = []
         for ud in geometry(topo, paths, style_lookup(doc), size, doc.pointy, cache):
             if ud.box is None:
@@ -1052,7 +1151,7 @@ class Engine:
         """The sheet's routes at the screen's zoom, as route_joints draws them:
         [{"b": box, "s": [[flat points, width, color, dash, ends, band]]}] in map pixels
         (relative to hex (0, 0)) at `size`; ends: 1 for a round start, 2 a round end."""
-        doc = self.doc
+        doc = self.doc_for(screen)
         size = screen.route_size
         if screen.sight.hides_kind("routes", doc):
             return {"size": size, "units": []}
@@ -1060,10 +1159,11 @@ class Engine:
         topo = vdoc.route_topology(doc.pointy, split_hidden=screen.sight.everything)
         paths = {p.id: p for p in vdoc.sheet_paths()}
         return self._route_units(
-            topo, paths, size, screen.route_cache, ghost_hidden=screen.sight.everything)
+            topo, paths, size, screen.route_cache,
+            ghost_hidden=screen.sight.everything, doc=doc)
 
     def _tokens_sig(self, screen):
-        return door_tokens.tokens_sig(self.doc, screen.sight, screen.sheet)
+        return door_tokens.tokens_sig(self.doc_for(screen), screen.sight, screen.sheet)
 
     # ------------------------------------------------------------ snapshots
     def colors(self, screen):
@@ -1077,7 +1177,7 @@ class Engine:
     def map_info(self, screen):
         """The map's name, unsaved mark, undo and redo, and the window's title as the
         old screen sets it (app.update_title), for the Level and Scale `screen` shows."""
-        doc = self.doc
+        doc = self.doc_for(screen)
         level, scale, _focus = key_parts(screen.sheet)
         if not screen.sight.everything:
             open_levels = [lv for lv in doc.levels if screen.sight.level(lv.id, doc)]
@@ -1201,11 +1301,11 @@ class Engine:
 
     def _snapshot(self, screen):
         """Everything `screen` needs to draw its view from scratch."""
-        doc = self.doc
+        doc = self.doc_for(screen)
         dm = screen.sight.everything
         screen.needs_snapshot = False
         if not self._valid_sheet_for(screen):
-            screen.sheet = self._default_sheet_for(screen.sight)
+            screen.sheet = self._default_sheet_for(screen.sight, doc)
         key = screen.sheet
         fills = Fills()
         looks, sent = {}, {}
@@ -1267,6 +1367,7 @@ class Engine:
             msg["themes"] = themes_list
             msg["keys"] = keys
             screen.sent_player_view = msg["playerView"] = self.player_view_state()
+            screen.sent_hold = msg["hold"] = self.hold_state()
             screen.sent_selection = self.selection_of(screen)
             _default_paint(self, screen)
             msg["strip"] = screen.sent_strip = self.strip_of(screen)
@@ -1396,16 +1497,20 @@ class Engine:
         When `sight` is given and not the DM's, refuses pictures `sight` isn't sent."""
         def find(engine):
             doc = engine.doc
+            pdoc = (engine.released_doc if (sight is not None and not sight.everything
+                                            and engine.hold and engine.released_doc is not None)
+                    else doc)
             if sight is not None and not sight.everything:
-                if name not in allowed_pictures(doc, sight):
+                if name not in allowed_pictures(pdoc, sight):
                     return None
-            for prefix in ("assets/photos/", "assets/images/"):
-                data = doc.assets.get(prefix + name)
+            for source in ((doc, pdoc) if pdoc is not doc else (doc,)):
+                for prefix in ("assets/photos/", "assets/images/"):
+                    data = source.assets.get(prefix + name)
+                    if data is not None:
+                        return data
+                data = source.image_data.get(name) or source.image_data.get("assets/images/" + name)
                 if data is not None:
                     return data
-            data = doc.image_data.get(name) or doc.image_data.get("assets/images/" + name)
-            if data is not None:
-                return data
             return engine.files.photo_store.read(name)
         data = self.call(find)
         if data is None:
@@ -1446,7 +1551,7 @@ def _hex_arg(args, name="h"):
 def op_view(engine, screen, args):
     """The screen moved: its pan and zoom are kept for it; a Level or Scale change
     puts that sheet on its screen (a fresh snapshot follows)."""
-    doc = engine.doc
+    doc = engine.doc_for(screen)
     if "pan" in args:
         screen.pan = [float(v) for v in args["pan"]][:2]
     if "zoom" in args:
@@ -1461,7 +1566,7 @@ def op_view(engine, screen, args):
         s = list(args["sheet"]) + [None]
         want = sheet_key(s[0], int(s[1]), parse_hex(s[2]) if s[2] is not None else None)
     if want is not None and want != screen.sheet:
-        if not engine._valid_sheet(want):
+        if not engine._valid_sheet(want, doc):
             raise RequestError("That Level or Scale isn't on this map.")
         if not screen.sight.sheet_allowed(want, doc):
             raise RequestError("That Level or Scale isn't open to players.")
@@ -1805,7 +1910,7 @@ def _note(text):
 
 def op_level_step(engine, screen, args):
     """Z / X: down or up one Level (app.step_level); it only changes the view."""
-    doc = engine.doc
+    doc = engine.doc_for(screen)
     delta = int(args.get("delta", 1))
     if screen.stroke is not None:
         engine._end_stroke(screen)
@@ -1832,11 +1937,12 @@ def op_level_step(engine, screen, args):
 
 def op_level_show(engine, screen, args):
     """The Level control: put a Level on screen, at the Scale and place on screen."""
-    if engine.doc.level(args.get("level")) is None:
+    doc = engine.doc_for(screen)
+    if doc.level(args.get("level")) is None:
         raise RequestError("That Level isn't on this map.")
-    if not screen.sight.level(args["level"], engine.doc):
+    if not screen.sight.level(args["level"], doc):
         raise RequestError("That Level isn't open to players.")
-    engine.doc.show_level(args["level"])
+    doc.show_level(args["level"])
 
 
 def op_level_ghost(engine, screen, args):
@@ -1858,7 +1964,7 @@ def op_scale_dive(engine, screen, args):
     """Alt+click, or Next smaller Scale at the selected hex (app.dive_at): below the
     base, the hex's small hexes and those around; the base and the Scales above shown
     whole, with the view on the hex's small hexes."""
-    doc = engine.doc
+    doc = engine.doc_for(screen)
     if args.get("h") is None:
         h = screen.selection.anchor
     else:
@@ -1886,7 +1992,7 @@ def op_scale_dive(engine, screen, args):
 def op_scale_up(engine, screen, args):
     """B: back up one Scale, landing on the big hex the view was in (below the base) or
     the one holding the selected hex (from a Scale shown whole) (app.scale_up)."""
-    doc = engine.doc
+    doc = engine.doc_for(screen)
     if doc.sheet.scale <= doc.top_scale:
         return _note("Already on the top Scale. Alt+click a hex to see it smaller.")
     if not screen.sight.scale(doc.sheet.scale - 1, doc):
@@ -1907,7 +2013,7 @@ def op_scale_up(engine, screen, args):
 
 def op_scale_show(engine, screen, args):
     """A breadcrumb or the Scales list: Scale k (app.show_scale)."""
-    doc = engine.doc
+    doc = engine.doc_for(screen)
     k = int(args["scale"])
     if not screen.sight.everything:
         if not doc.has_scale(k):
@@ -1951,7 +2057,7 @@ def op_hover(engine, screen, args):
     bar say about it (describe.for_screen, the old screen's words), on the screen's
     Level and Scale, for what its person may see."""
     from . import describe
-    doc = engine.doc
+    doc = engine.doc_for(screen)
     h = args.get("h")
     h = parse_hex(h) if h is not None else None
     if h is not None and (h not in doc.view_set or not screen.sight.hex(screen.sheet, h, doc)):
@@ -1967,7 +2073,7 @@ def op_portal_go(engine, screen, args):
     """A portal line in the hover window clicked (app.follow_link): the far end's Level
     (and Scale) on screen, the hex there selected and in the middle."""
     from . import describe
-    doc = engine.doc
+    doc = engine.doc_for(screen)
     try:
         (lid, scale), h = args["end"]
         layer, h = (str(lid), int(scale)), parse_hex(h)
@@ -2027,8 +2133,9 @@ def op_player_view_lock(engine, screen, args):
         for s in engine.screens.values():
             if not s.is_player_view or s.conn is None or s.closing:
                 continue
-            if (engine._valid_sheet(dm_v["sheet"])
-                    and s.sight.sheet_allowed(dm_v["sheet"], engine.doc)):
+            pdoc = engine.doc_for(s)
+            if (engine._valid_sheet(dm_v["sheet"], pdoc)
+                    and s.sight.sheet_allowed(dm_v["sheet"], pdoc)):
                 if s.sheet != dm_v["sheet"]:
                     s.sheet = dm_v["sheet"]
                     s.pan = dm_v["pan"]
@@ -2041,6 +2148,16 @@ def op_player_view_lock(engine, screen, args):
                     s.center = dm_v["center"]
                     s.follow_dirty = True
     return {"locked": engine.player_view_locked}
+
+
+def op_hold(engine, screen, args):
+    """Turn Hold on or off (16.05)."""
+    return engine.set_hold(args.get("on"))
+
+
+def op_hold_release(engine, screen, args):
+    """Release held changes to players (16.05)."""
+    return engine.release_hold()
 
 
 def op_ping(engine, screen, args):
@@ -2078,6 +2195,8 @@ OPS = {
     "scale.show": op_scale_show,
     "player_view.window": op_player_view_window,
     "player_view.lock": op_player_view_lock,
+    "hold": op_hold,
+    "hold.release": op_hold_release,
     "ping": op_ping,
     **door_tools.OPS,
     **door_layers.OPS,   # the left panel's Layers and Scales (14.03)

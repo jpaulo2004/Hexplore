@@ -38,7 +38,7 @@ def _token_entry(doc, screen, tok, icon_table=None):
 
 def tokens_of(engine, screen):
     """All tokens visible to `screen` on its active (level, scale)."""
-    doc = engine.doc
+    doc = engine.doc_for(screen)
     vdoc = doc.for_sight(screen.sight)
     return [_token_entry(doc, screen, tok) for tok in vdoc.tokens_on_sheet(screen.sheet[:2])]
 

@@ -720,6 +720,9 @@ link.on("snapshot", (m) => {
   tagPiece.load(m.tags);
   if (m.modeRules) modeRules = m.modeRules;
   if (m.mode) modes.apply(m.mode);
+  frame.onHold = () => ask("hold", { on: !frame.holdOn });
+  frame.onRelease = () => ask("hold.release", {});
+  if (m.hold) frame.applyHold(m.hold);
   if (m.playerView) {
     playerViewOpen = !!m.playerView.open;
     playerViewLocked = !!m.playerView.locked;
@@ -789,6 +792,7 @@ link.on("change", (m) => {
   loadPanels(m.panels);
   if (m.tags) tagPiece.load(m.tags);
   if (m.mode) modes.apply(m.mode);
+  if (m.hold) frame.applyHold(m.hold);
   if (m.playerView) {
     playerViewOpen = !!m.playerView.open;
     playerViewLocked = !!m.playerView.locked;

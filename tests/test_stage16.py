@@ -882,5 +882,96 @@ class Step1604TokensAndPlayerLayerTest(EngineCase, unittest.TestCase):
         self.assertEqual(self.on_engine(lambda e: len(e.doc.player_layer.tokens)), 2)
 
 
+class Step1605HoldTest(EngineCase, unittest.TestCase):
+    """16.05: Hold switch on the toolbar's right end and Release; players keep the last
+    released version of looks, icons, routes, portals, image layers, names, Players' View
+    settings while Hold is on; token moves go live; undoing held changes never reaches players."""
+
+    def test_hold_release_tokens_live_and_undo_while_held(self):
+        dm = self.screen()
+        self.on_engine(lambda e: e.doc.set_paint((2, 2), "#228833"))
+        self.on_engine(lambda e: e.doc.set_name([(2, 2)], "OldTown"))
+        tid = self.on_engine(lambda e: e.doc.place_token(
+            "Hero", owners=[], everyone=True, icon=Icon("star", "#ffd166"), h=(2, 2)))
+        dm.pump()
+        pv = _player_screen(self)
+        pv.request("routes", {"size": 24})
+        pv.pump()
+
+        # Player screens cannot toggle Hold or Release.
+        self.assertFalse(pv.request("hold", {"on": True})["ok"])
+        self.assertFalse(pv.request("hold.release", {})["ok"])
+
+        # Turn Hold ON -> hold state {on: True, held: False}.
+        res = dm.request("hold", {"on": True})
+        self.assertTrue(res["ok"])
+        self.assertEqual(res["value"], {"on": True, "held": False})
+
+        # While Hold is on: change paint, icon, route, portal, name, Players' View hide.
+        self.on_engine(lambda e: e.doc.set_paint((2, 2), "#aa2222"))
+        self.on_engine(lambda e: e.doc.set_name([(2, 2)], "NewKeep"))
+        self.on_engine(lambda e: e.doc.place_icon([(2, 2)], Icon("star", "#ffffff")))
+        self.on_engine(lambda e: e.doc.draw_path("through", [(2, 2), (3, 2)], "ps_river"))
+        self.on_engine(lambda e: e.doc.add_link((e.doc.sheet.layer, (2, 2)), (e.doc.sheet.layer, (3, 2))))
+        self.on_engine(lambda e: e.doc.set_player_hide("icons", True))
+        # Paint hex (4, 4) and immediately undo it -> undone change must NEVER reach players.
+        n_pv_before = pv.n
+        self.on_engine(lambda e: e.doc.set_paint((4, 4), "#4455aa"))
+        self.assertTrue(dm.request("undo", {})["ok"])
+        dm.pump()
+        self.assertTrue(any(m.get("hold") == {"on": True, "held": True} for m in dm.numbered))
+
+        # Player view screen still has the old look, old name, no icons/routes/portals.
+        pv.pump()
+        self.assertEqual(pv.n, n_pv_before)
+        hov = pv.request("hover", {"h": [2, 2]})["value"]
+        self.assertIn("OldTown", hov["title"])
+        self.assertNotIn("NewKeep", hov["title"])
+        self.assertEqual(self.on_engine(lambda e: e.doc_for(
+            next(s for s in e.screens.values() if not s.sight.everything)
+        ).effective_fill((2, 2))), "#228833")
+
+        # Token move goes out LIVE during Hold!
+        n_pv = pv.n
+        self.assertTrue(dm.request("token.move", {"id": tid, "h": [3, 2]})["ok"])
+        tok_msg = pv.pump(lambda m: m.get("n", 0) > n_pv)
+        self.assertIsNotNone(tok_msg)
+        self.assertEqual([[t["q"], t["r"]] for t in tok_msg["tokens"]], [[3, 2]])
+        # Still no held map paint/name changes leaked with the token update!
+        self.assertNotIn("looks", tok_msg)
+        self.assertNotIn("routes", tok_msg)
+
+        # Release sends everything held at once (NewKeep, red paint, route, portal; NOT undone (4, 4)).
+        rel = dm.request("hold.release", {})
+        self.assertTrue(rel["ok"])
+        self.assertEqual(rel["value"], {"on": True, "held": False})
+        snap = pv.pump(lambda m: m.get("t") == "snapshot")
+        self.assertIsNotNone(snap)
+        self.assertIn("2,2", snap["looks"])
+        self.assertNotIn("4,4", snap["looks"])
+        hov2 = pv.request("hover", {"h": [2, 2]})["value"]
+        self.assertIn("NewKeep", hov2["title"])
+
+        # Paint (5, 5) while Hold is still ON, then undo the ONLY held edit -> held returns False.
+        self.on_engine(lambda e: e.doc.set_paint((5, 5), "#996633"))
+        dm.pump()
+        self.assertTrue(self.on_engine(lambda e: e.held_changes))
+        n_pv_undo = pv.n
+        dm.request("undo", {})
+        dm.pump()
+        self.assertFalse(self.on_engine(lambda e: e.held_changes))
+        pv.pump()
+        self.assertEqual(pv.n, n_pv_undo)
+
+        # Turning Hold OFF with held changes releases them immediately too.
+        self.on_engine(lambda e: e.doc.set_name([(3, 2)], "ReleasedAtOff"))
+        dm.pump()
+        off = dm.request("hold", {"on": False})
+        self.assertEqual(off["value"], {"on": False, "held": False})
+        snap_off = pv.pump(lambda m: m.get("t") == "snapshot")
+        self.assertIsNotNone(snap_off)
+        self.assertIn("ReleasedAtOff", pv.request("hover", {"h": [3, 2]})["value"]["title"])
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -76,14 +76,6 @@ button:hover > .hx-icon.hx-two .hx-s1 { display: none; }
 .hx-button.hx-small { padding: 2px 6px; font-size: 12px; line-height: 16px; }
 .hx-toolbutton { padding: 5px 6px; min-width: 0; }
 @media (min-width: 1440px) { .hx-toolbutton { min-width: 64px; } }
-/* Below 1,200 px the tool buttons, mode switch and dividers tighten slightly so each
-   tool's row (15.11 / 16.04) still fits cleanly at 1,100 px. */
-@media (max-width: 1199px) {
-  .hx-toolbutton { min-width: 0; padding: 5px 4px; }
-  .hx-mode-button { padding: 5px 4px; }
-  .hx-bar-sep { margin: 8px 4px; }
-  .hx-erase-sep { margin: 2px 5px; }
-}
 .hx-toolbutton.hx-selected { background: var(--hx-accent); color: var(--hx-on-accent);
   border-color: var(--hx-accent); }
 .hx-toolbutton.hx-selected:hover { background: var(--hx-accent-hover); }
@@ -127,7 +119,11 @@ button:hover > .hx-icon.hx-two .hx-s1 { display: none; }
   line-height: 15px; max-width: 180px; }
 .hx-levels-name > div { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 180px; }
 .hx-levels .hx-check { margin-left: 10px; }
-.hx-bar-right { flex: none; display: flex; gap: 6px; margin-left: 6px; }
+.hx-bar-right { flex: none; display: flex; align-items: center; gap: 6px; margin-left: 6px; }
+.hx-hold-button, .hx-hold-release { min-width: 0; padding: 4px 7px; }
+.hx-hold-button.hx-selected { background: var(--hx-accent); color: var(--hx-on-accent);
+  border-color: var(--hx-accent); }
+.hx-hold-button.hx-selected:hover { background: var(--hx-accent-hover); }
 
 /* The breadcrumb strip. */
 .hx-crumbs { flex: none; display: flex; align-items: center; justify-content: space-between;
@@ -258,7 +254,7 @@ button:hover > .hx-icon.hx-two .hx-s1 { display: none; }
    be drawn over what comes after the strip. */
 .hx-strip { flex: 1; min-width: 84px; display: flex; align-items: center; }
 .hx-route-row .hx-strip { min-width: 96px; }   /* a route chip is 36 px wide */
-.hx-swatch-row .hx-combo { width: auto; flex: 0 5 112px; min-width: 36px; }
+.hx-swatch-row .hx-combo, .hx-route-row .hx-combo { width: auto; flex: 0 5 112px; min-width: 36px; }
 .hx-swatch-picker { display: none; }
 .hx-strip-box { flex: 0 1 auto; min-width: 0; display: flex; align-items: center; }
 .hx-strip-track { flex: 0 1 auto; min-width: 0; overflow: hidden; }
@@ -948,6 +944,22 @@ body.hx-popout-window { display: flex; flex-direction: column; background: var(-
   padding: 4px; border: 1px solid var(--hx-borders); background: var(--hx-fields); }
 .hx-tok-chip { padding: 2px; border: 1px solid transparent; background: none; cursor: pointer; line-height: 0; }
 .hx-tok-chip.hx-chosen { border-color: var(--hx-accent); background: var(--hx-buttons); }
+
+/* Below 1,200 px the tool buttons, mode switch, dividers and Erase chips tighten slightly
+   so every tool's row (15.11 / 16.04 / 16.05 Hold) still fits whole at 1,100 px. */
+@media (max-width: 1199px) {
+  .hx-toolbar { padding: 0 6px; }
+  .hx-toolbutton { min-width: 0; padding: 5px 4px; }
+  .hx-mode-button { padding: 5px 4px; }
+  .hx-bar-sep { margin: 8px 4px; }
+  .hx-erase-chips { gap: 2px; }
+  .hx-erase-chip { padding: 1px 4px; font-size: 11px; }
+  .hx-erase-sep { margin: 2px 4px; }
+  .hx-erase-keep { margin-left: 3px; font-size: 12px; }
+  .hx-bar-right { gap: 4px; margin-left: 4px; }
+  .hx-bar-right .hx-button.hx-bar { min-width: 0; padding: 4px 4px; }
+  .hx-hold-button, .hx-hold-release { padding: 4px 5px; }
+}
 .hx-tok-error { font-size: 12px; color: var(--hx-warning); min-height: 16px; }
 
 

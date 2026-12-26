@@ -187,7 +187,19 @@ export class Frame {
     clear.dataset.cmd = "clear_paint";
     clear.addEventListener("click", () => this.onClearPaint && this.onClearPaint());
     tips.add(clear, "Take the paint off every hex of the Level you work on (asks first)");
-    right.append(this.undoButton, this.redoButton, clear);
+    // Hold and Release (16.05) at the toolbar's right end.
+    const holdSep = el("div", "hx-bar-sep");
+    this.holdOn = false;
+    this.holdHeld = false;
+    this.holdButton = button("Hold", "hx-button hx-hold-button");
+    this.holdButton.setAttribute("role", "switch");
+    this.holdButton.setAttribute("aria-checked", "false");
+    this.holdButton.addEventListener("click", () => this.onHold && this.onHold());
+    tips.add(this.holdButton, "Hold map changes back from players until you click Release");
+    this.releaseButton = button("Release", "hx-button hx-hold-release hx-main hx-hidden");
+    this.releaseButton.addEventListener("click", () => this.onRelease && this.onRelease());
+    tips.add(this.releaseButton, "Send all held map changes to players now");
+    right.append(this.undoButton, this.redoButton, clear, holdSep, this.holdButton, this.releaseButton);
     this.barRight = right;
     bar.appendChild(right);
   }
@@ -599,6 +611,20 @@ export class Frame {
     this.undoButton.disabled = !undo;
     this.redoButton.disabled = !redo;
     this.others.set(!!info.others_shown);
+  }
+
+  applyHold(hold) {
+    const on = !!(hold && hold.on);
+    const held = !!(hold && hold.held && on);
+    this.holdOn = on;
+    this.holdHeld = held;
+    if (this.holdButton) {
+      this.holdButton.setAttribute("aria-checked", on ? "true" : "false");
+      this.holdButton.classList.toggle("hx-selected", on);
+    }
+    if (this.releaseButton) {
+      this.releaseButton.classList.toggle("hx-hidden", !held);
+    }
   }
 
   snapshot(m) {

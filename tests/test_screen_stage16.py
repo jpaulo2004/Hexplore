@@ -423,5 +423,97 @@ class Step1604TokenToolScreenTest(ScreenCase):
             pv.close()
 
 
+@unittest.skipIf(CHROME is None, NO_CHROME)
+class Step1605HoldScreenTest(ScreenCase):
+    """16.05: Hold switch and Release button on the toolbar's right end, live tokens during
+    Hold, undo while held, and dark & light screenshots."""
+
+    size = (1280, 760)
+    right_panel = True
+
+    def prepare(self, engine):
+        doc = engine.doc
+        doc.set_paint((2, 2), "#228833")
+        doc.set_name([(2, 2)], "Pinewood")
+        from hexmap.icons import Icon
+        doc.place_token("Scout", owners=[], everyone=True, icon=Icon("star", "#ffd166"), h=(2, 2))
+
+    def test_hold_switch_release_live_tokens_and_undo(self):
+        p = self.page
+        pv = self.browser.new_page(self.door.player_url, (860, 540))
+        try:
+            pv.wait("hexplore.ready && hexplore.ready()")
+            pv.settle()
+
+            # Hold switch starts off, Release starts hidden.
+            self.assertEqual(p.eval("document.querySelector('.hx-hold-button').getAttribute('aria-checked')"), "false")
+            self.assertTrue(p.eval("document.querySelector('.hx-hold-release').classList.contains('hx-hidden')"))
+
+            # Click Hold -> ON, Release still hidden while nothing is held.
+            p.click_element(".hx-hold-button")
+            p.wait("hexplore.frame.holdOn === true")
+            self.assertEqual(p.eval("document.querySelector('.hx-hold-button').getAttribute('aria-checked')"), "true")
+            self.assertTrue(p.eval("document.querySelector('.hx-hold-release').classList.contains('hx-hidden')"))
+
+            # Paint hex (2, 2) with Swatch Tool and rename it -> Release appears beside Hold,
+            # while Player View Window still shows Old Pinewood.
+            p.key("2")
+            p.wait("hexplore.frame.tool === 'paint'")
+            p.click_element(".hx-toolbar .hx-chip[data-swatch]")
+            xy22 = p.eval("hexplore.map.centerOf(2, 2)")
+            p.click(xy22[0], xy22[1])
+            self.on_engine(lambda e: e.doc.set_name([(2, 2)], "BurnedKeep"))
+            p.wait("hexplore.frame.holdHeld === true")
+            self.assertFalse(p.eval("document.querySelector('.hx-hold-release').classList.contains('hx-hidden')"))
+
+            # Paint (3, 2) then undo it (Ctrl+Z) while Hold is active.
+            orig32 = p.eval("JSON.stringify(hexplore.map.look('3,2'))")
+            xy32 = p.eval("hexplore.map.centerOf(3, 2)")
+            p.click(xy32[0], xy32[1])
+            p.wait(f"JSON.stringify(hexplore.map.look('3,2')) !== {orig32!r}")
+            p.key("Ctrl+z")
+            p.wait(f"JSON.stringify(hexplore.map.look('3,2')) === {orig32!r}")
+
+            # Player view still shows Pinewood (not BurnedKeep).
+            pv_xy22 = pv.eval("hexplore.map.centerOf(2, 2)")
+            pv.move(pv_xy22[0], pv_xy22[1])
+            pv.wait("hexplore.hover.floater.visible === true")
+            self.assertEqual(pv.eval("document.querySelector('.hx-hover-title').textContent"), "Pinewood (Scout)")
+
+            # Token move goes out LIVE while Hold is active.
+            p.key("r")
+            p.wait("hexplore.frame.tool === 'token'")
+            p.drag([xy22, xy32])
+            p.wait("hexplore.tokens.list[0].q === 3 && hexplore.tokens.list[0].r === 2")
+            pv.wait("hexplore.tokens.list[0].q === 3 && hexplore.tokens.list[0].r === 2")
+            self.assertEqual(pv.eval("document.querySelector('.hx-hover-title').textContent"), "Pinewood (Scout)")
+
+            # Capture dark & light screenshots of Hold + Release on toolbar.
+            p.settle()
+            shot_dir = os.environ.get("HEXPLORE_SHOTS")
+            if shot_dir:
+                os.makedirs(shot_dir, exist_ok=True)
+                with open(os.path.join(shot_dir, "1605-hold-dark.png"), "wb") as f:
+                    f.write(p.screenshot(whole=True))
+                p.eval("hexplore.frame.setSetting('theme', 'a-manns-mint-light')")
+                p.wait("document.documentElement.style.colorScheme === 'light'")
+                p.settle()
+                with open(os.path.join(shot_dir, "1605-hold-light.png"), "wb") as f:
+                    f.write(p.screenshot(whole=True))
+                p.eval("hexplore.frame.setSetting('theme', 'color-no-216-190-216')")
+                p.wait("document.documentElement.style.colorScheme === 'dark'")
+
+            # Click Release -> Release hides, Hold stays ON, Player View gets BurnedKeep (and NOT undone 3,2 paint).
+            p.click_element(".hx-hold-release")
+            p.wait("hexplore.frame.holdHeld === false")
+            self.assertTrue(p.eval("hexplore.frame.holdOn"))
+            self.assertTrue(p.eval("document.querySelector('.hx-hold-release').classList.contains('hx-hidden')"))
+            pv.wait("document.querySelector('.hx-hover-title') && "
+                    "document.querySelector('.hx-hover-title').textContent === 'BurnedKeep'")
+            self.assertEqual(pv.eval("JSON.stringify(hexplore.map.look('3,2'))"), orig32)
+        finally:
+            pv.close()
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -8,9 +8,10 @@ date in every step's commit.
 - 16.02 The player view window (Ran 1074 tests in 1317.270s, OK (skipped=1); 3 engine tests in `tests/test_stage16.py`, 1 screen test in `tests/test_screen_stage16.py`, dark & light screenshots inspected)
 - 16.03 Players' View settings, and hiding items (Ran 1077 tests, skipped=1; 3 transient headless-browser timing tests `Step1202KeysTest`, `Step1303MoveTest`, `Step1514PictureIconsScreenTest` re-run and passed; 2 engine tests in `tests/test_stage16.py`, 1 screen test in `tests/test_screen_stage16.py`, dark & light screenshots inspected)
 - 16.04 Tokens, the Token Tool, and the player layer (Ran 1080 tests in 1526.878s, OK (skipped=1); 3 engine tests in `tests/test_stage16.py`, 1 screen test in `tests/test_screen_stage16.py`, dark & light screenshots inspected)
+- 16.05 Hold (Full suite: 1081/1082 passed, skipped=1, then `Step1210FrameTest` updated for Hold/Release buttons and passed 10/10; `Step1605HoldTest`, `Step1605HoldScreenTest`, dark & light screenshots inspected; also closed a tag-tree broadcast leak to player screens in `hexmap/door_tags.py` `send_late`)
 
 ## Next
-- 16.05 Hold
+- 16.06 The online module: its shape, and Help > Install Online Play...
 
 ## For the hand-off
 - Choice (16.01): Portals whose far end lies on an unopened Level or Scale are hidden from players (not sent in looks or hover) so unopened Level names and hexes cannot leak.
@@ -23,6 +24,7 @@ date in every step's commit.
 - Choice (16.03): In `Edit > Players' View...`, the last open Level and last open Scale checkboxes are disabled so players always retain at least one Level and one Scale, and `Remove...` asks confirmation before removing a player name.
 - Choice (16.04): `PlayerLayer` stores `tokens`, `chat`, `explored`, `characters`, and `extra` under `player_layer` in `map.json`, omitted when empty, with unknown inner keys preserved round-trip; `TokenTool` (`R`, Southpaw `U`) works in both Paint and Annotate (`EDIT_TOKENS` allowed in `ANNOTATE`).
 - Choice (16.04): Tokens draw above `findDim` on a minimum `12px` radius with fan offsets when multiple tokens share a hex and appear in hover `Name` for DM and players; `Export Image...` adds `Tokens` unchecked by default, and `.hx-toolbutton` drops fixed `min-width: 64px` below `1440px` so the extra tool button never clips tool option rows at `1100-1366px`.
+- Choice (16.05): During Hold, `Engine.released_doc` holds an isolated `Document.clone()` snapshot served by `Engine.doc_for(screen)` for all player reads (looks, icons, routes, portals, image layers, names, `player_view`, `allowed_pictures`, `hover`, `follow`), while live `player_layer` token edits sync immediately into `released_doc.player_layer`. `held_changes` compares `_hold_sig(doc)` (excluding `player_layer`) against the held baseline so undoing held edits clears `Release` cleanly and undone edits never reach players. Turning Hold off with held changes releases them automatically; `door_tags.send_late` skips non-DM screens.
 
 ## Notes
 - `hexmap/visibility.py`: `Person`, `DM`, `PLAYER`, `THE_DM`, `THE_PLAYERS`, `Sight`, `VisibleDoc`, `visible_doc`, `allowed_pictures`.
