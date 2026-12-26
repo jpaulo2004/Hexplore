@@ -56,7 +56,7 @@ class Step1606OnlineMenuScreenTest(ScreenCase):
         p.wait("!!document.querySelector('.hx-dialog')")
         text = p.eval("document.querySelector('.hx-dialog').textContent")
         self.assertIn("Download and install Online Play", text)
-        self.assertIn("bytes", text)
+        self.assertRegex(text, r"\b(bytes|KB|MB)\b")
 
         p.settle()
         shot_dir = os.environ.get("HEXPLORE_SHOTS")
@@ -96,6 +96,85 @@ class Step1606OnlineMenuScreenTest(ScreenCase):
         p.wait("!document.querySelector('.hx-dialog')")
         self.assertFalse(addons.is_installed())
         p.wait("hexplore.onlineInstalled === false")
+
+
+@unittest.skipIf(CHROME is None, NO_CHROME)
+class Step1607HostGameScreenTest(ScreenCase):
+    """16.07: File > Host Game... window, Same house link, live player connection, closing keeps hosting, Stop Hosting."""
+
+    def setUp(self):
+        self._tmp_addons = tempfile.mkdtemp(prefix="hexplore-host-scr-")
+        self._env_save = {k: os.environ.get(k) for k in (
+            "HEXPLORE_ADDONS_DIR", "HEXPLORE_ONLINE_FROM",
+            "HEXPLORE_TEST_LOOPBACK", "HEXPLORE_TEST_LAN_IP",
+        )}
+        os.environ["HEXPLORE_ADDONS_DIR"] = self._tmp_addons
+        os.environ["HEXPLORE_ONLINE_FROM"] = os.path.join(ROOT, "dist", "hexplore-online.zip")
+        os.environ["HEXPLORE_TEST_LOOPBACK"] = "1"
+        os.environ["HEXPLORE_TEST_LAN_IP"] = "127.0.0.1"
+        addons.install_online()
+        super().setUp()
+
+    def tearDown(self):
+        super().tearDown()
+        for k, v in self._env_save.items():
+            if v is None:
+                os.environ.pop(k, None)
+            else:
+                os.environ[k] = v
+        for k in list(sys.modules):
+            if k == "hexplore_online" or k.startswith("hexplore_online."):
+                sys.modules.pop(k, None)
+        shutil.rmtree(self._tmp_addons, ignore_errors=True)
+
+    def test_host_game_window_links_player_tab_and_stop(self):
+        p = self.page
+        p.wait("hexplore.ready()")
+        p.wait("hexplore.frame.menubar.read(['File']).some(x => Array.isArray(x) && x[0] === 'Host Game...')")
+
+        # Open File > Host Game...
+        p.eval("(hexplore.frame.menubar.invoke(['File', 'Host Game...']), true)")
+        p.wait("!!document.querySelector('.hx-host-window') && "
+               "document.querySelector('[data-host-url=\"sameHouse\"]').value.startsWith('http://')")
+        url = p.eval("document.querySelector('[data-host-url=\"sameHouse\"]').value")
+        self.assertEqual(p.eval("document.querySelector('[data-host-toggle=\"sameHouse\"]').getAttribute('aria-checked')"), "true")
+        self.assertEqual(p.eval("document.querySelector('[data-host-toggle=\"internet\"]').getAttribute('aria-checked')"), "false")
+
+        # Copy button flashes note without errors.
+        p.click_element("[data-host-copy='sameHouse']")
+        p.settle()
+        shot_dir = os.environ.get("HEXPLORE_SHOTS")
+        if shot_dir:
+            os.makedirs(shot_dir, exist_ok=True)
+            with open(os.path.join(shot_dir, "1607-host-dark.png"), "wb") as f:
+                f.write(p.screenshot(whole=True))
+            p.eval("hexplore.frame.setSetting('theme', 'a-manns-mint-light')")
+            p.wait("document.documentElement.style.colorScheme === 'light'")
+            p.settle()
+            with open(os.path.join(shot_dir, "1607-host-light.png"), "wb") as f:
+                f.write(p.screenshot(whole=True))
+            p.eval("hexplore.frame.setSetting('theme', 'color-no-216-190-216')")
+            p.wait("document.documentElement.style.colorScheme === 'dark'")
+
+        # Open the player URL in a second Chrome tab -> loads the map over PlayersDoor.
+        pt = self.browser.new_page(url, (860, 540))
+        try:
+            pt.wait("hexplore.ready && hexplore.ready()")
+            pt.settle()
+
+            # Closing Host Game window keeps hosting alive!
+            p.click_element(".hx-host-window .hx-main")
+            p.wait("!document.querySelector('.hx-host-window')")
+            self.assertTrue(self.on_engine(lambda e: e.online_host.hosting))
+
+            # Re-open Host Game window and click Stop Hosting -> disconnects player tab.
+            p.eval("(hexplore.frame.menubar.invoke(['File', 'Host Game...']), true)")
+            p.wait("!!document.querySelector('.hx-host-window .hx-host-stop')")
+            p.click_element(".hx-host-stop")
+            p.wait("document.querySelector('.hx-host-stop').textContent === 'Start Hosting'")
+            self.assertFalse(self.on_engine(lambda e: e.online_host.hosting))
+        finally:
+            pt.close()
 
 
 if __name__ == "__main__":

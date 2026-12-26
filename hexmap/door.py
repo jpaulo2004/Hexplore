@@ -116,6 +116,7 @@ class Screen:
         self.zoom = None             # hex radius in pixels, kept for it
         self.center = None           # [x, y]: map center in hex radii from (0, 0) (16.02)
         self.is_player_view = False  # local Player View Window (16.02)
+        self.from_players_door = False  # remote player via Online Play module (16.07)
         self.sent_player_view = None
         self.sent_hold = None
         self.follow_dirty = False
@@ -378,12 +379,22 @@ class Engine:
 
     def _hello(self, conn, msg):
         self._forget_old_screens()
+        from_players = bool(getattr(conn, "players_door", False))
         sid = msg.get("screen")
         screen = self.screens.get(sid) if isinstance(sid, str) else None
+        if from_players and screen is not None and (screen.sight.everything or screen.is_player_view):
+            screen = None
         if screen is None:
-            person = THE_PLAYERS if msg.get("role") == "player" else THE_DM
+            if from_players:
+                person = getattr(conn, "player_person", None) or THE_PLAYERS
+                if person.role == "dm":
+                    person = THE_PLAYERS
+            else:
+                person = THE_PLAYERS if msg.get("role") == "player" else THE_DM
             screen = Screen(uuid.uuid4().hex[:12], person, self.doc)
-            screen.is_player_view = bool(person.role == "player" and msg.get("player_view", True))
+            screen.from_players_door = from_players
+            screen.is_player_view = (False if from_players
+                                     else bool(person.role == "player" and msg.get("player_view", True)))
             screen.sheet = (self.doc.sheet.key if person.role == "dm"
                             else self._default_sheet_for(screen.sight))
             if self.files is not None and person.role == "dm":   # the mode last worked in (14.09)

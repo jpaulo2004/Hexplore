@@ -2,6 +2,7 @@
 
 import hashlib
 import io
+import json
 import os
 import shutil
 import sys
@@ -178,6 +179,166 @@ class Step1606EngineAddonHooksTest(EngineCase, unittest.TestCase):
         # Traversal on /addon/ is refused with 404 (or 403/invalid).
         status, _body, _hdrs = self.get(f"/s/{self.door.secret}/addon/hexplore_online/../__init__.py")
         self.assertEqual(status, 404)
+
+
+class Step1607PlayersDoorTest(EngineCase, unittest.TestCase):
+    """16.07: PlayersDoor isolation, allowed files/pictures, Host/Origin checks, Same house, stop."""
+
+    def setUp(self):
+        self._tmp_addons = tempfile.mkdtemp(prefix="hexplore-pdoor-")
+        self._env_save = {k: os.environ.get(k) for k in (
+            "HEXPLORE_ADDONS_DIR", "HEXPLORE_ONLINE_FROM",
+            "HEXPLORE_TEST_LOOPBACK", "HEXPLORE_TEST_LAN_IP",
+        )}
+        os.environ["HEXPLORE_ADDONS_DIR"] = self._tmp_addons
+        os.environ["HEXPLORE_ONLINE_FROM"] = os.path.join(ROOT, "dist", "hexplore-online.zip")
+        os.environ["HEXPLORE_TEST_LOOPBACK"] = "1"
+        os.environ["HEXPLORE_TEST_LAN_IP"] = "192.168.1.42"
+        addons.install_online()
+        super().setUp()
+
+    def tearDown(self):
+        super().tearDown()
+        for k, v in self._env_save.items():
+            if v is None:
+                os.environ.pop(k, None)
+            else:
+                os.environ[k] = v
+        for k in list(sys.modules):
+            if k == "hexplore_online" or k.startswith("hexplore_online."):
+                sys.modules.pop(k, None)
+        shutil.rmtree(self._tmp_addons, ignore_errors=True)
+
+    def _pget(self, port, path, headers=None, method="GET"):
+        import urllib.error
+        import urllib.request
+        req = urllib.request.Request(
+            f"http://127.0.0.1:{port}{path}", headers=headers or {}, method=method
+        )
+        try:
+            with urllib.request.urlopen(req, timeout=5) as r:
+                return r.status, r.read()
+        except urllib.error.HTTPError as e:
+            return e.code, e.read()
+
+    def test_players_door_restrictions_host_origin_pictures_and_stop(self):
+        from hexmap.icons import IMAGE, Icon
+        from hexmap.photos import photo_name
+        from hexmap import websocket
+
+        vis_png = b"\x89PNG\r\n\x1a\n" + b"V" * 20
+        hid_png = b"\x89PNG\r\n\x1a\n" + b"H" * 20
+        vis_name = photo_name(vis_png)
+        hid_name = photo_name(hid_png)
+
+        def setup_map(e):
+            d = e.doc
+            d.assets["assets/photos/" + vis_name] = vis_png
+            d.assets["assets/photos/" + hid_name] = hid_png
+            d.place_icon([(1, 1)], Icon(shape=IMAGE, picture=vis_name, name="VisPic"))
+            d.place_icon([(2, 2)], Icon(shape=IMAGE, picture=hid_name, name="HidPic"))
+            hid_id = d.cells[(2, 2)].icons[0].id
+            d.set_icon_hidden((2, 2), hid_id, True)
+
+        self.on_engine(setup_map)
+        dm = self.screen()
+
+        # Start hosting with Same house ON.
+        st = dm.request("online.host.start", {"sameHouse": True, "internet": False})["value"]
+        self.assertTrue(st["hosting"])
+        self.assertTrue(st["sameHouse"])
+        port = st["port"]
+        self.assertNotEqual(port, self.door.port)
+        self.assertEqual(st["sameHouseUrl"], f"http://192.168.1.42:{port}/")
+        self.assertEqual(self.on_engine(lambda e: e.online_host.door.requested_bind_host), "0.0.0.0")
+
+        # Allowed files: root, player.html, player.js, screen.css, icons.
+        for path in ("/", "/player.html", "/player.js", "/screen.css", "/icons/app-icon-16.png"):
+            code, _ = self._pget(port, path, {"Host": f"192.168.1.42:{port}"})
+            self.assertEqual(code, 200, path)
+
+        # Disallowed: DM page/scripts, traversal, DM secret URL, export.
+        for bad in (
+            "/index.html", "/main.js", "/frame.js", "/palettes.js",
+            f"/s/{self.door.secret}/", f"/s/{self.door.secret}/index.html",
+            "/../model.py", "/%2e%2e/model.py", "/export",
+        ):
+            code, _ = self._pget(port, bad, {"Host": f"192.168.1.42:{port}"})
+            self.assertIn(code, (403, 404), bad)
+        code_post, _ = self._pget(port, "/export", {"Host": f"192.168.1.42:{port}"}, method="POST")
+        self.assertEqual(code_post, 405)
+
+        # Pictures: visible allowed, hidden refused (checked one by one).
+        c_vis, b_vis = self._pget(port, f"/pic/{vis_name}", {"Host": f"127.0.0.1:{port}"})
+        self.assertEqual(c_vis, 200)
+        self.assertEqual(b_vis, vis_png)
+        c_hid, _ = self._pget(port, f"/pic/{hid_name}", {"Host": f"127.0.0.1:{port}"})
+        self.assertEqual(c_hid, 404)
+
+        # Host & Origin checks: wrong Host or wrong Origin refused (403).
+        c_bad_host, _ = self._pget(port, "/player.html", {"Host": f"evil.example:{port}"})
+        self.assertEqual(c_bad_host, 403)
+        c_bad_orig, _ = self._pget(port, "/player.html", {
+            "Host": f"192.168.1.42:{port}",
+            "Origin": "http://evil.example",
+        })
+        self.assertEqual(c_bad_orig, 403)
+
+        # WebSocket connects as player even if it sends role="dm" or DM's screen id!
+        ws = websocket.connect(f"ws://127.0.0.1:{port}/ws", origin=f"http://192.168.1.42:{port}")
+        try:
+            ws.send(json.dumps({"t": "hello", "role": "dm", "screen": dm.screen}))
+            msgs = []
+            while True:
+                m = json.loads(ws.receive())
+                msgs.append(m)
+                if m.get("t") == "snapshot":
+                    break
+            welcome = next(m for m in msgs if m.get("t") == "welcome")
+            self.assertEqual(welcome["person"]["role"], "player")
+            self.assertNotEqual(welcome["screen"], dm.screen)
+            # Trying a DM op is refused.
+            ws.send(json.dumps({"t": "req", "id": 1, "op": "player_view.state", "args": {}}))
+            reply = json.loads(ws.receive())
+            while reply.get("t") != "reply":
+                reply = json.loads(ws.receive())
+            self.assertFalse(reply["ok"])
+
+            # Turn Same house OFF -> LAN host refused, requested bind is 127.0.0.1.
+            st2 = dm.request("online.host.set", {"sameHouse": False})["value"]
+            self.assertIsNone(st2["sameHouseUrl"])
+            self.assertEqual(self.on_engine(lambda e: e.online_host.door.requested_bind_host), "127.0.0.1")
+            c_lan_off, _ = self._pget(st2["port"], "/player.html", {"Host": f"192.168.1.42:{st2['port']}"})
+            self.assertEqual(c_lan_off, 403)
+        finally:
+            try:
+                ws.close()
+            except Exception:
+                pass
+
+        # Stop Hosting closes player WebSocket and shuts down PlayersDoor.
+        ws2 = websocket.connect(f"ws://127.0.0.1:{port}/ws", origin=f"http://127.0.0.1:{port}")
+        ws2.send(json.dumps({"t": "hello"}))
+        while json.loads(ws2.receive()).get("t") != "snapshot":
+            pass
+        dm.request("online.host.stop", {})
+        # Remote screen disconnected and stopped.
+        closed = False
+        try:
+            while True:
+                m = json.loads(ws2.receive())
+                if m.get("t") == "stopping":
+                    closed = True
+                    break
+        except Exception:
+            closed = True
+        self.assertTrue(closed)
+        try:
+            ws2.close()
+        except Exception:
+            pass
+        with self.assertRaises(Exception):
+            self._pget(port, "/player.html", {"Host": f"127.0.0.1:{port}"})
 
 
 if __name__ == "__main__":

@@ -1,0 +1,12 @@
+/* Host Game window (16.07). */
+.hx-host-window .hx-window-content { display: flex; flex-direction: column; gap: 10px; }
+.hx-host-row { display: flex; flex-direction: column; gap: 4px; }
+.hx-host-link-row { display: flex; align-items: center; gap: 6px; padding-left: 20px; }
+.hx-host-url { flex: 1 1 auto; min-width: 0; font-size: 12px; }
+.hx-host-copy { flex: none; }
+.hx-host-note { font-size: 12px; color: var(--hx-muted); padding-left: 20px; min-height: 16px; }
+.hx-host-players-head { font-size: 11px; font-weight: 600; color: var(--hx-muted);
+  text-transform: uppercase; letter-spacing: 0.04em; margin-top: 2px; }
+.hx-host-players { min-height: 84px; max-height: 160px; overflow-y: auto;
+  border: 1px solid var(--hx-borders); background: var(--hx-fields); padding: 4px 8px; }
+.hx-host-empty { color: var(--hx-muted); font-size: 12px; padding: 6px 2px; font-style: italic; }

@@ -20,8 +20,8 @@ import zipfile
 from .settings import PROJECT_ROOT
 
 ONLINE_URL = "https://raw.githubusercontent.com/jpaulo2004/Hexplore/online-v1/dist/hexplore-online.zip"
-ONLINE_SHA256 = "918777dd5c1d873d306ba9daa21b04bd5248cb22bd78610eb85448fef577018d"
-ONLINE_SIZE = 753
+ONLINE_SHA256 = "fea1349aad3174d2ee7b2f3b26a42155ddc794e7007692fcb24c49182667d938"
+ONLINE_SIZE = 8106
 
 
 class OnlineInstallError(Exception):
@@ -177,6 +177,8 @@ class AddonAPI:
         self.engine = engine
         self.name = name
         self.folder = folder
+        self.screen_dir = os.path.join(os.path.dirname(os.path.abspath(__file__)), "screen")
+        self.icon_dir = os.path.join(PROJECT_ROOT, "assets", "ui-icons")
 
     def add_op(self, op, fn, player=False):
         self.engine.addon_ops[op] = fn
