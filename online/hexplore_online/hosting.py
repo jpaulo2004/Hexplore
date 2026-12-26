@@ -218,7 +218,11 @@ class HostManager:
         if len(clean) > MAX_CHAT_LEN:
             return False, f"Messages can be at most {MAX_CHAT_LEN} characters."
         sender = "DM" if screen.sight.everything else screen.person.name
+        if to is not None and not isinstance(to, (str, type(None))):
+            return False, "Choose someone in the game to whisper to."
         target = None if to in (None, "", "all", "Everyone") else str(to).strip()
+        if target is not None and len(target) > 120:
+            return False, "Choose someone in the game to whisper to."
         doc = self.engine.doc
         if target is not None:
             valid_players = set(doc.player_view.get("players") or ())
@@ -402,6 +406,8 @@ class HostManager:
         if not isinstance(name, str):
             return False, "Pick your name from the list."
         name = name.strip()
+        if not name or len(name) > 120:
+            return False, "Pick your name from the list."
         doc = self._active_doc()
         all_names = list(doc.player_view.get("players") or ())
         if name not in all_names:

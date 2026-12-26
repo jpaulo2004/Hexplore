@@ -28,6 +28,7 @@ changes a request caused.
 import collections
 import itertools
 import json
+import math
 import queue
 import sys
 import threading
@@ -364,6 +365,8 @@ class Engine:
             msg = json.loads(text)
         except ValueError:
             return
+        if not isinstance(msg, dict):
+            return
         t = msg.get("t")
         if t == "hello":
             self._hello(conn, msg)
@@ -679,14 +682,18 @@ class Engine:
 
     # ------------------------------------------------------------ requests
     def _request(self, screen, msg):
-        rid, op, args = msg.get("id"), msg.get("op"), msg.get("args") or {}
+        rid, op = msg.get("id"), msg.get("op")
+        raw_args = msg.get("args")
         handler = OPS.get(op) or self.addon_ops.get(op)
         reply = {"t": "reply", "id": rid, "ok": True}
         if handler is None:
             reply.update(ok=False, error=f"Unknown request: {op}")
+        elif raw_args is not None and not isinstance(raw_args, dict):
+            reply.update(ok=False, error="Invalid request arguments.")
         elif not screen.sight.everything and op not in PLAYER_OPS and op not in self.addon_player_ops:
             reply.update(ok=False, error="Only the DM can do that.")
         else:
+            args = raw_args or {}
             self._enter(screen, op=op)
             try:
                 value = handler(self, screen, args)
@@ -1639,23 +1646,45 @@ def _hex_arg(args, name="h"):
         raise RequestError(f"A hex is needed ({name}).")
 
 
+def _finite_pair(val, name):
+    try:
+        vals = [float(v) for v in val[:2]]
+        if len(vals) != 2 or not all(math.isfinite(v) for v in vals):
+            raise ValueError
+        return vals
+    except (TypeError, ValueError):
+        raise RequestError(f"Invalid {name}.")
+
+
 def op_view(engine, screen, args):
     """The screen moved: its pan and zoom are kept for it; a Level or Scale change
     puts that sheet on its screen (a fresh snapshot follows)."""
     doc = engine.doc_for(screen)
-    if "pan" in args:
-        screen.pan = [float(v) for v in args["pan"]][:2]
-    if "zoom" in args:
-        screen.zoom = float(args["zoom"])
+    if "pan" in args and args["pan"] is not None:
+        screen.pan = _finite_pair(args["pan"], "pan")
+    if "zoom" in args and args["zoom"] is not None:
+        try:
+            z = float(args["zoom"])
+            if not math.isfinite(z) or z <= 0:
+                raise ValueError
+        except (TypeError, ValueError):
+            raise RequestError("Invalid zoom.")
+        screen.zoom = z
     if "center" in args and args["center"] is not None:
-        screen.center = [float(v) for v in args["center"]][:2]
+        screen.center = _finite_pair(args["center"], "center")
     want = None
     if "level" in args:
+        lv = args["level"]
+        if not isinstance(lv, str):
+            raise RequestError("That Level isn't on this map.")
         _lv, scale, focus = key_parts(screen.sheet)
-        want = sheet_key(args["level"], scale, focus)
+        want = sheet_key(lv, scale, focus)
     if "sheet" in args:
-        s = list(args["sheet"]) + [None]
-        want = sheet_key(s[0], int(s[1]), parse_hex(s[2]) if s[2] is not None else None)
+        try:
+            s = list(args["sheet"]) + [None]
+            want = sheet_key(str(s[0]), int(s[1]), parse_hex(s[2]) if s[2] is not None else None)
+        except (TypeError, ValueError, IndexError):
+            raise RequestError("That Level or Scale isn't on this map.")
     if want is not None and want != screen.sheet:
         if not engine._valid_sheet(want, doc):
             raise RequestError("That Level or Scale isn't on this map.")
@@ -1989,8 +2018,13 @@ SETTING_CHECKS = {
 
 def op_routes(engine, screen, args):
     """The screen's zoom settled at `size`: its routes, drawn at that size, follow."""
-    size = float(args["size"])
-    if size > 0 and size != screen.route_size:
+    try:
+        size = float(args["size"])
+    except (KeyError, TypeError, ValueError):
+        raise RequestError("Invalid route size.")
+    if not math.isfinite(size) or size <= 0 or size > 500:
+        raise RequestError("Invalid route size.")
+    if size != screen.route_size:
         screen.route_size = round(size, 3)
         screen.routes_wanted = True
 
@@ -2013,7 +2047,10 @@ def _note(text):
 def op_level_step(engine, screen, args):
     """Z / X: down or up one Level (app.step_level); it only changes the view."""
     doc = engine.doc_for(screen)
-    delta = int(args.get("delta", 1))
+    try:
+        delta = int(args.get("delta", 1))
+    except (TypeError, ValueError):
+        raise RequestError("Invalid Level step.")
     if screen.stroke is not None:
         engine._end_stroke(screen)
     if not screen.sight.everything:
@@ -2047,9 +2084,10 @@ def op_level_step(engine, screen, args):
 def op_level_show(engine, screen, args):
     """The Level control: put a Level on screen, at the Scale and place on screen."""
     doc = engine.doc_for(screen)
-    if doc.level(args.get("level")) is None:
+    lid = args.get("level")
+    if not isinstance(lid, str) or doc.level(lid) is None:
         raise RequestError("That Level isn't on this map.")
-    if not screen.sight.level(args["level"], doc):
+    if not screen.sight.level(lid, doc):
         raise RequestError("That Level isn't open to players.")
     if not screen.sight.everything:
         _lid, cur_sc, cur_focus = key_parts(screen.sheet)
@@ -2174,7 +2212,10 @@ def op_scale_up(engine, screen, args):
 def op_scale_show(engine, screen, args):
     """A breadcrumb or the Scales list: Scale k (app.show_scale)."""
     doc = engine.doc_for(screen)
-    k = int(args["scale"])
+    try:
+        k = int(args["scale"])
+    except (KeyError, TypeError, ValueError):
+        raise RequestError("That Scale isn't on this map.")
     if not screen.sight.everything:
         if not doc.has_scale(k):
             raise RequestError("That Scale isn't on this map.")
@@ -2253,7 +2294,13 @@ def op_portal_go(engine, screen, args):
         if not (screen.sight.level(layer[0], doc) and screen.sight.scale(layer[1], doc)):
             raise RequestError("That Level or Scale isn't open to players.")
         vdoc = doc.for_sight(screen.sight)
-        if not any(l.end == (layer, h) and l.can_go for hh in doc.cells for l in vdoc.links(hh)):
+        with doc.on_sheet(screen.sheet):
+            cur_cells = list(doc.cells)
+        if not any(
+            screen.sight.hex(screen.sheet, hh, doc)
+            and any(l.end == (layer, h) and l.can_go for l in vdoc.links(hh))
+            for hh in cur_cells
+        ):
             raise RequestError("That portal isn't open to players.")
     if screen.stroke is not None:
         engine._end_stroke(screen)
@@ -2338,7 +2385,10 @@ def op_hold_release(engine, screen, args):
 
 def op_ping(engine, screen, args):
     """Nothing: an answer to show the engine is there (and for the tests)."""
-    return args.get("echo")
+    echo = args.get("echo")
+    if echo is None or isinstance(echo, (bool, int, float)) or (isinstance(echo, str) and len(echo) <= 128):
+        return echo
+    return None
 
 
 OPS = {

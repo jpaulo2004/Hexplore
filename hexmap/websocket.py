@@ -31,7 +31,7 @@ def accept_key(key):
     return base64.b64encode(hashlib.sha1((key + GUID).encode("ascii")).digest()).decode("ascii")
 
 
-def read_frame(read):
+def read_frame(read, max_message=MAX_MESSAGE):
     """(fin, opcode, payload) of the next frame, unmasked. `read(n)` gives n bytes."""
     b0, b1 = read(2)
     fin, opcode = bool(b0 & 0x80), b0 & 0x0F
@@ -40,7 +40,7 @@ def read_frame(read):
         length = struct.unpack(">H", read(2))[0]
     elif length == 127:
         length = struct.unpack(">Q", read(8))[0]
-    if length > MAX_MESSAGE:
+    if length > max_message:
         raise Closed("message too big")
     mask = read(4) if masked else None
     payload = read(length) if length else b""
@@ -79,9 +79,10 @@ class Connection:
     """One open WebSocket: whole messages in and out. Sending is safe from any thread;
     receiving belongs to one thread (`receive`)."""
 
-    def __init__(self, sock, client=False, pending=b""):
+    def __init__(self, sock, client=False, pending=b"", max_message=MAX_MESSAGE):
         self.sock = sock
         self.client = client
+        self.max_message = int(max_message)
         # Each message goes out at once: with Nagle's algorithm a message written just
         # after another waits for the first one's acknowledgement, which the other end
         # may hold back for up to 40 ms (a stroke's next hex would show that late).
@@ -124,9 +125,9 @@ class Connection:
 
     def receive(self):
         """The next text message (str), answering pings on the way. Raises Closed."""
-        parts, kind = [], None
+        parts, kind, total = [], None, 0
         while True:
-            fin, opcode, payload = read_frame(self._read)
+            fin, opcode, payload = read_frame(self._read, max_message=self.max_message)
             if opcode == PING:
                 try:
                     self._send(PONG, payload)
@@ -145,6 +146,11 @@ class Connection:
             if opcode != CONTINUATION:
                 kind = opcode
                 parts = []
+                total = 0
+            total += len(payload)
+            if total > self.max_message:
+                self.close()
+                raise Closed("message too big")
             parts.append(payload)
             if fin:
                 data = b"".join(parts)

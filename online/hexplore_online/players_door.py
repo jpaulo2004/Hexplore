@@ -6,11 +6,13 @@ Serves only:
 - a WebSocket for joining (name pick + DM approval) and player gameplay
 """
 
+import collections
 import json
 import mimetypes
 import os
 import socket
 import threading
+import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, unquote, urlsplit
 
@@ -54,6 +56,13 @@ APP_ICONS = frozenset({
     "app-icon-48.png",
     "app-icon-256.png",
 })
+
+# Safety limits for players' door (16.14).
+MAX_PLAYER_MSG_BYTES = 512 * 1024   # covers max 250 KB PNG character upload + JSON envelope
+MAX_PREAUTH_BYTES = 8 * 1024        # join / hello messages before DM approval
+MAX_PLAYER_SOCKETS = 64             # cap total open player HTTP WebSocket connections
+DEFAULT_RATE_LIMIT = 30             # max player requests per 1.0s window
+DEFAULT_PREAUTH_RATE = 10           # max unauthenticated join/list messages per 1.0s window
 
 
 def local_lan_ip():
@@ -128,6 +137,30 @@ class PlayersDoor:
         self.sockets = set()
         self._lock = threading.Lock()
         self._stopping = False
+        env_rl = os.environ.get("HEXPLORE_TEST_RATE_LIMIT")
+        self.rate_limit = int(env_rl) if env_rl else DEFAULT_RATE_LIMIT
+        self.preauth_rate_limit = DEFAULT_PREAUTH_RATE
+        self.max_message_bytes = MAX_PLAYER_MSG_BYTES
+        self.max_preauth_bytes = MAX_PREAUTH_BYTES
+        self.max_sockets = MAX_PLAYER_SOCKETS
+        self._rate_buckets = {}   # bucket_key -> deque of monotonic timestamps
+
+    def _allow_rate(self, bucket_key, limit):
+        if limit <= 0:
+            return True
+        now = time.monotonic()
+        cutoff = now - 1.0
+        with self._lock:
+            q = self._rate_buckets.get(bucket_key)
+            if q is None:
+                q = collections.deque()
+                self._rate_buckets[bucket_key] = q
+            while q and q[0] <= cutoff:
+                q.popleft()
+            if len(q) >= limit:
+                return False
+            q.append(now)
+            return True
 
     @property
     def allowed_hosts(self):
@@ -290,30 +323,38 @@ class _Handler(BaseHTTPRequestHandler):
         if len(parts) == 1:
             fname = parts[0]
             if fname in ONLINE_SCREEN_FILES:
-                path = os.path.join(ONLINE_SCREEN_DIR, fname)
+                root_dir = ONLINE_SCREEN_DIR
+                path = os.path.join(root_dir, fname)
             elif fname in PLAYER_SCREEN_FILES:
-                path = os.path.join(door.screen_dir, fname)
+                root_dir = door.screen_dir
+                path = os.path.join(root_dir, fname)
             else:
                 self._refuse(404)
                 return
         elif len(parts) == 2 and parts[0] == "icons":
             iname = parts[1]
             ext = os.path.splitext(iname)[1].lower()
+            root_dir = door.icon_dir
             if ext == ".svg":
-                path = os.path.join(door.icon_dir, "svg", iname)
+                path = os.path.join(root_dir, "svg", iname)
             elif iname in APP_ICONS:
-                path = os.path.join(door.icon_dir, "png", iname)
+                path = os.path.join(root_dir, "png", iname)
             else:
                 self._refuse(404)
                 return
         else:
             self._refuse(404)
             return
-        ext = os.path.splitext(path)[1].lower()
-        if ext not in TYPES or not os.path.isfile(path):
+        real_root = os.path.realpath(root_dir)
+        real_path = os.path.realpath(path)
+        if not real_path.startswith(real_root + os.sep):
             self._refuse(404)
             return
-        with open(path, "rb") as f:
+        ext = os.path.splitext(real_path)[1].lower()
+        if ext not in TYPES or not os.path.isfile(real_path):
+            self._refuse(404)
+            return
+        with open(real_path, "rb") as f:
             data = f.read()
         self._send_bytes(data, TYPES[ext], "no-cache")
 
@@ -352,20 +393,27 @@ class _Handler(BaseHTTPRequestHandler):
         if not key or self.headers.get("Sec-WebSocket-Version") != "13":
             self._refuse(400)
             return
+        door, engine, mgr = self.door, self.door.engine, self.door.host_mgr
+        with door._lock:
+            if len(door.sockets) >= door.max_sockets:
+                self._refuse(429)
+                return
         self.send_response(101, "Switching Protocols")
         self.send_header("Upgrade", "websocket")
         self.send_header("Connection", "Upgrade")
         self.send_header("Sec-WebSocket-Accept", websocket.accept_key(key))
         self.end_headers()
         self.wfile.flush()
-        raw = websocket.Connection(self.connection)
+        raw = websocket.Connection(self.connection, max_message=door.max_message_bytes)
         conn = _PlayersConn(raw)
-        door, engine, mgr = self.door, self.door.engine, self.door.host_mgr
         with door._lock:
             door.sockets.add(conn)
         try:
             while True:
                 text = conn.receive()
+                if not conn.authenticated and len(text.encode("utf-8")) > door.max_preauth_bytes:
+                    conn.send(json.dumps({"t": "join_error", "error": "Message too large."}))
+                    break
                 try:
                     msg = json.loads(text)
                 except ValueError:
@@ -374,6 +422,9 @@ class _Handler(BaseHTTPRequestHandler):
                     continue
                 t = msg.get("t")
                 if not conn.authenticated:
+                    if not door._allow_rate(("preauth", id(conn)), door.preauth_rate_limit):
+                        conn.send(json.dumps({"t": "join_error", "error": "Slow down: too many requests."}))
+                        continue
                     if t in ("hello", "join_enter"):
                         pkey = msg.get("playerKey")
                         if mgr is None:
@@ -435,6 +486,29 @@ class _Handler(BaseHTTPRequestHandler):
                         "reason": "You were removed by the DM.",
                     }))
                     break
+                if t not in ("hello", "req", "bye", "catchup"):
+                    continue
+                if t in ("req", "catchup"):
+                    bucket = ("sess", conn.player_key) if conn.player_key else ("conn", id(conn))
+                    if not door._allow_rate(bucket, door.rate_limit):
+                        if t == "req":
+                            conn.send(json.dumps({
+                                "t": "reply",
+                                "id": msg.get("id"),
+                                "ok": False,
+                                "error": "Slow down: too many requests.",
+                            }))
+                        continue
+                if t == "req":
+                    raw_args = msg.get("args")
+                    if raw_args is not None and not isinstance(raw_args, dict):
+                        conn.send(json.dumps({
+                            "t": "reply",
+                            "id": msg.get("id"),
+                            "ok": False,
+                            "error": "Invalid request arguments.",
+                        }))
+                        continue
                 if t == "hello":
                     msg["role"] = "player"
                     msg["player_view"] = False
@@ -445,6 +519,8 @@ class _Handler(BaseHTTPRequestHandler):
         finally:
             with door._lock:
                 door.sockets.discard(conn)
+                door._rate_buckets.pop(("preauth", id(conn)), None)
+                door._rate_buckets.pop(("conn", id(conn)), None)
             conn.close()
             if mgr is not None:
                 mgr.disconnected(conn)

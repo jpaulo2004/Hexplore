@@ -1429,5 +1429,304 @@ class Step1613AutosaveHoldUndoTest(Step1612ChatWhispersPingsLookHereTest):
             dm2.request("online.host.stop", {})
 
 
+class Step1614SafetyPassTest(Step1612ChatWhispersPingsLookHereTest):
+    """16.14: Adversarial security tests written from a player's perspective."""
+
+    @staticmethod
+    def _tiny_png_chunk(ctype, data):
+        import struct
+        import zlib
+        return (
+            struct.pack(">I", len(data))
+            + ctype
+            + data
+            + struct.pack(">I", zlib.crc32(ctype + data) & 0xffffffff)
+        )
+
+    @classmethod
+    def _make_png(cls, width, height):
+        import struct
+        import zlib
+        row = b"\x00" + b"\x80\x40\x20\xff" * width
+        idat = zlib.compress(row * height)
+        ihdr = struct.pack(">IIBBBBB", width, height, 8, 6, 0, 0, 0)
+        return (
+            b"\x89PNG\r\n\x1a\n"
+            + cls._tiny_png_chunk(b"IHDR", ihdr)
+            + cls._tiny_png_chunk(b"IDAT", idat)
+            + cls._tiny_png_chunk(b"IEND", b"")
+        )
+
+    def test_player_ops_allowlist_and_malformed_args_refused(self):
+        from hexmap.door import OPS, PLAYER_OPS
+        from hexmap.icons import Icon
+        from hexmap.model import SURFACE
+
+        dm = self.screen()
+
+        def setup(e):
+            e.doc.player_view["players"] = ["Alice", "Bob"]
+            secret_lv = e.doc.add_level("SecretVault", len(e.doc.levels))
+            e.doc.show_level(SURFACE)
+            e.doc.set_player_level(secret_lv, False)
+            # Portal on a visible hex pointing to secret level must stay hidden & unusable.
+            e.doc.add_link(((SURFACE, 0), (1, 1)), ((secret_lv, 0), (2, 2)))
+            tok_bob = e.doc.place_token("BobHero", Icon("star", "#00ff00"), (2, 2), owners=["Bob"], everyone=False)
+            tok_hid = e.doc.place_token("Spy", Icon("star", "#ff0000"), (3, 3), everyone=True, hidden=True)
+            return secret_lv, tok_bob, tok_hid
+
+        secret_lv, tok_bob, tok_hid = self.on_engine(setup)
+        dm.pump()
+        st = dm.request("online.host.start", {"sameHouse": True, "internet": False})["value"]
+        port = st["port"]
+        ws_a, _ = self._join(dm, port, "Alice")
+        try:
+            # Bump rate limit high enough to probe every single DM-only op in one pass.
+            self.on_engine(lambda e: setattr(e.online_host.door, "rate_limit", 5000))
+            dm_only_ops = [
+                op for op in list(OPS) + list(self.on_engine(lambda e: e.addon_ops))
+                if op not in PLAYER_OPS and op not in self.on_engine(lambda e: e.addon_player_ops)
+            ]
+            self.assertGreater(len(dm_only_ops), 30)
+            for idx, op in enumerate(dm_only_ops, start=10):
+                res, _ = self._req(ws_a, idx, op, {})
+                self.assertFalse(res["ok"], f"{op} was unexpectedly permitted for player")
+                self.assertEqual(res.get("error"), "Only the DM can do that.")
+
+            # Malformed / non-dict args & NaN/type confusion in allowed PLAYER_OPS.
+            ws_a.send(json.dumps({"t": "req", "id": 9001, "op": "view", "args": ["not-a-dict"]}))
+            r_args = json.loads(ws_a.receive())
+            self.assertFalse(r_args["ok"])
+
+            bad_calls = [
+                ("view", {"zoom": "nan"}),
+                ("view", {"pan": ["inf", 0]}),
+                ("view", {"level": secret_lv}),
+                ("view", {"sheet": [secret_lv, 0, None]}),
+                ("routes", {"size": -5}),
+                ("routes", {"size": "inf"}),
+                ("level.step", {"delta": "bad"}),
+                ("level.show", {"level": secret_lv}),
+                ("scale.show", {"scale": 99}),
+                ("portal.go", {"end": [[secret_lv, 0], [2, 2]]}),
+                ("token.move", {"id": tok_bob, "h": [3, 2]}),
+                ("token.move", {"id": tok_hid, "h": [3, 2]}),
+                ("online.ping", {"h": [999, 999]}),
+            ]
+            for rid, (op, a) in enumerate(bad_calls, start=9100):
+                r, _ = self._req(ws_a, rid, op, a)
+                self.assertFalse(r["ok"], f"{op} with {a} should fail")
+        finally:
+            ws_a.close()
+            dm.request("online.host.stop", {})
+
+    def test_size_limits_rate_limit_and_pending_cap(self):
+        import base64
+        import socket
+        from hexmap import websocket
+
+        dm = self.screen()
+        many_players = [f"P{i}" for i in range(30)]
+        self.on_engine(lambda e: e.doc.player_view.__setitem__("players", many_players))
+        dm.pump()
+        st = dm.request("online.host.start", {"sameHouse": True, "internet": False})["value"]
+        port = st["port"]
+
+        # 1. Pre-auth oversized message (> 8 KB) is refused.
+        ws_big_pre = websocket.connect(f"ws://127.0.0.1:{port}/ws", origin=f"http://127.0.0.1:{port}")
+        try:
+            ws_big_pre.send(json.dumps({"t": "join_pick", "name": "P0" + ("A" * 9000)}))
+            err = json.loads(ws_big_pre.receive())
+            self.assertEqual(err.get("t"), "join_error")
+        finally:
+            ws_big_pre.close()
+
+        # 2. Pending join cap (MAX_PENDING = 24): 25th waiting player is refused!
+        waiting = []
+        try:
+            for i in range(24):
+                w = websocket.connect(f"ws://127.0.0.1:{port}/ws", origin=f"http://127.0.0.1:{port}")
+                waiting.append(w)
+                w.send(json.dumps({"t": "join_pick", "name": f"P{i}"}))
+                ack = json.loads(w.receive())
+                self.assertEqual(ack.get("t"), "join_waiting")
+            w25 = websocket.connect(f"ws://127.0.0.1:{port}/ws", origin=f"http://127.0.0.1:{port}")
+            waiting.append(w25)
+            w25.send(json.dumps({"t": "join_pick", "name": "P25"}))
+            deny = json.loads(w25.receive())
+            self.assertEqual(deny.get("t"), "join_error")
+            self.assertIn("Too many", deny.get("error", ""))
+        finally:
+            for w in waiting:
+                w.close()
+
+        # 3. Upload & message size caps + rate limit for authenticated player P0.
+        ws_a, key_a = self._join(dm, port, "P0")
+        ws_a2 = None
+        try:
+            # Oversized PNG dimension (>256px) refused.
+            big_dim = base64.b64encode(self._make_png(300, 10)).decode("ascii")
+            r_dim, _ = self._req(ws_a, 10, "online.char.submit", {"name": "Giant", "imageBase64": big_dim})
+            self.assertFalse(r_dim["ok"])
+
+            # Fake script/HTML disguised as PNG upload refused.
+            fake_b64 = base64.b64encode(b"<script>alert(1)</script>").decode("ascii")
+            r_fake, _ = self._req(ws_a, 11, "online.char.submit", {"name": "Bad", "imageBase64": fake_b64})
+            self.assertFalse(r_fake["ok"])
+
+            # Oversized chat (>500 chars) refused.
+            r_chat, _ = self._req(ws_a, 12, "online.chat.send", {"text": "x" * 501})
+            self.assertFalse(r_chat["ok"])
+
+            # Multi-frame continuation message > 512 KB closes socket.
+            ws_huge = websocket.connect(f"ws://127.0.0.1:{port}/ws", origin=f"http://127.0.0.1:{port}")
+            try:
+                ws_huge.send(json.dumps({"t": "join_enter", "playerKey": key_a}))
+                while json.loads(ws_huge.receive()).get("t") != "snapshot":
+                    pass
+                f1 = bytearray(websocket.frame(websocket.TEXT, b"A" * 300_000, mask=True))
+                f1[0] &= 0x7F  # clear FIN bit so it continues in next frame
+                f2 = websocket.frame(websocket.CONTINUATION, b"B" * 300_000, mask=True)
+                ws_huge.sock.sendall(bytes(f1) + f2)
+                with self.assertRaises(websocket.Closed):
+                    ws_huge.receive()
+            finally:
+                ws_huge.close()
+
+            # Per-player request rate limit (tested across same session key).
+            self.on_engine(lambda e: setattr(e.online_host.door, "rate_limit", 4))
+            self.on_engine(lambda e: e.online_host.door._rate_buckets.clear())
+            outcomes = []
+            for k in range(8):
+                r, _ = self._req(ws_a, 200 + k, "ping", {"echo": k})
+                outcomes.append(r["ok"])
+            self.assertEqual(outcomes[:4], [True, True, True, True])
+            self.assertFalse(outcomes[-1])
+
+            # Second tab sharing the same playerKey is STILL rate-limited by the same bucket!
+            ws_a2 = websocket.connect(f"ws://127.0.0.1:{port}/ws", origin=f"http://127.0.0.1:{port}")
+            ws_a2.send(json.dumps({"t": "join_enter", "playerKey": key_a}))
+            while json.loads(ws_a2.receive()).get("t") != "snapshot":
+                pass
+            r_tab2, _ = self._req(ws_a2, 300, "ping", {"echo": 9})
+            self.assertFalse(r_tab2["ok"])
+            self.assertIn("Slow down", r_tab2.get("error", ""))
+        finally:
+            if ws_a2 is not None:
+                ws_a2.close()
+            ws_a.close()
+            dm.request("online.host.stop", {})
+
+    def test_players_door_isolation_hidden_pictures_and_xss_sinks(self):
+        import pathlib
+        import re
+        import urllib.error
+        import urllib.request
+        from hexmap import websocket
+        from hexmap.icons import IMAGE, Icon
+        from hexmap.model import SURFACE
+
+        # Static audit: zero unsafe HTML sinks across player UI & host UI JS files.
+        js_files = (
+            list(pathlib.Path(ROOT, "online", "hexplore_online", "screen").glob("*.js"))
+            + list(pathlib.Path(ROOT, "hexmap", "screen").glob("player*.js"))
+            + [pathlib.Path(ROOT, "hexmap", "screen", p) for p in ("hover.js", "dialogs.js", "tokens.js")]
+        )
+        for jf in js_files:
+            txt = jf.read_text(encoding="utf-8")
+            self.assertIsNone(
+                re.search(r"innerHTML|outerHTML|insertAdjacentHTML|document\.write", txt),
+                f"Unsafe HTML sink in {jf}",
+            )
+
+        hidden_png = self._make_png(8, 8)
+        visible_png = self._make_png(8, 8)
+
+        dm = self.screen()
+        def setup(e):
+            d = e.doc
+            d.player_view["players"] = ["Alice", "<img src=x onerror=alert(1)>"]
+            d.assets["assets/photos/secret_map.png"] = hidden_png
+            d.assets["assets/photos/open_map.png"] = visible_png
+            # Hidden icon picture MUST never be served on PlayersDoor /pic/!
+            d.place_icon([(2, 2)], Icon(shape=IMAGE, picture="secret_map.png", hidden=True))
+            # Pending character picture also must NOT leak before Approve.
+            d.place_icon([(3, 3)], Icon(shape=IMAGE, picture="open_map.png", hidden=False))
+            e.current_path = os.path.join(ROOT, "secret_campaign_path.hexmap")
+
+        self.on_engine(setup)
+        dm.pump()
+        st = dm.request("online.host.start", {"sameHouse": True, "internet": False})["value"]
+        port = st["port"]
+        ws_a, key_a = self._join(dm, port, "Alice")
+        try:
+            def http_code(path, headers=None, method="GET"):
+                req = urllib.request.Request(f"http://127.0.0.1:{port}{path}", method=method)
+                for hk, hv in (headers or {}).items():
+                    req.add_header(hk, hv)
+                try:
+                    with urllib.request.urlopen(req, timeout=2.0) as resp:
+                        return resp.status, resp.read()
+                except urllib.error.HTTPError as err:
+                    return err.code, err.read()
+
+            # DM paths, files, traversal, and non-GET methods must never expose anything.
+            for bad_path in (
+                "/s/anything/main.js",
+                "/main.js",
+                "/frame.js",
+                "/host_ui.js",
+                "/player.html",
+                "/player.js",
+                "/../hexmap/door.py",
+                "/%2e%2e/hexmap/door.py",
+                "/icons/../../hexmap/door.py",
+            ):
+                code, _ = http_code(bad_path)
+                self.assertIn(code, (403, 404), f"{bad_path} returned {code}")
+
+            self.assertEqual(http_code("/", method="POST")[0], 405)
+            self.assertEqual(http_code("/", headers={"Host": "evil.example"})[0], 403)
+            self.assertEqual(http_code("/", headers={"Origin": "http://evil.example"})[0], 403)
+            self.assertEqual(http_code("/", headers={"Sec-Fetch-Site": "cross-site"})[0], 403)
+
+            # Visible picture succeeds with valid key; hidden picture returns 404 even with valid key!
+            c_ok, b_ok = http_code(f"/pic/open_map.png?k={key_a}")
+            self.assertEqual(c_ok, 200)
+            self.assertEqual(b_ok, visible_png)
+            self.assertEqual(http_code(f"/pic/secret_map.png?k={key_a}")[0], 404)
+            self.assertEqual(http_code("/pic/open_map.png")[0], 403)
+
+            # Attempting to spoof DM screen ID or role="dm" via PlayersDoor WS gets forced back to player!
+            ws_spoof = websocket.connect(f"ws://127.0.0.1:{port}/ws", origin=f"http://127.0.0.1:{port}")
+            try:
+                ws_spoof.send(json.dumps({
+                    "t": "hello",
+                    "screen": dm.screen,
+                    "role": "dm",
+                    "player_view": True,
+                    "playerKey": key_a,
+                }))
+                welcome = json.loads(ws_spoof.receive())
+                self.assertEqual(welcome["person"]["role"], "player")
+                self.assertNotEqual(welcome["screen"], dm.screen)
+                snap = None
+                for _ in range(5):
+                    m = json.loads(ws_spoof.receive())
+                    if m.get("t") == "snapshot":
+                        snap = m
+                        break
+                self.assertIsNotNone(snap)
+                blob = json.dumps(snap)
+                self.assertNotIn("secret_campaign_path", blob)
+                self.assertNotIn("secret_map.png", blob)
+                self.assertNotIn("addons", snap)
+            finally:
+                ws_spoof.close()
+        finally:
+            ws_a.close()
+            dm.request("online.host.stop", {})
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -40,12 +40,16 @@ def _remove(host, name):
 
 
 def _char_palettes(engine, screen, _args):
+    if screen.is_player_view:
+        raise RequestError("Not available in the Player View window.")
     doc = engine.doc_for(screen)
     palettes = visible_icon_palettes(doc, screen)
     return {"palettes": palettes, "icons": screen.icons.take_new()}
 
 
 def _char_submit(host, engine, screen, args):
+    if screen.is_player_view:
+        raise RequestError("Only joined players can submit characters.")
     try:
         char_name, icon, pic_name = parse_submitted_character(engine, screen, args)
     except CharacterError as exc:
@@ -71,6 +75,8 @@ def _char_deny(host, args):
 
 
 def _chat_send(host, screen, args):
+    if screen.is_player_view:
+        raise RequestError("Only joined players or the DM can send chat.")
     ok, val = host.send_chat(screen, args.get("text"), args.get("to"))
     if not ok:
         raise RequestError(val)
@@ -78,6 +84,8 @@ def _chat_send(host, screen, args):
 
 
 def _ping(host, screen, args):
+    if screen.is_player_view:
+        raise RequestError("Only joined players or the DM can ping hexes.")
     ok, val = host.send_ping(screen, args.get("h"))
     if not ok:
         raise RequestError(val)
