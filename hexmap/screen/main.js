@@ -627,6 +627,7 @@ let themes = [];      // View > Theme's choices (12.13)
 let theme = null;
 let playerViewOpen = false;
 let playerViewLocked = false;
+let onlineInstalled = false;
 let playerViewPopup = null;
 
 function statusRight() {
@@ -723,6 +724,8 @@ link.on("snapshot", (m) => {
   frame.onHold = () => ask("hold", { on: !frame.holdOn });
   frame.onRelease = () => ask("hold.release", {});
   if (m.hold) frame.applyHold(m.hold);
+  if (typeof m.onlineInstalled === "boolean") onlineInstalled = m.onlineInstalled;
+  if (m.addons) loadAddons(m.addons);
   if (m.playerView) {
     playerViewOpen = !!m.playerView.open;
     playerViewLocked = !!m.playerView.locked;
@@ -793,6 +796,7 @@ link.on("change", (m) => {
   if (m.tags) tagPiece.load(m.tags);
   if (m.mode) modes.apply(m.mode);
   if (m.hold) frame.applyHold(m.hold);
+  if (typeof m.onlineInstalled === "boolean") onlineInstalled = m.onlineInstalled;
   if (m.playerView) {
     playerViewOpen = !!m.playerView.open;
     playerViewLocked = !!m.playerView.locked;
@@ -1197,6 +1201,10 @@ frame.menubar.add("Help", [
   { label: "Controls", run: () => helpMenu.openControls(helpCtx) },
   { label: "Auto-tag Rule Syntax", run: () => helpMenu.openRuleSyntax(helpCtx) },
   { label: "Install Pillow...", run: () => helpMenu.installPillow(helpCtx) },
+  { label: "Install Online Play...", shown: () => !onlineInstalled,
+    run: () => helpMenu.installOnline(helpCtx) },
+  { label: "Remove Online Play...", shown: () => onlineInstalled,
+    run: () => helpMenu.removeOnline(helpCtx) },
   { label: "Show Warnings Again", run: () => helpMenu.showWarningsAgain(helpCtx) },
   { sep: true },
   { label: "About", run: () => helpMenu.showAbout(helpCtx) },
@@ -1249,6 +1257,38 @@ function startPieces() {
   }
 }
 startPieces();
+const loadedAddonScripts = new Set();
+const addonModules = [];
+function addonCtx() {
+  return {
+    frame, link, map, icons, routes, images, tokens, hover, select, windows,
+    commands, modes, settings: () => settings, ask: (op, args) => ask(op, args),
+    note: (t) => note(t), on: (ev, fn) => link.on(ev, fn),
+  };
+}
+async function loadAddons(addonsMsg) {
+  if (!addonsMsg) return;
+  for (const entry of addonsMsg.menus || []) {
+    frame.menubar.insertItem(entry.menu, {
+      label: entry.label,
+      run: () => {
+        if (entry.op) ask(entry.op, entry.arg || {});
+        else addonModules.forEach((mod) => mod.onMenu && mod.onMenu(entry));
+      },
+    }, entry.after || null);
+  }
+  for (const url of addonsMsg.scripts || []) {
+    if (loadedAddonScripts.has(url)) continue;
+    loadedAddonScripts.add(url);
+    try {
+      const mod = await import(`./${url}`);
+      addonModules.push(mod);
+      if (mod && mod.setup) await mod.setup(addonCtx());
+    } catch (err) {
+      console.error("Failed to load addon script", url, err);
+    }
+  }
+}
 // For the tests (and 14.03, 14.09): the pieces' hook-ups.
 const pieces = {
   find: { get built() { return find.BUILT; }, get piece() { return findPiece; },
@@ -1286,6 +1326,7 @@ window.hexplore = {
   get themes() { return themes; },
   get playerViewOpen() { return playerViewOpen; },
   get playerViewLocked() { return playerViewLocked; },
+  get onlineInstalled() { return onlineInstalled; },
   snapshotsTaken: () => snapshots,
   // Whether the first snapshot has come and been drawn (the bench waits for it).
   ready: () => snapshots > 0,

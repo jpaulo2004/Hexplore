@@ -4,7 +4,7 @@ Show Warnings Again, and About."""
 import os
 import sys
 
-from . import deps
+from . import addons, deps
 from .rule_text import SYNTAX_HELP
 from .shortcuts import Shortcuts, controls_text
 
@@ -45,10 +45,30 @@ def op_about(engine, screen, args):
     }
 
 
+def op_online_info(engine, screen, args):
+    return addons.install_info()
+
+
+def op_online_install(engine, screen, args):
+    try:
+        addons.install_online()
+    except addons.OnlineInstallError as exc:
+        return {"ok": False, "error": str(exc)}
+    return {"ok": True, "installed": addons.is_installed()}
+
+
+def op_online_remove(engine, screen, args):
+    addons.remove_online()
+    return {"ok": True, "installed": addons.is_installed()}
+
+
 OPS = {
     "help.controls": op_controls,
     "help.syntax": op_syntax,
     "help.pillow": op_pillow,
     "help.warnings": op_warnings,
     "help.about": op_about,
+    "help.online.info": op_online_info,
+    "help.online.install": op_online_install,
+    "help.online.remove": op_online_remove,
 }

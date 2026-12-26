@@ -2,7 +2,7 @@
 // Install Pillow..., Show Warnings Again, and About.
 
 import { ToolWindow } from "./windows.js";
-import { tellBox } from "./dialogs.js";
+import { messageBox, tellBox } from "./dialogs.js";
 
 function openTextWindow(ctx, { key, title, op, cls, followKeys = false }) {
   return ctx.windows.open(key, () => {
@@ -68,4 +68,48 @@ export async function showAbout(ctx) {
   const r = await ctx.ask("help.about");
   const v = r && r.ok ? r.value : null;
   if (v) await tellBox(v.title, v.text);
+}
+
+export async function installOnline(ctx) {
+  const info = await ctx.ask("help.online.info");
+  const v = info && info.ok ? info.value : null;
+  if (!v) return;
+  if (v.installed) {
+    await tellBox("Online Play", "Online Play is already installed.");
+    return;
+  }
+  const ok = await messageBox(
+    "Install Online Play",
+    `Download and install Online Play (${v.sizeText})?\n\nOnce installed, restart Hexplore to use it.`,
+    [{ label: "OK", value: true, main: true }, { label: "Cancel", value: false, cancel: true }],
+    { plain: true },
+  );
+  if (!ok) return;
+  const r = await ctx.ask("help.online.install");
+  const res = r && r.ok ? r.value : null;
+  if (res && res.ok) {
+    await tellBox("Online Play installed", "Online Play is installed. Restart Hexplore to use it.");
+  } else {
+    await tellBox(
+      "Install Online Play failed",
+      (res && res.error) || (r && r.error) || "Could not install Online Play.",
+    );
+  }
+}
+
+export async function removeOnline(ctx) {
+  const ok = await messageBox(
+    "Remove Online Play",
+    "Remove the Online Play add-on from Hexplore?\n\nYou will need to restart Hexplore.",
+    [{ label: "Yes", value: true, main: true }, { label: "Cancel", value: false, cancel: true }],
+    { plain: true },
+  );
+  if (!ok) return;
+  const r = await ctx.ask("help.online.remove");
+  const res = r && r.ok ? r.value : null;
+  if (res && res.ok) {
+    await tellBox("Online Play removed", "Online Play was removed. Restart Hexplore to finish.");
+  } else {
+    await tellBox("Remove Online Play failed", (res && res.error) || "Could not remove Online Play.");
+  }
 }

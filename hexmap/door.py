@@ -220,6 +220,12 @@ class Engine:
         self.held_changes = False
         self._hold_sig_base = None
         self._hold_dirty = False
+        self.addon_ops = {}          # op -> fn registered by loaded addons (16.06)
+        self.addon_player_ops = set()
+        self.addon_menus = []
+        self.addon_scripts = []
+        self.addon_static = {}
+        self.addon_hooks = {}
 
     # ------------------------------------------------------------ the thread
     def start(self):
@@ -251,6 +257,11 @@ class Engine:
             self._ready.set()
             self._stopped.set()
             return
+        for fn in self.addon_hooks.get("stop", ()):
+            try:
+                fn(self)
+            except Exception:
+                traceback.print_exc()
         self._ready.set()
         while True:
             job = self._jobs.get()
@@ -292,6 +303,8 @@ class Engine:
                     self.notices.append(("Newer map", notice))
             except MapFileError as exc:
                 self.notices.append(("Open failed", str(exc)))
+        from . import addons
+        addons.load_addons(self)
 
     def _do(self, job):
         kind = job[0]
@@ -646,11 +659,11 @@ class Engine:
     # ------------------------------------------------------------ requests
     def _request(self, screen, msg):
         rid, op, args = msg.get("id"), msg.get("op"), msg.get("args") or {}
-        handler = OPS.get(op)
+        handler = OPS.get(op) or self.addon_ops.get(op)
         reply = {"t": "reply", "id": rid, "ok": True}
         if handler is None:
             reply.update(ok=False, error=f"Unknown request: {op}")
-        elif not screen.sight.everything and op not in PLAYER_OPS:
+        elif not screen.sight.everything and op not in PLAYER_OPS and op not in self.addon_player_ops:
             reply.update(ok=False, error="Only the DM can do that.")
         else:
             self._enter(screen, op=op)
@@ -677,11 +690,14 @@ class Engine:
     def run(self, screen, op, args=None):
         """Run a request as if `screen` sent it (on the engine thread), for the engine's
         own use and the tests. Returns the handler's value; raises what it raises."""
-        if not screen.sight.everything and op not in PLAYER_OPS:
+        handler = OPS.get(op) or self.addon_ops.get(op)
+        if handler is None:
+            raise RequestError(f"Unknown request: {op}")
+        if not screen.sight.everything and op not in PLAYER_OPS and op not in self.addon_player_ops:
             raise RequestError("Only the DM can do that.")
         self._enter(screen, op=op)
         try:
-            return OPS[op](self, screen, args or {})
+            return handler(self, screen, args or {})
         finally:
             self._leave(screen)
 
@@ -735,6 +751,13 @@ class Engine:
         theme_msg, _themes_list = self.theme_messages()
         pv_state = self.player_view_state()
         hold_state = self.hold_state()
+        from . import addons
+        online_installed = addons.is_installed()
+        for fn in self.addon_hooks.get("flush", ()):
+            try:
+                fn(self)
+            except Exception:
+                traceback.print_exc()
         for screen in list(self.screens.values()):
             pdoc = self.doc_for(screen)
             if (screen.is_player_view and not self.player_view_locked
@@ -766,6 +789,8 @@ class Engine:
                         or (dm and keys != screen.sent_keys)
                         or (dm and pv_state != screen.sent_player_view)
                         or (dm and hold_state != getattr(screen, "sent_hold", None))
+                        or (dm and online_installed != getattr(screen, "sent_online_installed", None))
+                        or any(bool(fn(self, screen)) for fn in self.addon_hooks.get("needs_update", ()))
                         or screen.routes_wanted
                         or screen.follow_dirty
                         or (dm and screen.tools_dirty)
@@ -927,6 +952,15 @@ class Engine:
             if hold_state != getattr(screen, "sent_hold", None):
                 screen.sent_hold = hold_state
                 msg["hold"] = hold_state
+            from . import addons
+            online_installed = addons.is_installed()
+            if online_installed != getattr(screen, "sent_online_installed", None):
+                screen.sent_online_installed = msg["onlineInstalled"] = online_installed
+            for fn in self.addon_hooks.get("dm_update", ()):
+                try:
+                    fn(self, screen, changes, msg)
+                except Exception:
+                    traceback.print_exc()
             if any(ch.names for _at, ch in changes):
                 msg["names"] = True
             if any(ch.player_view or ch.levels for _at, ch in changes):
@@ -1368,6 +1402,15 @@ class Engine:
             msg["keys"] = keys
             screen.sent_player_view = msg["playerView"] = self.player_view_state()
             screen.sent_hold = msg["hold"] = self.hold_state()
+            from . import addons
+            screen.sent_online_installed = msg["onlineInstalled"] = addons.is_installed()
+            if self.addon_menus or self.addon_scripts:
+                msg["addons"] = {"menus": list(self.addon_menus), "scripts": list(self.addon_scripts)}
+            for fn in self.addon_hooks.get("dm_snapshot", ()):
+                try:
+                    fn(self, screen, msg)
+                except Exception:
+                    traceback.print_exc()
             screen.sent_selection = self.selection_of(screen)
             _default_paint(self, screen)
             msg["strip"] = screen.sent_strip = self.strip_of(screen)

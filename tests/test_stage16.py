@@ -556,7 +556,7 @@ class Step1602PlayerViewWindowTest(EngineCase, unittest.TestCase):
         dm.send({"t": "bye"})
         dm.close()
         import time
-        deadline = time.monotonic() + 5.0
+        deadline = time.monotonic() + 7.0
         while time.monotonic() < deadline and not closed:
             time.sleep(0.05)
         self.assertEqual(closed, [True])

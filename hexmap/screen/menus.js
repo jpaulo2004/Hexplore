@@ -97,6 +97,26 @@ export class MenuBar {
     return title;
   }
 
+  insertItem(menuLabel, item, afterLabel = null) {
+    const m = this.menus.find((x) => x.label === menuLabel);
+    if (!m || !Array.isArray(m.items)) return false;
+    const itemLabel = typeof item.label === "function" ? item.label() : item.label;
+    if (m.items.some((it) => it && !it.sep && !it.heading
+      && (typeof it.label === "function" ? it.label() : it.label) === itemLabel)) {
+      return false;
+    }
+    if (afterLabel) {
+      const idx = m.items.findIndex((it) => it && !it.sep && !it.heading
+        && (typeof it.label === "function" ? it.label() : it.label) === afterLabel);
+      if (idx >= 0) {
+        m.items.splice(idx + 1, 0, item);
+        return true;
+      }
+    }
+    m.items.push(item);
+    return true;
+  }
+
   isOpen() {
     return this.open.length > 0;
   }

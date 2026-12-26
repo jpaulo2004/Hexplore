@@ -149,6 +149,9 @@ class _Handler(BaseHTTPRequestHandler):
         if rest.startswith("pic/"):
             self._picture(rest[4:])
             return
+        if rest.startswith("addon/"):
+            self._addon_file(rest[6:])
+            return
         self._screen_file(rest or "index.html")
 
     def do_HEAD(self):
@@ -228,6 +231,27 @@ class _Handler(BaseHTTPRequestHandler):
             path = os.path.join(SCREEN_DIR, *parts)
         ext = os.path.splitext(path)[1].lower()
         if ext not in TYPES or not os.path.isfile(path):
+            self._refuse(404)
+            return
+        with open(path, "rb") as f:
+            data = f.read()
+        self._send_bytes(data, TYPES[ext], "no-cache")
+
+    def _addon_file(self, name):
+        parts = [p for p in name.split("/") if p]
+        if len(parts) < 2 or any(p in (".", "..") or p.startswith(".") or "\\" in p for p in parts):
+            self._refuse(404)
+            return
+        pkg, rest = parts[0], parts[1:]
+        base = self.door.engine.addon_static.get(pkg)
+        if not base:
+            self._refuse(404)
+            return
+        base_real = os.path.realpath(base)
+        path = os.path.realpath(os.path.join(base_real, *rest))
+        ext = os.path.splitext(path)[1].lower()
+        if (not path.startswith(base_real + os.sep) or ext not in TYPES
+                or not os.path.isfile(path)):
             self._refuse(404)
             return
         with open(path, "rb") as f:

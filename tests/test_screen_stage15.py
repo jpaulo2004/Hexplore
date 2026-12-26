@@ -81,6 +81,7 @@ class Step1502WindowsAndHelpTest(ScreenCase):
             ["Controls", "", None, True],
             ["Auto-tag Rule Syntax", "", None, True],
             ["Install Pillow...", "", None, True],
+            ["Install Online Play...", "", None, True],
             ["Show Warnings Again", "", None, True],
             "-",
             ["About", "", None, True],
