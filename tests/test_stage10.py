@@ -32,9 +32,9 @@ class Step1001ToolKeysTest(unittest.TestCase):
     """10.01: the Tag Tool goes; the new tool keys; the one-time key update."""
 
     ORTHODOX = {"tool.select": "1", "tool.paint": "2", "tool.stamp": "3", "tool.move": "4",
-                "tool.erase": "q", "tool.path": "w", "tool.link": "e"}
+                "tool.erase": "q", "tool.path": "w", "tool.link": "e", "tool.token": "r"}
     SOUTHPAW = {"tool.select": "0", "tool.paint": "9", "tool.stamp": "8", "tool.move": "7",
-                "tool.erase": "p", "tool.path": "o", "tool.link": "i"}
+                "tool.erase": "p", "tool.path": "o", "tool.link": "i", "tool.token": "u"}
 
     def test_the_tool_keys_in_both_layouts(self):
         for layout, table in (("orthodox", self.ORTHODOX), ("southpaw", self.SOUTHPAW)):
@@ -42,8 +42,8 @@ class Step1001ToolKeysTest(unittest.TestCase):
             for cid, key in table.items():
                 self.assertEqual(s.keys(cid), [key], (layout, cid))
                 self.assertEqual(s.lookup(key), cid, (layout, key))
-        self.assertIsNone(shortcuts.Shortcuts().lookup("r"), "R is free")
-        self.assertIsNone(shortcuts.Shortcuts(layout="southpaw").lookup("u"), "U is free")
+        self.assertIsNone(shortcuts.Shortcuts().lookup("t"), "T is free")
+        self.assertIsNone(shortcuts.Shortcuts(layout="southpaw").lookup("y"), "Y is free")
         for cid in ("tool.tags", "brush.up", "brush.down", "brush.collapse", "brush.expand"):
             self.assertNotIn(cid, shortcuts.COMMAND_IDS)
         self.assertNotIn("Tag Stamp tool", shortcuts.GROUPS)

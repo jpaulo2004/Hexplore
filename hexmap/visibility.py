@@ -131,6 +131,17 @@ class Sight:
             return True
         return not self.hides_kind("image_layers", doc)
 
+    def token(self, tok, doc=None):
+        """Whether token `tok` may be shown."""
+        if self.everything:
+            return True
+        if getattr(tok, "hidden", False):
+            return False
+        d = self._doc(doc)
+        if d is not None:
+            return self.level(tok.level, d) and self.scale(tok.scale, d)
+        return True
+
     def hover_section(self, name, doc=None):
         """Whether hover section `name` is shown to this person."""
         if self.everything:
@@ -300,6 +311,14 @@ class VisibleDoc:
     def links(self, h):
         doc, sight = self.doc, self.sight
         return [link for link in doc.links(h) if sight.portal(link, doc)]
+
+    def tokens_on_sheet(self, layer=None):
+        doc, sight = self.doc, self.sight
+        return [t for t in doc.tokens_on_sheet(layer) if sight.token(t, doc)]
+
+    def tokens_at(self, h, layer=None):
+        doc, sight = self.doc, self.sight
+        return [t for t in doc.tokens_at(h, layer) if sight.token(t, doc)]
 
     # ------------------------------------------------------------ icons & tags
     def icon_tags(self, h):
@@ -676,5 +695,8 @@ def allowed_pictures(doc, sight):
                                 for ic, _src in vdoc.shown_icons(h):
                                     if ic.shape == IMAGE and ic.picture:
                                         names.add(ic.picture)
+    for tok in doc.player_layer.tokens:
+        if tok.icon.shape == IMAGE and tok.icon.picture and sight.token(tok, doc):
+            names.add(tok.icon.picture)
     doc._vis_cache[cache_key] = frozenset(names)
     return doc._vis_cache[cache_key]

@@ -10,13 +10,15 @@ from hexmap.icons import Icon
 from hexmap.model import (EDIT_CLEAR, EDIT_DETAILS, EDIT_GRID, EDIT_ICONS, EDIT_KINDS,
                           EDIT_LEVELS, EDIT_LIBRARY, EDIT_MOVE, EDIT_PAINT, EDIT_PALETTES,
                           EDIT_PATH_STYLES, EDIT_PATHS, EDIT_ICON_PALETTES, EDIT_PLAYER_VIEW,
-                          EDIT_TAGS, SCOPE_MAP, SWAP, EditBlocked, FieldDef, GridSpec)
+                          EDIT_TAGS, EDIT_TOKENS, SCOPE_MAP, SWAP, EditBlocked, FieldDef,
+                          GridSpec)
 from hexmap.paths import BETWEEN, THROUGH, hex_corners, segments
 from hexmap.sheets import SURFACE
 from hexmap.photos import PhotoFill
 
-# move: 8.13; paths: 9.12
-ANNOTATE_KINDS = {EDIT_PAINT, EDIT_TAGS, EDIT_DETAILS, EDIT_ICONS, EDIT_MOVE, EDIT_PATHS}
+# move: 8.13; paths: 9.12; tokens: 16.04
+ANNOTATE_KINDS = {EDIT_PAINT, EDIT_TAGS, EDIT_DETAILS, EDIT_ICONS, EDIT_MOVE, EDIT_PATHS,
+                  EDIT_TOKENS}
 
 
 def photo():
@@ -80,6 +82,8 @@ ROUTES = [
     ("move level", EDIT_LEVELS, lambda d: d.move_level(d._level, 1)),
     ("delete level", EDIT_LEVELS, lambda d: d.delete_level(d._level)),
     ("player view", EDIT_PLAYER_VIEW, lambda d: d.set_player_hide("routes", True)),
+    ("place token", EDIT_TOKENS,
+     lambda d: d.place_token("Guard", d.palette_icon("p_star"), (2, 2))),
 ]
 
 

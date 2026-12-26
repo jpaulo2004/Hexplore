@@ -23,6 +23,8 @@ import { IconTool } from "./icontool.js";
 import { MoveTool } from "./movetool.js";
 import { RouteTool, LIT } from "./routetool.js";
 import { EraseTool } from "./erasetool.js";
+import { TokenLayer } from "./tokens.js";
+import { TokenTool } from "./tokentool.js";
 import { PortalTool } from "./portaltool.js";
 import { PreviewCard } from "./previewcard.js";
 import { HoverFreeze, COMMAND as FREEZE } from "./freeze.js";
@@ -173,6 +175,7 @@ map.onLeftDown = (e, x, y) => {
   else if (frame.tool === "path") routeTool.down(e, x, y);
   else if (frame.tool === "erase") eraseTool.down(e, x, y);
   else if (frame.tool === "link") portalTool.down(e, x, y);
+  else if (frame.tool === "token") tokenTool.down(e, x, y);
 };
 // A plain Select double-click on a hex opens it in a window (map_view._on_double, 14.08).
 // On the picked image's picture it is the image's, with any tool (its crop mode, 14b).
@@ -206,6 +209,7 @@ map.onPointer = () => {
 // A right-click without a drag (a right-drag pans): the Route Tool's menu on a route.
 map.onRightClick = (e, x, y) => {
   if (frame.tool === "path") routeTool.menu(e, x, y);
+  else if (frame.tool === "token") tokenTool.menu(e, x, y);
 };
 // The modifier keys held (13.01): the hover outline changes at once as they go down and up.
 const mods = new ModKeys();
@@ -611,7 +615,11 @@ frame.on("tool", () => {
 });
 const routes = new RouteLayer(map, link);
 const images = new ImageLayer(map);
-map.reachOf = () => icons.reach;
+const tokens = new TokenLayer(map, icons);
+const tokenTool = new TokenTool({
+  frame, link, map, tokens, icons, ask: (op, args) => ask(op, args), needPillow,
+});
+map.reachOf = () => Math.max(icons.reach, tokens.reach());
 let snapshots = 0;
 let mapInfo = null;
 let selected = 0;
@@ -705,6 +713,7 @@ link.on("snapshot", (m) => {
   routes.load(m.routes);
   routes.loadOthers(m.others);
   icons.others = m.others || [];
+  tokens.load(m.tokens);
   routeTool.routesChanged();
   statusRight();
   loadPanels(m.panels);
@@ -769,6 +778,7 @@ link.on("change", (m) => {
     routes.loadOthers(m.others);
     icons.others = m.others;
   }
+  if (m.tokens) tokens.load(m.tokens);
   if (typeof m.workAlpha === "number" && m.workAlpha !== icons.workAlpha) {
     icons.workAlpha = m.workAlpha;   // the working Level's icons fade with it
     map.invalidateAll();
@@ -839,6 +849,7 @@ commands.add("tool.move", () => frame.setTool("move"));
 commands.add("tool.path", () => frame.setTool("path"));
 commands.add("tool.erase", () => frame.setTool("erase"));
 commands.add("tool.link", () => frame.setTool("link"));
+commands.add("tool.token", () => frame.setTool("token"));
 // Hold Space to freeze every hover effect (13.09): the key's press starts it, letting go
 // of it ends it.
 const freeze = new HoverFreeze({ keys, map, frame, card, tips: frame.tips, routeTool, hover });
@@ -909,6 +920,15 @@ commands.add("file.save_as", () => saveMap(true));
 commands.add("file.export", () => openExportDialog({
   frame, map, ask: (op, args) => ask(op, args), note: (t) => note(t),
 }));
+commands.add("file.clear_player_layer", async () => {
+  const yes = await messageBox(
+    "Clear player layer",
+    "Remove everything on the player layer (tokens, chat, exploration, and characters)?",
+    [{ label: "Yes", value: true, main: true }, { label: "Cancel", value: false, cancel: true }],
+    { plain: true },
+  );
+  if (yes) ask("player_layer.clear", {});
+});
 commands.add("view.auto_expand", () => {
   const on = !settings.auto_expand;
   frame.setSetting("auto_expand", on);
@@ -1015,7 +1035,8 @@ function clearSelection(picked = true) {
     });
   }
   // Esc cancels a tool's gesture first (app.escape: a Move drag).
-  if (moveTool.cancel() || routeTool.cancel() || eraseTool.cancel() || portalTool.cancel()) return null;
+  if (moveTool.cancel() || routeTool.cancel() || eraseTool.cancel()
+      || portalTool.cancel() || tokenTool.cancel()) return null;
   if (picked && pickedImage && modes.mode === "paint") {   // back to the working Level (app.escape)
     pickImage(null);
     return null;
@@ -1086,6 +1107,8 @@ frame.menubar.add("File", [
   { label: "Import Image...", cid: "file.import_image", shown: () => imageHandles.BUILT, enabled: inPaint,
     run: run("file.import_image") },
   { label: "Export Image...", cid: "file.export", run: run("file.export") },
+  { label: "Clear Player Layer...", cid: "file.clear_player_layer", enabled: inPaint,
+    run: run("file.clear_player_layer") },
   { sep: true },
   { label: "Quit", run: () => quit() },
 ]);
@@ -1238,7 +1261,8 @@ const nextFrame = () => new Promise((r) => requestAnimationFrame(() => r()));
 
 window.hexplore = {
   link, guard, keys, commands, appWindow, messageBox, map, icons, routes, images, frame, hover,
-  select, overlays, swatches, iconTool, moveTool, routeTool, eraseTool, portalTool, card, freeze,
+  select, overlays, swatches, iconTool, moveTool, routeTool, eraseTool, portalTool, tokenTool,
+  tokens, card, freeze,
   mods, pieces, layersSection, scalesSection, viewSection, gridSection, tagPiece, tagsSection,
   prioritySection, iconsSection, details, detailsForms, openDetailsWindow, modes, annotateBar,
   detailsPop, sections, windows,

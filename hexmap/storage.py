@@ -32,7 +32,7 @@ ASSETS_PREFIX = "assets/"
 KNOWN_MAP_KEYS = ("format", "version", "app", "grid", "tags", "priority", "cells", "palettes",
                   "active_palette", "rules", "placeholder", "movement", "levels", "scales",
                   "base_scale", "icon_palettes", "active_icon_palette", "image_layers", "paths",
-                  "path_styles", "route_palettes", "field_rules", "player_view")
+                  "path_styles", "route_palettes", "field_rules", "player_view", "player_layer")
 APP_NAME = "Hexplore (stage 15)"
 RULE_LIBRARY_FORMAT = "hexmap-rule-library"
 PALETTE_FORMAT = "hexmap-palette"
@@ -138,6 +138,8 @@ def map_to_dict(doc):
     pv = doc.player_view_for_save()
     if pv is not None:
         d["player_view"] = pv
+    if not doc.player_layer.is_empty():
+        d["player_layer"] = doc.player_layer.to_dict()
     for k, v in doc.extra.items():
         d.setdefault(k, v)
     return d
@@ -184,7 +186,7 @@ def dict_to_mapdata(d, assets=None):
                    d.get("movement"), levels, layers, scales, views, base, icon_palettes,
                    active_icons if isinstance(active_icons, str) else None, images,
                    image_views, paths, path_styles, route_palettes, field_rules,
-                   d.get("player_view"))
+                   d.get("player_view"), d.get("player_layer"))
 
 
 def images_from_list(raw):

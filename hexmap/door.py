@@ -47,7 +47,7 @@ from .visibility import THE_DM, THE_PLAYERS, allowed_pictures, sight_for
 from . import (door_details, door_editor, door_export, door_find, door_help, door_icon_palettes,
                door_icons, door_images, door_layers, door_modes, door_naming, door_palettes,
                door_pillow, door_playerview, door_route_palettes, door_rules, door_shading,
-               door_shortcuts, door_tags, door_themes, door_tools)
+               door_shortcuts, door_tags, door_themes, door_tokens, door_tools)
 
 LOG_KEEP = 2000            # numbered messages kept per screen for catching up
 CLOSE_WAIT = 0.8           # seconds after a page's goodbye before its window counts as closed
@@ -676,7 +676,8 @@ class Engine:
                         or screen.follow_dirty
                         or (dm and screen.tools_dirty)
                         or (dm and self.selection_of(screen) != screen.sent_selection)
-                        or (dm and self.paint_of(screen) != screen.sent_paint)):
+                        or (dm and self.paint_of(screen) != screen.sent_paint)
+                        or self._tokens_sig(screen) != getattr(screen, "sent_tokens_sig", None)):
                     self._update(screen, changes)
             screen.tools_dirty = False
             screen.follow_dirty = False
@@ -800,6 +801,10 @@ class Engine:
             door_tags.update_parts(self, screen, msg, changes)
             door_modes.update_parts(self, screen, msg)
             door_find.update_parts(screen, msg, changes)
+        tok_sig = self._tokens_sig(screen)
+        if tok_sig != getattr(screen, "sent_tokens_sig", None):
+            screen.sent_tokens_sig = tok_sig
+            msg["tokens"] = door_tokens.tokens_of(self, screen)
         new_icons = screen.icons.take_new()
         if new_icons:
             msg["icons"] = new_icons
@@ -1057,6 +1062,9 @@ class Engine:
         return self._route_units(
             topo, paths, size, screen.route_cache, ghost_hidden=screen.sight.everything)
 
+    def _tokens_sig(self, screen):
+        return door_tokens.tokens_sig(self.doc, screen.sight, screen.sheet)
+
     # ------------------------------------------------------------ snapshots
     def colors(self, screen):
         """The theme colors looks depend on: the map's background (Void, and air with
@@ -1240,12 +1248,14 @@ class Engine:
             view["anchor"] = list(sel.anchor) if sel.anchor else None
         levels = [{"id": lv.id, "name": lv.name} for lv in doc.levels
                   if screen.sight.level(lv.id, doc)]
+        screen.sent_tokens_sig = self._tokens_sig(screen)
+        tokens = door_tokens.tokens_of(self, screen)
         msg = {"t": "snapshot", "map": info, "theme": theme_msg,
                "settings": settings, "view": view, "pointy": pointy,
                "levels": levels, "stack": stack,
                "hexes": [list(h) for h in order],
                "focus": focus if len(focus) != len(order) else None,
-               "images": images, "routes": routes, "others": others,
+               "images": images, "routes": routes, "others": others, "tokens": tokens,
                "crumbs": crumbs, "scales": scales,
                "fit": [list(h) for h in screen.fit_to] if screen.fit_to else None,
                "land": list(screen.land) if screen.land is not None else None,
@@ -2091,5 +2101,6 @@ OPS = {
     **door_route_palettes.OPS,  # Edit > Route Palettes... (15.13)
     **door_export.OPS,          # File > Export Image... (15.15)
     **door_playerview.OPS,      # Edit > Players' View... (16.03)
+    **door_tokens.OPS,          # Tokens & File > Clear Player Layer... (16.04)
 }
 

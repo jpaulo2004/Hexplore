@@ -8,6 +8,7 @@ import { IconLayer } from "./icons.js";
 import { ImageLayer } from "./images.js";
 import { LABEL_FONT, MapView } from "./map.js";
 import { RouteLayer } from "./routes.js";
+import { TokenLayer } from "./tokens.js";
 import { Description } from "./panels.js";
 import { el } from "./windows.js";
 
@@ -114,6 +115,10 @@ function buildExportView(scene, pictures) {
   exRoutes.ask = () => {};
   exRoutes.data = scene.routes || null;
   exRoutes.others = scene.others || [];
+
+  const exTokens = new TokenLayer(ex, exIcons);
+  exTokens.load(scene.tokens || []);
+  ex.reachOf = () => Math.max(exIcons.reach, exTokens.reach());
 
   return ex;
 }
@@ -305,6 +310,7 @@ export async function openExportDialog(ctx) {
       addCheck("Coordinate labels", state.labels, (on) => { state.labels = on; });
       addCheck("Icons", state.icons, (on) => { state.icons = on; });
       addCheck("Portal markers", state.markers, (on) => { state.markers = on; });
+      addCheck("Tokens", state.tokens, (on) => { state.tokens = on; });
       addCheck("Elevation shading", shading, (on) => { shading = on; });
       const otherBoxes = [
         addCheck("Routes from other Levels", otherRoutes, (on) => { otherRoutes = on; }),

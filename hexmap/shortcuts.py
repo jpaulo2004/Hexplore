@@ -35,6 +35,7 @@ COMMANDS = (
     ("tool.erase", "Erase tool", "Tools", ("q",)),
     ("tool.path", "Route Tool", "Tools", ("w",)),   # Southpaw: O
     ("tool.link", "Portal Tool", "Tools", ("e",)),   # Southpaw: I
+    ("tool.token", "Token Tool", "Tools", ("r",)),   # Southpaw: U
     ("view.fit", "Fit grid to window", "View", ("f",)),
     ("view.zoom_in", "Zoom in", "View", ()),        # the wheel zooms
     ("view.zoom_out", "Zoom out", "View", ()),

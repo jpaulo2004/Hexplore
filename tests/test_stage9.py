@@ -48,7 +48,7 @@ class Step902ShortcutsTest(unittest.TestCase):
     # Tool W, the Portal Tool E.
     ORTHODOX = {
         "tool.select": "1", "tool.paint": "2", "tool.stamp": "3", "tool.move": "4",
-        "tool.erase": "q", "tool.path": "w", "tool.link": "e",
+        "tool.erase": "q", "tool.path": "w", "tool.link": "e", "tool.token": "r",
         "view.gaps": "v",   # Hex borders: 9.16
         "view.fit": "f",
         "view.labels": "c", "view.pan_left": "Alt+a", "view.pan_right": "Alt+d",
@@ -63,7 +63,7 @@ class Step902ShortcutsTest(unittest.TestCase):
     # The brief's Southpaw table, key by key.
     SOUTHPAW = dict(ORTHODOX, **{
         "tool.select": "0", "tool.paint": "9", "tool.stamp": "8", "tool.move": "7",
-        "tool.erase": "p", "tool.path": "o", "tool.link": "i",
+        "tool.erase": "p", "tool.path": "o", "tool.link": "i", "tool.token": "u",
         "view.gaps": "m",
         "view.pan_left": "Alt+k", "view.pan_right": "Alt+semicolon", "view.pan_up": "Alt+o",
         "view.pan_down": "Alt+l", "view.fit": "j", "view.labels": "comma",
@@ -83,7 +83,7 @@ class Step902ShortcutsTest(unittest.TestCase):
         s = shortcuts.Shortcuts()
         for spec in ("Home", "Left", "Right", "Up", "Down", "Prior", "Next", "plus", "minus",
                      "equal", "underscore", "KP_Add", "KP_Subtract", "Ctrl+n", "Ctrl+t",
-                     "Ctrl+o", "Ctrl+r", "Ctrl+Shift+z", "t", "s", "5", "6", "r"):   # R: 10.01
+                     "Ctrl+o", "Ctrl+r", "Ctrl+Shift+z", "t", "s", "5", "6"):
             self.assertIsNone(s.lookup(spec), spec)
 
     def test_southpaw_mirrors_every_default(self):

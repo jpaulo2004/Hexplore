@@ -16,7 +16,8 @@ IS_MAC = sys.platform == "darwin"   # as legacy_ui/theme.IS_MAC
 # on hexes by hand in Hex details. 10.02 named them as the user reads them; their ids
 # (paint, stamp, path, link) stay, so settings and shortcuts carry on.
 TOOLS = (("select", "Select"), ("paint", "Swatches"), ("stamp", "Icons"),
-         ("move", "Move"), ("erase", "Erase"), ("path", "Routes"), ("link", "Portals"))
+         ("move", "Move"), ("erase", "Erase"), ("path", "Routes"), ("link", "Portals"),
+         ("token", "Tokens"))
 # A tool's name everywhere else the user reads it (tooltips, hints, Help, messages):
 # "the Swatch Tool", so it isn't taken for the left panel's Icons section (10.02).
 TOOL_NAMES = {"select": "Select", "paint": "Swatch Tool", "stamp": "Icon Tool",
@@ -25,7 +26,7 @@ TOOL_NAMES = {"select": "Select", "paint": "Swatch Tool", "stamp": "Icon Tool",
 # the Paintbrush's Shift+click fill never do.
 EXPANDING_TOOLS = ("paint", "stamp")
 TOOL_CURSORS = {"select": "arrow", "paint": "pencil", "erase": "dotbox", "stamp": "plus",
-                "move": "fleur", "path": "crosshair", "link": "target"}
+                "move": "fleur", "path": "crosshair", "link": "target", "token": "hand2"}
 MULTI = "Cmd" if IS_MAC else "Ctrl"
 ALT = "Option" if IS_MAC else "Alt"
 TOOL_HINTS = {
@@ -47,6 +48,8 @@ TOOL_HINTS = {
     # The Level keys are added after this (app.tool_hint).
     "link": "Click a hex, then another, for a portal between them (Two-way or One-way, "
             "with the marker in the options). Esc cancels. Right-drag to pan.",
+    "token": "Click a hex to place a token, drag a token to move it, or right-click a "
+             "token for more. Right-drag to pan.",
 }
 
 

@@ -94,8 +94,13 @@ class Step1502WindowsAndHelpTest(ScreenCase):
         p.settle()
         self.assertEqual(p.eval("document.querySelector('.hx-controls-window .hx-float-title').textContent"),
                          "Controls")
-        as_today(p, "help-window", ".hx-controls-window .hx-float-body",
-                 differs={"type here": "read-only help text box, not an editable field"})
+        from stage12_helpers import old_words, new_words
+        old = [w for w in old_words("help-window") if w != "type here"]
+        new = new_words(p, ".hx-controls-window .hx-float-body")
+        # 16.04 adds R: Token Tool inside the single read-only help textarea.
+        self.assertIn("R: Token Tool", new[0])
+        new[0] = new[0].replace(" R: Token Tool", "")
+        self.assertEqual(new, old)
 
     def test_window_piece_drag_focus_esc_resize_and_modes(self):
         p = self.page
@@ -281,7 +286,10 @@ class Step1503ShortcutsScreenTest(ScreenCase):
         self.open_shortcuts()
         self.assertEqual(p.eval("document.querySelector('.hx-shortcuts-window .hx-float-title').textContent"),
                          "Shortcuts")
-        as_today(p, "shortcuts-window", ".hx-shortcuts-window .hx-float-body")
+        as_today(p, "shortcuts-window", ".hx-shortcuts-window .hx-float-body", differs={
+            "Token Tool": "16.04 adds Token Tool on R",
+            "R": "16.04 adds Token Tool on R",
+        })
 
     def test_layout_set_capture_tab_f5_conflict_add_clear_reset_and_modes(self):
         p = self.page
@@ -342,12 +350,12 @@ class Step1503ShortcutsScreenTest(ScreenCase):
         # Add... a second key, verify Also column and that it runs after closing Shortcuts.
         self.btn("Add...")
         p.wait("!!document.querySelector('.hx-key-capture')")
-        p.key("r")
+        p.key("t")
         p.wait("!document.querySelector('.hx-key-capture')")
-        p.wait("document.querySelector('.hx-sc-cmd[data-cid=\"tool.select\"] .hx-sc-col-also').textContent === 'R'")
+        p.wait("document.querySelector('.hx-sc-cmd[data-cid=\"tool.select\"] .hx-sc-col-also').textContent === 'T'")
         # Tooltip reflects updated keys.
         self.assertEqual(p.eval("hexplore.frame.tips.textOf(document.querySelector('.hx-toolbutton[data-tool=\"select\"]'))"),
-                         "Select (2 or R)")
+                         "Select (2 or T)")
 
         # Clear, Reset, Reset all.
         self.btn("Clear")
@@ -383,12 +391,12 @@ class Step1503ShortcutsScreenTest(ScreenCase):
         self.select_cmd("tool.paint")
         self.btn("Set...")
         p.wait("!!document.querySelector('.hx-key-capture')")
-        p.key("r")
+        p.key("t")
         p.wait("!document.querySelector('.hx-key-capture')")
-        p.wait('document.querySelector(\'.hx-sc-cmd[data-cid="tool.paint"] .hx-sc-col-key\').textContent === "R"')
+        p.wait('document.querySelector(\'.hx-sc-cmd[data-cid="tool.paint"] .hx-sc-col-key\').textContent === "T"')
         p.key("Escape")
         p.wait("!document.querySelector('.hx-shortcuts-window')")
-        p.key("r")
+        p.key("t")
         p.wait("hexplore.frame.tool === 'paint'")
 
 
@@ -2021,6 +2029,8 @@ class Step1515ExportScreenTest(ScreenCase):
         self._open_export(p)
         as_today(p, "export-window", ".hx-export-window", differs={
             "Export image": "dialog title in OS title bar on the old screen",
+            "Tokens": "16.04 adds the Tokens export checkbox",
+            "“Tokens”: tick to turn it on, untick to turn it off": "16.04 adds the Tokens export checkbox",
         })
 
         # With PNG picked the Quality box is off and greyed out, as today (the old theme

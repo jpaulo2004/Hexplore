@@ -22,9 +22,10 @@ const MULTI = IS_MAC ? "Cmd" : "Ctrl";
 // The modes, in the order Tab goes through them (modes.ORDER, LABELS).
 export const MODES = [["paint", "Paint"], ["annotate", "Annotate"], ["showcase", "Showcase"]];
 export const TOOLS = [["select", "Select"], ["paint", "Swatches"], ["stamp", "Icons"],
-  ["move", "Move"], ["erase", "Erase"], ["path", "Routes"], ["link", "Portals"]];
+  ["move", "Move"], ["erase", "Erase"], ["path", "Routes"], ["link", "Portals"],
+  ["token", "Tokens"]];
 export const TOOL_NAMES = { select: "Select", paint: "Swatch Tool", stamp: "Icon Tool",
-  move: "Move", erase: "Erase", path: "Route Tool", link: "Portal Tool" };
+  move: "Move", erase: "Erase", path: "Route Tool", link: "Portal Tool", token: "Token Tool" };
 // The status bar's hint for each tool comes from the engine (tool_words.TOOL_HINTS, 13.01);
 // these stand in until the first snapshot.
 export const TOOL_HINTS = {

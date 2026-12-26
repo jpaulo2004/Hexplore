@@ -705,5 +705,182 @@ class Step1603PlayersViewRequestsTest(EngineCase, unittest.TestCase):
         self.assertTrue(dm.request("route.menu", {"id": pid1})["value"]["hidden"] is False)
 
 
+class Step1604TokensAndPlayerLayerTest(EngineCase, unittest.TestCase):
+    """16.04: tokens, player layer persistence (kept untouched by older Hexplore),
+    hover Name section, picture gating, Clear Player Layer, and Export with/without Tokens."""
+
+    def test_token_lifecycle_undo_hover_and_picture_gating(self):
+        dm = self.screen()
+        self.on_engine(lambda e: (
+            e.doc.add_player("Alice"),
+            e.doc.add_player("Bob"),
+        ))
+        caves = self.on_engine(lambda e: (
+            e.doc.add_level("Caves", 1),
+        ))
+        self.on_engine(lambda e: e.doc.show_level(SURFACE))
+        dm.pump()
+        pv = _player_screen(self)
+
+        # Place party token ("Everyone") on (2, 2).
+        win = dm.request("token.window", {})["value"]
+        self.assertEqual(win["players"], ["Alice", "Bob"])
+        self.assertTrue(len(win["palettes"]) >= 1)
+        star_look = win["palettes"][0][2][0]["look"]
+
+        n_pv = pv.n
+        placed = dm.request("token.place", {
+            "name": "Party", "h": [2, 2], "everyone": True, "owners": [], "look": star_look,
+        })
+        self.assertTrue(placed["ok"])
+        tid = placed["value"]["id"]
+        pv_msg = pv.pump(lambda m: m.get("n", 0) > n_pv)
+        self.assertEqual([(t["name"], t["q"], t["r"], t["everyone"]) for t in pv_msg["tokens"]],
+                         [("Party", 2, 2, True)])
+
+        # Hover Name section shows token name on DM & player view.
+        dm_hov = dm.request("hover", {"h": [2, 2]})["value"]
+        self.assertIn("Party", dm_hov["title"])
+        pv_hov = pv.request("hover", {"h": [2, 2]})["value"]
+        self.assertEqual(pv_hov["title"], "Party")
+        self.assertFalse(pv_hov["muted"])
+
+        # Move token (2, 2) -> (4, 2) and undo/redo.
+        n_pv = pv.n
+        self.assertTrue(dm.request("token.move", {"id": tid, "h": [4, 2]})["ok"])
+        pv_msg = pv.pump(lambda m: m.get("n", 0) > n_pv)
+        self.assertEqual([(t["q"], t["r"]) for t in pv_msg["tokens"]], [(4, 2)])
+        dm.request("undo", {})
+        pv_msg = pv.pump(lambda m: any(True for _ in m.get("tokens", ())) or "tokens" in m)
+        self.assertEqual([(t["q"], t["r"]) for t in pv_msg["tokens"]], [(2, 2)])
+        dm.request("redo", {})
+        pv.pump()
+
+        # Edit token: change name and owners -> Alice.
+        self.assertTrue(dm.request("token.edit", {
+            "id": tid, "name": "Aldric", "everyone": False, "owners": ["Alice"],
+            "look": star_look,
+        })["ok"])
+        pv.pump()
+        self.assertEqual(self.on_engine(lambda e: (e.doc.token(tid).name, e.doc.token(tid).owners,
+                                                   e.doc.token(tid).everyone)),
+                         ("Aldric", ["Alice"], False))
+        # Renaming player updates token's owner in one undo step.
+        dm.request("player_view.player_rename", {"old": "Alice", "name": "Alicia"})
+        self.assertEqual(self.on_engine(lambda e: e.doc.token(tid).owners), ["Alicia"])
+        dm.request("undo", {})
+        pv.pump()
+        self.assertEqual(self.on_engine(lambda e: e.doc.token(tid).owners), ["Alice"])
+
+        # Hide token from players -> removed from player tokens and player hover, kept on DM with ghost.
+        n_dm, n_pv = dm.n, pv.n
+        self.assertTrue(dm.request("token.hidden", {"id": tid, "hidden": True})["ok"])
+        dm_msg = next(m for m in dm.numbered if m.get("n", 0) > n_dm)
+        pv_msg = pv.pump(lambda m: m.get("n", 0) > n_pv)
+        self.assertEqual(pv_msg["tokens"], [])
+        self.assertTrue(dm_msg["tokens"][0]["hidden"])
+        pv_hov2 = pv.request("hover", {"h": [4, 2]})["value"]
+        self.assertEqual(pv_hov2["title"], "Hex")
+        self.assertTrue(pv_hov2["muted"])
+        dm.request("token.hidden", {"id": tid, "hidden": False})
+        pv.pump()
+
+        # Token picture access gated by sight (hidden or unopened Level blocked).
+        pic_a = rgba_png(8, 8, (10, 220, 40, 255))
+        pic_b = rgba_png(8, 8, (220, 10, 40, 255))
+        na, nb = photo_name(pic_a), photo_name(pic_b)
+        self.on_engine(lambda e: (
+            e.files.photo_store.write(na, pic_a),
+            e.files.photo_store.write(nb, pic_b),
+            e.doc.place_token("Scout", Icon(shape=IMAGE, picture=na, picture_name="a.png"), (1, 1)),
+            e.doc.show_level(caves),
+            e.doc.place_token("Bat", Icon(shape=IMAGE, picture=nb, picture_name="b.png"), (1, 1)),
+            e.doc.show_level(SURFACE),
+        ))
+        pl_sight = self.on_engine(lambda e: sight_for(THE_PLAYERS, e.doc))
+        self.assertIsNotNone(self.engine.picture(na, sight=pl_sight))
+        self.assertIsNone(self.engine.picture(nb, sight=pl_sight))
+        self.assertIsNotNone(self.engine.picture(nb))
+
+        # Delete token & undo.
+        self.assertTrue(dm.request("token.delete", {"id": tid})["ok"])
+        self.assertIsNone(self.on_engine(lambda e: e.doc.token(tid)))
+        dm.request("undo", {})
+        self.assertIsNotNone(self.on_engine(lambda e: e.doc.token(tid)))
+
+    def test_player_layer_save_load_older_compat_clear_and_export(self):
+        from hexmap.looks import GHOST_ALPHA
+        pic = rgba_png(8, 8, (40, 90, 220, 255))
+        pname = photo_name(pic)
+
+        def setup(e):
+            e.files.photo_store.write(pname, pic)
+            e.doc.add_player("Ben")
+            e.doc.place_token("Hero", Icon(shape=IMAGE, picture=pname, picture_name="hero.png"),
+                              (2, 2), owners=["Ben"], everyone=False)
+            e.doc.place_token("Trap", Icon(shape="star"), (3, 2), hidden=True)
+            e.doc.player_layer.chat.append({"from": "Ben", "text": "Hello"})
+            e.doc.player_layer.explored["surface,0"] = [[2, 2]]
+            e.doc.player_layer.characters["Ben"] = {"hp": 12}
+            e.doc.player_layer.extra["future_key"] = 42
+
+        dm = self.screen()
+        self.on_engine(setup)
+        dm.pump()
+
+        # Save and reopen in a clean document: everything on player_layer and photo survives.
+        path = os.path.join(self.tmp, "with_tokens.hexmap")
+        self.on_engine(lambda e: e.save(path))
+        with zipfile.ZipFile(path) as zf:
+            raw = json.loads(zf.read("map.json").decode("utf-8"))
+            names = zf.namelist()
+        self.assertIn("player_layer", raw)
+        self.assertIn(MAP_PREFIX + pname, names)
+        loaded, _ = storage.read_map(path)
+        self.assertEqual(len(loaded.player_layer.tokens), 2)
+        self.assertEqual(loaded.player_layer.chat, [{"from": "Ben", "text": "Hello"}])
+        self.assertEqual(loaded.player_layer.explored, {"surface,0": [[2, 2]]})
+        self.assertEqual(loaded.player_layer.characters, {"Ben": {"hp": 12}})
+        self.assertEqual(loaded.player_layer.extra, {"future_key": 42})
+
+        # Simulated older Hexplore (unknown "player_layer") keeps it untouched across save/open.
+        old_keys = storage.KNOWN_MAP_KEYS
+        old_path = os.path.join(self.tmp, "resaved_older.hexmap")
+        try:
+            storage.KNOWN_MAP_KEYS = tuple(k for k in old_keys if k != "player_layer")
+            old_data, _ = storage.read_map(path)
+            self.assertIn("player_layer", old_data.extra)
+            from hexmap.model import Document
+            old_doc = Document()
+            old_doc.load(old_data)
+            storage.write_map(old_path, old_doc, read_photo=lambda n: pic if n == pname else None)
+        finally:
+            storage.KNOWN_MAP_KEYS = old_keys
+        reloaded, _ = storage.read_map(old_path)
+        self.assertEqual([t.name for t in reloaded.player_layer.tokens], ["Hero", "Trap"])
+        self.assertEqual(reloaded.player_layer.characters, {"Ben": {"hp": 12}})
+
+        # Export options: Tokens off by default; export.scene includes non-hidden tokens only when ticked.
+        from hexmap import door_export
+        self.assertFalse(door_export.DEFAULTS["tokens"])
+
+        class _Native:
+            def ask_export_path(self, *_a):
+                return os.path.join(self.tmp, "exp.png") if hasattr(self, "tmp") else "exp.png"
+        _nat = _Native()
+        _nat.tmp = self.tmp
+        self.on_engine(lambda e: setattr(e, "native", _nat))
+        sc_no = dm.request("export.start", {"choices": dict(door_export.DEFAULTS, tokens=False)})["value"]["scene"]
+        self.assertEqual(sc_no["tokens"], [])
+        sc_yes = dm.request("export.start", {"choices": dict(door_export.DEFAULTS, tokens=True)})["value"]["scene"]
+        self.assertEqual([t["name"] for t in sc_yes["tokens"]], ["Hero"])
+
+        # Clear Player Layer: clears everything on it and undoes cleanly.
+        self.assertTrue(dm.request("player_layer.clear", {})["ok"])
+        self.assertTrue(self.on_engine(lambda e: e.doc.player_layer.is_empty()))
+        dm.request("undo", {})
+        self.assertEqual(self.on_engine(lambda e: len(e.doc.player_layer.tokens)), 2)
+
+
 if __name__ == "__main__":
     unittest.main()

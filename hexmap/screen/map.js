@@ -50,7 +50,7 @@ const AHEAD_BUDGET_MS = 8;    // and at most this long at a time
 // `handles`), the marks (Find's highlight, the selection, the hover outline, the tools'
 // lines; `marks`), then the coordinate labels.
 export const LAYERS = ["paint", "shadows", "images", "markers", "borders", "otherRoutes",
-  "litRoute", "routes", "icons", "findDim"];
+  "litRoute", "routes", "icons", "findDim", "tokens"];
 // A tile keeps what lies under the lit route on its canvas and what lies over it (routes
 // and icons) on a second one (13.04): a frame shows the first, then the lit route's
 // outline (`light`), then the second, so lighting a route up never draws the map again.

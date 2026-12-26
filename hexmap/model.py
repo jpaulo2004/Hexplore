@@ -33,6 +33,7 @@ from .route_palettes import (BUILTIN_ROUTE_IDS, BUILTIN_ROUTE_PALETTES, DEFAULT_
 from .rules import F_ELEVATION, F_OBSTRUCTED, RuleEngine, new_rule_id
 from .icons import SHAPES as ICON_SHAPES
 from .icons import IMAGE, ICON_TAGS, KEEP_POSITION, PATTERN, Icon
+from .player_layer import PlayerLayer, Token, new_token_id
 from .icon_palettes import (BUILTIN_ICON_IDS, BUILTIN_ICON_PALETTES, DEFAULT_ICON_PALETTE,
                             LANDMARK_TAG, LANDMARK_TAGS, MY_ICONS, PATTERN_TAGS,
                             IconPalette, new_icon_palette_id, new_palette_icon_id,
@@ -75,6 +76,7 @@ EDIT_MOVE = "move"            # moving, swapping and duplicating hexes (8.13)
 EDIT_PATHS = "paths"          # drawing, changing and deleting paths (9.12)
 EDIT_PATH_STYLES = "path styles"   # route palettes and their styles (9.14, 10.06)
 EDIT_PLAYER_VIEW = "player view"   # players' view settings (16.01)
+EDIT_TOKENS = "tokens"             # placing, moving, editing and clearing tokens (16.04)
 # What the Erase tool takes off a hex (Document.erase).
 ERASE_PAINT, ERASE_ICONS, ERASE_TAGS, ERASE_ALL = "paint", "icons", "tags", "all"
 ERASE_ROUTES = "routes"   # every whole route touching the hex (10.09)
@@ -83,7 +85,7 @@ ERASE_ROUTES = "routes"   # every whole route touching the hex (10.09)
 ERASE_INHERITED = "inherited"
 EDIT_KINDS = (EDIT_PAINT, EDIT_CLEAR, EDIT_TAGS, EDIT_DETAILS, EDIT_ICONS, EDIT_ICON_PALETTES,
               EDIT_PALETTES, EDIT_LIBRARY, EDIT_GRID, EDIT_LEVELS, EDIT_MOVE, EDIT_PATHS,
-              EDIT_PATH_STYLES, EDIT_PLAYER_VIEW)
+              EDIT_PATH_STYLES, EDIT_PLAYER_VIEW, EDIT_TOKENS)
 # What dropping moved hexes does (8.13): see Document.move_hexes.
 MOVE, SWAP, DUPLICATE = "move", "swap", "duplicate"
 MOVE_LABELS = {MOVE: "Move hexes", SWAP: "Swap hexes", DUPLICATE: "Duplicate hexes"}
@@ -832,7 +834,7 @@ class MapData:
                  levels=None, layers=None, scales=None, level_views=None, base=0,
                  icon_palettes=(), active_icon_palette=None, images=(), image_views=None,
                  paths=(), path_styles=(), route_palettes=(), field_rules=(),
-                 player_view=None):
+                 player_view=None, player_layer=None):
         # The Level stack, top first. `cells` are the Surface's; `layers` holds the
         # other Levels' cells, keyed by (level id, scale). `level_views` holds how they
         # show in the stack: {level id: LevelView}.
@@ -864,6 +866,8 @@ class MapData:
         self.extra = extra or {}
         self.assets = assets or {}
         self.player_view = player_view
+        self.player_layer = (player_layer.copy() if isinstance(player_layer, PlayerLayer)
+                             else PlayerLayer.from_dict(player_layer))
 
 
 class Change:
@@ -872,7 +876,7 @@ class Change:
     def __init__(self, cells=(), tags=False, priority=False, library=False, grid=False,
                  reset=False, history=False, icon_palettes=False, palettes=False, rules=False,
                  names=False, sheet=False, levels=False, stack=False, images=False,
-                 paths=False, route_palettes=False, player_view=False):
+                 paths=False, route_palettes=False, player_view=False, tokens=False):
         self.cells = set(cells)     # hexes of the Level on screen
         self.paths = paths          # paths or route styles changed (redraw the paths)
         self.route_palettes = route_palettes   # route palettes changed (save yours, 10.06)
@@ -891,6 +895,7 @@ class Change:
         self.reset = reset          # a different map was loaded
         self.history = history      # undo/redo state or dirty flag may have changed
         self.player_view = player_view   # players' view settings changed (16.01)
+        self.tokens = tokens        # tokens or player layer changed (16.04)
 
 
 class TagError(ValueError):
@@ -1068,6 +1073,7 @@ class Document:
         self.global_naming = dict(DEFAULT_NAMING)   # the app's default, kept in user_data
         self.movement = {}      # map movement settings: {"default_cost": 1}
         self.player_view = default_player_view(self.levels, self.top_scale)
+        self.player_layer = PlayerLayer()
         self._vis_cache = {}
         # Swatches by (palette id, swatch id), and what their tags were when the hexes'
         # tags were last worked out (see _update_auto).
@@ -1529,6 +1535,9 @@ class Document:
                 self._touch_state("player_view")
                 kept = [s for s in self.player_view["scales"] if s != k]
                 self.player_view["scales"] = kept or [self.top_scale]
+            if any(t.scale == k for t in self.player_layer.tokens):
+                self._touch_state("player_layer")
+                self.player_layer.tokens = [t for t in self.player_layer.tokens if t.scale != k]
             self._scales_changed()
         self._invalidate_cells(linked)
         self._emit(Change(levels=True, sheet=True, cells=linked))
@@ -1633,6 +1642,9 @@ class Document:
                 self._touch_state("player_view")
                 kept = [x for x in self.player_view["levels"] if x != lid]
                 self.player_view["levels"] = kept or [self.levels[0].id]
+            if any(t.level == lid for t in self.player_layer.tokens):
+                self._touch_state("player_layer")
+                self.player_layer.tokens = [t for t in self.player_layer.tokens if t.level != lid]
             if any(r.level == lid for r in self.field_rules):   # its own field rules (11.08)
                 self._touch_state("field_rules")
                 self.field_rules = [r for r in self.field_rules if r.level != lid]
@@ -3253,7 +3265,8 @@ class Document:
         # Undo shows where the step happened: a step on another Level brings it on
         # screen first.
         view = getattr(edit, "view", None)
-        if ((edit.cells or "paths" in edit.state) and view is not None and view != self.sheet.key
+        if ((edit.cells or "paths" in edit.state or "player_layer" in edit.state)
+                and view is not None and view != self.sheet.key
                 and self.level(view[0]) is not None and self.has_scale(view[1])):
             self.show_sheet(view)
         here = set()
@@ -3298,11 +3311,12 @@ class Document:
         if grid:
             self._rebuild_grid()
         # Image layers have no tags (8.15): undoing them needn't work out the tags again.
-        if edit.tags or set(edit.state) - {"images", "player_view"}:
+        skip = {"images", "player_view", "player_layer"}
+        if edit.tags or set(edit.state) - skip:
             self._invalidate_tags()
         else:
             self._invalidate_cells(here)
-        self._emit(Change(cells=here, tags=bool(edit.tags or set(edit.state) - {"images", "player_view"}),
+        self._emit(Change(cells=here, tags=bool(edit.tags or set(edit.state) - skip),
                           grid=grid,
                           rules="rules" in edit.state, names="naming" in edit.state,
                           priority="priority" in edit.state,
@@ -3312,7 +3326,8 @@ class Document:
                           sheet=sheet, levels=levels, images="images" in edit.state,
                           paths="paths" in edit.state or "route_palettes" in edit.state,
                           route_palettes="route_palettes" in edit.state,
-                          player_view="player_view" in edit.state))
+                          player_view="player_view" in edit.state,
+                          tokens="player_layer" in edit.state))
 
     # ------------------------------------------------------------ hex edits
     def _writable_cell(self, h, layer=None):
@@ -4260,6 +4275,9 @@ class Document:
                 names.update(p.photos())
         for p in self.map_icon_palettes_for_save():
             names.update(p.photos())
+        for tok in self.player_layer.tokens:
+            if tok.icon.shape == IMAGE and tok.icon.picture:
+                names.add(tok.icon.picture)
         return names
 
     # ------------------------------------------------------------ tag edits
@@ -5678,6 +5696,7 @@ class Document:
         self.movement = clean_map_movement(data.movement)
         self.player_view = clean_player_view(data.player_view, self.levels, self.top_scale,
                                              self.bottom_scale)
+        self.player_layer = data.player_layer.copy()
         self._vis_cache = {}
         self.extra = dict(data.extra)
         self.assets = dict(data.assets)
@@ -5967,21 +5986,172 @@ class Document:
         if any(p != old_name and p.casefold() == clean.casefold() for p in players):
             raise TagError(f"There is already a player named {clean}.")
 
-        def apply(pv):
+        tokens_touched = False
+        with self._step(f"Rename player {old_name}", kind=EDIT_PLAYER_VIEW):
+            self._touch_state("player_view")
+            pv = copy.deepcopy(self.player_view)
             i = pv["players"].index(old_name)
             pv["players"][i] = clean
-            return True
-        return self._edit_player_view(f"Rename player {old_name}", apply)
+            self.player_view = pv
+            if any(old_name in t.owners for t in self.player_layer.tokens):
+                self._touch_state("player_layer")
+                pl = self.player_layer.copy()
+                for t in pl.tokens:
+                    if old_name in t.owners:
+                        t.owners = [clean if o == old_name else o for o in t.owners]
+                self.player_layer = pl
+                tokens_touched = True
+        self._emit(Change(player_view=True, tokens=tokens_touched))
+        return True
 
     def remove_player(self, name):
         """Remove a player name from the map's players list."""
         if name not in self.player_view["players"]:
             return False
-
-        def apply(pv):
+        tokens_touched = False
+        with self._step(f"Remove player {name}", kind=EDIT_PLAYER_VIEW):
+            self._touch_state("player_view")
+            pv = copy.deepcopy(self.player_view)
             pv["players"] = [p for p in pv["players"] if p != name]
-            return True
-        return self._edit_player_view(f"Remove player {name}", apply)
+            self.player_view = pv
+            if any(name in t.owners for t in self.player_layer.tokens):
+                self._touch_state("player_layer")
+                pl = self.player_layer.copy()
+                for t in pl.tokens:
+                    if name in t.owners:
+                        t.owners = [o for o in t.owners if o != name]
+                self.player_layer = pl
+                tokens_touched = True
+        self._emit(Change(player_view=True, tokens=tokens_touched))
+        return True
+
+    # ------------------------------------------------------------ tokens & player layer (16.04)
+    def tokens_on_sheet(self, layer=None):
+        """All tokens on `layer` (level, scale), oldest first."""
+        level, scale = layer if layer is not None else self.sheet.layer
+        return self.player_layer.tokens_on(level, scale)
+
+    def tokens_at(self, h, layer=None):
+        """All tokens at hex `h` on `layer` (level, scale)."""
+        level, scale = layer if layer is not None else self.sheet.layer
+        return self.player_layer.tokens_at(level, scale, h)
+
+    def token(self, tid):
+        return self.player_layer.token(tid)
+
+    def place_token(self, name, icon, h, owners=(), everyone=True, hidden=False,
+                    level=None, scale=None):
+        """Place a new token on the map and return its id."""
+        clean = (name or "").strip()
+        if not clean:
+            raise TagError("A token needs a name.")
+        level = self.sheet.level if level is None else str(level)
+        scale = self.sheet.scale if scale is None else int(scale)
+        h = (int(h[0]), int(h[1]))
+        if isinstance(icon, dict):
+            icon = Icon.from_dict(icon)
+        if not isinstance(icon, Icon):
+            raise TagError("A token needs a look.")
+        tok = Token(new_token_id(), clean, icon, level, scale, h,
+                    owners=owners, everyone=everyone, hidden=hidden)
+        with self._step(f"Place token {clean}", kind=EDIT_TOKENS):
+            self._touch_state("player_layer")
+            pl = self.player_layer.copy()
+            pl.tokens.append(tok)
+            self.player_layer = pl
+        self._emit(Change(tokens=True))
+        return tok.id
+
+    def move_token(self, tid, h):
+        """Move token `tid` to hex `h` on its Level and Scale."""
+        cur = self.player_layer.token(tid)
+        if cur is None:
+            raise TagError("That token isn't on this map.")
+        nh = (int(h[0]), int(h[1]))
+        if cur.h == nh:
+            return False
+        with self._step(f"Move token {cur.name}", kind=EDIT_TOKENS):
+            self._touch_state("player_layer")
+            pl = self.player_layer.copy()
+            pl.token(tid).h = nh
+            self.player_layer = pl
+        self._emit(Change(tokens=True))
+        return True
+
+    def edit_token(self, tid, name=None, owners=None, everyone=None, icon=None, hidden=None):
+        """Edit a token's name, owners, look, or hidden state."""
+        cur = self.player_layer.token(tid)
+        if cur is None:
+            raise TagError("That token isn't on this map.")
+        new_name = cur.name if name is None else (name or "").strip()
+        if not new_name:
+            raise TagError("A token needs a name.")
+        new_owners = cur.owners if owners is None else list(dict.fromkeys(str(o) for o in owners if o))
+        new_every = cur.everyone if everyone is None else bool(everyone)
+        new_hidden = cur.hidden if hidden is None else bool(hidden)
+        if icon is None:
+            new_icon = cur.icon.copy()
+        elif isinstance(icon, dict):
+            new_icon = Icon.from_dict(icon)
+        elif isinstance(icon, Icon):
+            new_icon = icon.copy()
+        else:
+            raise TagError("A token needs a look.")
+        if (new_name == cur.name and new_owners == cur.owners and new_every == cur.everyone
+                and new_hidden == cur.hidden and new_icon.to_dict() == cur.icon.to_dict()):
+            return False
+        with self._step(f"Edit token {new_name}", kind=EDIT_TOKENS):
+            self._touch_state("player_layer")
+            pl = self.player_layer.copy()
+            tok = pl.token(tid)
+            tok.name = new_name
+            tok.owners = new_owners
+            tok.everyone = new_every
+            tok.hidden = new_hidden
+            tok.icon = new_icon
+            self.player_layer = pl
+        self._emit(Change(tokens=True))
+        return True
+
+    def set_token_hidden(self, tid, hidden):
+        """Hide or show a token for players."""
+        cur = self.player_layer.token(tid)
+        if cur is None:
+            raise TagError("That token isn't on this map.")
+        hidden = bool(hidden)
+        if cur.hidden == hidden:
+            return False
+        label = "Hide token from players" if hidden else "Show token to players"
+        with self._step(label, kind=EDIT_TOKENS):
+            self._touch_state("player_layer")
+            pl = self.player_layer.copy()
+            pl.token(tid).hidden = hidden
+            self.player_layer = pl
+        self._emit(Change(tokens=True))
+        return True
+
+    def delete_token(self, tid):
+        """Remove a token from the map."""
+        cur = self.player_layer.token(tid)
+        if cur is None:
+            return False
+        with self._step(f"Delete token {cur.name}", kind=EDIT_TOKENS):
+            self._touch_state("player_layer")
+            pl = self.player_layer.copy()
+            pl.tokens = [t for t in pl.tokens if t.id != tid]
+            self.player_layer = pl
+        self._emit(Change(tokens=True))
+        return True
+
+    def clear_player_layer(self):
+        """Remove everything on the player layer (tokens, chat, explored, characters)."""
+        if self.player_layer.is_empty():
+            return False
+        with self._step("Clear player layer", kind=EDIT_TOKENS):
+            self._touch_state("player_layer")
+            self.player_layer = PlayerLayer()
+        self._emit(Change(tokens=True))
+        return True
 
 
 # ---------------------------------------------------------------------------

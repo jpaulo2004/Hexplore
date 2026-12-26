@@ -257,6 +257,12 @@ def for_screen(doc, h, kinds, anchor, sight=None):
         if "name" in sections:
             title, named = vdoc.hex_title(h)
             muted = not named
+            tok_names = [t.name for t in vdoc.tokens_at(h) if t.name]
+            if tok_names:
+                joined = ", ".join(tok_names)
+                title = f"{title} ({joined})" if named else joined
+                if not named:
+                    muted = False
         else:
             title, muted = "", False
         body = "\n".join(p["notes"]) if "notes" in sections else ""
@@ -275,7 +281,12 @@ def for_screen(doc, h, kinds, anchor, sight=None):
         return {"title": title, "muted": muted, "body": body, "sections": sec,
                 "routes": routes, "portals": portals, "status": None}
     c = hover_content(doc, h, kinds)
-    return {"title": c["title"], "muted": bool(c.get("muted_title")), "body": c.get("body", ""),
+    title = c["title"]
+    if h is not None:
+        tok_names = [t.name for t in doc.tokens_at(h) if t.name]
+        if tok_names:
+            title = f"{title} ({', '.join(tok_names)})"
+    return {"title": title, "muted": bool(c.get("muted_title")), "body": c.get("body", ""),
             "sections": c.get("sections", {}),
             "routes": _route_entries(doc, h, kinds) if h is not None else [],
             "portals": _portal_entries(doc, h) if h is not None else [],

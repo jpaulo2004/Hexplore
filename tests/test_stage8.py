@@ -112,9 +112,8 @@ class ToolKeysTest(unittest.TestCase):
         # Portal Tool E.
         for key, cid in (("1", "tool.select"), ("2", "tool.paint"), ("3", "tool.stamp"),
                          ("4", "tool.move"), ("q", "tool.erase"), ("w", "tool.path"),
-                         ("e", "tool.link")):
+                         ("e", "tool.link"), ("r", "tool.token")):
             self.assertEqual(s.lookup(key), cid, key)
-        self.assertIsNone(s.lookup("r"), "R is free (10.01)")
         self.assertEqual(LABELS["tool.paint"], "Swatch Tool")   # 10.02
         self.assertEqual(LABELS["tool.stamp"], "Icon Tool")
         self.assertNotIn("tool.fill", COMMAND_IDS)

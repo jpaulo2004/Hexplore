@@ -11,7 +11,7 @@ it comes from.
 
 from .model import (EDIT_CLEAR, EDIT_DETAILS, EDIT_GRID, EDIT_ICONS, EDIT_LEVELS, EDIT_LIBRARY,
                     EDIT_MOVE, EDIT_PAINT, EDIT_PALETTES, EDIT_PATH_STYLES, EDIT_PATHS,
-                    EDIT_ICON_PALETTES, EDIT_PLAYER_VIEW, EDIT_TAGS)
+                    EDIT_ICON_PALETTES, EDIT_PLAYER_VIEW, EDIT_TAGS, EDIT_TOKENS)
 
 PAINT = "paint"
 ANNOTATE = "annotate"
@@ -26,7 +26,7 @@ _ALLOWED = {
     # Moving hexes (8.13) and drawing paths (9.12) are hex edits, as the others Annotate
     # allows are (S4-16).
     ANNOTATE: frozenset({EDIT_PAINT, EDIT_TAGS, EDIT_DETAILS, EDIT_ICONS, EDIT_MOVE,
-                         EDIT_PATHS}),
+                         EDIT_PATHS, EDIT_TOKENS}),
     SHOWCASE: frozenset(),
 }
 

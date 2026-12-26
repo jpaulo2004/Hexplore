@@ -1126,7 +1126,7 @@ class Step1209BordersOnTopTest(ScreenCase):
     def test_the_order_is_written_in_one_place(self):
         self.assertEqual(self.page.eval("import('./map.js').then(m => m.LAYERS)"),
                          ["paint", "shadows", "images", "markers", "borders", "otherRoutes",
-                          "litRoute", "routes", "icons", "findDim"])   # findDim: 14.01
+                          "litRoute", "routes", "icons", "findDim", "tokens"])   # findDim: 14.01; tokens: 16.04
 
     def test_borders_over_shadows(self):
         """A shadowed side keeps its full border (Stage 11's bands ran over the gap)."""
@@ -1807,7 +1807,8 @@ class Step1211FileEditTest(FrameCase):
         self.assertEqual(p.eval("hexplore.frame.menubar.read(['File'])"), [
             ["New Map", "", None, True], ["Open Map...", "", None, True],
             ["Save", "Ctrl+S", None, True], ["Save As...", "Ctrl+Shift+S", None, True], "-",
-            *imports, ["Export Image...", "Ctrl+E", None, True], "-", ["Quit", "", None, True]])
+            *imports, ["Export Image...", "Ctrl+E", None, True],
+            ["Clear Player Layer...", "", None, True], "-", ["Quit", "", None, True]])
         self.assertEqual(p.eval("hexplore.frame.menubar.read(['Edit'])"), [
             ["Undo", "Ctrl+Z", None, False], ["Redo", "Ctrl+Y", None, False], "-",
             ["Clear Paint", "", None, True], ["Clear Selection", "Esc", None, True], "-",
@@ -2040,7 +2041,7 @@ ORTHODOX_KEYS = {"tool.select": "1", "tool.paint": "2", "view.labels": "c", "vie
                  "edit.clear_selection": "Escape"}
 # What Stage 13 builds, step by step (13.01 on): the toolbar's tools, and the commands
 # that now do something (their keys are tested in test_screen_stage13).
-TOOLS_BUILT = ["Select", "Swatches", "Icons", "Move", "Erase", "Routes", "Portals"]
+TOOLS_BUILT = ["Select", "Swatches", "Icons", "Move", "Erase", "Routes", "Portals", "Tokens"]
 # Built in Stage 13 (the tools), 14.09 (the modes), and 15.15 (Export): tested there.
 COMMANDS_BUILT_LATER = {"tool.stamp", "tool.move", "tool.path", "tool.erase", "tool.link",
                         "mode.paint", "mode.annotate", "mode.showcase", "mode.next",
@@ -2073,7 +2074,7 @@ class Step1212OrthodoxTest(ShortcutsCase):
         self.assertEqual(p.eval("hexplore.frame.tool"), "select")
         self.assertFalse(p.eval("hexplore.frame.menubar.isOpen()"))
         # A key with no command does nothing either.
-        self.assertEqual(self.press("r"), (None, False))
+        self.assertEqual(self.press("t"), (None, False))
 
     def test_keys_dont_fire_while_typing(self):
         p = self.page

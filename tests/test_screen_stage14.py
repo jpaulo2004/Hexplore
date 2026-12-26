@@ -1249,6 +1249,8 @@ class Step1409ModesTest(ScreenCase):
 # What Annotate's toolbar leaves out on purpose (14.10), by the text.
 ANNOTATE_LATER = {
     "Tags": "Erase's row is Stage 13's, without the Tags chip (12.04)",
+    "Tokens": "Token Tool is Stage 16 (16.04)",
+    "Token Tool (R)": "the same",
     "Scroll the strip left": "the strip's arrows, shown while it doesn't fit, as in the toolbar's row",
     "Scroll the strip right": "the same",
 }

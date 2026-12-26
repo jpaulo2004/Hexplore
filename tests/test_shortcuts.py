@@ -43,18 +43,18 @@ class ShortcutTableTest(unittest.TestCase):
     def test_defaults(self):
         s = Shortcuts()
         # 9.02: the Orthodox layout, one key each (the user's own keys); Stage 10's tool
-        # keys (10.01): Move 4, Erase Q, the Route Tool W, the Portal Tool E.
+        # keys (10.01): Move 4, Erase Q, the Route Tool W, the Portal Tool E; 16.04: Token Tool R.
         for key, cid in (("1", "tool.select"), ("2", "tool.paint"), ("3", "tool.stamp"),
                          ("4", "tool.move"), ("q", "tool.erase"), ("w", "tool.path"),
-                         ("e", "tool.link"),
+                         ("e", "tool.link"), ("r", "tool.token"),
                          ("c", "view.labels"), ("f", "view.fit"),
                          ("Escape", "edit.clear_selection"),
                          ("Tab", "mode.next"), ("Shift+Tab", "mode.previous"),
                          ("F3", "mode.showcase"), ("Ctrl+f", "find.focus"),
                          ("Ctrl+y", "edit.redo")):
             self.assertEqual(s.lookup(key), cid, key)
-        # R is free since 10.01.
-        for key in ("Home", "Ctrl+Shift+z", "Ctrl+o", "Ctrl+r", "r"):
+        # T is free; R was bound to tool.token in 16.04.
+        for key in ("Home", "Ctrl+Shift+z", "Ctrl+o", "Ctrl+r", "t"):
             self.assertIsNone(s.lookup(key), key)
         # Reserved for Levels and Scales: not bound.
         for key in RESERVED:

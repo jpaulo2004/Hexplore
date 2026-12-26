@@ -279,5 +279,149 @@ class Step1603PlayersViewScreenTest(ScreenCase):
             pv.close()
 
 
+class _StandInSave:
+    def __init__(self, paths):
+        self.paths = list(paths)
+
+    def ask_export_path(self, *_a):
+        return self.paths.pop(0) if self.paths else None
+
+
+@unittest.skipIf(CHROME is None, NO_CHROME)
+class Step1604TokenToolScreenTest(ScreenCase):
+    """16.04: Token Tool (R), placing via dialog, dragging to move, right-click Edit/Hide/Delete,
+    reading at every zoom, Export Image with/without Tokens, and File > Clear Player Layer...."""
+
+    size = (1280, 820)
+
+    def prepare(self, engine):
+        doc = engine.doc
+        pal = doc.palette("pal_terrain")
+        sw = next(s for s in pal.swatches if "grass" in s.name.lower() or "forest" in s.name.lower())
+        doc.set_paint((2, 2), sw.fill, link=(pal.id, sw.id))
+        doc.set_paint((3, 2), "#88aa88")
+        doc.add_player("Alice")
+
+    def _open_pv(self):
+        pv = self.browser.new_page(self.door.player_url, (900, 560))
+        pv.wait("hexplore.ready && hexplore.ready()")
+        pv.settle()
+        return pv
+
+    def test_token_tool_zoom_export_and_clear_player_layer(self):
+        from chrome import png_pixels
+        p = self.page
+        pv = self._open_pv()
+        try:
+            # Press R -> switches to Token Tool.
+            p.key("r")
+            p.wait("hexplore.frame.tool === 'token'")
+
+            # Click hex (2, 2) -> opens Place token dialog.
+            xy22 = p.eval("hexplore.map.centerOf(2, 2)")
+            p.click(xy22[0], xy22[1])
+            p.wait("!!document.querySelector('.hx-tok-dialog')")
+            p.eval("(() => { const i = document.querySelector('.hx-tok-name'); i.value = 'Aldric'; i.dispatchEvent(new Event('input', {bubbles:true})); })()")
+            p.click_element(".hx-tok-dialog .hx-main")
+            p.wait("!document.querySelector('.hx-tok-dialog')")
+            p.wait("hexplore.tokens.list.length === 1")
+            pv.wait("hexplore.tokens.list.length === 1 && hexplore.tokens.list[0].name === 'Aldric'")
+
+            # Drag token from (2, 2) to (3, 2).
+            xy32 = p.eval("hexplore.map.centerOf(3, 2)")
+            p.drag([xy22, xy32])
+            p.wait("hexplore.tokens.list[0].q === 3 && hexplore.tokens.list[0].r === 2")
+            pv.wait("hexplore.tokens.list[0].q === 3 && hexplore.tokens.list[0].r === 2")
+
+            # Hover (3, 2) on pv -> Name section shows "Aldric".
+            pv_xy = pv.eval("hexplore.map.centerOf(3, 2)")
+            pv.move(pv_xy[0], pv_xy[1])
+            pv.wait("hexplore.hover.floater.visible === true && "
+                    "document.querySelector('.hx-hover-title').textContent.includes('Aldric')")
+
+            # Right-click token at (3, 2) -> Edit..., Hidden from players, Delete.
+            p.click(xy32[0], xy32[1], button="right")
+            p.wait("!!document.querySelector('.hx-menu')")
+            labels = p.eval("[...document.querySelectorAll('.hx-menu .hx-menu-label')].map(e => e.textContent)")
+            self.assertIn("Edit...", labels)
+            self.assertIn("Hidden from players", labels)
+            self.assertIn("Delete", labels)
+
+            # Edit... -> rename to Lyra.
+            p.eval("[...document.querySelectorAll('.hx-menu .hx-menu-item')].find(e => e.textContent.includes('Edit...')).dispatchEvent(new PointerEvent('pointerup', { button: 0, bubbles: true }))")
+            p.wait("!!document.querySelector('.hx-tok-dialog')")
+            p.eval("(() => { const i = document.querySelector('.hx-tok-name'); i.value = 'Lyra'; i.dispatchEvent(new Event('input', {bubbles:true})); })()")
+            p.click_element(".hx-tok-dialog .hx-main")
+            p.wait("!document.querySelector('.hx-tok-dialog')")
+            pv.wait("hexplore.tokens.list[0].name === 'Lyra'")
+
+            # Place a second token on (2, 2) and mark it Hidden from players for ghost screenshot.
+            p.click(xy22[0], xy22[1])
+            p.wait("!!document.querySelector('.hx-tok-dialog')")
+            p.eval("(() => { const i = document.querySelector('.hx-tok-name'); i.value = 'Trap'; i.dispatchEvent(new Event('input', {bubbles:true})); })()")
+            p.click_element(".hx-tok-dialog .hx-main")
+            p.wait("hexplore.tokens.list.length === 2")
+            p.click(xy22[0], xy22[1], button="right")
+            p.wait("!!document.querySelector('.hx-menu')")
+            p.eval("[...document.querySelectorAll('.hx-menu .hx-menu-item')].find(e => e.textContent.includes('Hidden from players')).dispatchEvent(new PointerEvent('pointerup', { button: 0, bubbles: true }))")
+            p.wait("hexplore.tokens.list.some(t => t.hidden)")
+            pv.wait("hexplore.tokens.list.length === 1")
+
+            # Zoom way out: token radius stays readable (>= 12 px).
+            self.assertGreaterEqual(p.eval("hexplore.tokens.tokenRadius(5)"), 12)
+
+            p.settle()
+            pv.settle()
+            shot_dir = os.environ.get("HEXPLORE_SHOTS")
+            if shot_dir:
+                os.makedirs(shot_dir, exist_ok=True)
+                with open(os.path.join(shot_dir, "1604-tokens-dark.png"), "wb") as f:
+                    f.write(p.screenshot())
+                p.eval("hexplore.frame.setSetting('theme', 'a-manns-mint-light')")
+                p.wait("document.documentElement.style.colorScheme === 'light'")
+                p.settle()
+                with open(os.path.join(shot_dir, "1604-tokens-light.png"), "wb") as f:
+                    f.write(p.screenshot())
+                p.eval("hexplore.frame.setSetting('theme', 'color-no-216-190-216')")
+                p.wait("document.documentElement.style.colorScheme === 'dark'")
+
+            # Export Image...: Tokens off by default; exporting with vs without Tokens changes pixel output.
+            out_off = os.path.join(self.tmp, "no_tokens.png")
+            out_on = os.path.join(self.tmp, "with_tokens.png")
+            self.on_engine(lambda e: setattr(e, "native", _StandInSave([out_off, out_on])))
+            p.eval("hexplore.frame.menubar.invoke(['File', 'Export Image...'])")
+            p.wait("!!document.querySelector('.hx-export-window')")
+            tok_box = "[...document.querySelectorAll('.hx-export-window .hx-check')].find(b => b.textContent.trim() === 'Tokens')"
+            self.assertEqual(p.eval(f"({tok_box}).getAttribute('aria-checked')"), "false")
+            p.click_element(".hx-export-window .hx-main")
+            p.wait("!document.querySelector('.hx-export-window')")
+
+            p.eval("hexplore.frame.menubar.invoke(['File', 'Export Image...'])")
+            p.wait("!!document.querySelector('.hx-export-window')")
+            p.eval(f"({tok_box}).click()")
+            self.assertEqual(p.eval(f"({tok_box}).getAttribute('aria-checked')"), "true")
+            p.click_element(".hx-export-window .hx-main")
+            p.wait("!document.querySelector('.hx-export-window')")
+
+            with open(out_off, "rb") as f:
+                b_off = png_pixels(f.read())
+            with open(out_on, "rb") as f:
+                b_on = png_pixels(f.read())
+            self.assertNotEqual(b_off[2], b_on[2])
+
+            # File > Clear Player Layer... asks (Yes/Cancel) and clears; Undo restores.
+            p.eval("hexplore.frame.menubar.invoke(['File', 'Clear Player Layer...'])")
+            p.wait("!!document.querySelector('.hx-dialog')")
+            p.click_element(".hx-dialog .hx-main")
+            p.wait("!document.querySelector('.hx-dialog')")
+            p.wait("hexplore.tokens.list.length === 0")
+            pv.wait("hexplore.tokens.list.length === 0")
+            p.key("Ctrl+z")
+            p.wait("hexplore.tokens.list.length === 2")
+            pv.wait("hexplore.tokens.list.length === 1")
+        finally:
+            pv.close()
+
+
 if __name__ == "__main__":
     unittest.main()

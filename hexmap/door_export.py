@@ -26,6 +26,7 @@ DEFAULTS = {
     "labels": False,
     "icons": True,
     "markers": False,
+    "tokens": False,
     "size_by": "hex",
     "hex_px": 30,
     "width_px": 2000,
@@ -236,6 +237,13 @@ def _build_scene(engine, screen, choices, shading, other_routes, other_portals,
                       next((op for lid, op in stack if lid == key[0]), 1.0))
         pointy = doc.pointy
         coord_mode = engine.settings.get("coord_mode") or "Axial"
+        export_tokens = []
+        if choices["tokens"]:
+            from . import door_tokens
+            vdoc = doc.for_sight(screen.sight)
+            for tok in vdoc.tokens_on_sheet(key[:2]):
+                if not tok.hidden:
+                    export_tokens.append(door_tokens._token_entry(doc, screen, tok, icon_table))
 
     return {
         "sheet": list(key),
@@ -247,6 +255,7 @@ def _build_scene(engine, screen, choices, shading, other_routes, other_portals,
         "icons": icon_table.take_new(),
         "images": images,
         "routes": routes,
+        "tokens": export_tokens,
         "others": others if (other_routes or other_portals) and shown_levels else [],
         "workAlpha": work_alpha if work_alpha is not None else 1.0,
         "coordMode": coord_mode,

@@ -6,6 +6,7 @@ import { MapView } from "./map.js";
 import { IconLayer } from "./icons.js";
 import { RouteLayer } from "./routes.js";
 import { ImageLayer } from "./images.js";
+import { TokenLayer } from "./tokens.js";
 import { PlayerHover } from "./hover.js";
 import { Tips } from "./tips.js";
 import { iconsLoading } from "./uiicons.js";
@@ -28,7 +29,8 @@ mapHost.appendChild(map.el);
 const icons = new IconLayer(map);
 const routes = new RouteLayer(map, link);
 const images = new ImageLayer(map);
-map.reachOf = () => icons.reach;
+const tokens = new TokenLayer(map, icons);
+map.reachOf = () => Math.max(icons.reach, tokens.reach());
 
 const hover = new PlayerHover({ link, map, mapHost, tips });
 
@@ -59,6 +61,7 @@ link.on("snapshot", (m) => {
   routes.load(m.routes);
   routes.loadOthers(m.others);
   icons.others = m.others || [];
+  tokens.load(m.tokens);
   if (m.follow) {
     lastFollow = m.follow;
     map.applyFollow(m.follow);
@@ -85,6 +88,7 @@ link.on("change", (m) => {
     routes.loadOthers(m.others);
     icons.others = m.others;
   }
+  if (m.tokens) tokens.load(m.tokens);
   if (typeof m.workAlpha === "number" && m.workAlpha !== icons.workAlpha) {
     icons.workAlpha = m.workAlpha;
     map.invalidateAll();
@@ -112,7 +116,7 @@ link.start();
 
 const nextFrame = () => new Promise((r) => requestAnimationFrame(() => r()));
 window.hexplore = {
-  link, map, hover, icons, routes, images,
+  link, map, hover, icons, routes, images, tokens,
   snapshotsTaken: () => snapshots,
   ready: () => snapshots > 0,
   settle: async () => {
