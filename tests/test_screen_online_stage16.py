@@ -177,5 +177,84 @@ class Step1607HostGameScreenTest(ScreenCase):
             pt.close()
 
 
+@unittest.skipIf(CHROME is None, NO_CHROME)
+class Step1608InternetTunnelScreenTest(ScreenCase):
+    """16.08: Internet switch asks first when cloudflared is absent, then starts stand-in tunnel."""
+
+    def setUp(self):
+        self._tmp_addons = tempfile.mkdtemp(prefix="hexplore-tun-scr-")
+        self._env_save = {k: os.environ.get(k) for k in (
+            "HEXPLORE_ADDONS_DIR", "HEXPLORE_ONLINE_FROM",
+            "HEXPLORE_TEST_LOOPBACK", "HEXPLORE_TEST_LAN_IP",
+            "HEXPLORE_CLOUDFLARED_BIN",
+        )}
+        os.environ["HEXPLORE_ADDONS_DIR"] = self._tmp_addons
+        os.environ["HEXPLORE_ONLINE_FROM"] = os.path.join(ROOT, "dist", "hexplore-online.zip")
+        os.environ["HEXPLORE_TEST_LOOPBACK"] = "1"
+        os.environ["HEXPLORE_TEST_LAN_IP"] = "127.0.0.1"
+        os.environ.pop("HEXPLORE_CLOUDFLARED_BIN", None)
+        addons.install_online()
+        super().setUp()
+
+    def tearDown(self):
+        super().tearDown()
+        for k, v in self._env_save.items():
+            if v is None:
+                os.environ.pop(k, None)
+            else:
+                os.environ[k] = v
+        for k in list(sys.modules):
+            if k == "hexplore_online" or k.startswith("hexplore_online."):
+                sys.modules.pop(k, None)
+        shutil.rmtree(self._tmp_addons, ignore_errors=True)
+
+    def test_internet_toggle_prompt_and_standin_link(self):
+        p = self.page
+        p.wait("hexplore.ready()")
+        p.wait("hexplore.frame.menubar.read(['File']).some(x => Array.isArray(x) && x[0] === 'Host Game...')")
+        p.eval("(hexplore.frame.menubar.invoke(['File', 'Host Game...']), true)")
+        p.wait("!!document.querySelector('.hx-host-window')")
+
+        # Without cloudflared: clicking Internet asks first (OK/Cancel, naming Cloudflare and size).
+        p.click_element("[data-host-toggle='internet']")
+        p.wait("!!document.querySelector('.hx-dialog')")
+        dlg_text = p.eval("document.querySelector('.hx-dialog').textContent")
+        self.assertIn("Cloudflare", dlg_text)
+        self.assertIn("MB", dlg_text)
+        # Cancel leaves Internet off.
+        p.eval("[...document.querySelectorAll('.hx-dialog button')].find(b => b.textContent === 'Cancel').click()")
+        p.wait("!document.querySelector('.hx-dialog')")
+        self.assertEqual(p.eval("document.querySelector('[data-host-toggle=\"internet\"]').getAttribute('aria-checked')"), "false")
+
+        # Provide stand-in cloudflared script -> Internet link appears cleanly!
+        fake_cfd = os.path.join(self.tmp, "fake_cfd.py")
+        with open(fake_cfd, "w", encoding="utf-8") as f:
+            f.write(
+                "import time\n"
+                "print('https://standin-test-link.trycloudflare.com', flush=True)\n"
+                "time.sleep(30)\n"
+            )
+        os.environ["HEXPLORE_CLOUDFLARED_BIN"] = fake_cfd
+        p.click_element("[data-host-toggle='internet']")
+        p.wait("document.querySelector('[data-host-url=\"internet\"]').value === 'https://standin-test-link.trycloudflare.com/'")
+
+        p.settle()
+        shot_dir = os.environ.get("HEXPLORE_SHOTS")
+        if shot_dir:
+            os.makedirs(shot_dir, exist_ok=True)
+            with open(os.path.join(shot_dir, "1608-tunnel-dark.png"), "wb") as f:
+                f.write(p.screenshot(whole=True))
+            p.eval("hexplore.frame.setSetting('theme', 'a-manns-mint-light')")
+            p.wait("document.documentElement.style.colorScheme === 'light'")
+            p.settle()
+            with open(os.path.join(shot_dir, "1608-tunnel-light.png"), "wb") as f:
+                f.write(p.screenshot(whole=True))
+            p.eval("hexplore.frame.setSetting('theme', 'color-no-216-190-216')")
+            p.wait("document.documentElement.style.colorScheme === 'dark'")
+
+        p.click_element(".hx-host-stop")
+        p.wait("document.querySelector('.hx-host-stop').textContent === 'Start Hosting'")
+
+
 if __name__ == "__main__":
     unittest.main()

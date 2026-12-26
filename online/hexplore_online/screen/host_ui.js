@@ -1,5 +1,6 @@
-// File > Host Game... (16.07): Same house, Internet, Copy link, players list, Stop Hosting.
+// File > Host Game... (16.07–16.08): Same house, Internet, Copy link, players list, Stop Hosting.
 import { ToolWindow } from "../../windows.js";
+import { messageBox, tellBox } from "../../dialogs.js";
 
 let hostWin = null;
 let lastState = null;
@@ -89,11 +90,32 @@ function buildWindow() {
 
   // Internet row.
   const netRow = el("div", "hx-host-row");
-  const netBox = frame.checkbox("Internet", () => {
+  const netBox = frame.checkbox("Internet", async () => {
     const next = !(lastState && lastState.internet);
-    ask("online.host.set", { internet: next }).then((r) => {
-      if (r && r.ok && r.value) syncState(r.value);
-    });
+    if (next) {
+      const infoRes = await ask("online.cloudflared.info", {});
+      const info = infoRes && infoRes.ok ? infoRes.value : null;
+      if (info && !info.installed) {
+        const ok = await messageBox(
+          "Download Cloudflare tunnel",
+          `Hosting over the internet uses Cloudflare's free tunnel program (cloudflared ${info.version}, ${info.sizeText}).\n\nDownload it from Cloudflare's GitHub releases now?`,
+          [{ label: "OK", value: true, main: true }, { label: "Cancel", value: false, cancel: true }],
+          { plain: true },
+        );
+        if (!ok) return;
+        const inst = await ask("online.cloudflared.install", {});
+        const iv = inst && inst.ok ? inst.value : null;
+        if (!iv || !iv.ok) {
+          await tellBox(
+            "Download failed",
+            (iv && iv.error) || (inst && inst.error) || "Could not download Cloudflare tunnel.",
+          );
+          return;
+        }
+      }
+    }
+    const r = await ask("online.host.set", { internet: next });
+    if (r && r.ok && r.value) syncState(r.value);
   });
   netBox.el.dataset.hostToggle = "internet";
   const netLinkRow = el("div", "hx-host-link-row");

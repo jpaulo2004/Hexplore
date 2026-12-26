@@ -341,5 +341,142 @@ class Step1607PlayersDoorTest(EngineCase, unittest.TestCase):
             self._pget(port, "/player.html", {"Host": f"127.0.0.1:{port}"})
 
 
+class Step1608TunnelTest(EngineCase, unittest.TestCase):
+    """16.08: Cloudflare Quick Tunnel stand-in, checksum verification, error fallback, and lifecycle."""
+
+    def setUp(self):
+        self._tmp_addons = tempfile.mkdtemp(prefix="hexplore-tunnel-")
+        self._env_save = {k: os.environ.get(k) for k in (
+            "HEXPLORE_ADDONS_DIR", "HEXPLORE_ONLINE_FROM",
+            "HEXPLORE_TEST_LOOPBACK", "HEXPLORE_TEST_LAN_IP",
+            "HEXPLORE_CLOUDFLARED_BIN", "HEXPLORE_CLOUDFLARED_FROM",
+            "HEXPLORE_TUNNEL_TIMEOUT",
+        )}
+        os.environ["HEXPLORE_ADDONS_DIR"] = self._tmp_addons
+        os.environ["HEXPLORE_ONLINE_FROM"] = os.path.join(ROOT, "dist", "hexplore-online.zip")
+        os.environ["HEXPLORE_TEST_LOOPBACK"] = "1"
+        os.environ["HEXPLORE_TEST_LAN_IP"] = "127.0.0.1"
+        os.environ.pop("HEXPLORE_CLOUDFLARED_BIN", None)
+        os.environ.pop("HEXPLORE_CLOUDFLARED_FROM", None)
+        addons.install_online()
+        super().setUp()
+
+    def tearDown(self):
+        super().tearDown()
+        for k, v in self._env_save.items():
+            if v is None:
+                os.environ.pop(k, None)
+            else:
+                os.environ[k] = v
+        for k in list(sys.modules):
+            if k == "hexplore_online" or k.startswith("hexplore_online."):
+                sys.modules.pop(k, None)
+        shutil.rmtree(self._tmp_addons, ignore_errors=True)
+
+    def test_cloudflared_download_checksum_standin_tunnel_and_failure_fallback(self):
+        import time
+        import urllib.error
+        import urllib.request
+        from hexplore_online import tunnel
+
+        # Pinned version and SHA-256 checksums exist for Windows, Linux, and macOS.
+        self.assertEqual(tunnel.CLOUDFLARED_VERSION, "2026.12.2")
+        for key in (("windows", "amd64"), ("linux", "amd64"), ("linux", "arm64"),
+                    ("darwin", "amd64"), ("darwin", "arm64")):
+            self.assertEqual(len(tunnel.PLATFORMS[key]["sha256"]), 64)
+
+        # Wrong binary checksum is refused cleanly before writing anything.
+        bad_bin = os.path.join(self.tmp, "bad_cfd")
+        with open(bad_bin, "wb") as f:
+            f.write(b"not cloudflared")
+        os.environ["HEXPLORE_CLOUDFLARED_FROM"] = bad_bin
+        with self.assertRaises(tunnel.TunnelError):
+            tunnel.install_cloudflared()
+        self.assertFalse(tunnel.is_installed())
+
+        # Stand-in script recording argv & printing a fake trycloudflare.com URL.
+        args_file = os.path.join(self.tmp, "args.json")
+        fake_cfd = os.path.join(self.tmp, "fake_cloudflared.py")
+        with open(fake_cfd, "w", encoding="utf-8") as f:
+            f.write(
+                "import json, sys, time\n"
+                f"with open({args_file!r}, 'w') as out: json.dump(sys.argv[1:], out)\n"
+                "print('2026-12-26 INF +----------------------------+', flush=True)\n"
+                "print('2026-12-26 INF |  https://standin-quick-link.trycloudflare.com  |', flush=True)\n"
+                "time.sleep(30)\n"
+            )
+        # Valid install check with matching hash succeeds into addons/cloudflared/.
+        with open(fake_cfd, "rb") as f:
+            raw = f.read()
+        os.environ["HEXPLORE_CLOUDFLARED_FROM"] = fake_cfd
+        target = tunnel.install_cloudflared(expected_sha256=hashlib.sha256(raw).hexdigest())
+        self.assertTrue(os.path.isfile(target))
+        self.assertTrue(target.startswith(tunnel.cloudflared_dir()))
+
+        # Point stand-in runner to the .py script and start Internet tunnel.
+        os.environ["HEXPLORE_CLOUDFLARED_BIN"] = fake_cfd
+        dm = self.screen()
+        st = dm.request("online.host.start", {"sameHouse": True, "internet": True})["value"]
+        self.assertTrue(st["hosting"])
+        port = st["port"]
+        deadline = time.monotonic() + 5.0
+        while time.monotonic() < deadline:
+            cur = dm.request("online.host.state", {})["value"]
+            if cur["internetUrl"]:
+                break
+            time.sleep(0.05)
+        self.assertEqual(cur["internetUrl"], "https://standin-quick-link.trycloudflare.com/")
+
+        # Exact CLI flags passed to cloudflared.
+        with open(args_file, encoding="utf-8") as f:
+            argv = json.load(f)
+        self.assertEqual(argv, ["tunnel", "--url", f"http://127.0.0.1:{port}", "--no-autoupdate"])
+
+        # PlayersDoor accepts Host/Origin of THAT tunnel link and refuses other tunnels.
+        def pget(headers, port_num=port):
+            req = urllib.request.Request(f"http://127.0.0.1:{port_num}/player.html", headers=headers)
+            try:
+                with urllib.request.urlopen(req, timeout=5) as r:
+                    return r.status
+            except urllib.error.HTTPError as e:
+                return e.code
+
+        self.assertEqual(pget({
+            "Host": "standin-quick-link.trycloudflare.com",
+            "Origin": "https://standin-quick-link.trycloudflare.com",
+        }), 200)
+        self.assertEqual(pget({
+            "Host": "wrong-tunnel.trycloudflare.com",
+            "Origin": "https://wrong-tunnel.trycloudflare.com",
+        }), 403)
+
+        # Stopping clears the tunnel process and stops hosting.
+        proc = self.on_engine(lambda e: e.online_host.tunnel.proc)
+        self.assertIsNotNone(proc)
+        dm.request("online.host.stop", {})
+        deadline2 = time.monotonic() + 5.0
+        while time.monotonic() < deadline2 and proc.poll() is None:
+            time.sleep(0.05)
+        self.assertIsNotNone(proc.poll())
+
+        # Failing tunnel reports plain error while Same house still works.
+        fail_cfd = os.path.join(self.tmp, "fail_cloudflared.py")
+        with open(fail_cfd, "w", encoding="utf-8") as f:
+            f.write("import sys; print('nope', flush=True); sys.exit(1)\n")
+        os.environ["HEXPLORE_CLOUDFLARED_BIN"] = fail_cfd
+        dm.request("online.host.start", {"sameHouse": True, "internet": True})
+        deadline3 = time.monotonic() + 5.0
+        while time.monotonic() < deadline3:
+            cur2 = dm.request("online.host.state", {})["value"]
+            if cur2["tunnelError"]:
+                break
+            time.sleep(0.05)
+        self.assertFalse(cur2["internet"])
+        self.assertIsNotNone(cur2["tunnelError"])
+        self.assertTrue(cur2["hosting"])
+        self.assertTrue(cur2["sameHouse"])
+        self.assertEqual(pget({"Host": f"127.0.0.1:{cur2['port']}"}, port_num=cur2["port"]), 200)
+
+
 if __name__ == "__main__":
     unittest.main()

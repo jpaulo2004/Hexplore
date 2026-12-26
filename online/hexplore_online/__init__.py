@@ -1,8 +1,17 @@
 """Hexplore Online Play add-on package (loaded only from addons/hexplore_online/)."""
 
 from .hosting import HostManager
+from . import tunnel
 
 VERSION = "1.0"
+
+
+def _cloudflared_install():
+    try:
+        tunnel.install_cloudflared()
+    except tunnel.TunnelError as exc:
+        return {"ok": False, "error": str(exc)}
+    return {"ok": True, "installed": tunnel.is_installed()}
 
 
 def register(api):
@@ -25,6 +34,8 @@ def register(api):
         lambda _e, _s, a: host.set_options(a.get("sameHouse"), a.get("internet")),
     )
     api.add_op("online.host.stop", lambda _e, _s, _a: host.stop())
+    api.add_op("online.cloudflared.info", lambda _e, _s, _a: tunnel.download_info())
+    api.add_op("online.cloudflared.install", lambda _e, _s, _a: _cloudflared_install())
 
     def on_dm_snapshot(_eng, screen, msg):
         st = host.state()
