@@ -36,6 +36,7 @@ import time
 import traceback
 import uuid
 
+from .history import by_player
 from .hexmath import hex_line, hex_neighbors
 from .looks import (DEFAULT_LOOK, GHOST_ALPHA, Colors, Fills, IconTable, LookBuilder, hex_key,
                     key_parts, parse_hex, photo_dict)
@@ -62,7 +63,12 @@ PLAYER_OPS = frozenset({
     "level.step", "level.show", "scale.dive", "scale.up", "scale.show", "portal.go",
     "token.move",
 })
-READ_ONLY_PLAYER_OPS = PLAYER_OPS - {"token.move"}
+# Those that change the map. The rest only read it (each on its own screen's sheet), so
+# they never touch the DM's open stroke or the sheet the DM works on.
+PLAYER_EDIT_OPS = frozenset({"token.move"})
+# Screens kept for one remote player once their connections are gone (their open tabs
+# don't count): a page that comes and goes can't pile them up.
+KEPT_PLAYER_SCREENS = 2
 
 
 # The settings the screens read (shared with the old screen through settings.json), and
@@ -222,7 +228,12 @@ class Engine:
         self.hold = False
         self.released_doc = None
         self.held_changes = False
+        self._map_held = False       # the two halves of held_changes: the map's, tokens'
+        self._tokens_held = False
+        self.hold_shows = set()      # tokens players see at once, Hold or not (a character
+                                     # of theirs, just approved)
         self._hold_sig_base = None
+        self._hold_step = None      # the DM's last step when the players last saw the map
         self._hold_dirty = False
         self.addon_ops = {}          # op -> fn registered by loaded addons (16.06)
         self.addon_player_ops = set()
@@ -388,6 +399,8 @@ class Engine:
         from_players = bool(getattr(conn, "players_door", False))
         sid = msg.get("screen")
         screen = self.screens.get(sid) if isinstance(sid, str) else None
+        if from_players and self._screen_of(conn) is not None:
+            screen = self._screen_of(conn)   # one connection is one screen, however often it says hello
         if from_players and screen is not None:
             p = getattr(conn, "player_person", None)
             if (screen.sight.everything or screen.is_player_view
@@ -417,6 +430,8 @@ class Engine:
                 screen.pan = self.dm_view["pan"]
                 screen.zoom = self.dm_view["zoom"]
                 screen.center = self.dm_view["center"]
+            if from_players:
+                self._forget_player_screens(person)
             self.screens[screen.id] = screen
         else:
             screen.sight.doc = self.doc
@@ -437,7 +452,9 @@ class Engine:
         self._send(screen, {"t": "welcome", "screen": screen.id,
                             "person": {"id": p.id, "name": p.name, "role": p.role}})
         after = msg.get("after")
-        if screen.needs_snapshot or not isinstance(after, int):
+        # A remote player who was away gets the map as they may see it now, never the
+        # messages missed meanwhile: those may show what was hidden since.
+        if screen.needs_snapshot or not isinstance(after, int) or from_players:
             self._snapshot(screen)
         else:
             self._catch_up(screen, after)
@@ -487,6 +504,14 @@ class Engine:
                     if s.conn is None and s.left_at is not None
                     and now - s.left_at > SCREEN_KEEP]:
             del self.screens[sid]
+
+    def _forget_player_screens(self, person):
+        """Drop all but the newest few screens a remote player left behind."""
+        left = [s for s in self.screens.values()
+                if s.from_players_door and s.person.id == person.id and s.conn is None]
+        left.sort(key=lambda s: s.left_at or 0.0)
+        for s in left[:max(0, len(left) - KEPT_PLAYER_SCREENS + 1)]:
+            del self.screens[s.id]
 
     # ------------------------------------------------------------ sending
     def _send(self, screen, msg):
@@ -552,6 +577,18 @@ class Engine:
         d.pop("player_layer", None)
         return (d, dict(doc.global_naming))
 
+    def _dm_step(self):
+        """The DM's last step on the undo list, or None."""
+        return next((s for s in reversed(self.doc.history.undo_stack)
+                     if not by_player(s)), None)
+
+    def _may_be_back(self):
+        """During Hold: whether the map may be as the players last saw it (steps were
+        undone, or a stroke given up)."""
+        h = self.doc.history
+        return (any(not by_player(s) for s in h.redo_stack)
+                or (self.doc._tx is None and self._dm_step() is self._hold_step))
+
     def hold_state(self):
         return {"on": bool(self.hold), "held": bool(self.held_changes)}
 
@@ -565,8 +602,8 @@ class Engine:
             self.hold = True
             self.released_doc = self.doc.clone()
             self._hold_sig_base = self._hold_sig(self.released_doc)
-            self.held_changes = False
-            self._hold_dirty = False
+            self._hold_step = self._dm_step()
+            self._nothing_held()
         else:
             if self.held_changes:
                 for s in self.screens.values():
@@ -575,9 +612,42 @@ class Engine:
             self.hold = False
             self.released_doc = None
             self._hold_sig_base = None
-            self.held_changes = False
-            self._hold_dirty = False
+            self._nothing_held()
         return self.hold_state()
+
+    def _nothing_held(self):
+        self.held_changes = self._map_held = self._tokens_held = False
+        self._hold_dirty = False
+        self.hold_shows.clear()
+
+    def _release_token_moves(self):
+        """During Hold, where the tokens players see are now; what else the DM did to them
+        waits for Release: a new one, one shown again, a new name, look or owner. One taken
+        off or hidden goes at once, so its moves tell nobody anything."""
+        was = {t.id: t for t in self.released_doc.player_layer.tokens}
+        layer = self.doc.player_layer.copy()
+        shown = []
+        self._tokens_held = False
+        for tok in layer.tokens:
+            old = was.pop(tok.id, None)
+            if old is None:
+                if tok.id in self.hold_shows:
+                    shown.append(tok)
+                elif not tok.hidden:
+                    self._tokens_held = True
+                continue
+            seen = old.copy()
+            seen.level, seen.scale, seen.h = tok.level, tok.scale, tok.h
+            seen.hidden = old.hidden or tok.hidden
+            shown.append(seen)
+            self._tokens_held |= not tok.hidden and seen.to_dict() != tok.to_dict()
+        # Tokens whose Level or Scale only vanished in held changes stay too.
+        shown += [t.copy() for t in was.values()
+                  if self.doc.level(t.level) is None or not self.doc.has_scale(t.scale)]
+        layer.tokens = shown
+        self.released_doc.player_layer = layer
+        # What players may fetch depends on the tokens (allowed_pictures).
+        self.released_doc._vis_cache.clear()
 
     def release_hold(self):
         """Send all held changes at once to every player screen while keeping Hold on."""
@@ -587,7 +657,8 @@ class Engine:
         if self.held_changes:
             self.released_doc = self.doc.clone()
             self._hold_sig_base = self._hold_sig(self.released_doc)
-            self.held_changes = False
+            self._hold_step = self._dm_step()
+            self._nothing_held()
             for s in self.screens.values():
                 if not s.sight.everything:
                     s.needs_snapshot = True
@@ -646,7 +717,8 @@ class Engine:
         doc = self.doc_for(screen)
         screen._entered_sheet = screen.sheet
         screen._prev_doc_sheet = doc.sheet.key
-        if screen.sight.everything or op not in READ_ONLY_PLAYER_OPS:
+        edits = screen.sight.everything or op in PLAYER_EDIT_OPS
+        if edits:
             for other in self.screens.values():
                 if other is not screen and other.stroke is not None:
                     self.doc.commit()
@@ -654,12 +726,14 @@ class Engine:
         if not self._valid_sheet_for(screen):
             screen.sheet = self._default_sheet_for(screen.sight, doc)
             screen.needs_snapshot = True
-        if doc.sheet.key != screen.sheet:
+        if edits and doc.sheet.key != screen.sheet:
             if doc is self.doc:
                 doc.commit()
             doc._activate(screen.sheet)
         doc.permits = screen.permits
-        doc.actor = screen.person.id
+        # During Hold a player reads the released map, but what they do is done to this one:
+        # it is theirs, not a step of the DM's to undo.
+        doc.actor = self.doc.actor = screen.person.id
 
     def _leave(self, screen):
         doc = self.doc_for(screen)
@@ -686,7 +760,7 @@ class Engine:
     def _request(self, screen, msg):
         rid, op = msg.get("id"), msg.get("op")
         raw_args = msg.get("args")
-        handler = OPS.get(op) or self.addon_ops.get(op)
+        handler = (OPS.get(op) or self.addon_ops.get(op)) if isinstance(op, str) else None
         reply = {"t": "reply", "id": rid, "ok": True}
         if handler is None:
             reply.update(ok=False, error=f"Unknown request: {op}")
@@ -707,8 +781,11 @@ class Engine:
             except (RequestError, door_tools.ToolError, door_export.ExportError) as exc:
                 reply.update(ok=False, error=str(exc))
             except Exception as exc:
-                traceback.print_exc()
-                reply.update(ok=False, error=f"{type(exc).__name__}: {exc}")
+                if screen.sight.everything:
+                    traceback.print_exc()
+                    reply.update(ok=False, error=f"{type(exc).__name__}: {exc}")
+                else:   # the engine's own words can name files and hidden things
+                    reply.update(ok=False, error="Invalid request arguments.")
             self._leave(screen)
             said = [t for sid, t in self.notes if sid == screen.id]
             self.notes = []
@@ -737,9 +814,8 @@ class Engine:
         if change.reset:
             self.hold = False
             self.released_doc = None
-            self.held_changes = False
             self._hold_sig_base = None
-            self._hold_dirty = False
+            self._nothing_held()
         elif self.hold and not getattr(change, "strip_only", False):
             if (change.cells or change.paths or change.route_palettes or change.images
                     or change.stack or change.levels or change.rules or change.names
@@ -778,18 +854,13 @@ class Engine:
         if self.hold:
             if self._hold_dirty:
                 self._hold_dirty = False
-                self.held_changes = (self._hold_sig(self.doc) != self._hold_sig_base)
+                # Comparing takes the whole map, so it isn't done for every hex of a
+                # stroke: what is held stays held until steps are taken back.
+                if not self._map_held or self._may_be_back():
+                    self._map_held = (self._hold_sig(self.doc) != self._hold_sig_base)
             if self.released_doc is not None and any(ch.tokens for _at, ch in changes):
-                prev_tokens = list(self.released_doc.player_layer.tokens)
-                new_pl = self.doc.player_layer.copy()
-                live_ids = {t.id for t in new_pl.tokens}
-                # Keep released tokens whose Level/Scale only vanished in held DM changes.
-                for rt in prev_tokens:
-                    if rt.id not in live_ids and (
-                        self.doc.level(rt.level) is None or not self.doc.has_scale(rt.scale)
-                    ):
-                        new_pl.tokens.append(rt.copy())
-                self.released_doc.player_layer = new_pl
+                self._release_token_moves()
+            self.held_changes = self._map_held or self._tokens_held
         keys = self.key_table() if self.files is not None else None
         render_sig = self._render_sig()
         theme_msg, _themes_list = self.theme_messages()

@@ -389,6 +389,8 @@ export class PlayerHover {
     this.render();
   }
 
+  // One question at a time, and online no sooner than `gap` ms after the last answer: a
+  // player's page may only ask so much each second, and moving a token comes first.
   ask() {
     if (this.inFlight) {
       this.again = true;
@@ -399,19 +401,25 @@ export class PlayerHover {
       this.show(null);
       return;
     }
+    const gap = this.ctx.gap || 0;
     this.inFlight = true;
     this.asked += 1;
     this.ctx.link.request("hover", { h }).then((r) => {
-      this.inFlight = false;
       const now = this.ctx.map.hovered;
       if (r && r.ok && r.value && now && r.value.h && r.value.h[0] === now[0] && r.value.h[1] === now[1]) {
         this.show(r.value);
       }
-      if (this.again || !now || !r || !r.value || !r.value.h
-          || r.value.h[0] !== now[0] || r.value.h[1] !== now[1]) {
-        this.again = false;
-        this.ask();
-      }
+      const next = () => {
+        this.inFlight = false;
+        const at = this.ctx.map.hovered;
+        if (this.again || !at || !r || !r.value || !r.value.h
+            || r.value.h[0] !== at[0] || r.value.h[1] !== at[1]) {
+          this.again = false;
+          this.ask();
+        }
+      };
+      if (gap) setTimeout(next, r && r.ok ? gap : 10 * gap);
+      else next();
     }).catch(() => {
       this.inFlight = false;
     });

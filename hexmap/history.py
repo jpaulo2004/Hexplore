@@ -12,6 +12,19 @@ import itertools
 _edit_ids = itertools.count(1)
 
 
+def by_player(edit):
+    """Whether a player made this step (a token they moved)."""
+    return isinstance(edit.who, str) and edit.who.startswith("player:")
+
+
+def _tokens_touched(edit):
+    """The ids of the tokens a step changed."""
+    before, after = edit.state.get("player_layer", (None, None))
+    was = {t.id: t.to_dict() for t in before.tokens} if before is not None else {}
+    now = {t.id: t.to_dict() for t in after.tokens} if after is not None else {}
+    return {tid for tid in was.keys() | now.keys() if was.get(tid) != now.get(tid)}
+
+
 class Edit:
     """One undoable step."""
 
@@ -65,15 +78,37 @@ class History:
         self._sealed = True
 
     def push(self, edit):
-        top = self.undo_stack[-1] if self.undo_stack else None
+        if by_player(edit):
+            self._push_players(edit)
+            return
+        # Players' moves made meanwhile don't come between two parts of the DM's step.
+        top = next((e for e in reversed(self.undo_stack) if not by_player(e)), None)
         if (top is not None and not self._sealed and edit.merge_key is not None
                 and edit.merge_key == top.merge_key):
             top.absorb(edit)
         else:
             self.undo_stack.append(edit)
-            del self.undo_stack[:-self.limit]
+            self._trim()
         self.redo_stack.clear()
         self._sealed = edit.merge_key is None
+
+    def _push_players(self, edit):
+        """A player's move is kept only so the DM's undo knows of it: the DM's steps
+        stay undoable however often players move, and Redo stays, unless it would move
+        a token this player has just moved."""
+        self.undo_stack.append(edit)
+        self._trim()
+        moved = _tokens_touched(edit)
+        if any(moved & _tokens_touched(e) for e in self.redo_stack):
+            self.redo_stack.clear()
+
+    def _trim(self):
+        """At most `limit` steps of the DM's, and as many of the players'."""
+        for theirs in (False, True):
+            steps = [e for e in self.undo_stack if by_player(e) == theirs]
+            if len(steps) > self.limit:
+                gone = {id(e) for e in steps[:-self.limit]}
+                self.undo_stack = [e for e in self.undo_stack if id(e) not in gone]
 
     def seal(self):
         """Stop the next push from merging into the current top edit."""

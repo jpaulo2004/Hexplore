@@ -33,21 +33,22 @@ def is_url(target):
     return bool(URL_RE.match(target))
 
 
-def link_text(doc, end):
-    """How a link's far end is named: "Caves (3, 4)", with the hex's name if it has one."""
+def link_text(doc, end, named=True):
+    """How a link's far end is named: "Caves (3, 4)", with the hex's name if it has one
+    (and `named`)."""
     (lid, scale), (q, r) = end
     lv = doc.level(lid)
     cell = doc.layers.get(end[0], {}).get((q, r))
-    name = f": {cell.name}" if cell is not None and cell.name else ""
+    name = f": {cell.name}" if named and cell is not None and cell.name else ""
     where = lv.name if lv else "missing Level"
     if scale and doc.has_scale(scale):
         where += f", {doc.scale_name(scale)}"
     return f"{where} ({q}, {r}){name}"
 
 
-def link_line(doc, link):
+def link_line(doc, link, named=True):
     """"Portal: Caves (3, 4)", "Portal (one-way): ..." or "Portal from ..." (10.02)."""
-    far = link_text(doc, link.end)
+    far = link_text(doc, link.end, named)
     if link.way == LINK_IN:
         return f"Portal from {far}"
     return f"Portal (one-way): {far}" if link.way == LINK_OUT else f"Portal: {far}"
@@ -83,13 +84,16 @@ def tag_rows(doc, h):
     return out
 
 
-def hex_parts(doc, h, brief=True):
-    """The parts of a hex's description, as lists of lines (app.hex_parts)."""
+def hex_parts(doc, h, brief=True, sources=True):
+    """The parts of a hex's description, as lists of lines (app.hex_parts). Without
+    `sources`, a tag's line leaves out where it comes from (a rule, a swatch, a route)."""
     cell = doc.cells.get(h)
     out = {"tags": [], "fields": [], "notes": [], "paint": [], "shared": [], "icons": []}
     paths = [path + (f"  [from {rule}]" if state == "from" else
                      f"  [{STATE_WORDS.get(state, state)}: {rule}]" if state else "")
              for path, state, rule in tag_rows(doc, h)]
+    if not sources:
+        paths = [doc.path(t) for t in doc.all_tags(h) if t in doc.tags]
     out["tags"] = paths[:4] if brief else paths
     if brief and len(paths) > 4:
         out["tags"].append(f"+{len(paths) - 4} more tags")
@@ -171,9 +175,9 @@ def route_lines(doc, h, kinds, brief=False):
     return out
 
 
-def portal_lines(doc, h):
+def portal_lines(doc, h, named=True):
     """The portals of hex h (app.portal_lines): [(text, color, far end or None)]."""
-    return [(link_line(doc, link), link.color or LINK_MARK,
+    return [(link_line(doc, link, named), link.color or LINK_MARK,
              link.end if link.can_go else None) for link in doc.links(h)]
 
 
@@ -236,10 +240,10 @@ def _route_entries(doc, h, kinds):
     return out
 
 
-def _portal_entries(doc, h):
+def _portal_entries(doc, h, named=True):
     return [{"text": text, "color": color,
              "end": [list(end[0]), list(end[1])] if end is not None else None}
-            for text, color, end in portal_lines(doc, h)]
+            for text, color, end in portal_lines(doc, h, named)]
 
 
 def for_screen(doc, h, kinds, anchor, sight=None):
@@ -253,7 +257,9 @@ def for_screen(doc, h, kinds, anchor, sight=None):
                     "muted": "name" in sections, "body": "",
                     "sections": {}, "routes": [], "portals": [], "status": None}
         vdoc = doc.for_sight(sight)
-        p = hex_parts(vdoc, h)
+        # Where a tag comes from would name the DM's rules, and routes and swatches whose
+        # own sections may be off.
+        p = hex_parts(vdoc, h, sources=False)
         if "name" in sections:
             title, named = vdoc.hex_title(h)
             muted = not named
@@ -277,7 +283,7 @@ def for_screen(doc, h, kinds, anchor, sight=None):
             sec["fields"] = "\n".join(p["fields"])
         routes = _route_entries(vdoc, h, {"crossing", "bordering", "endpoints"}) \
             if "routes" in sections else []
-        portals = _portal_entries(vdoc, h) if "portals" in sections else []
+        portals = _portal_entries(vdoc, h, "name" in sections) if "portals" in sections else []
         return {"title": title, "muted": muted, "body": body, "sections": sec,
                 "routes": routes, "portals": portals, "status": None}
     c = hover_content(doc, h, kinds)

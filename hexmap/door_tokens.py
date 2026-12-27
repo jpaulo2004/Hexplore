@@ -21,7 +21,6 @@ def _token_entry(doc, screen, tok, icon_table=None):
     ref = table.ref(tok.icon, doc.pointy, ghost=ghost)
     d = {
         "id": tok.id,
-        "name": tok.name,
         "q": tok.h[0],
         "r": tok.h[1],
         "ref": ref,
@@ -30,6 +29,9 @@ def _token_entry(doc, screen, tok, icon_table=None):
     }
     if tok.icon.shape == PATTERN and not tok.icon.fill:
         d["c"] = patterns.mark_color("#303846", tok.icon.side)
+    # A token's name is the hover window's to tell (its Name section).
+    if screen.sight.hover_section("name", doc):
+        d["name"] = tok.name
     if screen.sight.everything:
         d["hidden"] = bool(tok.hidden)
         d["look"] = tok.icon.to_dict()
@@ -45,8 +47,10 @@ def tokens_of(engine, screen):
 
 def tokens_sig(doc, sight, sheet_key):
     """Comparable signature of the tokens visible on `(level, scale)`."""
+    if not doc.tokens_on_sheet(sheet_key[:2]):
+        return ()
     vdoc = doc.for_sight(sight)
-    return tuple(
+    return (sight.hover_section("name", doc),) + tuple(
         (t.id, t.name, t.h, t.hidden, tuple(t.owners), t.everyone, t.icon.look_key())
         for t in vdoc.tokens_on_sheet(sheet_key[:2])
     )

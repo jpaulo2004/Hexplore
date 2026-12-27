@@ -129,7 +129,12 @@ class Sight:
         """Whether image layer `im` may be shown."""
         if self.everything:
             return True
-        return not self.hides_kind("image_layers", doc)
+        if self.hides_kind("image_layers", doc):
+            return False
+        # "Show Images on Other Scales" brings a picture from another Scale here: never
+        # one from a Scale this person can't open.
+        d = self._doc(doc)
+        return d is None or self.scale(d.image_home(im), d)
 
     def token(self, tok, doc=None):
         """Whether token `tok` may be shown."""
@@ -220,11 +225,14 @@ class VisibleDoc:
         return getattr(self.doc, name)
 
     def _detect_hidden_tag_sources(self):
-        doc, sight = self.doc, self.sight
+        # Every hex is looked at after each change, so the test is Sight.icon's, written out:
+        # asking it hex by hex was a quarter of a stroke's time at 10,000 hexes.
+        doc, sight, every = self.doc, self.sight, self._hide_icons
         for cell in doc.cells.values():
-            for ic in cell.icons:
-                if not sight.icon(ic, doc) and doc.palette_icon_tags(ic.link):
-                    return True
+            if cell.icons:
+                for ic in cell.icons:
+                    if (every or ic.hidden) and doc.palette_icon_tags(ic.link):
+                        return True
         for p in doc.sheet_paths():
             if not sight.route(p, doc) and doc.path_style_tags(p.style):
                 return True
@@ -644,11 +652,9 @@ def allowed_pictures(doc, sight):
         return got
     names = set()
     open_scales = [k for k in pv["scales"] if doc.has_scale(k)]
-    if not sight.hides_kind("image_layers", doc):
-        scale_set = set(open_scales)
-        for im in doc.images:
-            if doc.images_other_scales or doc.image_home(im) in scale_set:
-                names.add(im.asset.rsplit("/", 1)[-1])
+    for im in doc.images:
+        if sight.image(im, doc):
+            names.add(im.asset.rsplit("/", 1)[-1])
     hide_icons = sight.hides_kind("icons", doc)
     has_rules = any(r.enabled and r.add in doc.tags for r in doc.rules)
     for lid in pv["levels"]:

@@ -518,6 +518,17 @@ def default_player_view(levels, top_scale):
             "players": []}
 
 
+MAX_PLAYER_NAME = 60
+# Names that mean someone else in the players' list, the chat and a token's owners.
+_NOT_PLAYERS = ("dm", "everyone", "all")
+
+
+def clean_player_name(name):
+    """A player's name on one line, without the characters that don't show."""
+    text = "".join(c if c.isprintable() else " " for c in str(name or ""))
+    return " ".join(text.split())
+
+
 def clean_player_view(raw, levels, top_scale, bottom_scale):
     """Normalize saved players' view settings against the map's Levels and Scales."""
     base = default_player_view(levels, top_scale)
@@ -555,8 +566,9 @@ def clean_player_view(raw, levels, top_scale, bottom_scale):
     seen = set()
     for p in players_raw:
         if isinstance(p, str):
-            name = p.strip()
-            if name and name not in seen:
+            name = clean_player_name(p)
+            if (name and name not in seen and len(name) <= MAX_PLAYER_NAME
+                    and name.casefold() not in _NOT_PLAYERS):
                 seen.add(name)
                 players.append(name)
     out["players"] = players
@@ -6093,11 +6105,20 @@ class Document:
             return True
         return self._edit_player_view(label, apply)
 
-    def add_player(self, name):
-        """Add a player name to the map's players list."""
-        clean = (name or "").strip()
+    @staticmethod
+    def _player_name(name):
+        clean = clean_player_name(name)
         if not clean:
             raise TagError("A player needs a name.")
+        if len(clean) > MAX_PLAYER_NAME:
+            raise TagError(f"A player's name can be at most {MAX_PLAYER_NAME} characters.")
+        if clean.casefold() in _NOT_PLAYERS:
+            raise TagError(f"A player can't be named {clean}.")
+        return clean
+
+    def add_player(self, name):
+        """Add a player name to the map's players list."""
+        clean = self._player_name(name)
         if any(p.casefold() == clean.casefold() for p in self.player_view["players"]):
             raise TagError(f"There is already a player named {clean}.")
 
@@ -6108,9 +6129,7 @@ class Document:
 
     def rename_player(self, old_name, new_name):
         """Rename a player in the map's players list."""
-        clean = (new_name or "").strip()
-        if not clean:
-            raise TagError("A player needs a name.")
+        clean = self._player_name(new_name)
         players = self.player_view["players"]
         if old_name not in players:
             raise TagError("That player isn't on this map.")
