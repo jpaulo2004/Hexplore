@@ -247,3 +247,108 @@ Notice how adding Player View or 6 connected players initially pushed `2500 play
   checked with `pefile` and launcher/release tests).
 - `test_screen_stage12.Step1202RealKeysTest.test_browser_keys_in_an_app_window` (needs a
   Linux X display / Xvfb).
+
+## Claude's check
+
+Claude Code checked Stage 16 against `docs/planning/stage-16-check-prompt.md` in a Linux
+cloud session, merged `main` into `gemini-stage-16` and put the branch on `main`. Everything
+above this section is Gemini's and was left as written, but for two names that no longer exist
+(`Start Hosting`, `HEXPLORE_CLOUDFLARED_BIN`); the lines in it that no longer hold are listed at
+the end. The reply, with the test summaries as printed, is
+`docs/planning/stage-16-check-reply.md`.
+
+### What was fixed
+
+- **cloudflared** (`online/hexplore_online/tunnel.py`): the sums and sizes were worked out from
+  the real files of release 2026.12.2 (never run). The Windows and Linux sums were right; both
+  Mac sums were wrong, and so were the sizes shown. `HEXPLORE_CLOUDFLARED_BIN` ran any
+  program with no check and is gone. `api.trycloudflare.com` in an error is no longer taken
+  for the link, a tunnel that dies later is said, and a download is cut at 200 MB.
+- **The players' door** (`players_door.py`): each player's messages wait in a line of their
+  own, so one who stops reading holds nobody up; silent connections are let go after 20 s;
+  limits on connections, on each address and on each kind of request, which no setting can
+  turn off (`HEXPLORE_TEST_RATE_LIMIT` is gone); the page's rules name only the address the
+  player came by (they told internet players the DM's home address); pictures can run nothing;
+  broken text no longer ends a thread with an error. On Linux and Mac, Same house switched off
+  and on keeps its port.
+- **Joining and playing** (`hosting.py`): a name taken off the list or renamed is out at once;
+  three waiting requests per address, ten minutes' wait after three Denys; players are told
+  when hosting stops; each evening's chat lines have ids of their own (after a restart new
+  lines were dropped); the chat keeps 2,000 lines; typed text is cleaned so that it can
+  always be saved; a failed autosave is said; Clear Player Layer empties the chat on every
+  page, and the chat of earlier evenings shows in the Host Game window.
+- **Characters** (`characters.py`): only a plain PNG is kept (no text, no data after its end);
+  players are offered the built-in icons and the DM's icons already on their map, not the
+  names and pictures of every hidden one.
+- **What players are sent** (`door.py`, `visibility.py`, `door_tokens.py`, `describe.py`): the
+  images of an unopened Scale, the name of a portal's far hex on an unopened sheet, and a
+  token's name with Name off are no longer sent; a returning player gets the map afresh, not
+  the messages missed; errors are plain words.
+- **Hold** (`door.py`): tokens the DM places, shows or changes wait for Release (they showed at
+  once). A player's move during Hold is the player's step, not the DM's to undo. Painting
+  with Hold on compared the whole map at every hex.
+- **Undo** (`history.py`): a player's move no longer clears the DM's Redo or pushes out the DM's
+  steps.
+- **Names** (`model.py`): no player can be called "DM", "Everyone" or "all".
+- **The installer** (`hexmap/addons.py`, `dev-tools/build_online.py`): limits on what a zip may
+  unpack to; a damaged add-on no longer stops Hexplore from starting; the zip's bytes are the
+  same whichever machine builds it.
+- **Host Game** (`host_ui.js`): opening the window opens nothing; hosting begins with the first
+  switch, and Stop Hosting is off until then.
+- **The player's screen** (`play.js`): a refused token slides back to where it is; the page for
+  picking a name shows the map's name and the DM's colors.
+- **The toolbar** (`screen.css`): Tokens and Hold had pushed the Erase and Routes rows onto two
+  lines or out of sight under 1,280 px; every row fits at 1,100 px.
+- An em dash (`docs/planning/stage-16-progress.md`) and three lines of `README.md`.
+
+### Settings from outside that were kept
+
+None can make hosting less safe: `HEXPLORE_ADDONS_DIR` (where the module goes),
+`HEXPLORE_ONLINE_FROM` and `HEXPLORE_CLOUDFLARED_FROM` (a file instead of the download; the
+SHA-256 is checked all the same), `HEXPLORE_TUNNEL_TIMEOUT`, `HEXPLORE_TEST_AUTOSAVE_SEC`,
+`HEXPLORE_TEST_LOOPBACK` (listens on this PC only), and `HEXPLORE_TEST_LAN_IP` (only with it).
+
+### Tests
+
+| | Before (`d8db101`) | After, with `main` merged in |
+|---|---|---|
+| 3.12 with Pillow | `Ran 1111 tests in 845.322s`, `FAILED (failures=7, errors=1)` | `Ran 1154 tests in 899.374s`, `FAILED (failures=2)` |
+| 3.12 without | `Ran 1111 tests in 852.233s`, `FAILED (failures=7, errors=1, skipped=5)` | `Ran 1154 tests in 903.808s`, `FAILED (failures=2, skipped=5)` |
+| 3.9 with Pillow | `Ran 1111 tests in 877.278s`, `FAILED (failures=7, errors=1)` | `Ran 1154 tests in 920.550s`, `FAILED (failures=1)` |
+| 3.9 without | `Ran 1111 tests in 881.613s`, `FAILED (failures=6, errors=1, skipped=5)` | `Ran 1154 tests in 926.647s`, `FAILED (failures=1, skipped=5)` |
+
+What still fails, fails on `main` before Stage 16 on this machine too:
+`Step1202RealKeysTest.test_browser_keys_in_an_app_window` (Ctrl+Tab, in all four) and
+`Step1202KeysTest.test_every_default_key_reaches_hexplore` (Shift+Tab, on 3.12; it comes and
+goes). The five skips need Pillow. Python 3.12 with Pillow ran on the merged tree, so it is the
+run after the merge as well.
+
+`tests/test_stage16_check.py` plays a player who means harm, in eight classes: the players'
+door, joining, what a player is sent, what a player asks, typed text, pictures, the installer
+and the tunnel. `tests/test_screen_stage16_check.py` plays a whole evening with the DM's page
+and two players' pages, from installing the module to removing it, and takes the pictures in
+`docs/stage16-screenshots/` (`HEXPLORE_SHOTS=folder`).
+
+`hexmap/server.py`, the DM's own door, differs from `main` only by the player view window's
+address and by the add-on's files, both behind the DM's secret.
+
+### Speed
+
+`dev-tools/perf12.py 50` and `100` on the same machine, Gemini's branch and after the check:
+every row the same within its spread. A stroke with six players at 10,000 hexes is 6.2 / 6.6 ms
+before and 6.6 / 7.2 ms after (fitted / zoomed), and doesn't grow with the map. The engine's own part of it was
+4.3 ms and is 3.4: after each change it looked at every hex for hidden icons the slow way
+(`visibility.py`). With Hold on, the engine's part was 13.9 ms a hex, up to 130, and is 0.6. The
+25 ms measured on Windows was not seen here, so it was not found on that machine.
+
+### Lines above that no longer hold
+
+- 16.12: whispers between players are kept in memory while hosting, so a page loaded again
+  still shows them to those two; they are never saved and never sent to the DM.
+- 16.14: the limits are those in `players_door.py` now.
+- 16.08: sizes are 20 to 56 MB.
+
+### Still untried
+
+A real tunnel, a second computer, a phone, the system's own Open and Save windows, and
+`Click here to start.exe` as Gemini rebuilt it (its source changed only in the version number).

@@ -14,8 +14,7 @@ in `docs/planning/legacy-inventory/`. "As today" from now on means what the new 
 - **Only Claude puts work on `main`,** after the whole suite passes. Commit as
   `jpaulo2004 <330095434+jpaulo2004@users.noreply.github.com>`. No force-push. Branches are
   deleted by the director, not by you.
-- **Stage 16** is being built by Gemini on `gemini-stage-16`
-  (`docs/planning/stage-16-prompt.md`). Don't touch that branch unless your prompt says so.
-  Stage 15 is built and checked (`HANDOFF_STAGE15.md`; `docs/planning/stage-15-check-reply.md`).
+- **Stage 16** is built and checked (`HANDOFF_STAGE16.md`, "Claude's check";
+  `docs/planning/stage-16-check-reply.md`), and nothing else is under way.
 - No em dashes, and never the words "genuine" or "genuinely", in replies, docs, comments and
   new app text. No lines of explanation under controls.
