@@ -100,13 +100,6 @@ function fallbackCopy(text, noteFn) {
 export async function openHostWindow() {
   if (!ctxRef) return null;
   ensureCss();
-  if (!lastState || !lastState.hosting) {
-    const r = await ctxRef.ask("online.host.start", { sameHouse: true, internet: false });
-    if (r && r.ok && r.value) {
-      if (r.value.cancelled) return null;
-      lastState = r.value;
-    }
-  }
   const win = ctxRef.windows.open("host", () => buildWindow());
   if (win && win.sync) win.sync(lastState);
   return win;
@@ -260,13 +253,7 @@ function buildWindow() {
   content.append(sameRow, netRow, playersHead, playersBox, toolsRow, chatHead, chatLog, chatCompose);
 
   const stopBtn = win.addButton("Stop Hosting", () => {
-    if (lastState && lastState.hosting) {
-      ask("online.host.stop", {}).then((r) => { if (r && r.ok && r.value) syncState(r.value); });
-    } else {
-      ask("online.host.start", { sameHouse: true, internet: false }).then((r) => {
-        if (r && r.ok && r.value) syncState(r.value);
-      });
-    }
+    ask("online.host.stop", {}).then((r) => { if (r && r.ok && r.value) syncState(r.value); });
   });
   stopBtn.classList.add("hx-host-stop");
   win.addButton("Close", () => win.close(), { main: true });
@@ -376,7 +363,7 @@ function buildWindow() {
       }
     }
 
-    stopBtn.textContent = st.hosting ? "Stop Hosting" : "Start Hosting";
+    stopBtn.disabled = !st.hosting;
     lookHereBtn.disabled = !st.hosting;
     pingBtn.disabled = !st.hosting;
     pingBtn.classList.toggle("hx-active", pingArmed && !!st.hosting);
@@ -482,18 +469,19 @@ export function onMenu(entry) {
 
 export function setup(ctx) {
   ctxRef = ctx;
-  const onSnap = (m) => {
-    if (m.onlineChatSnapshot) {
-      chatHistory = [];
-      seenChatIds = new Set();
-      for (const c of m.onlineChatSnapshot) {
-        if (c && !seenChatIds.has(c.id)) {
-          seenChatIds.add(c.id);
-          chatHistory.push(c);
-        }
+  const loadChat = (list) => {
+    chatHistory = [];
+    seenChatIds = new Set();
+    for (const c of list) {
+      if (c && !seenChatIds.has(c.id)) {
+        seenChatIds.add(c.id);
+        chatHistory.push(c);
       }
-      if (hostWin && hostWin.syncChat) hostWin.syncChat();
     }
+    if (hostWin && hostWin.syncChat) hostWin.syncChat();
+  };
+  const onSnap = (m) => {
+    if (m.onlineChatSnapshot) loadChat(m.onlineChatSnapshot);
     if (m.onlineHost) syncState(m.onlineHost);
     if (m.onlineNotice) ctx.note(m.onlineNotice);
     if (m.onlinePings) addPings(m.onlinePings);
@@ -516,6 +504,12 @@ export function setup(ctx) {
   };
   ctx.on("snapshot", onSnap);
   ctx.on("change", onChg);
+  // The page's first snapshot came before this file: what it said is asked for here.
+  ctx.ask("online.host.state", {}).then((r) => {
+    if (!r || !r.ok || !r.value) return;
+    if (r.value.chat && !chatHistory.length) loadChat(r.value.chat);
+    syncState(r.value);
+  });
   window._hxHostPings = () => activePings.length;
 
   if (ctx.map && ctx.map.marks) {

@@ -92,7 +92,7 @@ const images = new ImageLayer(map);
 const tokens = new TokenLayer(map, icons);
 map.reachOf = () => Math.max(icons.reach, tokens.reach());
 
-const hover = new PlayerHover({ link, map, mapHost, tips });
+const hover = new PlayerHover({ link, map, mapHost, tips, gap: 40 });
 
 // Join overlay UI.
 const joinScreen = el("div", "hx-join-screen");
@@ -125,6 +125,7 @@ let toastTimer = null;
 let drag = null;
 let slideAnim = 0;
 let refusedCount = 0;
+let tokenPlaces = new Map();   // where the engine last said each token is
 let chatMsgs = [];
 let seenChatIds = new Set();
 let activePings = [];
@@ -339,6 +340,23 @@ function drawCharCanvas(canvas, ref, c, uploadedImg, pxSize) {
   }
 }
 
+// Only the picture itself of a PNG, as base64: some browsers add camera data and the like,
+// which the engine refuses.
+function barePng(b64) {
+  const bin = atob(b64);
+  let out = bin.slice(0, 8);
+  for (let pos = 8; pos + 12 <= bin.length;) {
+    const len = ((bin.charCodeAt(pos) << 24) | (bin.charCodeAt(pos + 1) << 16)
+      | (bin.charCodeAt(pos + 2) << 8) | bin.charCodeAt(pos + 3)) >>> 0;
+    const end = pos + 12 + len;
+    if (["IHDR", "PLTE", "tRNS", "IDAT", "IEND"].includes(bin.slice(pos + 4, pos + 8))) {
+      out += bin.slice(pos, end);
+    }
+    pos = end;
+  }
+  return btoa(out);
+}
+
 async function shrinkPictureFileToPng(file) {
   const mime = (file.type || "").toLowerCase();
   const ext = (file.name || "").toLowerCase();
@@ -367,7 +385,7 @@ async function shrinkPictureFileToPng(file) {
     const g = c.getContext("2d");
     g.drawImage(img, 0, 0, w, h);
     const dataUrl = c.toDataURL("image/png");
-    const b64 = dataUrl.split(",", 2)[1] || "";
+    const b64 = barePng(dataUrl.split(",", 2)[1] || "");
     const byteLen = Math.floor((b64.length * 3) / 4);
     if (byteLen > CHAR_MAX_BYTES) {
       throw new Error("The PNG picture is over 250 KB after resizing.");
@@ -567,9 +585,17 @@ map.marks.push((g) => {
   g.restore();
 });
 
-function slideTokenBack(tokId, fromQ, fromR, toQ, toR) {
+function loadTokens(list) {
+  if (Array.isArray(list)) tokenPlaces = new Map(list.map((t) => [t.id, [t.q, t.r]]));
+  tokens.load(list);
+}
+
+// Back to where the engine has it (the DM may have moved it during the drag).
+function slideTokenBack(tokId, fromQ, fromR) {
   const tok = tokens.list.find((t) => t.id === tokId);
-  if (!tok) return;
+  const place = tokenPlaces.get(tokId);
+  if (!tok || !place) return;
+  const [toQ, toR] = place;
   tok.q = toQ;
   tok.r = toR;
   tokens.load(tokens.list);
@@ -640,7 +666,6 @@ map.onLeftDown = (e, x, y) => {
       if (!d.moved) return;
       const [tq, tr] = d.target;
       if (tq === hit.q && tr === hit.r) return;
-      const origQ = hit.q, origR = hit.r;
       // Optimistically move immediately on player's screen.
       hit.q = tq;
       hit.r = tr;
@@ -649,11 +674,11 @@ map.onLeftDown = (e, x, y) => {
         if (!r || !r.ok) {
           refusedCount += 1;
           showNote((r && r.error) || "You can't move that token there.");
-          slideTokenBack(hit.id, tq, tr, origQ, origR);
+          slideTokenBack(hit.id, tq, tr);
         }
       }).catch(() => {
         refusedCount += 1;
-        slideTokenBack(hit.id, tq, tr, origQ, origR);
+        slideTokenBack(hit.id, tq, tr);
       });
     };
     window.addEventListener("pointermove", onMove);
@@ -748,8 +773,6 @@ function showJoinCard(mapName, names, notice = null, warn = false) {
   if (mapName) {
     joinTitle.textContent = mapName;
     document.title = mapName;
-  } else {
-    joinTitle.textContent = "Join Game";
   }
   joinSubtitle.textContent = "Choose your name";
   joinSubtitle.classList.remove("hx-hidden");
@@ -790,6 +813,7 @@ function showStopped() {
 new ResizeObserver(() => map.resized()).observe(mapHost);
 
 link.on("join_menu", (m) => {
+  if (m.theme) applyTheme(m.theme);
   joinPhase = "menu";
   waitingName = null;
   showJoinCard(m.mapName, m.names);
@@ -857,19 +881,12 @@ link.on("snapshot", (m) => {
   routes.load(m.routes);
   routes.loadOthers(m.others);
   icons.others = m.others || [];
-  tokens.load(m.tokens);
+  loadTokens(m.tokens);
   if (m.onlineHere) renderHere(m.onlineHere);
   if (m.onlineChatSnapshot) {
-    const keptEphemeral = chatMsgs.filter((c) => c.ephemeral);
     chatMsgs = [];
     seenChatIds = new Set();
     for (const c of m.onlineChatSnapshot) {
-      if (c && !seenChatIds.has(c.id)) {
-        seenChatIds.add(c.id);
-        chatMsgs.push(c);
-      }
-    }
-    for (const c of keptEphemeral) {
       if (c && !seenChatIds.has(c.id)) {
         seenChatIds.add(c.id);
         chatMsgs.push(c);
@@ -900,7 +917,7 @@ link.on("change", (m) => {
     routes.loadOthers(m.others);
     icons.others = m.others;
   }
-  if (m.tokens) tokens.load(m.tokens);
+  if (m.tokens) loadTokens(m.tokens);
   if (m.onlineHere) renderHere(m.onlineHere);
   if (m.onlineNotice) showNote(m.onlineNotice);
   if (m.onlineChat && Array.isArray(m.onlineChat)) {
@@ -950,7 +967,7 @@ window.hexplore = {
   refusedCount: () => refusedCount,
   settle: async () => {
     for (let i = 0; i < 1000; i++) {
-      if (link.waiting.size === 0 && !map.busy() && !iconsLoading()) break;
+      if (link.waiting.size === 0 && !map.busy() && !hover.inFlight && !iconsLoading()) break;
       await new Promise((r) => setTimeout(r, 10));
     }
     await nextFrame();

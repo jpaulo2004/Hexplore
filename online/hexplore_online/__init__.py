@@ -51,10 +51,10 @@ def _char_submit(host, engine, screen, args):
     if screen.is_player_view:
         raise RequestError("Only joined players can submit characters.")
     try:
-        char_name, icon, pic_name = parse_submitted_character(engine, screen, args)
+        char_name, icon, pic_name, keep = parse_submitted_character(engine, screen, args)
     except CharacterError as exc:
         raise RequestError(str(exc))
-    ok, res = host.submit_character(screen.person.name, char_name, icon, pic_name)
+    ok, res = host.submit_character(screen.person.name, char_name, icon, pic_name, keep)
     if not ok:
         raise RequestError(res)
     return res
@@ -119,9 +119,8 @@ def _with_char_refs(engine, screen, st, msg):
 def _host_state(host, engine, screen):
     st = host.state()
     msg = {}
-    out = _with_char_refs(engine, screen, st, msg)
+    out = dict(_with_char_refs(engine, screen, st, msg), chat=host.chat_snapshot_for(screen))
     if msg.get("icons"):
-        out = dict(out)
         out["icons"] = msg["icons"]
     return out
 
@@ -236,5 +235,6 @@ def register(api):
     api.on("player_update", on_player_update)
     api.on("needs_update", needs_update)
     api.on("change", lambda _e, ch: host.note_change(ch))
+    api.on("flush", lambda _e: host.check_names())
     api.on("stop", lambda _e: host.stop())
     return True

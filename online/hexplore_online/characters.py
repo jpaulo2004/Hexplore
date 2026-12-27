@@ -3,9 +3,11 @@
 import base64
 import binascii
 import struct
+import unicodedata
 import zlib
 
 from hexmap import patterns
+from hexmap.icon_palettes import BUILTIN_ICON_IDS
 from hexmap.icons import IMAGE, PATTERN, Icon
 from hexmap.photos import MAP_PREFIX, photo_name
 from hexmap.visibility import allowed_pictures
@@ -22,8 +24,27 @@ class CharacterError(ValueError):
     """Invalid player-made character request."""
 
 
+def plain_text(text):
+    """Text a player typed, on one line, without the characters that don't show: controls,
+    halves of a character (they can't be saved) and the ones that turn text around. The
+    joiner inside emoji stays."""
+    kept = "".join(
+        c if c == "\u200d" or unicodedata.category(c) not in ("Cc", "Cf", "Cs", "Zl", "Zp") else " "
+        for c in text
+    )
+    return " ".join(kept.split())
+
+
+# The parts a character's picture may have. The page makes it anew from what the player
+# chose, so a part that could carry something else (text, camera data, a profile) is refused.
+_FIXED_CHUNKS = {b"sRGB": 1, b"gAMA": 4, b"cHRM": 32, b"pHYs": 9}
+_CHANNELS = {0: 1, 2: 3, 3: 1, 4: 2, 6: 4}
+_DEPTHS = {0: (1, 2, 4, 8, 16), 2: (8, 16), 3: (1, 2, 4, 8), 4: (8, 16), 6: (8, 16)}
+
+
 def validate_png(raw):
-    """Verify `raw` is a valid framed PNG up to 256x256 px and 250 KB.
+    """Check that `raw` is a PNG up to 256x256 pixels and 250 KB, with nothing in it but
+    the picture.
 
     Returns (width, height, transparent). Raises CharacterError on anything else.
     """
@@ -41,6 +62,9 @@ def validate_png(raw):
     saw_idat = False
     saw_iend = False
     n = len(raw)
+    seen = set()
+    data = []
+    row = 0
     while pos + 12 <= n:
         length = struct.unpack(">I", raw[pos:pos + 4])[0]
         ctype = raw[pos + 4:pos + 8]
@@ -55,47 +79,89 @@ def validate_png(raw):
         if not saw_ihdr:
             if ctype != b"IHDR" or length != 13:
                 raise CharacterError("Invalid PNG header.")
-            width, height, _depth, color_type, comp, flt, _inter = struct.unpack(
+            width, height, depth, color_type, comp, flt, inter = struct.unpack(
                 ">IIBBBBB", chunk_data,
             )
-            if comp != 0 or flt != 0:
+            if comp or flt or inter or depth not in _DEPTHS.get(color_type, ()):
                 raise CharacterError("Unsupported PNG format.")
             if not (1 <= width <= MAX_PNG_SIDE and 1 <= height <= MAX_PNG_SIDE):
                 raise CharacterError("Picture must be at most 256 by 256 pixels.")
             transparent = color_type in (4, 6)
+            row = 1 + (width * _CHANNELS[color_type] * depth + 7) // 8
             saw_ihdr = True
-        elif ctype == b"tRNS":
-            transparent = True
         elif ctype == b"IDAT":
             saw_idat = True
+            data.append(chunk_data)
         elif ctype == b"IEND":
             if length != 0:
                 raise CharacterError("Invalid PNG ending.")
             saw_iend = True
             pos = end + 4
             break
+        else:
+            if ctype == b"tRNS":
+                transparent = True
+                fits = not saw_idat and length <= (256 if color_type == 3 else 6)
+            elif ctype == b"PLTE":
+                fits = not saw_idat and 0 < length <= 768 and length % 3 == 0
+            else:
+                fits = _FIXED_CHUNKS.get(ctype) == length
+            if not fits or ctype in seen:
+                raise CharacterError("That PNG has more in it than a picture.")
+            seen.add(ctype)
         pos = end + 4
     if not (saw_ihdr and saw_idat and saw_iend) or pos != n:
         raise CharacterError("Invalid PNG file.")
+    inflate = zlib.decompressobj()
+    try:   # never more than the picture's own size, whatever the file unpacks to
+        rows = inflate.decompress(b"".join(data), row * height + 1)
+    except zlib.error as exc:
+        raise CharacterError("That PNG file is damaged.") from exc
+    if (len(rows) != row * height or not inflate.eof or inflate.unused_data
+            or any(b > 4 for b in rows[::row])):
+        raise CharacterError("That PNG file is damaged.")
     return width, height, transparent
+
+
+def _open_icons(doc, sight):
+    """What tells a player may see a palette's icon: every icon of the built-in palettes,
+    and of the DM's own those they can already see on the map (the others can name or show
+    what the DM is keeping back). None for the DM."""
+    if sight.everything:
+        return None
+    pv = doc.player_view
+    links = set()
+    if not sight.hides_kind("icons", doc):
+        for (lid, k), cells in doc.layers.items():
+            if lid in pv["levels"] and k in pv["scales"]:
+                links.update(ic.link for cell in cells.values() for ic in cell.icons
+                             if ic.link and sight.icon(ic, doc))
+    return links, allowed_pictures(doc, sight)
+
+
+def _may_use(pal, ic, opened):
+    if opened is None:
+        return True
+    links, pictures = opened
+    if pal.id not in BUILTIN_ICON_IDS and ic.id not in links:
+        return False
+    return ic.shape != IMAGE or bool(ic.picture and ic.picture in pictures)
 
 
 def visible_icon_palettes(doc, screen):
     """Return icon palettes filtered to icons this player's Sight may see."""
-    allowed = None if screen.sight.everything else allowed_pictures(doc, screen.sight)
+    opened = _open_icons(doc, screen.sight)
     out = []
     for pal in doc.all_icon_palettes():
         items = []
         for ic in pal.icons:
-            if allowed is not None and ic.shape == IMAGE:
-                if not ic.picture or ic.picture not in allowed:
-                    continue
+            if not _may_use(pal, ic, opened):
+                continue
             ref = screen.icons.ref(ic, doc.pointy)
             entry = {
                 "id": ic.id,
                 "label": ic.name or ic.label(),
                 "ref": ref,
-                "look": ic.to_dict(),
             }
             if ic.shape == PATTERN and not ic.fill:
                 entry["c"] = patterns.mark_color("#303846", ic.side)
@@ -106,12 +172,14 @@ def visible_icon_palettes(doc, screen):
 
 
 def parse_submitted_character(engine, screen, args):
-    """Validate and build (char_name, Icon, pic_name_or_None) for a player submission."""
+    """Validate and build (char_name, Icon, pic_name_or_None, keep_picture_or_None) for a
+    player submission. `keep_picture()` writes the picture: nothing is written before the
+    character is accepted."""
     doc = engine.doc_for(screen)
     raw_name = args.get("name")
     if not isinstance(raw_name, str):
         raise CharacterError("A character needs a name.")
-    char_name = " ".join(raw_name.split())
+    char_name = plain_text(raw_name)
     if not char_name:
         raise CharacterError("A character needs a name.")
     if len(char_name) > MAX_CHAR_NAME:
@@ -132,10 +200,13 @@ def parse_submitted_character(engine, screen, args):
             raise CharacterError("Invalid picture upload.") from exc
         _w, _h, transparent = validate_png(raw)
         pic_name = photo_name(raw)
-        if engine.files is not None:
-            engine.files.photo_store.write(pic_name, raw)
-        else:
-            engine.doc.assets[MAP_PREFIX + pic_name] = raw
+
+        def keep_picture():
+            if engine.files is not None:
+                engine.files.photo_store.write(pic_name, raw)
+            else:
+                engine.doc.assets[MAP_PREFIX + pic_name] = raw
+
         ic = Icon(
             shape=IMAGE,
             picture=pic_name,
@@ -143,7 +214,7 @@ def parse_submitted_character(engine, screen, args):
             picture_transparent=transparent,
             name=char_name,
         )
-        return char_name, ic, pic_name
+        return char_name, ic, pic_name, keep_picture
 
     pal_id = args.get("paletteId")
     icon_id = args.get("iconId")
@@ -153,10 +224,8 @@ def parse_submitted_character(engine, screen, args):
     src = next((i for i in pal.icons if i.id == icon_id), None)
     if src is None:
         raise CharacterError("Choose an icon from the palette.")
-    if src.shape == IMAGE and not screen.sight.everything:
-        allowed = allowed_pictures(doc, screen.sight)
-        if not src.picture or src.picture not in allowed:
-            raise CharacterError("That icon isn't available to players.")
+    if not _may_use(pal, src, _open_icons(doc, screen.sight)):
+        raise CharacterError("Choose an icon from the palette.")
     ic = src.placed_copy()
     ic.name = char_name
-    return char_name, ic, (ic.picture if ic.shape == IMAGE else None)
+    return char_name, ic, (ic.picture if ic.shape == IMAGE else None), None

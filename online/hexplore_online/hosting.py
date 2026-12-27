@@ -12,12 +12,16 @@ from hexmap.model import TagError
 from hexmap.sheets import sheet_key
 from hexmap.visibility import PLAYER, Person
 
-from .characters import MAX_PENDING_CHARS
+from .characters import MAX_PENDING_CHARS, plain_text
 from .players_door import PlayersDoor
 from .tunnel import QuickTunnel, TunnelError
 
 MAX_PENDING = 24
+MAX_PENDING_EACH = 3        # join requests waiting from one address
+MAX_DENIALS = 3             # after these, an address can't ask again for BLOCK_SECONDS
+BLOCK_SECONDS = 600.0
 MAX_CHAT_LEN = 500
+MAX_CHAT_KEPT = 2000        # chat lines kept in the map, and whispers kept while hosting
 
 
 class HostManager:
@@ -39,6 +43,8 @@ class HostManager:
         self.sessions = {}      # key -> {"key", "name", "person", "removed", "conns"}
         self.dm_notices = []    # queued short status-bar notices for DM
         self._req_seq = 0
+        self.max_pending_each = MAX_PENDING_EACH
+        self.denials = {}       # address -> [when the DM said no, ...]
         # 16.11: player-made character requests & per-player notices
         self.pending_chars = {}  # req_id -> {"id", "player", "name", "look", "picName", "created"}
         self.player_notices = {}  # player_name -> [text, ...]
@@ -48,27 +54,58 @@ class HostManager:
         self.pending_pings = {}      # screen_id -> [ping, ...]
         self.pending_look_here = {}  # screen_id -> follow dict
         self._chat_seq = 0
+        # The map keeps chat from earlier runs: this run's ids must never repeat one.
+        self._chat_run = secrets.token_hex(4)
+        # Whispers between two players, for their pages when they load again: never saved,
+        # never shown to the DM. "after" is the saved line each came after.
+        self.whispers = []
+        self._chat_n = None     # lines in the map's chat when it was last looked at
         self._ping_seq = 0
         # 16.13: debounced autosave while hosting
         env_delay = os.environ.get("HEXPLORE_TEST_AUTOSAVE_SEC")
         self.autosave_delay = float(env_delay) if env_delay else 3.0
         self._autosave_timer = None
+        self._save_failed = False
+        self.theme = None       # the DM's colors, for the page a player waits on
 
     @property
     def hosting(self):
         return self.door is not None
 
-    def _active_doc(self):
-        if self.engine.hold and self.engine.released_doc is not None:
-            return self.engine.released_doc
-        return self.engine.doc
+    def _names(self):
+        """The names players may have, as the DM's list is now (Hold doesn't keep it back:
+        someone taken off it is out at once)."""
+        return list(self.engine.doc.player_view.get("players") or ())
+
+    def _check_chat(self):
+        """Chat that changed other than by a new line (File > Clear Player Layer..., and its
+        undo) is shown afresh on every page."""
+        n = len(self.engine.doc.player_layer.chat or ())
+        before, self._chat_n = self._chat_n, n
+        if before is None or n == before:
+            return
+        if n == 0:
+            self.whispers.clear()
+        for s in self.engine.screens.values():
+            if s.sight.everything or not s.is_player_view:
+                s.needs_snapshot = True
 
     def available_names(self):
-        doc = self._active_doc()
-        all_names = list(doc.player_view.get("players") or ())
         with self._lock:
-            taken = {s["name"] for s in self.sessions.values() if not s["removed"]}
-        return [n for n in all_names if n not in taken]
+            return self._avail_locked()
+
+    def check_names(self):
+        """Drop players whose name has left the list: removed or renamed in Players' View,
+        or another map was opened. (Before each round of messages to the screens.)"""
+        self._check_chat()
+        self.theme = self.engine.theme_messages()[0]
+        with self._lock:
+            if not self.sessions:
+                return
+            names = set(self._names())
+            gone = [s["name"] for s in self.sessions.values() if s["name"] not in names]
+        for name in gone:
+            self.remove_player(name, "Your name is no longer on this game's players list.")
 
     def state(self):
         d = self.door
@@ -125,13 +162,15 @@ class HostManager:
             return bool(self.player_notices.get(player_name))
 
     # ------------------------------------------------------------ player-made characters (16.11)
-    def submit_character(self, player_name, char_name, icon, pic_name):
+    def submit_character(self, player_name, char_name, icon, pic_name, keep_picture=None):
         with self._lock:
             if len(self.pending_chars) >= MAX_PENDING_CHARS:
                 return False, "Too many characters are waiting for approval."
             mine = sum(1 for c in self.pending_chars.values() if c["player"] == player_name)
             if mine >= 5:
                 return False, "You already have several characters waiting for approval."
+            if keep_picture is not None:   # nothing is written for one that isn't taken
+                keep_picture()
             self._char_seq += 1
             cid = f"char-{self._char_seq}"
             self.pending_chars[cid] = {
@@ -178,6 +217,7 @@ class HostManager:
             )
         except TagError as exc:
             return False, str(exc)
+        self.engine.hold_shows.add(tid)   # their player sees it at once, during Hold too
         with self._lock:
             self.pending_chars.pop(req_id, None)
             self.player_notices.setdefault(req["player"], []).append(
@@ -200,27 +240,36 @@ class HostManager:
     # ------------------------------------------------------------ chat, whispers, pings, look here (16.12)
     def chat_snapshot_for(self, screen):
         doc = self.engine.doc_for(screen)
-        saved = doc.player_layer.chat or ()
+        saved = [m for m in doc.player_layer.chat or () if isinstance(m, dict)]
         if screen.sight.everything:
             return [dict(m) for m in saved]
         pname = screen.person.name
-        return [
-            dict(m) for m in saved
-            if m.get("to") is None or m.get("sender") == pname or m.get("to") == pname
-        ]
+        with self._lock:
+            mine = [w for w in self.whispers if pname in (w["sender"], w["to"])]
+        ids = {m.get("id") for m in saved}
+        after = {}
+        for w in mine:
+            after.setdefault(w["after"] if w["after"] in ids else None, []).append(
+                {k: v for k, v in w.items() if k != "after"})
+        out = after.get(None, [])
+        for m in saved:
+            if m.get("to") is None or pname in (m.get("sender"), m.get("to")):
+                out.append(dict(m))
+            out.extend(after.get(m.get("id"), ()))
+        return out
 
     def send_chat(self, screen, text, to=None):
         if not isinstance(text, str):
             return False, "Message text is required."
-        clean = text.strip()
+        clean = plain_text(text)
         if not clean:
             return False, "Enter a message to send."
         if len(clean) > MAX_CHAT_LEN:
             return False, f"Messages can be at most {MAX_CHAT_LEN} characters."
         sender = "DM" if screen.sight.everything else screen.person.name
-        if to is not None and not isinstance(to, (str, type(None))):
+        if to is not None and not isinstance(to, str):
             return False, "Choose someone in the game to whisper to."
-        target = None if to in (None, "", "all", "Everyone") else str(to).strip()
+        target = None if to in (None, "", "all", "Everyone") else to.strip()
         if target is not None and len(target) > 120:
             return False, "Choose someone in the game to whisper to."
         doc = self.engine.doc
@@ -234,7 +283,7 @@ class HostManager:
         with self._lock:
             self._chat_seq += 1
             entry = {
-                "id": f"chat-{self._chat_seq}",
+                "id": f"chat-{self._chat_run}-{self._chat_seq}",
                 "sender": sender,
                 "to": target,
                 "text": clean,
@@ -248,13 +297,22 @@ class HostManager:
                     "text": clean,
                 }
                 doc.player_layer.chat.append(saved_entry)
+                del doc.player_layer.chat[:-MAX_CHAT_KEPT]
+                self._chat_n = len(doc.player_layer.chat)
                 doc._untracked_dirty = True
                 if self.engine.hold and self.engine.released_doc is not None:
                     self.engine.released_doc.player_layer.chat.append(dict(saved_entry))
                 self._schedule_autosave()
+            else:
+                last = doc.player_layer.chat[-1] if doc.player_layer.chat else None
+                self.whispers.append(dict(entry, after=last.get("id")
+                                          if isinstance(last, dict) else None))
+                del self.whispers[:-MAX_CHAT_KEPT]
             for s in self.engine.screens.values():
                 if not s.sight.everything and s.is_player_view:
                     continue
+                if s.conn is None and s.from_players_door:
+                    continue   # they get it all when they are back
                 if target is None:
                     self.pending_chat.setdefault(s.id, []).append(dict(entry))
                 elif s.sight.everything:
@@ -285,7 +343,7 @@ class HostManager:
             for s in self.engine.screens.values():
                 if not s.sight.everything and s.is_player_view:
                     continue
-                if s.sheet != sheet:
+                if s.sheet != sheet or (s.conn is None and s.from_players_door):
                     continue
                 sdoc = self.engine.doc_for(s)
                 with sdoc.on_sheet(sheet):
@@ -377,8 +435,7 @@ class HostManager:
     def lookup_session(self, key):
         if not key or not isinstance(key, str):
             return None
-        doc = self._active_doc()
-        allowed_names = set(doc.player_view.get("players") or ())
+        allowed_names = set(self._names())
         with self._lock:
             sess = self.sessions.get(key)
             if sess is None or sess["removed"] or sess["name"] not in allowed_names:
@@ -388,8 +445,7 @@ class HostManager:
     def authenticate(self, key, conn):
         if not key or not isinstance(key, str):
             return None
-        doc = self._active_doc()
-        allowed_names = set(doc.player_view.get("players") or ())
+        allowed_names = set(self._names())
         with self._lock:
             if self.door is None:
                 return None
@@ -408,13 +464,16 @@ class HostManager:
         name = name.strip()
         if not name or len(name) > 120:
             return False, "Pick your name from the list."
-        doc = self._active_doc()
-        all_names = list(doc.player_view.get("players") or ())
-        if name not in all_names:
+        if name not in self._names():
             return False, "That name is not on this game's players list."
         with self._lock:
             if self.door is None:
                 return False, "Hosting has stopped."
+            if any(p["conn"] is conn and p["name"] == name for p in self.pending.values()):
+                return True, name   # already asked: the DM isn't told again
+            address = getattr(conn, "address", None)
+            if self._blocked_locked(address):
+                return False, "The DM said no several times. Try again later."
             # Cancel any prior pending request from this same connection.
             for rid in [k for k, v in self.pending.items() if v["conn"] is conn]:
                 del self.pending[rid]
@@ -422,7 +481,9 @@ class HostManager:
                 return False, f"{name} is already joined."
             if any(p["name"] == name for p in self.pending.values()):
                 return False, f"Someone is already waiting to join as {name}."
-            if len(self.pending) >= MAX_PENDING:
+            if (len(self.pending) >= MAX_PENDING
+                    or sum(1 for p in self.pending.values() if p["address"] == address)
+                    >= self.max_pending_each):
                 return False, "Too many join requests are waiting right now."
             self._req_seq += 1
             rid = f"req-{self._req_seq}"
@@ -430,6 +491,7 @@ class HostManager:
                 "id": rid,
                 "name": name,
                 "conn": conn,
+                "address": address,
                 "created": time.monotonic(),
             }
             self.dm_notices.append(f"{name} wants to join")
@@ -437,9 +499,14 @@ class HostManager:
         self._wake_engine()
         return True, name
 
+    def _blocked_locked(self, address):
+        cutoff = time.monotonic() - BLOCK_SECONDS
+        self.denials = {a: kept for a, times in self.denials.items()
+                        if (kept := [t for t in times if t > cutoff])}
+        return len(self.denials.get(address, ())) >= MAX_DENIALS
+
     def allow_join(self, req_id):
-        doc = self._active_doc()
-        all_names = set(doc.player_view.get("players") or ())
+        all_names = set(self._names())
         with self._lock:
             req = self.pending.pop(req_id, None)
             if req is None:
@@ -448,11 +515,11 @@ class HostManager:
             conn = req["conn"]
             if name not in all_names:
                 self._send_safe(conn, {"t": "join_denied", "reason": "That name is no longer available.",
-                                       "names": self._avail_locked(doc)})
+                                       "names": self._avail_locked()})
                 return False, f"{name} is no longer on the players list."
             if any(s["name"] == name and not s["removed"] for s in self.sessions.values()):
                 self._send_safe(conn, {"t": "join_denied", "reason": f"{name} is already joined.",
-                                       "names": self._avail_locked(doc)})
+                                       "names": self._avail_locked()})
                 return False, f"{name} is already joined."
             key = secrets.token_urlsafe(24)
             person = Person(f"player:{name}", name, PLAYER)
@@ -468,13 +535,13 @@ class HostManager:
         return True, self.state()
 
     def deny_join(self, req_id):
-        doc = self._active_doc()
         with self._lock:
             req = self.pending.pop(req_id, None)
             if req is None:
                 return False, "That join request is no longer waiting."
             conn = req["conn"]
-            avail = self._avail_locked(doc)
+            self.denials.setdefault(req["address"], []).append(time.monotonic())
+            avail = self._avail_locked()
             self._state_seq += 1
         self._send_safe(conn, {
             "t": "join_denied",
@@ -483,7 +550,7 @@ class HostManager:
         })
         return True, self.state()
 
-    def remove_player(self, name):
+    def remove_player(self, name, reason="You were removed by the DM."):
         with self._lock:
             target = next((s for s in self.sessions.values()
                            if s["name"] == name and not s["removed"]), None)
@@ -494,9 +561,10 @@ class HostManager:
             conns = list(target["conns"])
             target["conns"].clear()
             pid = target["person"].id
+            self.whispers = [w for w in self.whispers if name not in (w["sender"], w["to"])]
             self._state_seq += 1
         for c in conns:
-            self._send_safe(c, {"t": "join_removed", "reason": "You were removed by the DM."})
+            self._send_safe(c, {"t": "join_removed", "reason": reason})
             try:
                 c.close()
             except Exception:
@@ -521,10 +589,9 @@ class HostManager:
                 self._state_seq += 1
             self._wake_engine()
 
-    def _avail_locked(self, doc):
-        all_names = list(doc.player_view.get("players") or ())
+    def _avail_locked(self):
         taken = {s["name"] for s in self.sessions.values() if not s["removed"]}
-        return [n for n in all_names if n not in taken]
+        return [n for n in self._names() if n not in taken]
 
     @staticmethod
     def _send_safe(conn, obj):
@@ -554,6 +621,7 @@ class HostManager:
         if getattr(change, "reset", False):
             with self._lock:
                 self._cancel_autosave_locked()
+                self.whispers.clear()   # another map: its chat is another one too
             return
         if self.hosting and self.engine.current_path is not None:
             self._schedule_autosave()
@@ -576,8 +644,12 @@ class HostManager:
         if doc.dirty:
             try:
                 self.engine.save()
-            except Exception:
-                pass
+                self._save_failed = False
+            except Exception as exc:
+                if not self._save_failed:   # said once, not every few seconds
+                    self._save_failed = True
+                    with self._lock:
+                        self.dm_notices.append(f"Couldn't save the map while hosting: {exc}")
 
     # ------------------------------------------------------------ tunnel & hosting lifecycle
     def _start_tunnel_locked(self):
@@ -632,6 +704,8 @@ class HostManager:
                 self.same_house = bool(same_house)
             if internet is not None:
                 self.internet = bool(internet)
+                if not self.internet:
+                    self.tunnel_error = None
             if self.door is not None:
                 want_bind = ("0.0.0.0" if self.same_house else "127.0.0.1")
                 if self.door.requested_bind_host != want_bind:
@@ -666,17 +740,10 @@ class HostManager:
         return self.state()
 
     def set_options(self, same_house=None, internet=None):
-        with self._lock:
-            if same_house is not None:
-                self.same_house = bool(same_house)
-            if internet is not None:
-                self.internet = bool(internet)
-                if not self.internet:
-                    self.tunnel_error = None
-            if not self.same_house and not self.internet and self.door is None:
-                self._stop_tunnel_locked()
-                return self.state()
-        return self.start(same_house=self.same_house, internet=self.internet)
+        """Turn Same house or Internet on or off. The first one on starts the hosting."""
+        if self.door is None and not same_house and not internet:
+            return self.state()
+        return self.start(same_house=same_house, internet=internet)
 
     def stop(self):
         with self._lock:
@@ -691,6 +758,8 @@ class HostManager:
             self.pending.clear()
             for sess in self.sessions.values():
                 sess["removed"] = True
+                for conn in sess["conns"]:   # before the door closes on them
+                    self._send_safe(conn, {"t": "stopping"})
             self.sessions.clear()
             self.pending_chars.clear()
             self.player_notices.clear()
@@ -698,6 +767,8 @@ class HostManager:
             self.pending_pings.clear()
             self.pending_look_here.clear()
             self.dm_notices.clear()
+            self.whispers.clear()
+            self.denials.clear()
             self._state_seq += 1
         if door is not None:
             door.stop()
@@ -707,10 +778,6 @@ class HostManager:
             s = self.engine.screens.pop(sid, None)
             if s is not None:
                 if s.conn is not None:
-                    try:
-                        self.engine._send(s, {"t": "stopping"})
-                    except Exception:
-                        pass
                     try:
                         s.conn.close()
                     except Exception:
