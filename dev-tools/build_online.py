@@ -31,14 +31,16 @@ def build(source_dir=SOURCE_DIR, out_path=OUT_PATH):
         raise FileNotFoundError(f"Missing source folder: {source_dir}")
     os.makedirs(os.path.dirname(os.path.abspath(out_path)), exist_ok=True)
     tmp = out_path + ".tmp"
-    with zipfile.ZipFile(tmp, "w", compression=zipfile.ZIP_DEFLATED, compresslevel=9) as zf:
+    with zipfile.ZipFile(tmp, "w", compression=zipfile.ZIP_STORED) as zf:
         for rel, full in _iter_source_files(source_dir):
             info = zipfile.ZipInfo(rel, date_time=FIXED_DATE)
-            info.compress_type = zipfile.ZIP_DEFLATED
+            # Packed without compression: compressed bytes differ from one zlib to the next.
+            info.compress_type = zipfile.ZIP_STORED
             info.create_system = 3   # Unix so file permissions stay identical everywhere
             info.external_attr = 0o644 << 16
             with open(full, "rb") as f:
-                zf.writestr(info, f.read())
+                # The same bytes from a Windows checkout too (every file here is text).
+                zf.writestr(info, f.read().replace(b"\r\n", b"\n"))
     os.replace(tmp, out_path)
     with open(out_path, "rb") as f:
         data = f.read()

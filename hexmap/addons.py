@@ -13,15 +13,22 @@ import shutil
 import stat
 import sys
 import tempfile
+import traceback
 import urllib.error
 import urllib.request
 import zipfile
+import zlib
 
 from .settings import PROJECT_ROOT
 
+# The module is a few dozen small files: anything far past that is not it.
+MAX_DOWNLOAD = 5 * 1024 * 1024
+MAX_UNPACKED = 20 * 1024 * 1024
+MAX_FILES = 500
+
 ONLINE_URL = "https://raw.githubusercontent.com/jpaulo2004/Hexplore/online-v1/dist/hexplore-online.zip"
-ONLINE_SHA256 = "39a3031bcb7ddab17d22481c65c170e0164c6ca0c4ef26c3db8f424ee9437145"
-ONLINE_SIZE = 36646
+ONLINE_SHA256 = "5bf372781a1198d17b4af825ee03cb6b04f0acab9b295476698baaac79d75b71"
+ONLINE_SIZE = 149892
 
 
 class OnlineInstallError(Exception):
@@ -70,6 +77,8 @@ def install_info():
 def _safe_zip_members(zf, target_root):
     root_real = os.path.realpath(target_root)
     members = []
+    if len(zf.infolist()) > MAX_FILES or sum(i.file_size for i in zf.infolist()) > MAX_UNPACKED:
+        raise OnlineInstallError("The zip is far larger than Online Play and was refused.")
     for info in zf.infolist():
         name = info.filename
         if stat.S_ISLNK(info.external_attr >> 16):
@@ -122,7 +131,7 @@ def install_from_bytes(data, expected_sha256=None):
                     os.makedirs(os.path.dirname(dest), exist_ok=True)
                     with zf.open(info, "r") as src_f, open(dest, "wb") as out_f:
                         shutil.copyfileobj(src_f, out_f)
-        except zipfile.BadZipFile as exc:
+        except (zipfile.BadZipFile, zlib.error, EOFError, RuntimeError, NotImplementedError) as exc:
             raise OnlineInstallError(f"The downloaded file is not a valid zip archive ({exc}).")
         if not os.path.isfile(os.path.join(stage, "__init__.py")):
             raise OnlineInstallError("The archive does not contain Online Play (__init__.py missing).")
@@ -155,7 +164,7 @@ def install_online():
     else:
         try:
             with urllib.request.urlopen(ONLINE_URL, timeout=20) as resp:
-                data = resp.read()
+                data = resp.read(MAX_DOWNLOAD + 1)
         except (urllib.error.URLError, OSError, ValueError) as exc:
             raise OnlineInstallError(
                 f"Could not download Online Play (check your internet connection):\n{exc}"
@@ -227,8 +236,20 @@ def load_addons(engine):
                 if k == "hexplore_online" or k.startswith("hexplore_online."):
                     sys.modules.pop(k, None)
     importlib.invalidate_caches()
-    mod = importlib.import_module("hexplore_online")
-    reg = getattr(mod, "register", None)
-    if callable(reg):
-        reg(AddonAPI(engine, "hexplore_online", online_dir()))
+    try:
+        mod = importlib.import_module("hexplore_online")
+        reg = getattr(mod, "register", None)
+        if callable(reg):
+            reg(AddonAPI(engine, "hexplore_online", online_dir()))
+    except Exception:   # a damaged add-on never keeps Hexplore from opening
+        traceback.print_exc()
+        engine.addon_ops.clear()
+        engine.addon_player_ops.clear()
+        engine.addon_menus.clear()
+        engine.addon_scripts.clear()
+        engine.addon_static.clear()
+        engine.addon_hooks.clear()
+        engine.notices.append(("Online Play", "Online Play couldn't start. Remove it and install "
+                                              "it again in the Help menu."))
+        return False
     return True
