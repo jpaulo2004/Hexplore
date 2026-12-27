@@ -214,8 +214,9 @@ class Engine:
         self.notes = []              # (screen id, words) for a request's reply (12.16)
         self.last_missing = 0        # photos a save couldn't find (12.11)
         self._pending_exports = {}   # single-use token -> {path, fmt} for /export (15.15)
-        self._keys = (None, None)    # the shortcut settings and the key table made from them
+        self._keys = (None, None, None)  # (signature, Shortcuts, key_table)
         self._themes_sent = None     # (theme picked, the themes, its message, their list)
+        self._online_installed = (None, 0.0)
         self.player_view_locked = False
         self.dm_view = None          # latest DM {sheet, pan, zoom, center} (16.02)
         self.hold = False
@@ -308,6 +309,7 @@ class Engine:
                 self.notices.append(("Open failed", str(exc)))
         from . import addons
         addons.load_addons(self)
+        self._online_installed = (addons.is_installed(), time.monotonic())
 
     def _do(self, job):
         kind = job[0]
@@ -793,8 +795,17 @@ class Engine:
         theme_msg, _themes_list = self.theme_messages()
         pv_state = self.player_view_state()
         hold_state = self.hold_state()
-        from . import addons
-        online_installed = addons.is_installed()
+        now = time.monotonic()
+        if self._online_installed[0] is None or (now - self._online_installed[1]) >= 0.25:
+            from . import addons
+            self._online_installed = (addons.is_installed(), now)
+        online_installed = self._online_installed[0]
+        has_tokens = bool(
+            self.doc.player_layer.tokens
+            or (self.hold and self.released_doc is not None and self.released_doc.player_layer.tokens)
+            or any(ch.tokens or ch.levels or ch.player_view or ch.reset for _at, ch in changes)
+        )
+        player_settings = ({"gaps": self.settings.get("gaps")} if self.files is not None else None)
         for fn in self.addon_hooks.get("flush", ()):
             try:
                 fn(self)
@@ -823,8 +834,9 @@ class Engine:
                 self._snapshot(screen)
             else:
                 dm = screen.sight.everything
-                settings = self.screen_settings_for(screen)
+                settings = self.screen_settings() if (dm and self.files is not None) else player_settings
                 screen_changes = changes if (dm or not self.hold) else []
+                tok_changed = bool(has_tokens or getattr(screen, "sent_tokens_sig", None))
                 if (screen_changes or settings != screen.sent_settings
                         or render_sig != getattr(screen, "sent_render_sig", None)
                         or theme_msg != screen.sent_theme
@@ -838,7 +850,7 @@ class Engine:
                         or (dm and screen.tools_dirty)
                         or (dm and self.selection_of(screen) != screen.sent_selection)
                         or (dm and self.paint_of(screen) != screen.sent_paint)
-                        or self._tokens_sig(screen) != getattr(screen, "sent_tokens_sig", None)):
+                        or (tok_changed and self._tokens_sig(screen) != getattr(screen, "sent_tokens_sig", None))):
                     self._update(screen, screen_changes)
             screen.tools_dirty = False
             screen.follow_dirty = False
@@ -914,6 +926,7 @@ class Engine:
                                  if screen.sight.level(lid, doc)]
                 msg["workAlpha"] = next((op for lid, op in visible_stack if lid == key[0]), 1.0)
                 msg["stack"] = visible_stack
+        builder = None
         if everything or dirty:
             fills = Fills()
             with doc.on_sheet(key):
@@ -938,30 +951,49 @@ class Engine:
         if screen.routes_wanted and screen.route_size:
             with doc.on_sheet(key):
                 msg["routes"] = self.route_strokes(screen)
-        if changes or screen.routes_wanted or (dm and settings != screen.sent_settings):
-            with doc.on_sheet(key):
-                builder = self.builder(screen, key, Fills())
-                own = [h for _at, ch in changes if _at[:2] == key[:2] for h in ch.cells]
-                self.update_air(screen, builder, None if everything else own)
-                others = self.others(screen, builder)
+        has_map_change = any(
+            not getattr(ch, "strip_only", False)
+            and (ch.cells or ch.stack or ch.levels or ch.tags or ch.priority or ch.rules
+                 or ch.palettes or ch.images or ch.player_view or ch.paths or ch.route_palettes)
+            for _at, ch in changes
+        )
+        if has_map_change or screen.routes_wanted or (dm and settings != screen.sent_settings):
+            if len(doc.levels) <= 1 and not screen.air_reach and not screen.sent_others:
+                others = []
+            else:
+                with doc.on_sheet(key):
+                    if builder is None:
+                        builder = self.builder(screen, key, Fills())
+                    own = [h for _at, ch in changes if _at[:2] == key[:2] for h in ch.cells]
+                    self.update_air(screen, builder, None if everything else own)
+                    others = self.others(screen, builder)
             if others != screen.sent_others:
                 screen.sent_others = others
                 msg["others"] = others
         screen.routes_wanted = False
         if dm:
-            if any(ch.palettes or ch.tags or ch.priority or ch.library or ch.reset
-                   for _at, ch in changes) or "theme" in msg:
-                strip = self.strip_of(screen)
-                if strip != screen.sent_strip:
-                    screen.sent_strip = msg["strip"] = strip
-            paint = self.paint_of(screen)
-            if paint != screen.sent_paint:
-                screen.sent_paint = msg["paint"] = paint
-            door_tools.update_parts(self, screen, changes, msg, "theme" in msg)
-            door_layers.update_parts(self, screen, msg)
-            door_tags.update_parts(self, screen, msg, changes)
-            door_modes.update_parts(self, screen, msg)
-            door_find.update_parts(screen, msg, changes)
+            tokens_only = bool(changes) and all(
+                ch.tokens and not (
+                    ch.cells or ch.stack or ch.levels or ch.tags or ch.priority or ch.rules
+                    or ch.palettes or ch.images or ch.player_view or ch.paths or ch.route_palettes
+                    or ch.grid or ch.reset or ch.names
+                )
+                for _at, ch in changes
+            )
+            if not tokens_only:
+                if any(ch.palettes or ch.tags or ch.priority or ch.library or ch.reset
+                       for _at, ch in changes) or "theme" in msg:
+                    strip = self.strip_of(screen)
+                    if strip != screen.sent_strip:
+                        screen.sent_strip = msg["strip"] = strip
+                paint = self.paint_of(screen)
+                if paint != screen.sent_paint:
+                    screen.sent_paint = msg["paint"] = paint
+                door_tools.update_parts(self, screen, changes, msg, "theme" in msg)
+                door_layers.update_parts(self, screen, msg)
+                door_tags.update_parts(self, screen, msg, changes)
+                door_modes.update_parts(self, screen, msg)
+                door_find.update_parts(screen, msg, changes)
         tok_sig = self._tokens_sig(screen)
         if tok_sig != getattr(screen, "sent_tokens_sig", None):
             screen.sent_tokens_sig = tok_sig
@@ -994,8 +1026,7 @@ class Engine:
             if hold_state != getattr(screen, "sent_hold", None):
                 screen.sent_hold = hold_state
                 msg["hold"] = hold_state
-            from . import addons
-            online_installed = addons.is_installed()
+            online_installed = self._online_installed[0]
             if online_installed != getattr(screen, "sent_online_installed", None):
                 screen.sent_online_installed = msg["onlineInstalled"] = online_installed
             for fn in self.addon_hooks.get("dm_update", ()):
@@ -1032,24 +1063,27 @@ class Engine:
     def screen_settings(self):
         return {k: self.settings.get(k) for k in SCREEN_SETTINGS}
 
+    def _shortcuts_obj(self):
+        given = repr((self.settings.get("shortcuts"), self.settings.get("shortcut_layout")))
+        if self._keys[0] != given:
+            from .shortcuts import Shortcuts
+            sc = Shortcuts(self.settings.get("shortcuts"), self.settings.get("shortcut_layout"))
+            self._keys = (given, sc, self._make_key_table(sc))
+        return self._keys[1]
+
     def key_name(self, cid):
         """A command's first key as the menus show it ("B"), or ""."""
-        from .shortcuts import Shortcuts
-        sc = Shortcuts(self.settings.get("shortcuts"), self.settings.get("shortcut_layout"))
-        return sc.accelerator(cid)
+        return self._shortcuts_obj().accelerator(cid)
 
     def key_table(self):
         """The user's keys as the old screen reads them (their layout and the keys
         they changed): {"owner": {"scope|spec": command}, "keys": {command: [spec]}}.
         Made again only when those settings change: every request's _flush asks."""
-        given = repr((self.settings.get("shortcuts"), self.settings.get("shortcut_layout")))
-        if self._keys[0] != given:
-            self._keys = (given, self._make_key_table())
-        return self._keys[1]
+        self._shortcuts_obj()
+        return self._keys[2]
 
-    def _make_key_table(self):
-        from .shortcuts import COMMAND_IDS, TOOL_OF, Shortcuts, display
-        sc = Shortcuts(self.settings.get("shortcuts"), self.settings.get("shortcut_layout"))
+    def _make_key_table(self, sc):
+        from .shortcuts import COMMAND_IDS, TOOL_OF, display
         owner = {}
         for cid in COMMAND_IDS:
             for spec in sc.keys(cid):

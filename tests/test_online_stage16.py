@@ -1728,5 +1728,73 @@ class Step1614SafetyPassTest(Step1612ChatWhispersPingsLookHereTest):
             dm.request("online.host.stop", {})
 
 
+class Step1615ReleaseAndVersionTest(EngineCase, unittest.TestCase):
+    """16.15: Stage 16 launcher version, APP_NAME, zip hash/size match, and HEXPLORE_ONLINE_FROM install."""
+
+    def test_stage_16_launcher_app_name_and_perf12_rows(self):
+        import importlib.util
+        with open(os.path.join(ROOT, "launcher", "launcher.rc"), encoding="utf-8") as f:
+            rc = f.read()
+        for needed in ("FILEVERSION 16,0,0,0", "PRODUCTVERSION 16,0,0,0",
+                       '"FileDescription", "Hexplore launcher (Stage 16)"',
+                       '"FileVersion", "16.0 (Stage 16)"',
+                       '"ProductVersion", "Stage 16"'):
+            self.assertIn(needed, rc)
+        with open(os.path.join(ROOT, "launcher", "launcher.manifest"), encoding="utf-8") as f:
+            self.assertIn('version="16.0.0.0"', f.read())
+        from hexmap import storage
+        self.assertEqual(storage.APP_NAME, "Hexplore (stage 16)")
+        try:
+            import pefile
+            exe = os.path.join(ROOT, "Click here to start.exe")
+            if os.path.exists(exe):
+                pe = pefile.PE(exe)
+                self.assertEqual((pe.FILE_HEADER.Machine, pe.OPTIONAL_HEADER.Subsystem), (0x8664, 2))
+                self.assertEqual(pe.VS_FIXEDFILEINFO[0].FileVersionMS >> 16, 16)
+        except ImportError:
+            pass
+        spec = importlib.util.spec_from_file_location("perf12_16", os.path.join(ROOT, "dev-tools", "perf12.py"))
+        mod = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(mod)
+        for added in ("pv", "players6", "tokenmove"):
+            self.assertIn(added, mod.ROWS)
+
+    def test_dist_zip_matches_addons_and_installs_via_env_end_to_end(self):
+        zpath = os.path.join(ROOT, "dist", "hexplore-online.zip")
+        self.assertTrue(os.path.isfile(zpath))
+        with open(zpath, "rb") as f:
+            raw = f.read()
+        self.assertEqual(hashlib.sha256(raw).hexdigest(), addons.ONLINE_SHA256)
+        self.assertEqual(len(raw), addons.ONLINE_SIZE)
+
+        tmp = tempfile.mkdtemp(prefix="hexplore-1615-install-")
+        old_addons = os.environ.get("HEXPLORE_ADDONS_DIR")
+        old_from = os.environ.get("HEXPLORE_ONLINE_FROM")
+        try:
+            os.environ["HEXPLORE_ADDONS_DIR"] = tmp
+            os.environ["HEXPLORE_ONLINE_FROM"] = zpath
+            addons.install_online()
+            from hexmap.door import Engine
+            eng = Engine().start()
+            try:
+                self.assertIn("online.info", eng.addon_ops)
+                self.assertIn("online.chat.send", eng.addon_player_ops)
+            finally:
+                eng.stop()
+        finally:
+            if old_addons is None:
+                os.environ.pop("HEXPLORE_ADDONS_DIR", None)
+            else:
+                os.environ["HEXPLORE_ADDONS_DIR"] = old_addons
+            if old_from is None:
+                os.environ.pop("HEXPLORE_ONLINE_FROM", None)
+            else:
+                os.environ["HEXPLORE_ONLINE_FROM"] = old_from
+            for k in list(sys.modules):
+                if k == "hexplore_online" or k.startswith("hexplore_online."):
+                    sys.modules.pop(k, None)
+            shutil.rmtree(tmp, ignore_errors=True)
+
+
 if __name__ == "__main__":
     unittest.main()

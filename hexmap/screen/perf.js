@@ -52,6 +52,19 @@ export class Perf {
       picturepan: () => this.picturePan(),
       editordrag: () => this.editorDrag(),
       export: () => this.exportMap(),
+      // 16.15: DM hover, pan and paint stroke with Player View open or 6 players connected.
+      dmops: () => this.dmOps(),
+    };
+  }
+
+  async dmOps() {
+    const hover = await this.views(() => this.hover());
+    const pan = await this.views((v) => this.pan(v));
+    const stroke = await this.views(() => this.paint(true));
+    return {
+      hover_f: hover.fitted, hover_z: hover.zoomed,
+      pan_f: pan.fitted, pan_z: pan.zoomed,
+      stroke_f: stroke.fitted, stroke_z: stroke.zoomed,
     };
   }
 

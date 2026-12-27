@@ -67,7 +67,8 @@ CLASSIC_LOOKS = {"t_ocean": "#3d6fb0", "t_grassland": "#9cc35b", "t_forest": "#3
                  "t_desert": "#e0c27a", "t_mountain": "#8c7b6b", "t_swamp": "#6b7a45"}
 ROWS = ("start", "open", "pan", "zoom", "hover", "paint", "stroke", "palette", "strip",
         "stamp", "stampstroke", "iconpalette", "routehover", "routepoint", "card", "landmarkpan",
-        "levels", "modes", "details100", "find", "imagedrag", "picturepan", "editordrag", "export")
+        "levels", "modes", "details100", "find", "imagedrag", "picturepan", "editordrag", "export",
+        "pv", "players6", "tokenmove")
 ROUTE_ROWS = ("routehover", "routepoint")
 
 
@@ -220,6 +221,14 @@ def main():
     tmp = tempfile.mkdtemp(prefix="perf12-")
     os.environ["HEXMAP_USER_DATA"] = os.path.join(tmp, "user_data")
     os.makedirs(os.environ["HEXMAP_USER_DATA"])
+    os.environ["HEXPLORE_ADDONS_DIR"] = os.path.join(tmp, "addons")
+    zip_path = os.path.join(ROOT, "dist", "hexplore-online.zip")
+    if os.path.isfile(zip_path):
+        os.environ["HEXPLORE_ONLINE_FROM"] = zip_path
+        from hexmap import addons
+        addons.install_online()
+    os.environ["HEXPLORE_TEST_LOOPBACK"] = "1"
+    os.environ["HEXPLORE_TEST_LAN_IP"] = "127.0.0.1"
     from hexmap.settings import Settings
     s = Settings()
     s.set("elevation_shading", True)
@@ -248,7 +257,10 @@ def main():
         page.eval("hexplore.perf && hexplore.perf.setup && hexplore.perf.setup({labels: true})")
         page.settle(60)
         route_ids = None
-        for row in rows:
+        # Run Stage 16 online/player-view rows before mutators (20 levels, 10k landmarks, 1k pics).
+        mutators = ("routehover", "routepoint", "landmarkpan", "levels", "imagedrag", "picturepan", "editordrag", "export")
+        run_order = [r for r in rows if r not in mutators] + [r for r in rows if r in mutators]
+        for row in run_order:
             if row == "start":
                 continue
             if row == "open":   # opening takes the library's looks again: put them back after
@@ -289,6 +301,22 @@ def main():
                     def ask_export_path(_initial, _fmt="png", _start=None):
                         return os.path.join(tmp, "perf-export.png")
                 engine.native = _ExportNative()
+            if row == "pv":
+                pv_url = door.url.rsplit("/", 1)[0] + "/player.html"
+                pv_page = browser.new_page(pv_url, (920, 560))
+                try:
+                    pv_page.wait("hexplore.ready && hexplore.ready()", timeout=60)
+                    pv_page.settle(60)
+                    results[row] = page.eval("hexplore.perf.run('dmops')", timeout=300)
+                finally:
+                    pv_page.close()
+                continue
+            if row == "players6":
+                results[row] = _bench_six_players(engine, page)
+                continue
+            if row == "tokenmove":
+                results[row] = _bench_token_move(engine, browser, page)
+                continue
             got = page.eval(f"hexplore.perf && hexplore.perf.has('{row}') ? "
                             f"hexplore.perf.run('{row}') : null", timeout=300)
             if got is not None:
@@ -318,6 +346,152 @@ def main():
     if out:
         with open(out, "a", encoding="utf-8") as f:
             f.write(text + "\n")
+
+
+def _join_ws_player(engine, port, name):
+    import json
+    from hexmap import websocket
+    ws = websocket.connect(f"ws://127.0.0.1:{port}/ws", origin=f"http://127.0.0.1:{port}")
+    ws.sock.settimeout(5.0)
+    ws.send(json.dumps({"t": "hello"}))
+    ws.receive()
+    ws.send(json.dumps({"t": "join_pick", "name": name}))
+    ws.receive()
+    req_id = engine.call(lambda e: next(
+        p["id"] for p in e.online_host.pending.values() if p["name"] == name
+    ))
+    engine.call(lambda e: e.online_host.allow_join(req_id))
+    key = json.loads(ws.receive())["key"]
+    ws.send(json.dumps({"t": "join_enter", "playerKey": key}))
+    while json.loads(ws.receive()).get("t") != "snapshot":
+        pass
+    return ws, key
+
+
+def _bench_six_players(engine, page):
+    import threading
+    from hexmap import websocket
+    names = [f"Player{i}" for i in range(1, 7)]
+    engine.call(lambda e: e.doc.player_view.__setitem__("players", names))
+    st = engine.call(lambda e: e.online_host.start(same_house=True, internet=False))
+    port = st["port"]
+    sockets = []
+    threads = []
+    stop_ev = threading.Event()
+    try:
+        def drain(ws):
+            ws.sock.settimeout(0.2)
+            while not stop_ev.is_set():
+                try:
+                    ws.receive()
+                except websocket.Closed:
+                    break
+                except Exception:
+                    pass
+
+        for name in names:
+            ws, _k = _join_ws_player(engine, port, name)
+            sockets.append(ws)
+            t = threading.Thread(target=drain, args=(ws,), daemon=True)
+            t.start()
+            threads.append(t)
+        page.settle(60)
+        return page.eval("hexplore.perf.run('dmops')", timeout=300)
+    finally:
+        stop_ev.set()
+        for ws in sockets:
+            ws.close()
+        engine.call(lambda e: e.online_host.stop())
+
+
+def _bench_token_move(engine, browser, page):
+    import json
+    from hexmap.icons import Icon
+    from hexmap.hexmath import hex_neighbors
+    engine.call(lambda e: e.doc.player_view.__setitem__("players", ["Alice"]))
+    order = engine.call(lambda e: list(e.doc.view_order))
+    view_set = set(order)
+    start = order[len(order) // 2]
+    ring = [h for h in hex_neighbors(start) if h in view_set]
+    tid = engine.call(lambda e: e.doc.place_token(
+        "Hero", Icon("star", "#ffd166"), start, owners=["Alice"], everyone=False,
+    ))
+    st = engine.call(lambda e: e.online_host.start(same_house=True, internet=False))
+    url = st["localUrl"]
+    pt = browser.new_page(url, (920, 560))
+    try:
+        pt.wait("hexplore.joinReady && hexplore.joinReady()", timeout=60)
+        pt.click_element("[data-join-name='Alice']")
+        req_id = None
+        for _ in range(100):
+            req_id = engine.call(lambda e: next(
+                (p["id"] for p in e.online_host.pending.values() if p["name"] == "Alice"), None
+            ))
+            if req_id:
+                break
+            time.sleep(0.02)
+        engine.call(lambda e: e.online_host.allow_join(req_id))
+        pt.wait("hexplore.ready()", timeout=60)
+        # Zoom both DM and player views in to 42 px centered on `start` so drag exceeds SLOP at N=100.
+        for pg in (page, pt):
+            pg.eval(f"""(() => {{
+                const m = hexplore.map;
+                m.size = 42; m.autoFit = false;
+                const s = 42, q = {start[0]}, r = {start[1]};
+                const cx = m.pointy ? s * Math.sqrt(3) * (q + r / 2) : s * 1.5 * q;
+                const cy = m.pointy ? s * 1.5 * r : s * Math.sqrt(3) * (r + q / 2);
+                m.ox = m.cssW / 2 - cx; m.oy = m.cssH / 2 - cy;
+                m.invalidateAll();
+            }})()""")
+            pg.settle(60)
+        page.wait(f"hexplore.tokens.list.some(t => t.id === {json.dumps(tid)})", timeout=60)
+        pt.wait(f"hexplore.tokens.list.some(t => t.id === {json.dumps(tid)})", timeout=60)
+        moves = [ring[i % len(ring)] for i in range(12)]
+        # Ensure consecutive targets differ from previous position cleanly.
+        seq = []
+        prev = start
+        for idx in range(12):
+            nh = ring[(idx * 2 + 1) % len(ring)]
+            if nh == prev:
+                nh = start
+            seq.append(nh)
+            prev = nh
+        times = []
+        cur = start
+        for nh in seq:
+            x0, y0 = pt.eval(
+                f"(() => {{ const r = hexplore.map.el.getBoundingClientRect();"
+                f" const [x, y] = hexplore.map.centerOf({cur[0]}, {cur[1]}); return [r.left + x, r.top + y]; }})()"
+            )
+            x1, y1 = pt.eval(
+                f"(() => {{ const r = hexplore.map.el.getBoundingClientRect();"
+                f" const [x, y] = hexplore.map.centerOf({nh[0]}, {nh[1]}); return [r.left + x, r.top + y]; }})()"
+            )
+            pt.send("Input.dispatchMouseEvent", {
+                "type": "mousePressed", "x": x0, "y": y0, "button": "left", "clickCount": 1, "buttons": 1,
+            })
+            pt.send("Input.dispatchMouseEvent", {
+                "type": "mouseMoved", "x": (x0 + x1) / 2, "y": (y0 + y1) / 2, "buttons": 1,
+            })
+            pt.send("Input.dispatchMouseEvent", {
+                "type": "mouseMoved", "x": x1, "y": y1, "buttons": 1,
+            })
+            t0 = time.perf_counter()
+            pt.send("Input.dispatchMouseEvent", {
+                "type": "mouseReleased", "x": x1, "y": y1, "button": "left", "buttons": 0,
+            })
+            page.wait(
+                f"(() => {{ const t = hexplore.tokens.list.find(x => x.id === {json.dumps(tid)});"
+                f" return t && t.q === {nh[0]} && t.r === {nh[1]}; }})()",
+                timeout=30, step=0.002,
+            )
+            pt.settle(30)
+            times.append((time.perf_counter() - t0) * 1000.0)
+            cur = nh
+        return {"move": times}
+    finally:
+        pt.close()
+        engine.call(lambda e: e.online_host.stop())
 
 
 if __name__ == "__main__":

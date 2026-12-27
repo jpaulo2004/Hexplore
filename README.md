@@ -5,7 +5,7 @@ tabletop RPG hex crawls, and board or war game design. Paint hexes, tag them
 (`biome > water > deep water`, `settlement > city`), give them names, notes,
 custom fields, routes and portals, then search and highlight what you need.
 
-This build contains **fifteen stages**: foundation and tags, icons and the icon
+This build contains **sixteen stages**: foundation and tags, icons and the icon
 editor, palettes and photo fills, the Paint / Annotate / Showcase modes, Stage 5
 (customizable shortcuts, placeholder names, a map that grows as you paint, auto-tag
 rules, movement costs), Stage 6 (**Levels** and **Scales**), Stage 7 (colors that
@@ -51,11 +51,19 @@ Auto-tag Rules...** (builder, Rule Library and Advanced text mode), the **icon e
 (on a hex, for a tag, and **your own picture icons**), **Edit > Palettes...** and the
 swatch editor, **Edit > Icon Palettes...**, **Edit > Route Palettes...** and **New
 route style**, the strips' **+**, **Custom...** and right-click menus, and **File >
-Export Image...**. After Stage 15, the old tkinter screen was removed (its code is at the
-git tag `old-screen`, and its words and pictures are in `docs/planning/legacy-inventory/`);
-"as today" from now on means what the new screen on `main` does. Stage 15's notes are in
-`HANDOFF_STAGE15.md` (earlier stages' in `HANDOFF_STAGE14.md` to `HANDOFF_STAGE5.md`),
-and the choices made before Stage 12 are listed in `docs/planning/decisions-S1-S11.md`.
+Export Image...**. Stage 16 adds **playing together**: a **Player View Window** for a
+second monitor or shared display, **Edit > Players' View...** (Open Levels, Open Scales,
+Hide by kind or per item with faded ghosts for the DM, Hover folds, Players list), **tokens**
+and the **Token Tool** (`R`, Southpaw `U`) on the **player layer**, a **Hold** toggle and
+**Release** button on the toolbar, and the optional **Online Play** module (`Help > Install
+Online Play...`, `File > Host Game...` for same-house LAN or free Cloudflare tunnel
+internet play, DM Allow/Deny/Remove, player-made characters, shared chat and whispers,
+hex pings, and `Look here`). After Stage 15, the old tkinter screen was removed (its code
+is at the git tag `old-screen`, and its words and pictures are in
+`docs/planning/legacy-inventory/`); "as today" from now on means what the new screen on
+`main` does. Stage 16's notes are in `HANDOFF_STAGE16.md` (earlier stages' in
+`HANDOFF_STAGE15.md` to `HANDOFF_STAGE5.md`), and the choices made before Stage 12 are
+listed in `docs/planning/decisions-S1-S11.md`.
 
 ## Setup on Windows
 
@@ -182,13 +190,15 @@ window again where it was. When the window closes, the engine stops.
   to move it in the panel (a click folds it), stash any panel, and **View > Reset Panel
   Layout** puts everything back where it starts. All of it is remembered.
 - **File:** New Map, Open Map..., Save, Save As... (the system's own Open and Save
-  windows), Import Image..., Export Image... (`Ctrl+E`) and Quit; **Edit:** Undo, Redo,
+  windows), Import Image..., Export Image... (`Ctrl+E`), Clear Player Layer...,
+  Host Game... (when Online Play is installed) and Quit; **Edit:** Undo, Redo,
   Find..., Clear Paint, Clear Selection, Palettes..., Icon Palettes..., Route
-  Palettes..., Placeholder Names..., Auto-tag Rules..., Shortcuts...; **View:** the
-  map's switches, Left Panel, Right Panel, Hover Window, Routes in the Hover Window, Show
-  Other Levels, Reset Panel Layout, Auto-expand Canvas, Elevation Shading... and Theme
-  (including Edit Themes...); **Help:** Controls, Auto-tag Rule Syntax, Install Pillow...,
-  Show Warnings Again and About Hexplore.
+  Palettes..., Placeholder Names..., Auto-tag Rules..., Players' View..., Shortcuts...;
+  **View:** the map's switches, Left Panel, Right Panel, Hover Window, Routes in the
+  Hover Window, Show Other Levels, Reset Panel Layout, Auto-expand Canvas, Player View
+  Window, Lock Player View, Elevation Shading... and Theme (including Edit Themes...);
+  **Help:** Controls, Auto-tag Rule Syntax, Install Pillow..., Install Online Play... /
+  Remove Online Play..., Show Warnings Again and About Hexplore.
 - **The editors and picture icons:** non-blocking editor windows (`Help`, `Shortcuts...`,
   `Elevation Shading...`, `Edit Themes...`, `Placeholder Names...`, `Auto-tag Rules...`
   with its Rule Library and Advanced text mode, the hex **icon editor**, `Palettes...`
@@ -197,12 +207,12 @@ window again where it was. When the window closes, the engine stops.
   (and **Custom...** on the swatch strip), and **your own PNG/JPG/BMP/WebP/GIF picture
   icons** in the icon editor.
 - **The hover window**, floating or docked, with its folds, and the hover outline.
-- **Every tool** (Stages 12 and 13), as in the screen you knew: **Select** (`1`), the
+- **Every tool** (Stages 12, 13 and 16), as in the screen you knew: **Select** (`1`), the
   **Swatch Tool** (`2`; every swatch chip shows the icons a hex painted with it gets),
   the **Icon Tool** (`3`), **Move** (`4`), **Erase** (`Q`: its row on one line with four
-  chips, Paint, Icons, Routes and & everything else), the **Route Tool** (`W`) and the
-  **Portal Tool** (`E`, with its marker window). See Erasing, Routes and Portals for what
-  each does.
+  chips, Paint, Icons, Routes and & everything else), the **Route Tool** (`W`), the
+  **Portal Tool** (`E`, with its marker window) and the **Token Tool** (`R`, Southpaw `U`).
+  See Erasing, Routes, Portals and Playing together for what each does.
 - **Preview cards** (Stage 13): rest the pointer on a swatch, an icon or a route style
   in a tool's strip and a card opens beside it, in place of the tooltip: the item large
   on a hex, with **Inherited Tags & Fields** and **Inherited Icons** under it. Move the
@@ -1164,6 +1174,55 @@ as an empty text icon with its key) and keep it when they save.
 Both stay inside this folder (the new screen's browser profile aside), so you can move
 or copy the whole folder.
 
+## Playing together: Player View Window, Tokens, Hold and Online Play
+
+- **Player View Window:** `View > Player View Window` opens a second window filtered by
+  the players' sight (`visibility.Sight` and `VisibleDoc`): no menus, no DM toolbar, and
+  hidden Levels, Scales, items, routes, portals and unowned tokens are held back. Unlock it
+  to follow the DM's active sheet, center and zoom (or snap to a second monitor when one is
+  present); tick **View > Lock Player View** so players keep looking where they are while
+  the DM works elsewhere.
+- **Players' View settings:** `Edit > Players' View...` controls which Levels and Scales
+  are open to players, what kinds are hidden everywhere (`Icons`, `Routes`, `Portals`,
+  `Image layers`), which folds appear on the players' Hover window (`Terrain`, `Routes`,
+  `Portals`, `Tags`, `Fields`), and the **Players** list of names who may join or own tokens.
+  Individual icons, portals and routes can also be marked **Hidden from players** (shown to
+  the DM faded at 35% opacity).
+- **Tokens and the player layer:** The **Token Tool** (`R`, Southpaw `U`, available in
+  Paint and Annotate) places and edits tokens on hexes (`player_layer` in `map.json`,
+  alongside saved shared chat). Drag a token to move it; double-click or right-click to
+  rename, change look, pick owners or `Everyone`, hide from players or delete. `File >
+  Clear Player Layer...` clears the player layer cleanly; **Export Image...** leaves
+  `Tokens` off by default.
+- **Hold and Release:** The **Hold** switch at the right of the toolbar keeps DM map
+  edits back from players until **Release** is clicked (or Hold is switched off). Undoing
+  a held edit before Release never sends it to players. DM `Undo` skips player token moves
+  so players stay where they moved; if the DM tries to undo a DM edit touching a token a
+  player moved since, it leaves the token there and says so in the status bar.
+
+### The Online Play module
+
+Online Play is kept as an optional downloadable add-on (`dist/hexplore-online.zip`, never
+loaded unless installed) so Hexplore's core stays offline and standalone until you choose it.
+
+1. **Installing it:** Choose `Help > Install Online Play...` (and `Help > Remove Online
+   Play...` to remove it). Hexplore downloads and verifies its SHA-256 checksum against
+   `hexmap/addons.py` before unpacking into `addons/hexplore_online/`. (To test offline with
+   a local zip file, set `HEXPLORE_ONLINE_FROM=/path/to/hexplore-online.zip`.)
+2. **Hosting:** Open `File > Host Game...`. A never-saved map asks for a filename before
+   hosting begins, and while hosting is active Hexplore autosaves changes a few seconds
+   after edits stop (never while not hosting). **Same house** shares the map on your local
+   network; **Internet** downloads Cloudflare's free `cloudflared` tunnel program (after
+   an OK/Cancel confirmation and SHA-256 verification) to give you a public HTTPS link.
+3. **Joining and playing:** Players open your link, pick their name from the Players
+   list and wait until you click **Allow** (**Deny** refuses, **Remove** disconnects a
+   player at any time). Each remote player explores open Levels and Scales on their own,
+   drags owned tokens (`Everyone` or assigned to them), submits character tokens via **Add
+   your character...** (icon palettes or PNG/JPEG upload resized to 256 px, waiting for DM
+   **Approve** onto a hex or **Deny**), chats or whispers (**DM** whispers are saved with the
+   map while player-to-player whispers stay private and memory-only), pings hexes with
+   `Shift`+click or right-click, and follows **Look here** when the DM summons everyone.
+
 ## Project layout
 
 ```
@@ -1232,6 +1291,11 @@ hexmap/
   door_icon_palettes.py   Edit > Icon Palettes... requests and link-to-tag prompts
   door_route_palettes.py  Edit > Route Palettes... and route style requests
   door_export.py      File > Export Image... scene builder and single-use /export write
+  door_playerview.py  Edit > Players' View... requests (Stage 16)
+  door_tokens.py      Tokens & File > Clear Player Layer... requests (Stage 16)
+  player_layer.py     tokens and chat saved on player_layer (no tkinter)
+  visibility.py       Person, Sight, VisibleDoc and allowed_pictures (no tkinter)
+  addons.py           optional Online Play installer, SHA-256 verify, AddonAPI
   marks.py            what the engine, export and the new screen share for marks:
                       portal markers, coordinate labels, pattern colors (no tkinter)
   tool_words.py       the tools' words, for both screens (no tkinter)
@@ -1246,13 +1310,16 @@ hexmap/
                       modes.js, annotate.js, popout.js, find.js, imagehandles.js,
                       pillow.js, windows.js, help.js, shortcuts.js, shading.js,
                       themes.js, naming.js, rules.js, iconeditor.js, palettes.js,
-                      iconpalettes.js, routepalettes.js, pictures.js, export.js...)
+                      iconpalettes.js, routepalettes.js, pictures.js, export.js,
+                      tokens.js, tokentool.js, playerview.js, player.html, player.js,
+                      playerhover.js...)
   export_area.py      what an exported image covers and its size (no tkinter)
+online/               source of the optional Online Play add-on (hexplore_online/)
+dist/                 built hexplore-online.zip downloadable archive
 assets/               palettes to import, and ui-icons/: the icon set (SVG sources,
                       PNGs at six scales, the app icon; see its README.md)
-dev-tools/            screenshots (shot12.py to shot15.py), timing scripts (perf12.py
-                      times the screen in Chrome) and build_ui_icons.py (the PNGs from
-                      the SVGs)
+dev-tools/            screenshots (shot12.py to shot15.py), build_online.py,
+                      timing scripts (perf12.py) and build_ui_icons.py
 user_data/            global tag library and settings
 tests/                unit tests (one file per stage) and the screen's tests
                       (test_screen_*.py; chrome.py is their bench, headless Chrome)

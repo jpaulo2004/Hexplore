@@ -162,6 +162,7 @@ def register(api):
     def on_dm_snapshot(eng, screen, msg):
         st = host.state()
         host._sent_state = st
+        host._sent_state_seq = st["seq"]
         msg["onlineHost"] = _with_char_refs(eng, screen, st, msg)
         msg["onlineChatSnapshot"] = host.chat_snapshot_for(screen)
         _c, pings, _lh = host.pop_screen_events(screen.id, clear_chat=True)
@@ -169,10 +170,12 @@ def register(api):
             msg["onlinePings"] = pings
 
     def on_dm_update(eng, screen, _changes, msg):
-        st = host.state()
-        if st != host._sent_state:
-            host._sent_state = st
-            msg["onlineHost"] = _with_char_refs(eng, screen, st, msg)
+        if host._state_seq != getattr(host, "_sent_state_seq", -1):
+            st = host.state()
+            host._sent_state_seq = st["seq"]
+            if st != host._sent_state:
+                host._sent_state = st
+                msg["onlineHost"] = _with_char_refs(eng, screen, st, msg)
         notices = host.pop_notices()
         if notices:
             msg["onlineNotice"] = notices[-1]
@@ -185,6 +188,7 @@ def register(api):
     def on_player_snapshot(_eng, screen, msg):
         here = host.here_list()
         screen._sent_here = here
+        screen._sent_here_seq = host._state_seq
         msg["onlineHere"] = here
         msg["onlineChatSnapshot"] = host.chat_snapshot_for(screen)
         _c, pings, look = host.pop_screen_events(screen.id, clear_chat=True)
@@ -194,10 +198,12 @@ def register(api):
             msg["onlineLookHere"] = look
 
     def on_player_update(_eng, screen, _changes, msg):
-        here = host.here_list()
-        if here != getattr(screen, "_sent_here", None):
-            screen._sent_here = here
-            msg["onlineHere"] = here
+        if host._state_seq != getattr(screen, "_sent_here_seq", -1):
+            here = host.here_list()
+            screen._sent_here_seq = host._state_seq
+            if here != getattr(screen, "_sent_here", None):
+                screen._sent_here = here
+                msg["onlineHere"] = here
         pnotices = host.pop_player_notices(screen.person.name)
         if pnotices:
             msg["onlineNotice"] = pnotices[-1]
@@ -212,13 +218,13 @@ def register(api):
     def needs_update(_eng, screen):
         if screen.sight.everything:
             return (
-                host.state() != host._sent_state
+                host._state_seq != getattr(host, "_sent_state_seq", -1)
                 or len(host.dm_notices) > 0
                 or host.has_screen_events(screen.id)
             )
         if not screen.is_player_view:
             return (
-                host.here_list() != getattr(screen, "_sent_here", None)
+                host._state_seq != getattr(screen, "_sent_here_seq", -1)
                 or host.has_player_notice(screen.person.name)
                 or host.has_screen_events(screen.id)
             )

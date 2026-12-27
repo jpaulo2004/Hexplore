@@ -3,6 +3,7 @@ Show Warnings Again, and About."""
 
 import os
 import sys
+import time
 
 from . import addons, deps
 from .rule_text import SYNTAX_HELP
@@ -54,12 +55,16 @@ def op_online_install(engine, screen, args):
         addons.install_online()
     except addons.OnlineInstallError as exc:
         return {"ok": False, "error": str(exc)}
-    return {"ok": True, "installed": addons.is_installed()}
+    installed = addons.is_installed()
+    engine._online_installed = (installed, time.monotonic())
+    return {"ok": True, "installed": installed}
 
 
 def op_online_remove(engine, screen, args):
     addons.remove_online()
-    return {"ok": True, "installed": addons.is_installed()}
+    installed = addons.is_installed()
+    engine._online_installed = (installed, time.monotonic())
+    return {"ok": True, "installed": installed}
 
 
 OPS = {

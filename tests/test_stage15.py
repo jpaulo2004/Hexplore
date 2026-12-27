@@ -1089,17 +1089,22 @@ class Step1516LauncherAndReleaseTest(unittest.TestCase):
     ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
     def test_stage_15_launcher_and_app_name(self):
+        import re
         with open(os.path.join(self.ROOT, "launcher", "launcher.rc"), encoding="utf-8") as f:
             rc = f.read()
-        for needed in ("FILEVERSION 15,0,0,0", "PRODUCTVERSION 15,0,0,0",
-                       '"FileDescription", "Hexplore launcher (Stage 15)"',
-                       '"FileVersion", "15.0 (Stage 15)"',
-                       '"ProductVersion", "Stage 15"'):
+        n = int(re.search(r"FILEVERSION (\d+),0,0,0", rc).group(1))
+        self.assertGreaterEqual(n, 15)
+        for needed in (f"FILEVERSION {n},0,0,0", f"PRODUCTVERSION {n},0,0,0",
+                       f'"FileDescription", "Hexplore launcher (Stage {n})"',
+                       f'"FileVersion", "{n}.0 (Stage {n})"',
+                       f'"ProductVersion", "Stage {n}"'):
             self.assertIn(needed, rc)
         with open(os.path.join(self.ROOT, "launcher", "launcher.manifest"), encoding="utf-8") as f:
-            self.assertIn('version="15.0.0.0"', f.read())
+            self.assertIn(f'version="{n}.0.0.0"', f.read())
         from hexmap import storage
-        self.assertEqual(storage.APP_NAME, "Hexplore (stage 15)")
+        m = re.match(r"^Hexplore \(stage (\d+)\)$", storage.APP_NAME)
+        self.assertIsNotNone(m)
+        self.assertGreaterEqual(int(m.group(1)), 15)
         try:
             import pefile
         except ImportError:
@@ -1109,7 +1114,7 @@ class Step1516LauncherAndReleaseTest(unittest.TestCase):
             self.skipTest("the launcher isn't built here")
         pe = pefile.PE(exe)
         self.assertEqual((pe.FILE_HEADER.Machine, pe.OPTIONAL_HEADER.Subsystem), (0x8664, 2))
-        self.assertEqual(pe.VS_FIXEDFILEINFO[0].FileVersionMS >> 16, 15)
+        self.assertGreaterEqual(pe.VS_FIXEDFILEINFO[0].FileVersionMS >> 16, 15)
 
     def test_perf12_keeps_stage14_rows_and_adds_stage15_rows(self):
         import importlib.util
