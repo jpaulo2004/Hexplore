@@ -3451,7 +3451,7 @@ class Step1511ToolbarWidthsTest(ScreenCase):
     size = (1366, 760)
     right_panel = True
     WIDTHS = (1100, 1150, 1199, 1200, 1280)
-    TOOLS = ("select", "paint", "stamp", "move", "erase", "path", "link")
+    TOOLS = ("select", "paint", "stamp", "move", "erase", "path", "link", "token")
 
     def width(self, w):
         p = self.page

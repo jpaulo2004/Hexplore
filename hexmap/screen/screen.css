@@ -945,11 +945,17 @@ body.hx-popout-window { display: flex; flex-direction: column; background: var(-
 .hx-tok-chip { padding: 2px; border: 1px solid transparent; background: none; cursor: pointer; line-height: 0; }
 .hx-tok-chip.hx-chosen { border-color: var(--hx-accent); background: var(--hx-buttons); }
 
-/* Below 1,200 px the tool buttons, mode switch, dividers and Erase chips tighten slightly
-   so every tool's row (15.11 / 16.04 / 16.05 Hold) still fits whole at 1,100 px. */
-@media (max-width: 1199px) {
+/* Below 1,440 px the tool buttons, mode switch and dividers tighten, and below 1,280 px
+   the rest of the toolbar too, so every tool's row (15.11, with the Token tool and Hold)
+   still fits whole at 1,100 px. */
+@media (max-width: 1439px) {
+  .hx-toolbutton { padding: 5px 4px; }
+  .hx-bar-right .hx-button.hx-bar { min-width: 0; }
+  .hx-bar-right .hx-bar-sep { display: none; }
+}
+@media (max-width: 1279px) {
   .hx-toolbar { padding: 0 6px; }
-  .hx-toolbutton { min-width: 0; padding: 5px 4px; }
+  .hx-toolbutton { padding: 5px 3px; }
   .hx-mode-button { padding: 5px 4px; }
   .hx-bar-sep { margin: 8px 4px; }
   .hx-erase-chips { gap: 2px; }
