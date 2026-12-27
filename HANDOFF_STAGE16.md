@@ -164,7 +164,7 @@ Targeted verification runs prior to final commit:
 - **Window titles & dialogs:**
   - `Players' View` (sections: `Hide from players`, `Players' hover window`, `Levels and Scales`, `Levels`, `Scales`, `Players`; buttons: `Add...`, `Rename...`, `Remove...`; dialogs: `Add player`, `Rename player`, `Remove player`, `"Player name:"`, `"Remove <name> from the players list?"`)
   - `Place token` / `Edit token` (fields/buttons: `Name`, `Owners`, `Everyone`, `Look`, `Choose picture...`, `Cancel`, `"A token needs a name."`)
-  - `Host Game` (controls: `Same house`, `Internet`, `Copy`, `Players`, `Look here`, `Ping hex`, `Chat`, `"Say something..."`, `Send`, `Start Hosting` / `Stop Hosting`, `Close`, `Allow`, `Deny`, `Remove`, `Approve`)
+  - `Host Game` (controls: `Same house`, `Internet`, `Copy`, `Players`, `Look here`, `Ping hex`, `Chat`, `"Say something..."`, `Send`, `Stop Hosting`, `Close`, `Allow`, `Deny`, `Remove`, `Approve`)
   - `"Download Cloudflare tunnel"` (`"Hosting over the internet uses Cloudflare's free tunnel program (cloudflared 2026.12.2, ...). Download it from Cloudflare's GitHub releases now?"`)
   - `Hexplore has stopped` / `"The DM's window closed."` (`Close`)
   - `Hosting stopped` / `"The DM stopped hosting."`
@@ -234,7 +234,7 @@ Notice how adding Player View or 6 connected players initially pushed `2500 play
 ## What could not be tested on this PC
 
 - A live public `cloudflared` tunnel (tests used a local stand-in script via
-  `HEXPLORE_CLOUDFLARED_BIN` / `HEXPLORE_CLOUDFLARED_FROM` and never opened a real external
+  `HEXPLORE_CLOUDFLARED_FROM` and never opened a real external
   tunnel or non-loopback port).
 - Downloading `dist/hexplore-online.zip` or `cloudflared` over the public internet from
   GitHub Releases (installed end-to-end offline via `HEXPLORE_ONLINE_FROM` and verified

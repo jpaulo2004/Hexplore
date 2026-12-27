@@ -1178,7 +1178,7 @@ or copy the whole folder.
 
 - **Player View Window:** `View > Player View Window` opens a second window filtered by
   the players' sight (`visibility.Sight` and `VisibleDoc`): no menus, no DM toolbar, and
-  hidden Levels, Scales, items, routes, portals and unowned tokens are held back. Unlock it
+  hidden Levels, Scales, items, routes, portals and tokens are held back. Unlock it
   to follow the DM's active sheet, center and zoom (or snap to a second monitor when one is
   present); tick **View > Lock Player View** so players keep looking where they are while
   the DM works elsewhere.
@@ -1195,7 +1195,8 @@ or copy the whole folder.
   Clear Player Layer...` clears the player layer cleanly; **Export Image...** leaves
   `Tokens` off by default.
 - **Hold and Release:** The **Hold** switch at the right of the toolbar keeps DM map
-  edits back from players until **Release** is clicked (or Hold is switched off). Undoing
+  edits back from players until **Release** is clicked (or Hold is switched off), and with
+  them any token you place, show or change; tokens moving still show at once. Undoing
   a held edit before Release never sends it to players. DM `Undo` skips player token moves
   so players stay where they moved; if the DM tries to undo a DM edit touching a token a
   player moved since, it leaves the token there and says so in the status bar.
@@ -1211,7 +1212,8 @@ loaded unless installed) so Hexplore's core stays offline and standalone until y
    a local zip file, set `HEXPLORE_ONLINE_FROM=/path/to/hexplore-online.zip`.)
 2. **Hosting:** Open `File > Host Game...`. A never-saved map asks for a filename before
    hosting begins, and while hosting is active Hexplore autosaves changes a few seconds
-   after edits stop (never while not hosting). **Same house** shares the map on your local
+   after edits stop (never while not hosting). Opening the window shares nothing: hosting
+   begins with the first switch you turn on. **Same house** shares the map on your local
    network; **Internet** downloads Cloudflare's free `cloudflared` tunnel program (after
    an OK/Cancel confirmation and SHA-256 verification) to give you a public HTTPS link.
 3. **Joining and playing:** Players open your link, pick their name from the Players
@@ -1220,7 +1222,7 @@ loaded unless installed) so Hexplore's core stays offline and standalone until y
    drags owned tokens (`Everyone` or assigned to them), submits character tokens via **Add
    your character...** (icon palettes or PNG/JPEG upload resized to 256 px, waiting for DM
    **Approve** onto a hex or **Deny**), chats or whispers (**DM** whispers are saved with the
-   map while player-to-player whispers stay private and memory-only), pings hexes with
+   map; whispers between players are never saved, and never shown to the DM), pings hexes with
    `Shift`+click or right-click, and follows **Look here** when the DM summons everyone.
 
 ## Project layout
