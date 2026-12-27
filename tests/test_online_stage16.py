@@ -379,14 +379,13 @@ class Step1608TunnelTest(EngineCase, unittest.TestCase):
         self._env_save = {k: os.environ.get(k) for k in (
             "HEXPLORE_ADDONS_DIR", "HEXPLORE_ONLINE_FROM",
             "HEXPLORE_TEST_LOOPBACK", "HEXPLORE_TEST_LAN_IP",
-            "HEXPLORE_CLOUDFLARED_BIN", "HEXPLORE_CLOUDFLARED_FROM",
+            "HEXPLORE_CLOUDFLARED_FROM",
             "HEXPLORE_TUNNEL_TIMEOUT",
         )}
         os.environ["HEXPLORE_ADDONS_DIR"] = self._tmp_addons
         os.environ["HEXPLORE_ONLINE_FROM"] = os.path.join(ROOT, "dist", "hexplore-online.zip")
         os.environ["HEXPLORE_TEST_LOOPBACK"] = "1"
         os.environ["HEXPLORE_TEST_LAN_IP"] = "127.0.0.1"
-        os.environ.pop("HEXPLORE_CLOUDFLARED_BIN", None)
         os.environ.pop("HEXPLORE_CLOUDFLARED_FROM", None)
         addons.install_online()
         super().setUp()
@@ -444,7 +443,7 @@ class Step1608TunnelTest(EngineCase, unittest.TestCase):
         self.assertTrue(target.startswith(tunnel.cloudflared_dir()))
 
         # Point stand-in runner to the .py script and start Internet tunnel.
-        os.environ["HEXPLORE_CLOUDFLARED_BIN"] = fake_cfd
+        tunnel.cloudflared_bin = lambda: fake_cfd
         dm = self.screen()
         st = dm.request("online.host.start", {"sameHouse": True, "internet": True})["value"]
         self.assertTrue(st["hosting"])
@@ -493,7 +492,7 @@ class Step1608TunnelTest(EngineCase, unittest.TestCase):
         fail_cfd = os.path.join(self.tmp, "fail_cloudflared.py")
         with open(fail_cfd, "w", encoding="utf-8") as f:
             f.write("import sys; print('nope', flush=True); sys.exit(1)\n")
-        os.environ["HEXPLORE_CLOUDFLARED_BIN"] = fail_cfd
+        tunnel.cloudflared_bin = lambda: fail_cfd
         dm.request("online.host.start", {"sameHouse": True, "internet": True})
         deadline3 = time.monotonic() + 5.0
         while time.monotonic() < deadline3:
@@ -1191,7 +1190,8 @@ class Step1612ChatWhispersPingsLookHereTest(EngineCase, unittest.TestCase):
             loaded, _notice = read_map(map_path)
             self.assertEqual([c["text"] for c in loaded.player_layer.chat], saved_texts)
 
-            # Reconnecting player snapshot includes shared + own DM whispers only.
+            # Reconnecting player snapshot includes shared + own whispers only (another
+            # player's came from memory: it isn't in the saved map).
             from hexmap import websocket
             ws_b2 = websocket.connect(f"ws://127.0.0.1:{port}/ws", origin=f"http://127.0.0.1:{port}")
             ws_b2.sock.settimeout(3.0)
@@ -1206,7 +1206,7 @@ class Step1612ChatWhispersPingsLookHereTest(EngineCase, unittest.TestCase):
                 snap_texts = [c["text"] for c in snap_b2["onlineChatSnapshot"]]
                 self.assertIn("<b>Hi all</b>", snap_texts)
                 self.assertNotIn("Secret trap", snap_texts)
-                self.assertNotIn("Psst Bob", snap_texts)
+                self.assertIn("Psst Bob", snap_texts)
             finally:
                 ws_b2.close()
 
@@ -1543,6 +1543,8 @@ class Step1614SafetyPassTest(Step1612ChatWhispersPingsLookHereTest):
 
         # 2. Pending join cap (MAX_PENDING = 24): 25th waiting player is refused!
         waiting = []
+        self.on_engine(lambda e: setattr(e.online_host, "max_pending_each", 24))
+        self.on_engine(lambda e: setattr(e.online_host.door, "max_sockets_each", 48))
         try:
             for i in range(24):
                 w = websocket.connect(f"ws://127.0.0.1:{port}/ws", origin=f"http://127.0.0.1:{port}")

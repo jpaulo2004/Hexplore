@@ -135,8 +135,13 @@ class Step1607HostGameScreenTest(ScreenCase):
 
         # Open File > Host Game...
         p.eval("(hexplore.frame.menubar.invoke(['File', 'Host Game...']), true)")
-        p.wait("!!document.querySelector('.hx-host-window') && "
-               "document.querySelector('[data-host-url=\"sameHouse\"]').value.startsWith('http://')")
+        self.assertTrue(p.wait("!!document.querySelector('.hx-host-window')"))
+        p.settle()
+        # Opening the window opens nothing: Same house stays off until it is clicked.
+        self.assertEqual(p.eval("document.querySelector('[data-host-toggle=\"sameHouse\"]').getAttribute('aria-checked')"), "false")
+        self.assertTrue(p.eval("document.querySelector('.hx-host-stop').disabled"))
+        p.click_element("[data-host-toggle='sameHouse']")
+        p.wait("document.querySelector('[data-host-url=\"sameHouse\"]').value.startsWith('http://')")
         url = p.eval("document.querySelector('[data-host-url=\"sameHouse\"]').value")
         self.assertEqual(p.eval("document.querySelector('[data-host-toggle=\"sameHouse\"]').getAttribute('aria-checked')"), "true")
         self.assertEqual(p.eval("document.querySelector('[data-host-toggle=\"internet\"]').getAttribute('aria-checked')"), "false")
@@ -172,7 +177,7 @@ class Step1607HostGameScreenTest(ScreenCase):
             p.eval("(hexplore.frame.menubar.invoke(['File', 'Host Game...']), true)")
             p.wait("!!document.querySelector('.hx-host-window .hx-host-stop')")
             p.click_element(".hx-host-stop")
-            p.wait("document.querySelector('.hx-host-stop').textContent === 'Start Hosting'")
+            p.wait("document.querySelector('.hx-host-stop').disabled")
             self.assertFalse(self.on_engine(lambda e: e.online_host.hosting))
         finally:
             pt.close()
@@ -187,13 +192,11 @@ class Step1608InternetTunnelScreenTest(ScreenCase):
         self._env_save = {k: os.environ.get(k) for k in (
             "HEXPLORE_ADDONS_DIR", "HEXPLORE_ONLINE_FROM",
             "HEXPLORE_TEST_LOOPBACK", "HEXPLORE_TEST_LAN_IP",
-            "HEXPLORE_CLOUDFLARED_BIN",
         )}
         os.environ["HEXPLORE_ADDONS_DIR"] = self._tmp_addons
         os.environ["HEXPLORE_ONLINE_FROM"] = os.path.join(ROOT, "dist", "hexplore-online.zip")
         os.environ["HEXPLORE_TEST_LOOPBACK"] = "1"
         os.environ["HEXPLORE_TEST_LAN_IP"] = "127.0.0.1"
-        os.environ.pop("HEXPLORE_CLOUDFLARED_BIN", None)
         addons.install_online()
         super().setUp()
 
@@ -235,7 +238,8 @@ class Step1608InternetTunnelScreenTest(ScreenCase):
                 "print('https://standin-test-link.trycloudflare.com', flush=True)\n"
                 "time.sleep(30)\n"
             )
-        os.environ["HEXPLORE_CLOUDFLARED_BIN"] = fake_cfd
+        from hexplore_online import tunnel
+        tunnel.cloudflared_bin = lambda: fake_cfd
         p.click_element("[data-host-toggle='internet']")
         p.wait("document.querySelector('[data-host-url=\"internet\"]').value === 'https://standin-test-link.trycloudflare.com/'")
 
@@ -254,7 +258,7 @@ class Step1608InternetTunnelScreenTest(ScreenCase):
             p.wait("document.documentElement.style.colorScheme === 'dark'")
 
         p.click_element(".hx-host-stop")
-        p.wait("document.querySelector('.hx-host-stop').textContent === 'Start Hosting'")
+        p.wait("document.querySelector('.hx-host-stop').disabled")
 
 
 @unittest.skipIf(CHROME is None, NO_CHROME)
@@ -295,8 +299,9 @@ class Step1609JoinScreenTest(ScreenCase):
         p.wait("hexplore.frame.menubar.read(['File']).some(x => Array.isArray(x) && x[0] === 'Host Game...')")
 
         p.eval("(hexplore.frame.menubar.invoke(['File', 'Host Game...']), true)")
-        p.wait("!!document.querySelector('.hx-host-window') && "
-               "document.querySelector('[data-host-url=\"sameHouse\"]').value.startsWith('http://')")
+        p.wait("!!document.querySelector('.hx-host-window')")
+        p.click_element("[data-host-toggle='sameHouse']")
+        p.wait("document.querySelector('[data-host-url=\"sameHouse\"]').value.startsWith('http://')")
         url = p.eval("document.querySelector('[data-host-url=\"sameHouse\"]').value")
 
         pt = self.browser.new_page(url, (860, 540))
@@ -440,8 +445,9 @@ class Step1610PlayerScreenTest(ScreenCase):
         p.wait("hexplore.ready()")
         p.wait("hexplore.frame.menubar.read(['File']).some(x => Array.isArray(x) && x[0] === 'Host Game...')")
         p.eval("(hexplore.frame.menubar.invoke(['File', 'Host Game...']), true)")
-        p.wait("!!document.querySelector('.hx-host-window') && "
-               "document.querySelector('[data-host-url=\"sameHouse\"]').value.startsWith('http://')")
+        p.wait("!!document.querySelector('.hx-host-window')")
+        p.click_element("[data-host-toggle='sameHouse']")
+        p.wait("document.querySelector('[data-host-url=\"sameHouse\"]').value.startsWith('http://')")
         url = p.eval("document.querySelector('[data-host-url=\"sameHouse\"]').value")
 
         pt1 = self._join_tab(p, url, "Alice")
@@ -580,8 +586,9 @@ class Step1611PlayerCharactersScreenTest(ScreenCase):
         p.settle()
 
         p.eval("(hexplore.frame.menubar.invoke(['File', 'Host Game...']), true)")
-        p.wait("!!document.querySelector('.hx-host-window') && "
-               "document.querySelector('[data-host-url=\"sameHouse\"]').value.startsWith('http://')")
+        p.wait("!!document.querySelector('.hx-host-window')")
+        p.click_element("[data-host-toggle='sameHouse']")
+        p.wait("document.querySelector('[data-host-url=\"sameHouse\"]').value.startsWith('http://')")
         url = p.eval("document.querySelector('[data-host-url=\"sameHouse\"]').value")
 
         pt = self.browser.new_page(url, (920, 560))
@@ -728,8 +735,9 @@ class Step1612ChatPingsLookHereScreenTest(ScreenCase):
         p.wait("hexplore.ready()")
         p.wait("hexplore.frame.menubar.read(['File']).some(x => Array.isArray(x) && x[0] === 'Host Game...')")
         p.eval("(hexplore.frame.menubar.invoke(['File', 'Host Game...']), true)")
-        p.wait("!!document.querySelector('.hx-host-window') && "
-               "document.querySelector('[data-host-url=\"sameHouse\"]').value.startsWith('http://')")
+        p.wait("!!document.querySelector('.hx-host-window')")
+        p.click_element("[data-host-toggle='sameHouse']")
+        p.wait("document.querySelector('[data-host-url=\"sameHouse\"]').value.startsWith('http://')")
         url = p.eval("document.querySelector('[data-host-url=\"sameHouse\"]').value")
 
         pt1 = self._join_tab(p, url, "Alice")
@@ -833,8 +841,9 @@ class Step1613AutosaveHoldUndoScreenTest(Step1612ChatPingsLookHereScreenTest):
         p.wait("document.querySelector('.hx-hold-button') !== null")
 
         p.eval("(hexplore.frame.menubar.invoke(['File', 'Host Game...']), true)")
-        p.wait("!!document.querySelector('.hx-host-window') && "
-               "document.querySelector('[data-host-url=\"sameHouse\"]').value.startsWith('http://')")
+        p.wait("!!document.querySelector('.hx-host-window')")
+        p.click_element("[data-host-toggle='sameHouse']")
+        p.wait("document.querySelector('[data-host-url=\"sameHouse\"]').value.startsWith('http://')")
         url = p.eval("document.querySelector('[data-host-url=\"sameHouse\"]').value")
 
         pt = self._join_tab(p, url, "Alice")
