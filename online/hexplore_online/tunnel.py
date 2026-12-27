@@ -19,43 +19,46 @@ from hexmap import addons
 CLOUDFLARED_VERSION = "2026.12.2"
 BASE_URL = f"https://github.com/cloudflare/cloudflared/releases/download/{CLOUDFLARED_VERSION}/"
 
-# Pinned assets & SHA-256 checksums from github.com/cloudflare/cloudflared/releases/tag/2026.12.2
+# Each file of that release, its SHA-256 worked out from the file itself (downloaded from
+# BASE_URL on 2026-12-27) and its size in millions of bytes. A new version needs all five again.
+MAX_DOWNLOAD = 200 * 1024 * 1024
 PLATFORMS = {
     ("windows", "amd64"): {
         "asset": "cloudflared-windows-amd64.exe",
         "sha256": "6957105acaf646bd45a85f651057bde93738a7124dc41d6324f8abfe530a7264",
-        "size_mb": 38,
+        "size_mb": 56,
         "bin": "cloudflared.exe",
     },
     ("linux", "amd64"): {
         "asset": "cloudflared-linux-amd64",
         "sha256": "758796d8fdea3c095a6899865e50a7a80b99d12d63a6e0e881ac14dcb1da51c2",
-        "size_mb": 36,
+        "size_mb": 41,
         "bin": "cloudflared",
     },
     ("linux", "arm64"): {
         "asset": "cloudflared-linux-arm64",
         "sha256": "4dcab96c353485a9b7f3919c2762f2875560553469460c821a696b6f16e2d947",
-        "size_mb": 34,
+        "size_mb": 38,
         "bin": "cloudflared",
     },
     ("darwin", "amd64"): {
         "asset": "cloudflared-darwin-amd64.tgz",
-        "sha256": "9baf2bba0c2d8e7cf4e78e7a452cd69a045d4c02d4b46e2267d2bb8e5230bbe7",
+        "sha256": "f64432dc7b116f78f70853900cc2bb2fd8bc2d9b38acd704b23dcdce2cacfa97",
         "size_mb": 22,
         "bin": "cloudflared",
         "tgz": True,
     },
     ("darwin", "arm64"): {
         "asset": "cloudflared-darwin-arm64.tgz",
-        "sha256": "fc141a98e7ea45a9b7f3919c2762f2875560553469460c821a696b6f16e2d947",
-        "size_mb": 21,
+        "sha256": "9a01239dc2fbdb1af4b7ea7230db612069ae2e6a2ca4466ee70e18b04b7156e3",
+        "size_mb": 20,
         "bin": "cloudflared",
         "tgz": True,
     },
 }
 
-_TRY_URL_RE = re.compile(r"https://([A-Za-z0-9-]+)\.trycloudflare\.com\b")
+# The link in its output. "api." is Cloudflare's own address, which it names when it fails.
+_TRY_URL_RE = re.compile(r"https://(?!api\.)([A-Za-z0-9-]+)\.trycloudflare\.com\b")
 
 
 class TunnelError(Exception):
@@ -89,22 +92,15 @@ def cloudflared_dir():
 
 
 def cloudflared_bin():
-    override = os.environ.get("HEXPLORE_CLOUDFLARED_BIN")
-    if override:
-        return override
     spec = platform_spec()
     return os.path.join(cloudflared_dir(), spec["bin"])
 
 
 def is_installed():
-    override = os.environ.get("HEXPLORE_CLOUDFLARED_BIN")
-    if override:
-        return os.path.isfile(override)
     try:
-        spec = platform_spec()
+        return os.path.isfile(cloudflared_bin())
     except TunnelError:
         return False
-    return os.path.isfile(os.path.join(cloudflared_dir(), spec["bin"]))
 
 
 def download_info():
@@ -123,6 +119,7 @@ def install_cloudflared(expected_sha256=None):
     spec = platform_spec()
     url = BASE_URL + spec["asset"]
     expected = expected_sha256 if expected_sha256 is not None else spec["sha256"]
+    # For the tests: the file from disk instead of the internet, with the same check.
     from_file = os.environ.get("HEXPLORE_CLOUDFLARED_FROM")
     if from_file:
         try:
@@ -133,7 +130,7 @@ def install_cloudflared(expected_sha256=None):
     else:
         try:
             with urllib.request.urlopen(url, timeout=60) as resp:
-                data = resp.read()
+                data = resp.read(MAX_DOWNLOAD + 1)
         except (urllib.error.URLError, OSError, ValueError) as exc:
             raise TunnelError(
                 f"Could not download Cloudflare tunnel (check your internet connection):\n{exc}"
@@ -243,8 +240,10 @@ class QuickTunnel:
                             self.on_ready(self.host)
             code = self.proc.wait()
             timer.cancel()
-            if not self._stop_event.is_set() and self.host is None:
-                self._fail(f"The internet tunnel stopped before giving a link (exit code {code}).")
+            if not self._stop_event.is_set():
+                self._fail(f"The internet tunnel stopped before giving a link (exit code {code})."
+                           if self.host is None else
+                           f"The internet tunnel stopped (exit code {code}).")
         except Exception as exc:
             timer.cancel()
             if not self._stop_event.is_set() and self.host is None:
