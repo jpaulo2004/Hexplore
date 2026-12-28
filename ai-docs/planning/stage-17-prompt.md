@@ -57,7 +57,7 @@ tag is a later stage.
 > and dark? [...] for now all players share one token. make it easy for me to decide who
 > controls it
 
-> fuck it make it part of stage 17, decide what the best order is but i dont want to do more.
+> make it part of stage 17, decide what the best order is but i dont want to do more.
 > yeah include them all
 
 "Them all" are the six tasks in their picture, `ai-docs/mockups/stage-17/owner-tasks.png`:
@@ -82,7 +82,7 @@ And, about the floating Levels and Scales bar and its stash button
 > delete this levels and scales thing... what does it do that shortcuts or the lefthand
 > section does not do?
 
-then "fuck it just delete it, shortcuts are capable on doing what is needed". And about the
+then "just delete it, shortcuts are capable on doing what is needed". And about the
 short messages a shortcut shows, such as "Other Levels hidden (Surface). Press again to bring
 them back." (`ai-docs/mockups/stage-17/shortcut-message.png`):
 
