@@ -34,7 +34,8 @@ moves the token, and has three brushes, Clear, Dim and Dark, to change the fog b
 menu, **Online**; adds a **bell** for the GM's waiting requests; gives the GM's chat a section
 of its own, **Communication**, under Hex details; improves the players' screen; removes the
 floating Levels and Scales bar; brings the online module to version 2; and gives a fresh
-install the owner's **Starter Map**.
+install the owner's **Starter Map**. Last come small extras: fixes for known issues the owner had
+parked, and placeholder names from several tag categories.
 
 **The background:** `ai-docs/handoffs/stage-16-handoff.md` (what Stage 16 built, its "Every
 new word" and "Claude's check") and `ai-docs/planning/online-play-notes.md`. Where they and
@@ -104,6 +105,17 @@ And about the GM's chat, which is in the Host Game window today:
 
 then, about the mockup in 17.07: "mockup is good. i like the window-ization and the stashing",
 and about its name: "maybe instead of 'chat' call it communication though".
+
+And about the lists they had parked, first Stage 7's and Stage 11's known issues, then the rest:
+
+> throw in the fixes for the known issues that are in the parked section
+
+> just look through the rest of the future and parked section to see what you can add without
+> much discussion
+
+Those known issues were about the old screen. Claude checked each one against today's app: the
+ones that still hold are in 17.06 (the toolbar's room) and 17.16 to 17.18. The others are fixed
+or gone, so there is nothing more to look for.
 
 **What the owner agreed to:**
 - **Three states of a hex, for players:**
@@ -268,6 +280,29 @@ hand-off, under Choices you might notice.**
   new button there. The messages shortcuts show stay as they are.
 - **Players keep** their own Level and Scale buttons.
 
+*The parked fixes and extras*
+- **Floating panels move apart** when one is shown, dropped or sized: that one slides to the
+  nearest free place. The others stay put, and a panel that only grows (the hover window)
+  pushes nothing. When there is no free place it stays where it was dropped. Windows such as
+  Palettes may still lie over anything.
+- **Pop-outs also show in Annotate.** A popped-out Hex details takes the place of Annotate's
+  own. In Showcase they stay hidden, except Communication: Showcase is for showing the map.
+- **Annotate's toolbar can be stashed** as well as folded.
+- **In a narrow window the tool's options get a line of their own** under the tools, instead of
+  being cut off. It goes by the window's width alone, so the map never jumps when another tool
+  is picked.
+- **A tag's icon shows once in a big hex,** on the small hex at its center, not on every small
+  hex. Terrain patterns still fill every small hex. Maps made before this look different there.
+- **Small hexes show their big hex's field values,** in grey, until they get their own.
+  Elevation and Obstructed View? too, so drop shadows and sight on small Scales follow a big
+  hex set by hand; a small hex with paint of its own goes by its own tags instead. Fields added
+  to one hex only aren't passed down.
+- **The Layers section counts** the hexes that have something of their own at the Scale on
+  screen.
+- **An image layer above a Level covers that Level's terrain patterns.** Its other icons still
+  draw over the image.
+- **A placeholder template may mix tag categories.** The default template stays as it is.
+
 *Online Play and the bell*
 - **The Online menu's order:** Host Game... (once Online Play is installed); a line; Players'
   View..., Player View Window, Lock Player View, Fog of War; a line; Clear Player Layer...; a
@@ -344,7 +379,8 @@ stand-ins.
   module); a class per step. Write them like `tests/test_stage16.py`,
   `tests/test_screen_stage16.py` and Stage 16's module tests.
 - **Older tests change only where this stage changes what they check:** the words DM and GM,
-  a moved menu item's place, the Levels and Scales bar, Approve placing a token, "Who's here".
+  a moved menu item's place, the Levels and Scales bar, Approve placing a token, "Who's here",
+  and what 17.06 (the toolbar) and 17.16 to 17.19 change.
   Change only that, keep everything else they check, and list each one in the hand-off's
   "Tests changed". A test only about the removed bar goes with it.
 - **Test what a person does,** not only that something shows: open the menu and pick each
@@ -352,6 +388,8 @@ stand-ins.
   Allow and Approve from the bell, stop hosting, save, restart Hexplore. **Test what a player
   must never get:** read the raw messages and fetch the pictures a player's page receives, and
   check that nothing of a Dark hex, nothing new of a Dim one, and no notification is there.
+- Two key tests fail on Linux only (`Step1202RealKeysTest`, Ctrl+Tab, and `Step1202KeysTest`,
+  Shift+Tab). They can't be tried on this PC: Claude's check sees to them. Leave them alone.
 - A skipped test proves nothing. Never skip, loosen or delete a test to make it pass.
 
 ## When to stop
@@ -471,11 +509,19 @@ to `main`, briefs or hand-offs, follow this file. The ones that matter most here
 | 17.13 | Image layers under fog |
 | 17.14 | Fog on the screen: the players' look, the GM's tint, the Fog Tool |
 | 17.15 | A whole evening with fog: Hold, undo, hosting |
-| 17.16 | Speed, the module's file, the README, the hand-off |
+| 17.16 | Parked fixes: the floating panels |
+| 17.17 | Parked fixes: what small hexes take from their big hex |
+| 17.18 | Parked fixes: patterns under images, and a tag's first use |
+| 17.19 | Placeholder names from several tag categories |
+| 17.20 | Speed, the module's file, the README, the hand-off |
 
 The order is chosen so that the words and menus everything else uses come first, and fog, the
 largest part, gets steps of its own once the party token works. **Fog can't be turned on by a
 person until 17.14,** so no step before it leaves a half-safe fog on the map.
+
+**17.16 to 17.19 are extras.** The app is whole without them. If one of them beats three
+different tries, take its changes out again, write it down for the hand-off, and go on to the
+next; 17.20 is always done.
 
 ### 17.01 GM, not DM
 
@@ -558,7 +604,7 @@ person until 17.14,** so no step before it leaves a half-safe fog on the map.
   file is refused and version 1 still loads; the start-up question is asked once, not again
   after a restart, and again when the expected version is newer; Update and Remove greyed
   while hosting; a fresh install gets version 2; version 1's players' page still loads and
-  plays with this Hexplore (repeat this one in 17.16).
+  plays with this Hexplore (repeat this one in 17.20).
 
 ### 17.05 The module, version 2
 
@@ -585,6 +631,15 @@ person until 17.14,** so no step before it leaves a half-safe fog on the map.
 
 ### 17.06 The bell
 
+- **The toolbar needs more room first** (`hexmap/screen/frame.js`), for the bell now and the Fog
+  Tool later. Measured in Chrome on `main`: at 1,280 px the Route Tool shows two styles, the
+  Swatch Tool four swatches, and Erase's "Make inherited icons permanent?" is cut off, as it
+  still is at 1,600. Under a certain window width the tool's options (`frame.options`) go on a
+  second line under the tools, for every tool alike, Select too, so picking another tool never
+  moves the map. Choose the width by measuring with Undo, Redo, Clear paint, Hold, Release, the
+  bell and a Fog button all there. Erase's box shows its whole name at every width from 1,100
+  px; its keys line gives way first, as today. Annotate's toolbar isn't touched. Test 1,100,
+  1,280, 1,366, 1,600 and 1,920 px: nothing cut off, and the map's place the same for every tool.
 - **A hook in Hexplore:** an add-on's GM script can put one control on the toolbar just right
   of Hold and Release. Without an add-on that uses it, nothing is there and the toolbar looks
   as today. Every toolbar row still fits at 1,100 px wide (Stage 16's check had to fix this).
@@ -633,8 +688,8 @@ person until 17.14,** so no step before it leaves a half-safe fog on the map.
 - **Its header** is like Hex details': a click folds it to one line at the panel's bottom; the
   pop-out button puts it in a window of its own, floating or separate, as Hex details' does
   (`popouts`), and the stash button stashes it. The owner likes both. All of it is remembered
-  between sessions, and popped out, it also works in Annotate and Showcase, as Hex details'
-  window does.
+  between sessions, and popped out, it also works in Annotate and Showcase. (The other
+  pop-outs follow in Annotate in 17.16; Showcase hides them.)
 - **New messages while it can't be read** (folded, stashed, or the right panel folded) are
   counted in a round badge, as in the mockup. Opening it clears the count. The GM's own lines
   don't count.
@@ -951,8 +1006,107 @@ from it.
   turning fog on and giving control through walking by keys, a beacon, a village burned on a Dim
   hex and found again, Hold and Release, an undo, a second Level, stopping, saving, reopening
   and hosting again, reading the players' raw messages all the way. Then fix what it finds.
+- **Build the module's file here too,** as 17.20 says, so that everything about playing works
+  end to end before the extras. Build it again whenever a later step changes the module.
 
-### 17.16 Speed, the module's file, the README, the hand-off
+### 17.16 Parked fixes: the floating panels
+
+- **Floating panels keep apart** (`Floater` in `hexmap/screen/floating.js`): pop-outs, the hover
+  window, Annotate's toolbar and its Hex details, Showcase's card, Find, the Stashed tray. When
+  one is shown, dropped or sized over another, it moves to the nearest place inside the map
+  where it covers none, by the shortest way; without such a place it stays. Only that one moves.
+  A panel whose content grows moves nothing. After the map's area changes size, panels that now
+  overlap are placed apart again, but the places kept in the settings are the person's own, so a
+  bigger window puts them back. Windows (`inApp`: Palettes, Rules and so on) take no part.
+- **Annotate's toolbar can be stashed** (`hexmap/screen/annotate.js`, `onStash: false` today): a
+  stash button beside its fold button, its own button in the Stashed tray, in Annotate only,
+  remembered. While it is stashed the tools' keys still work.
+- **Pop-outs show in Annotate** (`PopOut.shouldShow` in `hexmap/screen/popout.js` is Paint only
+  today), floating or as a separate window, and work there; what Annotate doesn't allow is
+  greyed or refused as it is elsewhere in Annotate. Going from Paint to Annotate and back
+  neither closes nor moves a separate window. A popped-out Hex details takes the place of
+  Annotate's own panel, and the toolbar's Details button shows and hides it. Showcase hides
+  them, as today, except Communication (17.07).
+- Tests, with real drags: a panel dropped on another ends beside it; one shown over another; no
+  free place; a small window made big again; stashing Annotate's toolbar, across a restart; each
+  kind of pop-out through Paint, Annotate, Showcase and back, Communication too.
+
+### 17.17 Parked fixes: what small hexes take from their big hex
+
+Below the top Scale, a hex with no tags or paint of its own shows its big hex's
+(`Document._inherited` in `hexmap/model.py`). `VisibleDoc` in `hexmap/visibility.py` does the same
+work for players: change both, and keep them the same.
+
+- **A tag's icon shows once.** Today every small hex under a big hex tagged "village" shows the
+  village icon. From now on a small hex picks its tag icon from the tags it has of its own (by
+  hand, by its own swatch, an icon, a route or a rule); only the small hex at the big hex's
+  center (`centre_of`) picks from the inherited ones as well. Scale inside Scale works the same
+  way: one icon, at the center of the center. **Patterns** (`tag_pattern_info`) still show on
+  every small hex. `inherited_icons` is the one place to decide it: the map, Hex details' Icons
+  section, the hover window, the icon editor, Erase and export all read it.
+- **Field values come down.** A field that applies to a small hex and has no value there shows
+  the big hex's, or the nearest one's going up; a shared hex (7.21) only when all its big hexes
+  have the same. Fields "This hex only" don't come down.
+  - Hex details shows it grey in its box, as a value from the tags is; typing gives the small
+    hex its own, and clearing that brings the big hex's back. The hover window, Find and Auto-tag
+    Rules (`hexmap/rules.py`, `fields`) see it as the hex's value. The big hex is never changed
+    from a small one.
+  - **Elevation and Obstructed View?** (`elevation`, `obstructed`, `standard_fields`): the hex's
+    own; else, when the hex has no paint of its own, its big hex's own; else its tags', as today.
+    Fog's sight (17.11) reads them through these: work it out again when a big hex's value
+    changes, and never send a player a value from a big hex for a hex that is Dark to them.
+  - Nothing is written on the small hexes, in the map or its file. Changing a big hex's value
+    brings everything on the Scales below up to date at once: shadows, rule tags, the hover
+    window, the other screens.
+- **The Layers section's counts** (`layers_of` in `hexmap/door_layers.py` reads Scale 0) count at
+  the Scale on screen, and follow when it changes. The question Delete Level asks still counts
+  what will be deleted.
+- Tests: a map with three Scales; each fit; a small hex with its own tags, its own paint, and
+  neither; the center hex having its own tag; undo; saving and opening gives the same file as
+  before; a rule on an inherited value; a player's screen the same as the GM's; the counts on
+  each Scale. Hovering and painting on a small Scale no slower than before.
+
+### 17.18 Parked fixes: patterns under images, and a tag's first use
+
+- **Patterns under images.** An image layer placed above the Level you work on is drawn over its
+  paint but under its icons, so terrain patterns show through the picture. A pattern is now
+  hidden where such an image covers it, as much as the image covers: its opacity, its see-through
+  parts, its crop and turn, and the Levels over it. Everything else keeps its place in
+  `LAYERS` (`hexmap/screen/map.js`): patterns over routes and hex borders, other icons over
+  images. Images under the Level change nothing. Export Image... draws the same, and so do
+  players' screens, whose images come in pieces while fog is on (17.13).
+- **A tag's first use on a big map.** Putting a tag that the map hasn't used yet on one hex works
+  the whole map out again: about 410 ms at 10,000 hexes here, against 1.3 ms the second time.
+  `_ensure_in_map` in `hexmap/model.py` tells everyone that the tags and priorities changed, and
+  `Engine._update` then builds every hex's look, and the drop shadows' heights with it. But no
+  other hex can look different, since none has that tag. Send that news so that the tag lists,
+  counts and priority list follow, and only the hexes tagged are built again. The same for a
+  swatch, an icon or a route whose tags are new to the map. When a rule or a placeholder name does
+  depend on the new tag, what depends on it still changes at once.
+- Tests: a pattern, an image above and below its Level, half see-through, turned and cropped, on
+  the screen and in the export, compared pixel by pixel; the first use of a tag with and without
+  a look, by hand, by swatch, by icon and by route, with every screen's looks the same as a
+  fresh snapshot's; undo and redo of it; a rule that looks for it. A new row in
+  `dev-tools/perf12.py`, `firsttag`: under 33 ms at 10,000 hexes.
+
+### 17.19 Placeholder names from several tag categories
+
+- One template may use several categories: `{biome:3} {settlement:2} | {biome:2} | Hex`. The
+  parser in `hexmap/naming.py` handles it already; `Template` refuses it unless `multi` is set. Take
+  the refusal and `multi` out, with the message "Use one category per template for now...".
+- Nothing else about templates changes: an alternative counts only when each of its placeholders
+  has something to show, and the first such alternative wins. So "{settlement:2} in the {biome:3}"
+  gives "Village in the Deep Water", and a hex without a settlement goes on to the next one.
+  The default template and the templates people saved stay as they are.
+- The Placeholder names window, its test hex, its preview and its list of what a template can hold
+  work with several. Its text gets no new lines; change what says one category only.
+- A player gets a name made only from tags they may see (`VisibleDoc.placeholder` in
+  `hexmap/visibility.py`), and "Unexplored" for a Dark hex as before.
+- Tests: two and three categories, one missing, an unknown one, `{swatch}` among them, escaped
+  characters; saved for all maps and for this map only; Find by such a name; a player's screen
+  with one of the tags hidden.
+
+### 17.20 Speed, the module's file, the README, the hand-off
 
 - **Speed:** `dev-tools/perf12.py` at 50 and 100, compared with the numbers in
   `ai-docs/handoffs/stage-16-handoff.md` ("Claude's check" where it has newer ones). New rows,
@@ -970,6 +1124,8 @@ from it.
   Tool, Hold), the Online menu (and where its items were before), the bell, the Communication
   section, characters in Active Players, updating Online Play; and nothing left about the
   Levels and Scales bar.
+- **The README** also gets what 17.16 to 17.19 change (floating panels, Annotate, Scales, image
+  layers, placeholder names).
 - **The new shortcuts** in the README's table and Help.
 - The launcher's version says Stage 17, and `storage.APP_NAME` too; rebuild the launcher as
   earlier stages did.
@@ -979,6 +1135,8 @@ from it.
   the player's page with its right bar folded and the character button small; the token's
   right-click menu; Annotate and Showcase without the bar; the Online menu with no module, with
   version 1 and with version 2; the bell with its number, its list, and "Nothing waiting."; the
+  toolbar at 1,280 px with each tool; a big hex's icon and values on the Scale below; a pattern
+  under an image; the
   Communication section beside its mockup; the start-up question; a fresh install's first
   start, and the left panel opened beside the owner's picture with the difference image.
 - Write the hand-off and your reply (below).
