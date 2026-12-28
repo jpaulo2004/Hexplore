@@ -68,7 +68,7 @@ Work branch: stage-13-steps (each step also on main)
 - 13.01 The Icon Tool
 
 ## Notes for the next chat
-- a few lines at most; longer working notes go in the branch as `docs/planning/stage-13-dev-notes.md`
+- a few lines at most; longer working notes go in the branch as `ai-docs/planning/stage-13-dev-notes.md`
 ```
 
 There is no decisions log (standing rules section 4). Make each call, comment it in the code where it isn't obvious, and keep a short list, in the dev notes, of the ones the user would notice: they become the hand-off's **Choices you might notice**.
@@ -83,11 +83,11 @@ Write the README and the hand-off. Don't write them during the steps. See "What 
 
 - **Now:** this brief and `claude/standing-rules.md`, all five sections; then `claude/stage-12-handoff.md`, "For the next stage" (how the engine's door and the screen work, and "What Stage 13 should reuse") and "Choices you might notice".
 - **At each step:** its **Read** line names the docs and sections it needs. Read them when you start that step, and only the sections named; search a doc for anything else (`project_search`, or grep in the clone). Where the user's list (`claude/stage-12-future-list.md`) and this brief differ, the brief wins.
-- **The old screen is the specification.** Where this brief says "as today", run the tkinter screen (`py main.py`, under Xvfb) beside the new one and match it, look and behavior, unless a step says otherwise. Its hand-off is `HANDOFF_STAGE11.md` in the clone: its "Shortcuts" section has the keys and every tool's mouse gestures, and the Erase table.
+- **The old screen is the specification.** Where this brief says "as today", run the tkinter screen (`py main.py`, under Xvfb) beside the new one and match it, look and behavior, unless a step says otherwise. Its hand-off is `ai-docs/handoffs/stage-11-handoff.md` in the clone: its "Shortcuts" section has the keys and every tool's mouse gestures, and the Erase table.
 - **The new screen's own pieces are Stage 12's:** build on them rather than beside them (the requests and their `stroke.*` pattern in `hexmap/door.py`, `LAYERS` in `hexmap/screen/map.js`, the strip and chips in `swatches.js`, the marks canvas in `select.js`, `Floater` and `Section` in `floating.js` and `panels.js`, `commands.js` and `keys.js`, the questions in `dialogs.js`, the test bench in `tests/chrome.py` and `tests/stage12_helpers.py`).
 - **The user's map:** `Starter Map.hexmap` in the project's files (`project_read` with `original: true`), a real map to test and take screenshots with. Don't change it in the project.
 
-**Earlier decisions.** The user doesn't review decisions any more (2026-12-01). Stage 12's choices are in `claude/stage-12-handoff.md`, "Choices you might notice"; earlier stages' are history in the repo, `docs/planning/decisions-S1-S11.md`: grep it for an id when a step touches one; don't read it whole. Some steps change what earlier stages built on purpose: Stage 12's shadow band ends (12.06, changed by 13.00), Erase's legend and its box (S10-44, S11-74), and the strips' item tooltips (9.06) where the preview card takes their place. When a step changes something an earlier stage built on purpose, say so under **Choices you might notice**.
+**Earlier decisions.** The user doesn't review decisions any more (2026-12-01). Stage 12's choices are in `claude/stage-12-handoff.md`, "Choices you might notice"; earlier stages' are history in the repo, `ai-docs/planning/decisions-S1-S11.md`: grep it for an id when a step touches one; don't read it whole. Some steps change what earlier stages built on purpose: Stage 12's shadow band ends (12.06, changed by 13.00), Erase's legend and its box (S10-44, S11-74), and the strips' item tooltips (9.06) where the preview card takes their place. When a step changes something an earlier stage built on purpose, say so under **Choices you might notice**.
 
 ## Constraints
 
@@ -120,7 +120,7 @@ Write the README and the hand-off. Don't write them during the steps. See "What 
 
 ### 13.00 Drop shadow ends, as the user's picture
 
-**Read:** `claude/stage-12-handoff.md`, "Choices you might notice", the line "Differs from your picture (12.06)"; `claude/stage-12-future-list.md` section 1; in the clone, the picture `docs/mockups/stage-12/1-shadow-ends.png`, Stage 12's `docs/stage12-screenshots/03-shadow-ends-your-picture-and-the-new-screen.png`, and `band_shapes` in `hexmap/shadows.py`.
+**Read:** `claude/stage-12-handoff.md`, "Choices you might notice", the line "Differs from your picture (12.06)"; `claude/stage-12-future-list.md` section 1; in the clone, the picture `ai-docs/mockups/stage-12/1-shadow-ends.png`, Stage 12's `ai-docs/screenshots/stage-12/03-shadow-ends-your-picture-and-the-new-screen.png`, and `band_shapes` in `hexmap/shadows.py`.
 
 Shown screenshot 03 with the differences circled, the user picked "Like my picture (Recommended)" (2026-12-02; its note: "Straight down, in line with the higher hex's side; fixed as Stage 13's first step"). Stage 12 matches the picture except at a corner where a band stops and no band carries on: there the picture ends the band straight down, in line with the higher hex's side, and Stage 12 runs it on along the lower hex's next side, so a dark point sticks out. Screenshot 03 shows it twice: at the foot of the lower V's right arm (Stage 12's hand-off lists it) and at the band's right end under the green hex (it doesn't).
 - **Where a band stops at a corner,** look at the hex across this hex's next side there:
@@ -128,12 +128,12 @@ Shown screenshot 03 with the differences circled, the user picked "Like my pictu
   - **otherwise the end follows the miter**, in line with the higher hex's side (that side's line, carried on through the corner, splits this hex's corner in half), as Stage 11 drew it there. Nothing sticks out past the higher hex's side.
 - **The picture wins** (standing rules section 3): where these words and the picture disagree, build the picture's version, and list what you found under Choices you might notice.
 - **Change it in the engine** (`band_shapes` and what feeds it, which now needs to know, for each stopping end, what the hex across the next side is), so the old screen's map, Showcase, export and the Elevation Shading window's preview get it by themselves, as with 12.06. On pointy-top and flat-top maps, at both widths, for every light position, and for Obstructed View shading (Same as elevation or Unique).
-- **The check:** draw the picture's spot in the new screen at the picture's size (Hex borders off, light from Top, as screenshot 03 does), make a difference image against the picture, and look at every spot that differs: only antialiasing may. Put the picture, the new screen and the difference image side by side as `docs/stage13-screenshots/00-shadow-ends-your-picture-the-new-screen-and-the-difference.png`.
+- **The check:** draw the picture's spot in the new screen at the picture's size (Hex borders off, light from Top, as screenshot 03 does), make a difference image against the picture, and look at every spot that differs: only antialiasing may. Put the picture, the new screen and the difference image side by side as `ai-docs/screenshots/stage-13/00-shadow-ends-your-picture-the-new-screen-and-the-difference.png`.
 - Update the band-shape tests 12.06 added, and list them in the hand-off.
 
 ### 13.01 The Icon Tool
 
-**Read:** `claude/hover-inventory.md` items 1, 5, 11 and 12; in the clone, `HANDOFF_STAGE11.md` "Shortcuts" (Mouse, tool by tool), `hexmap/ui/icon_strip.py`, and the Icon Tool's clicks in `hexmap/ui/map_view.py` (`drop_icon_at`).
+**Read:** `claude/hover-inventory.md` items 1, 5, 11 and 12; in the clone, `ai-docs/handoffs/stage-11-handoff.md` "Shortcuts" (Mouse, tool by tool), `hexmap/ui/icon_strip.py`, and the Icon Tool's clicks in `hexmap/ui/map_view.py` (`drop_icon_at`).
 
 - **Icons (`3`) as today:** its options row: the icon palette picker (every built-in and own icon palette), the strip of the palette's icons (scrolling, Shift+wheel for the next or previous icon), and the icon in use at the row's end.
 - **Stamping as today:** click or drag stamps the icon picked in the strip, a drag as one undo step; Shift+click removes an icon from the hex; dragging an icon from the strip and letting go over the map places it freely there. The tags an icon carries (8.10), placeholder names and auto-tags work as today, in the engine.
@@ -160,7 +160,7 @@ From the future list, section 8 (the user's catalog and picks over many rounds, 
 
 ### 13.03 Move
 
-**Read:** in the clone, `hexmap/ui/move_tool.py`; `HANDOFF_STAGE11.md`, "Shortcuts" (Mouse, tool by tool).
+**Read:** in the clone, `hexmap/ui/move_tool.py`; `ai-docs/handoffs/stage-11-handoff.md`, "Shortcuts" (Mouse, tool by tool).
 
 - **Move (`4`) as today:** press on a hex and drag it, or the selection it is part of, to a new place; a ghost of the hexes follows the pointer, snapped to the grid, outlined in the mode's color. The keys held on letting go choose what the drop does: none moves, **Shift** swaps, **Ctrl** (Cmd on macOS) duplicates. The options row says it as the keys go down and up (8.14, `MoveBar`). `Esc` cancels; letting go over their own place does nothing. One undo step, done by the engine (`Document.move_hexes`).
 - **On the map:** the hover outline white, the pointer a four-way arrow; the ghost on the marks canvas (Stage 12's `select.js` overlays), never a redraw of the map while dragging.
@@ -178,7 +178,7 @@ From the future list, section 8 (the user's catalog and picks over many rounds, 
 
 ### 13.05 Erase, with its row on one line and no Tags chip
 
-**Read:** `claude/stage-12-future-list.md` section 3 (differences 3 and 4, and "Decided"); in the clone, `HANDOFF_STAGE11.md` "Shortcuts" (the Erase table) and `hexmap/ui/erase_legend.py`; S10-44 and S11-74 in `docs/planning/decisions-S1-S11.md` (grep).
+**Read:** `claude/stage-12-future-list.md` section 3 (differences 3 and 4, and "Decided"); in the clone, `ai-docs/handoffs/stage-11-handoff.md` "Shortcuts" (the Erase table) and `hexmap/ui/erase_legend.py`; S10-44 and S11-74 in `ai-docs/planning/decisions-S1-S11.md` (grep).
 
 - **Erase (`Q`) as today,** by the keys held (the Stage 11 hand-off's Erase table): nothing (Ctrl alone is ignored), the paint with the tags its color brings; **Shift** (Shift+Ctrl the same), the hex's own icons with their tags; **Alt** (Shift+Alt the same), routes: click a route to delete it whole, drag to erase the sections crossed, hexes stay; **Ctrl+Alt**, paint and icons; **Ctrl+Shift+Alt**, everything on the hex, hand tags included, and every whole route touching it. A click or a drag is one undo step. `Alt`+click doesn't show the next smaller Scale with Erase, as today.
 - **The hover outline** by the keys held, changing at once as they go down and up: salmon `#ff8a80`; Shift orange `#ffb74d`; Ctrl+Alt bright red `#ff5252`; Ctrl+Shift+Alt white; Alt none (the route under the pointer lights in salmon, 13.04). The pointer is a dotted box (drawn as the screen's own pointer where the browser has none, as for the Portal Tool's target).
@@ -245,7 +245,7 @@ From the future list, section 7 (the user: "what if shifting stops all the hover
 - Check that both are 64-bit Windows programs with the GUI subsystem. If Wine is available, test both with a stand-in pythonw (`launcher/wine-test/`); if not, write "the launchers are untested on Windows" under known issues. The new screen's window can't be tried on Windows here either: say so under known issues.
 
 **Then hand back** (below), **then push to GitHub:**
-- Commit what the end of the stage adds (both launchers, `HANDOFF_STAGE13.md`, `README.md` and the screenshots in `docs/stage13-screenshots/`) as the stage's last commit, **"Hexplore Stage 13"**, on the work branch, then put it on `main` like every step (standing rules section 2). Nothing is squashed: the steps stay on `main` as their own commits. Leave `docs/planning/` and `docs/mockups/` as they are, apart from your dev notes.
+- Commit what the end of the stage adds (both launchers, `ai-docs/handoffs/stage-13-handoff.md`, `README.md` and the screenshots in `ai-docs/screenshots/stage-13/`) as the stage's last commit, **"Hexplore Stage 13"**, on the work branch, then put it on `main` like every step (standing rules section 2). Nothing is squashed: the steps stay on `main` as their own commits. Leave `ai-docs/planning/` and `ai-docs/mockups/` as they are, apart from your dev notes.
 - Author `jpaulo2004 <330095434+jpaulo2004@users.noreply.github.com>`, on every commit. Fetch and check that `origin/main` is the "Hexplore Stage 13" commit.
 - **Leave the work branch** `stage-13-steps` on GitHub, and don't try to delete it: this connection refuses branch deletions (HTTP 403, every chat since Stage 12). The hand-off says it is left for the user to delete on GitHub's Branches page (standing rules sections 2 and 4).
 - **If you can't attach or push, say so in your last reply**: the director chat will push it from your zip. Never ask the user for a password or token.
@@ -275,7 +275,7 @@ From the future list, section 7 (the user: "what if shifting stops all the hover
   - **Space:** each hover effect frozen and map clicks ignored, controls and folds working, panning and zooming, repeats ignored, letting go on focus out, a space typed in a text box, a changed key working the same.
 - **At the end:**
   - Run on Python 3.9 and 3.12, with and without Pillow.
-  - Take screenshots of the new screen in `docs/stage13-screenshots/` and list them in the hand-off. Include:
+  - Take screenshots of the new screen in `ai-docs/screenshots/stage-13/` and list them in the hand-off. Include:
     - the shadow ends beside the user's picture, with the difference image (13.00);
     - the Icon Tool's row with each landmark palette, and a map with landmarks on it in a dark and a light theme;
     - Move while dragging, with its ghost and row (move, swap, duplicate);
@@ -291,8 +291,8 @@ From the future list, section 7 (the user: "what if shifting stops all the hover
 
 Follow section 4 of `claude/standing-rules.md`: **the user gets one file**, the code goes to GitHub, and the docs go in the project.
 
-1. **The one file for the user:** `hexmap-stage13.zip`. It holds the complete folder, with both launchers at the top next to `main.py`, and `README.md` and `HANDOFF_STAGE13.md` inside. Send nothing else as a file.
-2. `HANDOFF_STAGE13.md` (in the zip, and in the project as `claude/stage-13-handoff.md`), covering:
+1. **The one file for the user:** `hexmap-stage13.zip`. It holds the complete folder, with both launchers at the top next to `main.py`, and `README.md` and `ai-docs/handoffs/stage-13-handoff.md` inside. Send nothing else as a file.
+2. `ai-docs/handoffs/stage-13-handoff.md` (in the zip, and in the project as `claude/stage-13-handoff.md`), covering:
    - what each step built;
    - **the new screen beside the old:** Stage 12's table, brought up to date;
    - test results and the performance table, against Stage 12;

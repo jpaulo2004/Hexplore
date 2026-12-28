@@ -8,7 +8,7 @@
    - Errors: none (`0`).
    - Skips (`1`): `test_screen_stage12.Step1202RealKeysTest.test_browser_keys_in_an_app_window` (`'real keys need an X display with XTest (Xvfb)'`).
 
-3. **What I built that differs from `docs/planning/stage-16-prompt.md`, and why:**
+3. **What I built that differs from `ai-docs/planning/stage-16-prompt.md`, and why:**
    - In `tests/test_stage15.py`, updated `Step1516LauncherAndReleaseTest.test_stage_15_launcher_and_app_name`
      from exact `15` assertions to `>= 15` (following `tests/test_stage14.py`'s `>= 14` pattern
      from Stage 15), and rebuilt `Click here to start.exe` with `launcher/launcher.rc` and
@@ -35,7 +35,7 @@
    - `test_screen_stage12.Step1202RealKeysTest.test_browser_keys_in_an_app_window` (skipped
      without an X display / Xvfb) and a separate no-Pillow run.
 
-5. **The speed rows** (`dev-tools/perf12.py 50` and `dev-tools/perf12.py 100` in headless Microsoft Edge at `1366 x 768` vs `docs/planning/remove-old-screen-reply.md` section 6):
+5. **The speed rows** (`dev-tools/perf12.py 50` and `dev-tools/perf12.py 100` in headless Microsoft Edge at `1366 x 768` vs `ai-docs/planning/remove-old-screen-reply.md` section 6):
    - `2500 start`: `1497.0 ms` (vs `1360.8 ms`; `10000`: `2928.6 ms`)
    - `2500 open`: `532.3 ms` (vs `505.4 ms`; `10000`: `1615.3 ms`)
    - `2500 pan` (fitted / zoomed): `0.6/1.3` / `0.7/1.2 ms` (vs `0.5/3.3` / `0.7/1.7 ms`; `10000`: `0.6/5.0` / `0.7/1.4 ms`)

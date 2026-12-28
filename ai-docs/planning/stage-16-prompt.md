@@ -6,7 +6,7 @@ marked "(confirmed 2026-12-20)" are the owner's own picks or lines they approved
 
 **How to read this file:** read everything down to "The steps" now. Then read each step's own
 section when you start that step, and the last two sections at the end. After your context
-has been compacted, or in a new conversation, read `docs/planning/stage-16-progress.md` and
+has been compacted, or in a new conversation, read `ai-docs/planning/stage-16-progress.md` and
 this opening again before you go on.
 
 ---
@@ -28,7 +28,7 @@ install only if they host games: hosting, joining, players' own screens in a bro
 pings and autosave while hosting. Permissions by tag and fog of war are later stages, not
 this one (confirmed 2026-12-20).
 
-**The background:** `docs/planning/online-play-notes.md` is what the owner decided with a
+**The background:** `ai-docs/planning/online-play-notes.md` is what the owner decided with a
 networking adviser on 2026-12-01. Read its "In short" and sections 4, 5, 7 and 8 now. Where it
 and this file differ, this file wins: it is newer.
 
@@ -127,9 +127,9 @@ stand-ins.
 3. Open what you built in the headless browser, take a screenshot, and **look at it**: nothing
    cut off, nothing overlapping, readable in a dark and a light theme.
 4. Run the whole test suite (below). Fix what this step broke.
-5. Add the step's line to `docs/planning/stage-16-progress.md`, commit, push, go on.
+5. Add the step's line to `ai-docs/planning/stage-16-progress.md`, commit, push, go on.
 
-**The progress note,** `docs/planning/stage-16-progress.md`, is your memory. Keep it short:
+**The progress note,** `ai-docs/planning/stage-16-progress.md`, is your memory. Keep it short:
 - "Done": one line a step, with its tests' summary line. Leave commit hashes out.
 - "Next": the step you are on, and what is half done.
 - "For the hand-off": choices the owner would notice, and every new word, as you make them.
@@ -170,7 +170,7 @@ note.
 
 ## The rules
 
-`AGENTS.md` (read it now) and `docs/planning/standing-rules.md`, sections 3 and 5 (read them
+`AGENTS.md` (read it now) and `ai-docs/planning/standing-rules.md`, sections 3 and 5 (read them
 now). Those sections were written for Claude's own chats: where they talk about pushing to
 `main`, briefs or hand-offs, follow this file. The ones that matter most here:
 
@@ -462,7 +462,7 @@ shouldn't, and fix what you find:
 ### 16.15 Speed, the module's file, the README, the hand-off
 
 - **Speed:** `dev-tools/perf12.py` at 50 and 100, compared with
-  `docs/planning/remove-old-screen-reply.md` section 6; add rows for the player view window
+  `ai-docs/planning/remove-old-screen-reply.md` section 6; add rows for the player view window
   open, six players connected (hover, pan and a paint stroke on the DM's screen), and a
   player's token move. Fix what is over the targets.
 - **The module's file:** run `dev-tools/build_online.py`, commit `dist/hexplore-online.zip`,
@@ -475,9 +475,9 @@ shouldn't, and fix what you find:
 
 ---
 
-## The hand-off: `HANDOFF_STAGE16.md`
+## The hand-off: `ai-docs/handoffs/stage-16-handoff.md`
 
-At the top of the repo, like `HANDOFF_STAGE15.md`: what was built, step by step; the tests
+At the top of the repo, like `ai-docs/handoffs/stage-15-handoff.md`: what was built, step by step; the tests
 (the last summary line, and every skip by name); **Choices you might notice**; **Every new
 word** (menu items, window titles, buttons, messages, in one list); speed against the previous
 numbers; known issues; and what you couldn't test on this PC (a real tunnel, a real second
@@ -485,7 +485,7 @@ computer in the house, a real browser on a phone).
 
 ## Your reply
 
-Save it as `docs/planning/stage-16-reply.md` in the stage's last commit ("Hexplore Stage 16"),
+Save it as `ai-docs/planning/stage-16-reply.md` in the stage's last commit ("Hexplore Stage 16"),
 pushed to `gemini-stage-16`. In it, in this order: where it is (the branch and its last
 commit); the tests, the last run's summary line, and every failure, error and skip by name;
 what you built that differs from this file, and why; what you didn't do or couldn't test;

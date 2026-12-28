@@ -23,9 +23,9 @@ listed here and what breaks the house rules, test it the way a person uses it, a
 
 - **Branch** `gemini-stage-15`: 17 commits by Gemini, "15.01 ..." (`9ae024f`) to "Stage 15:
   the reply" (`7e59f50`), made from `main` at `c1ed370`.
-- **Its brief:** `docs/planning/stage-15-prompt.md`. **Its hand-off:** `HANDOFF_STAGE15.md`.
-  **Its reply and memory:** `docs/planning/stage-15-reply.md`,
-  `docs/planning/stage-15-progress.md`.
+- **Its brief:** `ai-docs/planning/stage-15-prompt.md`. **Its hand-off:** `ai-docs/handoffs/stage-15-handoff.md`.
+  **Its reply and memory:** `ai-docs/planning/stage-15-reply.md`,
+  `ai-docs/planning/stage-15-progress.md`.
 - **Gemini's test run:** Windows 11, Python 3.13 with Pillow, headless Edge: 1,058 tests, all
   passed, 1 skipped (the real-keys test, which needs X). Nobody has run it on Linux, on
   Python 3.9, or without Pillow.
@@ -40,7 +40,7 @@ listed here and what breaks the house rules, test it the way a person uses it, a
 ## 1. Set up and read
 
 - Read `CLAUDE.md`, `AGENTS.md`, the brief down to "The steps" (then each step's section as
-  you check it), `HANDOFF_STAGE15.md`, and `docs/planning/standing-rules.md` sections 0, 3
+  you check it), `ai-docs/handoffs/stage-15-handoff.md`, and `ai-docs/planning/standing-rules.md` sections 0, 3
   and 5.
 - Fetch the branch with enough history (`git fetch --depth=60 origin
   +refs/heads/gemini-stage-15:refs/remotes/origin/gemini-stage-15`), check it out as
@@ -70,7 +70,7 @@ and every failure, error and skip by name. Then fix what fails (section 3 and on
    Remove the file, find what wrote it, and make sure no test writes to the repo's
    `user_data/` (use a temporary folder, as the other tests do).
 3. **Em dashes:** one in a docstring in `tests/test_stage15.py` ("Icon editor engine
-   session"), one in `HANDOFF_STAGE15.md`. Search all the text the branch adds for others.
+   session"), one in `ai-docs/handoffs/stage-15-handoff.md`. Search all the text the branch adds for others.
 4. **The toolbar between 1,100 and 1,280 px:** 15.11's + and Custom... made the Swatch Tool's
    row wider, and Gemini moved `test_the_strip_scrolls_when_narrow` from 1,100 to 1,200 px.
    Check at 1,100 px and at 1,280 px, in Paint and in Annotate, that nothing in the toolbar
@@ -118,7 +118,7 @@ or delete a test to make it pass.
   beyond today's; code that runs on Python 3.9 with the standard library only; no dead code;
   nothing outside `hexmap/legacy_ui/` imports it.
 - **Speed:** run `dev-tools/perf12.py` at N=50 and N=100 and compare every row with
-  `HANDOFF_STAGE14.md`, "Performance", and with `docs/planning/stage-14b-check-reply.md` for
+  `ai-docs/handoffs/stage-14-handoff.md`, "Performance", and with `ai-docs/planning/stage-14b-check-reply.md` for
   the Find and image rows (both measured on Linux in Chrome, as you will). List each row more
   than about a quarter slower, and fix what Stage 15 made slower.
 - **Screenshots:** run `dev-tools/shot15.py all`, look at every picture beside the old one,
@@ -130,7 +130,7 @@ or delete a test to make it pass.
   "Stage 15: checked, <what>".
 - `main` has moved (this file). Merge `origin/main` into the branch (no rebase or squash:
   Gemini's commits stay in the history), then run the suite again on Python 3.12 with Pillow.
-- Add a section "Claude's check" to `HANDOFF_STAGE15.md`: what you fixed, the four test runs,
+- Add a section "Claude's check" to `ai-docs/handoffs/stage-15-handoff.md`: what you fixed, the four test runs,
   speed compared, and what is still untried on Windows. In `CLAUDE.md` and `AGENTS.md`, the
   lines that say Stage 15 is being built now say it is built and checked, and that nothing
   else is under way.
@@ -143,7 +143,7 @@ or delete a test to make it pass.
 
 ## 7. Your reply
 
-Save it as `docs/planning/stage-15-check-reply.md` in a last commit of its own ("Stage 15: the
+Save it as `ai-docs/planning/stage-15-check-reply.md` in a last commit of its own ("Stage 15: the
 check's reply"), pushed to `main` (to the branch if `main` refuses). The director reads it
 there, so I don't have to copy anything. Then end your reply in the chat with the same text
 in one box fenced with four tildes (~~~~) on their own lines, and nothing after it. In it, in

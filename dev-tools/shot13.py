@@ -1,5 +1,5 @@
 """shot13.py NAME [OUT_DIR]: Stage 13's screenshots of the new screen, by name (headless
-Chrome; docs/stage13-screenshots/ unless given). `python dev-tools/shot13.py list` lists
+Chrome; ai-docs/screenshots/stage-13/ unless given). `python dev-tools/shot13.py list` lists
 them. Each shot starts an engine on a fresh user_data, as the tests do."""
 
 import os
@@ -96,7 +96,7 @@ def shadow_spot_png(size=143.0, at=(549.0, 206.0), pointy=True):
 
 def picture_lower_half():
     from PIL import Image
-    m = Image.open(os.path.join(ROOT, "docs", "mockups", "stage-12", "1-shadow-ends.png"))
+    m = Image.open(os.path.join(ROOT, "ai-docs", "mockups", "stage-12", "1-shadow-ends.png"))
     return m.convert("RGB").crop((17, 553, 905, 958))
 
 
@@ -514,7 +514,7 @@ def main():
         return
     if CHROME is None:
         sys.exit("shot13 needs Google Chrome")
-    out = args[1] if len(args) > 1 else os.path.join(ROOT, "docs", "stage13-screenshots")
+    out = args[1] if len(args) > 1 else os.path.join(ROOT, "ai-docs", "screenshots", "stage-13")
     os.makedirs(out, exist_ok=True)
     names = list(SHOTS) if args[0] == "all" else [args[0]]
     for name in names:

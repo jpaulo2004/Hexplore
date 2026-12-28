@@ -614,7 +614,7 @@ Leave out `user_data/*.json` (the app writes them when it runs).
 
 ## Checkpoint 7.08 (the user said "onward to the next checkpoint" on 2026-11-11)
 `hexmap-7.08.zip` sent; tests 266 passed (265 + 8 skipped without Pillow) on 3.9 and 3.12.
-Screenshots 01 to 07 in `docs/stage7-screenshots/` (start-up and readout, tag editor
+Screenshots 01 to 07 in `ai-docs/screenshots/stage-7/` (start-up and readout, tag editor
 Advanced, palette editor tags, color tags in details and hover, hex editor, swatch editor,
 position preset). The try-this list (9 items: copy user_data, defaults, Advanced switch,
 lava swatch tags, palette tags, swatch editor, hex editor, position presets, old maps)
@@ -625,7 +625,7 @@ Zip: `hexmap-7.15.zip` (the folder with screenshots 01 to 14; no `.git`). Tests 
 3.9 and 3.12, with and without Pillow: 288 passed (287 + 8 skipped without Pillow); the
 unpacked zip passes too and starts with `main.py`.
 
-New screenshots (`docs/stage7-screenshots/`, in the zip, not in the patches):
+New screenshots (`ai-docs/screenshots/stage-7/`, in the zip, not in the patches):
 - 08-erase-ctrl-alt-hover-and-hint.png: Erase with Ctrl+Alt held (white outline), hint
 - 09-hex-details-tag-buttons.png: New / Child / Rename / Edit / Move / Delete by the tags
 - 10-details-popup-scrolls-close-pinned.png: a short pop-up with its scrollbar and Close
@@ -663,7 +663,7 @@ Zip: `hexmap-7.19.zip` (the folder with screenshots 01 to 20; no `.git`). Tests 
 3.9 and 3.12, with and without Pillow: 303 passed (302 + 9 skipped without Pillow); the
 unpacked zip passes too and starts with `main.py`.
 
-New screenshots (`docs/stage7-screenshots/`, in the zip, not in the patches):
+New screenshots (`ai-docs/screenshots/stage-7/`, in the zip, not in the patches):
 - 15-levels-eyes-opacity-stack.png: three Levels shown at 40%, 80% (working) and 60%
 - 16-air-and-void.png: a sky island with Air round it showing the Level below, a Void pit
 - 17-link-markers-one-way.png: markers, a hollow incoming one, "Linked from" in Hex
@@ -703,7 +703,7 @@ Zip: `hexmap-7.24.zip` (the folder with screenshots 01 to 28; no `.git`). Tests 
 3.9 and 3.12, with and without Pillow: 339 passed (338 + 12 skipped without Pillow); the
 unpacked zip passes too and starts with `main.py`.
 
-New screenshots (`docs/stage7-screenshots/`, in the zip, not in the patches):
+New screenshots (`ai-docs/screenshots/stage-7/`, in the zip, not in the patches):
 - 21-kingdom-scale-whole.png: a larger Kingdom Scale shown whole over the Base map
 - 22-shared-rows-split-hexes.png: shared rows, hexes split between big hexes, "Shared by"
 - 23-scale-dialog-fit.png: the "Scale size and fit" dialog with its two fits
@@ -746,10 +746,10 @@ Try this (sent to the user in the reply too):
 - The user said "try again and skip all checkpoints", so the final checkpoint after 7.28
   didn't wait.
 - `hexmap-stage7.zip` (154 files, 1.4 MB): the whole folder with 33 screenshots in
-  `docs/stage7-screenshots/` (29 to 33 new for 7.25 to 7.28). Unpacked, it passes 347
+  `ai-docs/screenshots/stage-7/` (29 to 33 new for 7.25 to 7.28). Unpacked, it passes 347
   tests with Pillow (346 + 12 skipped without) on Python 3.9 and 3.12, and starts with
   `main.py`.
-- In the folder and the project: `HANDOFF_STAGE7.md` (`claude/stage-7-handoff.md`),
+- In the folder and the project: `ai-docs/handoffs/stage-7-handoff.md` (`claude/stage-7-handoff.md`),
   `DECISIONS_TO_REVIEW.md` (`claude/decisions-to-review.md`: S1 to S5 noted as reviewed,
   40 earlier items marked "Stage 7:", S7-1 to S7-133 added), and the rewritten `README.md`
   (the "tag colors always cover hand paint" passage is gone).
@@ -775,7 +775,7 @@ Try this (sent to the user in the reply too):
   the later GUI classes error in setUpClass ("image pyimageN doesn't exist"); fix the
   first failure and the rest come back.
 - Keep `__pycache__/` out of commits (`.git/info/exclude`), so patches stay small. The
-  Stage 7 screenshots are excluded the same way (`/docs/stage7-screenshots/`): they ship
+  Stage 7 screenshots are excluded the same way (`/ai-docs/screenshots/stage-7/`): they ship
   in the checkpoint zips; retake them with `dev-tools/shot.py` if needed.
 - Saving a patch with project_write needs the file read whole first, and one read stops
   near 55 KB: patches from 7.04 use one line of context (`git diff --binary -U1`); a

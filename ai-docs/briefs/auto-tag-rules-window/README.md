@@ -18,15 +18,15 @@ Taken from Hexplore on 2026-12-25, in the default dark theme, on a 108-hex sampl
 
 **Figure 1. The builder.** The rule list and the library on the left; the selected rule’s conditions on the right, with one group (“any of”) inside the top level.
 
-![The Auto-tag Rules window in the builder: the rule list and library on the left, the Harbor town rule's conditions and one any-of group on the right](https://raw.githubusercontent.com/jpaulo2004/Hexplore/main/docs/briefs/auto-tag-rules-window/1-builder.png)
+![The Auto-tag Rules window in the builder: the rule list and library on the left, the Harbor town rule's conditions and one any-of group on the right](https://raw.githubusercontent.com/jpaulo2004/Hexplore/main/ai-docs/briefs/auto-tag-rules-window/1-builder.png)
 
 **Figure 2. Advanced mode.** The same rule as text. The name box is gone (the `RULE` line names the rule) and a Syntax help button appears.
 
-![The same window in Advanced mode: the Harbor town rule typed as text in a monospace box, with a Syntax help button](https://raw.githubusercontent.com/jpaulo2004/Hexplore/main/docs/briefs/auto-tag-rules-window/2-advanced.png)
+![The same window in Advanced mode: the Harbor town rule typed as text in a monospace box, with a Syntax help button](https://raw.githubusercontent.com/jpaulo2004/Hexplore/main/ai-docs/briefs/auto-tag-rules-window/2-advanced.png)
 
 **Figure 3. An error.** Line 3 names a tag that doesn’t exist. The error is listed by line under the box, while the map keeps the last version of the rule that worked.
 
-![Advanced mode with a typo on line 3 and the error listed under the box: Line 3: No tag is called watr](https://raw.githubusercontent.com/jpaulo2004/Hexplore/main/docs/briefs/auto-tag-rules-window/3-advanced-error.png)
+![Advanced mode with a typo on line 3 and the error listed under the box: Line 3: No tag is called watr](https://raw.githubusercontent.com/jpaulo2004/Hexplore/main/ai-docs/briefs/auto-tag-rules-window/3-advanced-error.png)
 
 ## The window’s layout
 

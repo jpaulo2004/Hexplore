@@ -23,7 +23,7 @@ project). Short; the hand-off is written from them at the end.
   any items`, from `update_stack`), which Stage 13's own code shows the same way here:
   left as it is (frozen).
 - **The inventory** (`dev-tools/legacy_inventory.py`, run once under Xvfb with Python 3.9
-  and Tk 8.6): `docs/planning/legacy-inventory/`, a `.json` and a `.png` per piece; the
+  and Tk 8.6): `tests/legacy-inventory/`, a `.json` and a `.png` per piece; the
   pieces it couldn't open are in `_missing.json` and below. It ran after the renames
   (they change no words: only the window title, which no piece shows). Texts with a
   digit, coordinates and the map's names are marked `"map": true`.
@@ -72,7 +72,7 @@ only in some methods keeps the others in place). 189 tests:
 
 ## 14.01 The setup for Gemini
 
-- **Gemini's files and hook-ups:** `docs/planning/stage-14-gemini.md` (and `AGENTS.md`).
+- **Gemini's files and hook-ups:** `ai-docs/planning/stage-14-gemini.md` (and `AGENTS.md`).
   Each piece shows once its module says `BUILT = true` (only what works shows).
 - **The map's hook-ups:** `map.setFind` (a `findDim` layer at the top of `LAYERS`, drawn
   into the tiles, and Find's pink ring on the marks canvas, under the selection), and a
@@ -343,7 +343,7 @@ only in some methods keeps the others in place). 189 tests:
   along, the registry's Python, both message boxes, `Hexplore.log`).
 - Erase's row: its four chips stay whole; in a narrow window "Make inherited icons
   permanent?" is cut short after the keys line gives way (the mode switch takes room).
-- `dev-tools/shot14.py` takes the stage's screenshots (`docs/stage14-screenshots/`).
+- `dev-tools/shot14.py` takes the stage's screenshots (`ai-docs/screenshots/stage-14/`).
 
 ## Where the tokens went
 

@@ -18,20 +18,20 @@ opens it, for developers), and your Stage 13 folder keeps a working copy of it.
   `gemini-14-images` ("Stage 14b: image layers", `d378fb9`), not on `main` yet: each needs
   the director's check, then a merge of `main` into it (see For the next stage). No pull
   request is open for them (the repo's one pull request, #1, is Codex's closed trial).
-- **This hand-off:** `HANDOFF_STAGE14.md` in the folder, and `claude/stage-14-handoff.md`
+- **This hand-off:** `ai-docs/handoffs/stage-14-handoff.md` in the folder, and `claude/stage-14-handoff.md`
   in the project. The progress note is `claude/stage-14-progress.md`; the working notes
-  are `docs/planning/stage-14-dev-notes.md` in the repo; Gemini's setup is `AGENTS.md`
-  and `docs/planning/stage-14-gemini.md`.
+  are `ai-docs/planning/stage-14-dev-notes.md` in the repo; Gemini's setup is `AGENTS.md`
+  and `ai-docs/planning/stage-14-gemini.md`.
 - **Your file:** `hexmap-stage14.zip`, the whole folder with `Click here to start.exe` at
   the top next to `main.py`. Copy your own `user_data/` over the zip's, as before.
-- **Screenshots:** `docs/stage14-screenshots/` (listed at the end).
+- **Screenshots:** `ai-docs/screenshots/stage-14/` (listed at the end).
 
 ## What each step built
 
 | Step | What it built |
 |---|---|
-| 14.00 | The old screen frozen: `hexmap/ui/` is `hexmap/legacy_ui/`, its window says "LEGACY Hexplore", its tests are `tests/legacy_test_*.py` (out of the run); `py main.py` opens the new screen, `--legacy` the old one; `hexmap/marks.py` holds what both screens share. **The old screen's words and pictures** for every piece (`dev-tools/legacy_inventory.py`, run once: `docs/planning/legacy-inventory/`), and the word test `as_today` that checks the new screen against them. |
-| 14.01 | **The setup for Gemini:** its files and hook-ups for Find and image layers (empty until built), `AGENTS.md`, `docs/planning/stage-14-gemini.md`, a current copy of the standing rules in the repo, and the test bench made to start Edge or Chrome on Windows. |
+| 14.00 | The old screen frozen: `hexmap/ui/` is `hexmap/legacy_ui/`, its window says "LEGACY Hexplore", its tests are `tests/legacy_test_*.py` (out of the run); `py main.py` opens the new screen, `--legacy` the old one; `hexmap/marks.py` holds what both screens share. **The old screen's words and pictures** for every piece (`dev-tools/legacy_inventory.py`, run once: `tests/legacy-inventory/`), and the word test `as_today` that checks the new screen against them. |
+| 14.01 | **The setup for Gemini:** its files and hook-ups for Find and image layers (empty until built), `AGENTS.md`, `ai-docs/planning/stage-14-gemini.md`, a current copy of the standing rules in the repo, and the test bench made to start Edge or Chrome on Windows. |
 | 14.02 | **The Levels and Scales bar floats over the map** (out of the toolbar row): Up, the Level's name, Down, Show other Levels; its Scale part outside Paint; dragged, stashed, remembered. |
 | 14.03 | **Layers and Scales** sections, as today (eyes, opacity, the buttons, dragging a Level). |
 | 14.04 | **View, Grid** and Overlays' **Range**. |
@@ -108,7 +108,7 @@ On Linux (two cores), the whole suite, in this folder:
 Pillow are Gemini's word tests (they run once its pieces say they are built); without
 Pillow, the tests that need it skip too. Stage 13 ended at 982 passed with Pillow; 14.00
 took **189** tests of the old screen out of the run (the table in
-`docs/planning/stage-14-dev-notes.md`, "Tests that left the run"); Stage 14 added 146.
+`ai-docs/planning/stage-14-dev-notes.md`, "Tests that left the run"); Stage 14 added 146.
 The real-keys test needs an X display: the runs were under Xvfb. One Chrome test (14.11's
 tooltip in a separate pop-out window) failed once in the first Python 3.12 run: it picked
 a control the window's styles had just hidden. It now picks a shown one, and the Python
@@ -351,7 +351,7 @@ they are built.
   `test_stage14` Step1412LauncherTest that it is Stage 14's.
 
 The tests that left the run in 14.00 (189, the old screen's) are listed by file in
-`docs/planning/stage-14-dev-notes.md`.
+`ai-docs/planning/stage-14-dev-notes.md`.
 
 ## For the icon redesign
 
@@ -402,7 +402,7 @@ handle, onClick})` in `panels.js` is the one piece for lists dragged into a new 
 and `tall`. A window of the screen's in a separate browser window needs
 `frame.popCtx.watch(win)` (keys, modifier keys, tooltips, menus).
 
-**Gemini's hook-ups and how the split went:** `docs/planning/stage-14-gemini.md` lists
+**Gemini's hook-ups and how the split went:** `ai-docs/planning/stage-14-gemini.md` lists
 every file and hook-up. Before each piece goes on `main`, the director checks it, merges
 `main` into its branch and runs the whole suite. Since Gemini's branches were made:
 - the right panel is open at first (14.07): its screen tests may need `right_panel =
@@ -424,12 +424,12 @@ what they need elsewhere is listed above for the director.
 **Other pieces Stage 15 can reuse:** `dialogs.messageBox` with `before` (a window that
 checks before closing), `dialogTips`, `menus` with `picture` items and `invoke(path)` (for
 tests), `frame.showToast`, `Description` (the folding "i"), `as_today` and the inventory
-for every Stage 15 window (`docs/planning/legacy-inventory/`, the windows' `.json` and
+for every Stage 15 window (`tests/legacy-inventory/`, the windows' `.json` and
 `.png`), and `dev-tools/shot14.py` (each shot by name).
 
 ## Screenshots
 
-`docs/stage14-screenshots/` (headless Chrome on Linux, the default theme unless named; the
+`ai-docs/screenshots/stage-14/` (headless Chrome on Linux, the default theme unless named; the
 inventory's map unless named; your Starter Map in 04 to 07):
 - `01-levels-bar-in-paint-and-in-annotate.png`: the floating Levels and Scales bar, in
   Paint and in Annotate (with its Scale part).

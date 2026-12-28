@@ -26,7 +26,7 @@ opens it, and `Click here to start (new screen).exe` opens the new one.
   The brief is `claude/stage-12-prompt.md`; your list is `claude/stage-12-future-list.md`.
 - **In the zip `hexmap-stage12.zip`:** the whole app with both launchers next to
   `main.py`, this document, `README.md`, `user_data/` and the screenshots in
-  `docs/stage12-screenshots/`.
+  `ai-docs/screenshots/stage-12/`.
 - **Your `user_data/`:** your Stage 11 folder (`Downloads\hexmap-stage11` on p3) couldn't
   be reached from this chat (it was linked to p1), so the zip and the commit carry the
   repository's `user_data/`, which is Stage 10's. Copy your own `user_data/` over it
@@ -582,13 +582,13 @@ missing from `commands.js`).
 
 ## Screenshots
 
-`docs/stage12-screenshots/` (headless Chrome and Xvfb on Linux, DejaVu Sans, your Starter
+`ai-docs/screenshots/stage-12/` (headless Chrome and Xvfb on Linux, DejaVu Sans, your Starter
 Map unless named):
 - `01-old-and-new-starter-map-zoomed-out.png`, `02-old-and-new-starter-map-zoomed-in.png`:
   the screen you know (left) and the new screen (right), the same spot and hex size (14
   and 44 px).
 - `03-shadow-ends-your-picture-and-the-new-screen.png`: the lower half of your picture
-  (`docs/mockups/stage-12/1-shadow-ends.png`) and the same spot in the new screen at
+  (`ai-docs/mockups/stage-12/1-shadow-ends.png`) and the same spot in the new screen at
   the picture's size, Hex borders off, light from Top.
 - `04-shadow-ends-borders-off-then-on-with-a-river-and-an-icon.png`: the same spot,
   Hex borders off, then on: full borders over the bands, a river over the borders, a

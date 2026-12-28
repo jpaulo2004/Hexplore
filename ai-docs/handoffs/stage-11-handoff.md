@@ -24,7 +24,7 @@ In the project:
 
 In the zip `hexmap-stage11.zip`: the whole app with `Click here to start.exe`, this
 document, `README.md`, `DECISIONS_TO_REVIEW.md`, your `user_data/` (from your Stage 10
-folder) and the screenshots in `docs/stage11-screenshots/`. GitHub: the push to
+folder) and the screenshots in `ai-docs/screenshots/stage-11/`. GitHub: the push to
 `jpaulo2004/Hexplore` was not done from this chat (it could not attach the
 repository); the director chat pushes it.
 
@@ -418,7 +418,7 @@ Tests of older behavior this stage changes, by step:
   Linux; the "▸" mark is a font glyph; without Pillow, text icons show an empty square
   in the icon menus; the Route Tool's strip shows about two styles at 1,280 pixels;
   Alt+drag on Linux and AltGr on Windows; and Stage 7's to 9's parked issues listed in
-  `HANDOFF_STAGE10.md`.
+  `ai-docs/handoffs/stage-10-handoff.md`.
 
 ## For the next stage
 
@@ -489,7 +489,7 @@ Tests of older behavior this stage changes, by step:
 
 ## Screenshots
 
-`docs/stage11-screenshots/` (Xvfb, DejaVu Sans, demo maps, the default theme):
+`ai-docs/screenshots/stage-11/` (Xvfb, DejaVu Sans, demo maps, the default theme):
 - `01-joint-river-becomes-stream.png`, `02-joint-stream-joins-river.png`,
   `03-joint-fork.png`: route joints close up.
 - `04-sky-shows-surface-routes-and-portals.png`: the Sky (Air over the Surface) showing

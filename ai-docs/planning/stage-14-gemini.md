@@ -53,7 +53,7 @@ as the screen starts, if `BUILT`; it returns `{focus(), clear(), active()}`.
 (`hexmap/legacy_ui/render.py`: `find_hexes`, `dim_others`, `find_outline`, `draw_find`,
 `_dimmed`), and the engine's `Document.search(text="", tag_ids=())` in `hexmap/model.py`.
 
-**Its words:** `docs/planning/legacy-inventory/section-find.json` and `find-bar.json` (with
+**Its words:** `tests/legacy-inventory/section-find.json` and `find-bar.json` (with
 their pictures). The word tests in `tests/test_screen_find.py` check them.
 
 ## Piece 2: image layers' handles and crop mode, with File > Import Image... (branch `gemini-14-images`)
@@ -107,7 +107,7 @@ engine's `hexmap/images.py` (`drag_place`...) and `hexmap/model.py`'s image func
 (`image_layer`, `set_image_view`, `add_image`, `set_image_place`, `set_image_crop`,
 `set_image_locked`).
 
-**Its words:** `docs/planning/legacy-inventory/section-layers-image-picked.json` (the Layers
+**Its words:** `tests/legacy-inventory/section-layers-image-picked.json` (the Layers
 section with an image picked: its controls are under the list). The word test in
 `tests/test_screen_images.py` checks the whole section, so its `differs` lists what the
 Layers section has that isn't the piece's, if anything.

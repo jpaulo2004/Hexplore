@@ -370,8 +370,8 @@ New: `hexmap/rule_text.py`, `hexmap/library_update.py`, `hexmap/export_area.py`,
 `hexmap/ui/export_dialog.py`, `hexmap/ui/floating.py`, `hexmap/ui/stash.py`,
 `hexmap/ui/popout.py`, `hexmap/ui/symbols.py`,
 `assets/palettes/Colorblind-friendly.hexpalette`, `tests/test_stage7.py`,
-`tests/test_gui_stage7.py`, `dev-tools/perf7.py`, `HANDOFF_STAGE7.md`,
-`docs/stage7-screenshots/*.png`.
+`tests/test_gui_stage7.py`, `dev-tools/perf7.py`, `ai-docs/handoffs/stage-7-handoff.md`,
+`ai-docs/screenshots/stage-7/*.png`.
 
 Changed: `hexmath.py`, `model.py`, `sheets.py`, `colors.py`, `export.py`, `icons.py`,
 `movement.py`, `palettes.py`, `photos.py`, `render.py`, `rules.py`, `settings.py`,
@@ -385,7 +385,7 @@ Changed: `hexmath.py`, `model.py`, `sheets.py`, `colors.py`, `export.py`, `icons
 
 ## Screenshots
 
-In `docs/stage7-screenshots/`:
+In `ai-docs/screenshots/stage-7/`:
 1. `01-start-up-defaults-and-readout.png`: start-up with the new defaults and the
    one-line readout.
 2. `02-tag-editor-advanced-section.png`: the tag editor's Advanced section.

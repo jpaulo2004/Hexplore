@@ -28,4 +28,4 @@ Final: GitHub main 692466a "Hexplore Stage 12" (pushed and checked). Hand-off: c
 ## Notes for the next chat
 - The work branch stage-12-steps could not be deleted from this chat (git push --delete was cut off; the GitHub API answered "Write access to this GitHub API path is not permitted through this proxy"). Everything on it is in main 692466a: delete it on GitHub's Branches page or from the director chat. The hand-off in the zip and the commit says it was deleted; the project's copy says it wasn't.
 - The user's Stage 11 user_data couldn't be reached (chat linked to PC p1; the folder is on p3): the zip and the commit carry the repo's user_data/.
-- Not in the commit (as the brief says): docs/planning/stage-12-dev-notes.md (it was only on the work branch, last at f0100cd's parent tree).
+- Not in the commit (as the brief says): ai-docs/planning/stage-12-dev-notes.md (it was only on the work branch, last at f0100cd's parent tree).

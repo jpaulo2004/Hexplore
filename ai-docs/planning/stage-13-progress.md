@@ -21,5 +21,5 @@ Work branch: stage-13-steps (each step also on main, from 2026-12-04)
 - Stage 14 (no brief yet). The work branch `stage-13-steps` is left on GitHub (this connection can't delete branches); it holds nothing main doesn't.
 
 ## Notes for the next chat
-- Run the suite under `xvfb-run -a` with Xvfb's default screen (a 1600x1000 screen fails two Stage 7 GUI tests). Working notes: `docs/planning/stage-13-dev-notes.md` (now on main).
+- Run the suite under `xvfb-run -a` with Xvfb's default screen (a 1600x1000 screen fails two Stage 7 GUI tests). Working notes: `ai-docs/planning/stage-13-dev-notes.md` (now on main).
 - 2026-12-04, the director: the user asked that "the end of every step should be merged into main". From 13.01 on, each step went to `stage-13-steps` and then to `main` (`git -c push.negotiate=true push origin stage-13-steps:main`); 13.10's commit is "Hexplore Stage 13", with no squash.

@@ -379,7 +379,7 @@ From section 11 (the user: "create a new option called something along the lines
 
 **Then push to GitHub**, after the zip is sent and the project is saved. The user's private repository is **`jpaulo2004/Hexplore`**.
 - If this chat can attach GitHub repositories (an `add_repo` tool: owner `jpaulo2004`, repo `Hexplore`, push access), clone `https://github.com/jpaulo2004/hexplore`. Keep the remote URL **lowercase**: the mixed-case URL broke fetching. The branch is `main`.
-- Replace everything except `docs/planning/` with the Stage 11 folder (exactly what the zip holds, `user_data/` included).
+- Replace everything except `ai-docs/planning/` with the Stage 11 folder (exactly what the zip holds, `user_data/` included).
 - Commit with the author `jpaulo2004 <330095434+jpaulo2004@users.noreply.github.com>` and the message "Hexplore Stage 11", and push.
 - **If you can't attach or push, say so in your last reply**: the director chat will push it. Never ask the user for a password or token.
 
@@ -412,7 +412,7 @@ These are in `claude/parked-tasks.md` and the user's checklist:
   - **inherited icons:** the box ticked and unticked with each icon key, on tag, swatch and route icons, kept off after save and reopen, brought back by repainting, undo, Levels and Scales.
 - **At the end:**
   - Run on Python 3.9 and 3.12, with and without Pillow.
-  - Take screenshots of every new or changed screen in `docs/stage11-screenshots/` and list them in the hand-off. Include:
+  - Take screenshots of every new or changed screen in `ai-docs/screenshots/stage-11/` and list them in the hand-off. Include:
     - a river becoming a stream, a stream joining a river, and a fork, close up;
     - the Sky (Air over the Surface) showing the Surface's routes and portals, and the Layers section with its two boxes;
     - the hover window over a hex with crossing, bordering and corner routes and a portal, floating and docked, and View > Routes in the Hover Window;
@@ -435,8 +435,8 @@ These are in `claude/parked-tasks.md` and the user's checklist:
 
 Follow section 4 of `claude/standing-rules.md`: **the user gets one file**, and everything else goes in the project.
 
-1. **The one file for the user:** `hexmap-stage11.zip`. It holds the complete folder, with `Click here to start.exe` at the top next to `main.py`, and `README.md`, `HANDOFF_STAGE11.md` and `DECISIONS_TO_REVIEW.md` inside. Keep the name `hexmap-stage11` for the zip and the project paths. Send nothing else as a file.
-2. `HANDOFF_STAGE11.md` (in the zip, and in the project as `claude/stage-11-handoff.md`), covering:
+1. **The one file for the user:** `hexmap-stage11.zip`. It holds the complete folder, with `Click here to start.exe` at the top next to `main.py`, and `README.md`, `ai-docs/handoffs/stage-11-handoff.md` and `DECISIONS_TO_REVIEW.md` inside. Keep the name `hexmap-stage11` for the zip and the project paths. Send nothing else as a file.
+2. `ai-docs/handoffs/stage-11-handoff.md` (in the zip, and in the project as `claude/stage-11-handoff.md`), covering:
    - what each step built;
    - test results and the performance table, against Stage 10;
    - a plain-language checklist for trying everything, starting with double-clicking the launcher;

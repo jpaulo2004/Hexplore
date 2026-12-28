@@ -182,7 +182,7 @@ Targeted verification runs prior to final commit:
   - `"Only the DM can do that."`, `"Slow down: too many requests."`, `"Too many join requests are waiting right now."`, `"Hosting has stopped."`
   - `"Not available in the Player View window."`, `"Only joined players can submit characters."`, `"Only joined players or the DM can send chat."`, `"Only joined players or the DM can ping hexes."`
 
-## Speed (against `docs/planning/remove-old-screen-reply.md` section 6)
+## Speed (against `ai-docs/planning/remove-old-screen-reply.md` section 6)
 
 `dev-tools/perf12.py 50` and `100` in headless Microsoft Edge at `1366 x 768` (milliseconds, median/max):
 
@@ -250,12 +250,12 @@ Notice how adding Player View or 6 connected players initially pushed `2500 play
 
 ## Claude's check
 
-Claude Code checked Stage 16 against `docs/planning/stage-16-check-prompt.md` in a Linux
+Claude Code checked Stage 16 against `ai-docs/planning/stage-16-check-prompt.md` in a Linux
 cloud session, merged `main` into `gemini-stage-16` and put the branch on `main`. Everything
 above this section is Gemini's and was left as written, but for two names that no longer exist
 (`Start Hosting`, `HEXPLORE_CLOUDFLARED_BIN`); the lines in it that no longer hold are listed at
 the end. The reply, with the test summaries as printed, is
-`docs/planning/stage-16-check-reply.md`.
+`ai-docs/planning/stage-16-check-reply.md`.
 
 ### What was fixed
 
@@ -299,7 +299,7 @@ the end. The reply, with the test summaries as printed, is
   picking a name shows the map's name and the DM's colors.
 - **The toolbar** (`screen.css`): Tokens and Hold had pushed the Erase and Routes rows onto two
   lines or out of sight under 1,280 px; every row fits at 1,100 px.
-- An em dash (`docs/planning/stage-16-progress.md`) and three lines of `README.md`.
+- An em dash (`ai-docs/planning/stage-16-progress.md`) and three lines of `README.md`.
 
 ### Settings from outside that were kept
 
@@ -327,7 +327,7 @@ run after the merge as well.
 door, joining, what a player is sent, what a player asks, typed text, pictures, the installer
 and the tunnel. `tests/test_screen_stage16_check.py` plays a whole evening with the DM's page
 and two players' pages, from installing the module to removing it, and takes the pictures in
-`docs/stage16-screenshots/` (`HEXPLORE_SHOTS=folder`).
+`ai-docs/screenshots/stage-16/` (`HEXPLORE_SHOTS=folder`).
 
 `hexmap/server.py`, the DM's own door, differs from `main` only by the player view window's
 address and by the add-on's files, both behind the DM's secret.

@@ -23,12 +23,12 @@ drop shadow ends now follow your picture. The screen you know is still the defau
   The brief is `claude/stage-13-prompt.md`; your list is `claude/stage-12-future-list.md`.
 - **In the zip `hexmap-stage13.zip`:** the whole app with both launchers next to
   `main.py`, this document, `README.md`, `user_data/` and the screenshots in
-  `docs/stage13-screenshots/`.
+  `ai-docs/screenshots/stage-13/`.
 - **Your `user_data/`:** the zip and the commit carry the repository's `user_data/`
   (Stage 10's). Copy your own over it when you unzip, as before. The first time either
   screen starts with your library, it adds the 37 landmark tags under a new "landmark"
   tag, once, with a backup (`tag_library.before-stage13.json`).
-- **Working notes:** `docs/planning/stage-13-dev-notes.md` (on GitHub and in the zip).
+- **Working notes:** `ai-docs/planning/stage-13-dev-notes.md` (on GitHub and in the zip).
 
 ## What each step built
 
@@ -558,7 +558,7 @@ name).
 
 ## Screenshots
 
-`docs/stage13-screenshots/` (headless Chrome and Xvfb on Linux, your Starter Map unless
+`ai-docs/screenshots/stage-13/` (headless Chrome and Xvfb on Linux, your Starter Map unless
 named, 1,366 x 768 unless named):
 - `00-shadow-ends-your-picture-the-new-screen-and-the-difference.png`: the lower half of
   your picture, the same spot in the new screen at its size (Hex borders off, light from

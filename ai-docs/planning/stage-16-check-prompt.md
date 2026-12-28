@@ -22,10 +22,10 @@ put it on `main`. This stage opens the DM's PC to the internet: its safety comes
 
 - **Branch** `gemini-stage-16`: 16 commits by Gemini, "16.01 ..." (`9ad71fe`) to "Hexplore
   Stage 16" (`d8db101`), made from `main` at `21310a7` or just after.
-- **Its brief:** `docs/planning/stage-16-prompt.md` (its "What the owner decided" is the
-  owner's word). **Its hand-off:** `HANDOFF_STAGE16.md`. **Its reply and memory:**
-  `docs/planning/stage-16-reply.md`, `docs/planning/stage-16-progress.md`. Background:
-  `docs/planning/online-play-notes.md`.
+- **Its brief:** `ai-docs/planning/stage-16-prompt.md` (its "What the owner decided" is the
+  owner's word). **Its hand-off:** `ai-docs/handoffs/stage-16-handoff.md`. **Its reply and memory:**
+  `ai-docs/planning/stage-16-reply.md`, `ai-docs/planning/stage-16-progress.md`. Background:
+  `ai-docs/planning/online-play-notes.md`.
 - **What it built:** in Hexplore, the player view window, Edit > Players' View..., hiding by
   kind and by item, the players' hover window, tokens and the Token Tool (`R`), the player
   layer and Hold; in the online module (`online/hexplore_online/`, built into
@@ -46,7 +46,7 @@ put it on `main`. This stage opens the DM's PC to the internet: its safety comes
 ## 1. Set up and read
 
 - Read `CLAUDE.md`, `AGENTS.md`, the brief down to "The steps" (then each step's section as
-  you check it), `HANDOFF_STAGE16.md`, and `docs/planning/standing-rules.md` sections 0, 3
+  you check it), `ai-docs/handoffs/stage-16-handoff.md`, and `ai-docs/planning/standing-rules.md` sections 0, 3
   and 5.
 - Fetch the branch (`git fetch --depth=60 origin
   +refs/heads/gemini-stage-16:refs/remotes/origin/gemini-stage-16`), check it out as
@@ -57,7 +57,7 @@ put it on `main`. This stage opens the DM's PC to the internet: its safety comes
 - The suite: `python -m unittest discover tests` from the top folder, about 20 minutes. Send
   the output to a file outside the repo and read the summary and the failures only.
 - **Known on Linux, not part of this check:** three tests failed on Linux before Stage 16
-  (`docs/planning/linux-fixes-prompt.md`): `Step1511ToolbarWidthsTest.test_paint_and_annotate`,
+  (`ai-docs/planning/linux-fixes-prompt.md`): `Step1511ToolbarWidthsTest.test_paint_and_annotate`,
   `Step1514PicturePersonTest.test_chosen_saved_to_a_palette_stamped_and_opened_elsewhere` and
   `Step1202RealKeysTest.test_browser_keys_in_an_app_window`. Note them in your reply; fix them
   only if Stage 16 made them worse.
@@ -77,7 +77,7 @@ and every failure, error and skip by name. Then fix what fails (section 3 and on
    the five files the module names, compute their SHA-256 yourself, and write the real
    version, sums and sizes in. Never run them. If you can't download them, leave the values,
    make Internet hosting say plainly that it isn't ready, and say so in your reply.
-2. **An em dash** in `docs/planning/stage-16-progress.md` (the 16.06 line).
+2. **An em dash** in `ai-docs/planning/stage-16-progress.md` (the 16.06 line).
 3. **Test hooks in the shipped code.** `HEXPLORE_TEST_LOOPBACK`, `HEXPLORE_TEST_LAN_IP`,
    `HEXPLORE_TEST_RATE_LIMIT`, `HEXPLORE_CLOUDFLARED_BIN`, `HEXPLORE_CLOUDFLARED_FROM` and
    `HEXPLORE_ONLINE_FROM` change what the app does. Keep only what can't make hosting less
@@ -124,11 +124,11 @@ Also: Clear Player Layer, Export with and without Tokens, Remove Online Play.
 - The house rules over the new code: colors from the theme (dark and light), no lines of
   explanation under controls, no em dashes, Python 3.9, standard library only in the engine
   and the module, `PLAYER_OPS` the one list.
-- Speed beside `docs/planning/remove-old-screen-reply.md` section 6, with the new rows, on
+- Speed beside `ai-docs/planning/remove-old-screen-reply.md` section 6, with the new rows, on
   this machine. Stroke with six players at 10,000 hexes (25 ms) is close to the 33 ms target:
   look for a cause.
 - Screenshots of the player view window, Players' View, the Host Game window and the player
-  screen, in dark and light, looked at by you; put them in `docs/stage16-screenshots/`.
+  screen, in dark and light, looked at by you; put them in `ai-docs/screenshots/stage-16/`.
 
 ## 7. Put it on main, and publish the module
 
@@ -138,7 +138,7 @@ Also: Clear Player Layer, Export with and without Tokens, Remove Online Play.
   (`dev-tools/build_online.py`), commit it, and write its new SHA-256 in `hexmap/addons.py`.
 - `main` has moved. Merge `origin/main` into the branch (no rebase or squash: Gemini's commits
   stay in the history), then run the suite again on Python 3.12 with Pillow.
-- Add a section "Claude's check" to `HANDOFF_STAGE16.md`: what you fixed, the four test runs,
+- Add a section "Claude's check" to `ai-docs/handoffs/stage-16-handoff.md`: what you fixed, the four test runs,
   the safety tests, speed compared, and what is still untried. In `CLAUDE.md` and `AGENTS.md`,
   the lines that say Stage 16 is being built now say it is built and checked, and that
   nothing else is under way.
@@ -155,7 +155,7 @@ Also: Clear Player Layer, Export with and without Tokens, Remove Online Play.
 
 ## 8. Your reply
 
-Save it as `docs/planning/stage-16-check-reply.md` in a last commit of its own ("Stage 16: the
+Save it as `ai-docs/planning/stage-16-check-reply.md` in a last commit of its own ("Stage 16: the
 check's reply"), pushed to `main` (to the branch if `main` refuses). The director reads it
 there, so I don't have to copy anything. Then end your reply in the chat with the same text in
 one box fenced with four tildes (~~~~) on their own lines, and nothing after it. In it, in

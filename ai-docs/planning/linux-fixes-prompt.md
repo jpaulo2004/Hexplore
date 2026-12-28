@@ -19,7 +19,7 @@ removal, so they come from Stage 15 or earlier.
 
 ## 1. Set up and run the suite
 
-- Read `CLAUDE.md`, `AGENTS.md` and `docs/planning/standing-rules.md` sections 0, 3 and 5.
+- Read `CLAUDE.md`, `AGENTS.md` and `ai-docs/planning/standing-rules.md` sections 0, 3 and 5.
 - Pythons: `uv python install 3.9 3.12`, and two venvs outside the repo: 3.12 with Pillow and
   3.9 without (pefile in both). `HEXPLORE_CHROME=/usr/bin/google-chrome`, and run under
   `xvfb-run -a`.
@@ -39,11 +39,11 @@ removal, so they come from Stage 15 or earlier.
 2. **`test_screen_stage15.Step1514PicturePersonTest.test_chosen_saved_to_a_palette_stamped_and_opened_elsewhere`**:
    "5 != 2", five icons with the same picture where the test expects two. It fails here every
    time with 3.12, and on Windows now and then
-   (`docs/planning/remove-old-screen-reply.md`). Find whether the app adds the picture more
+   (`ai-docs/planning/remove-old-screen-reply.md`). Find whether the app adds the picture more
    than once, which a person would hit, or the test clicks more than once, and fix the cause.
 3. **`test_screen_stage12.Step1202RealKeysTest.test_browser_keys_in_an_app_window`**: "Ctrl+Tab"
    is not kept by the page. It skips on Windows, and it passed on Linux in the Stage 14b
-   check (2026-12-16, `docs/planning/stage-14b-check-reply.md`). Find whether the app or
+   check (2026-12-16, `ai-docs/planning/stage-14b-check-reply.md`). Find whether the app or
    Chrome changed. If this Chrome no longer lets a page keep Ctrl+Tab in an app window, show
    it with the smallest page that does nothing else, and say so in your reply instead of
    changing the test.
@@ -62,7 +62,7 @@ Never skip, loosen or delete a test to make it pass.
 
 ## 4. Your reply
 
-Save it as `docs/planning/linux-fixes-reply.md` in a last commit of its own ("After Stage 15:
+Save it as `ai-docs/planning/linux-fixes-reply.md` in a last commit of its own ("After Stage 15:
 the Linux fixes' reply"), pushed to `main` (to the branch if `main` refuses). The director
 reads it there. Then end your reply in the chat with the same text in one box fenced with
 four tildes (~~~~) on their own lines, and nothing after it. In it, in this order:

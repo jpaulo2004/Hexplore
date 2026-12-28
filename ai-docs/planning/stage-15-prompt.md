@@ -6,7 +6,7 @@ marked "(confirmed 2026-12-16)" are the owner's own picks or lines they approved
 
 **How to read this file:** read everything down to "The steps" now. Then read each step's own
 section when you start that step, and the last two sections at the end. After your context
-has been compacted, or in a new conversation, read `docs/planning/stage-15-progress.md` and
+has been compacted, or in a new conversation, read `ai-docs/planning/stage-15-progress.md` and
 this opening again before you go on.
 
 ---
@@ -28,7 +28,7 @@ three palette windows, Export, and what opens them. It adds one new thing: your 
 as icons.
 
 **"As today" means:** do what the old screen does, with its exact words. Take a window's words
-from `docs/planning/legacy-inventory/<name>.json` (every text in screen order, tooltips and
+from `tests/legacy-inventory/<name>.json` (every text in screen order, tooltips and
 menus included) with its picture `<name>.png` beside it, and its behavior from the code in
 `hexmap/legacy_ui/`. Every window in this stage is as today unless its step says otherwise
 (confirmed 2026-12-16).
@@ -63,9 +63,9 @@ keep: change, move or delete nothing outside that folder, and install nothing ou
    the old picture: the same parts in the same order, nothing cut off, nothing overlapping.
    Look at a light theme too.
 4. Run the whole test suite (below). Fix what this step broke.
-5. Add the step's line to `docs/planning/stage-15-progress.md`, commit, push, go on.
+5. Add the step's line to `ai-docs/planning/stage-15-progress.md`, commit, push, go on.
 
-**The progress note,** `docs/planning/stage-15-progress.md`, is your memory. Keep it short:
+**The progress note,** `ai-docs/planning/stage-15-progress.md`, is your memory. Keep it short:
 - "Done": one line a step, with its tests' summary line. A commit can't hold its own hash, so
   leave the hash out: `git log` has it.
 - "Next": the step you are on, and what is half done.
@@ -107,7 +107,7 @@ note.
 
 ## The rules
 
-`AGENTS.md` (read it now) and `docs/planning/standing-rules.md`, sections 3 and 5 (read them
+`AGENTS.md` (read it now) and `ai-docs/planning/standing-rules.md`, sections 3 and 5 (read them
 now). Those sections were written for Claude's own chats: where they talk about pushing to
 `main`, briefs or hand-offs, follow this file. The ones that matter most here:
 
@@ -439,11 +439,11 @@ Import Image... in the File menu.
 - **Speed:** add rows to `hexmap/screen/perf.js` and `dev-tools/perf12.py` for a pan with 1,000
   picture icons, a step of dragging an icon in the icon editor, and an export of a 2,500-hex map.
   Run `dev-tools/perf12.py` at N=50 and N=100. The rows that were there before must be where they
-  were (`HANDOFF_STAGE14.md`, "Performance").
+  were (`ai-docs/handoffs/stage-14-handoff.md`, "Performance").
 - **The launcher:** rebuild `Click here to start.exe` naming Stage 15, as `launcher/build.md` says
   (ziglang is in your `.venv`), and update the test that names the stage. It must still start the
   app here: double-click it once, see the window open, and close it.
-- **Screenshots** in `docs/stage15-screenshots/`, made with a `dev-tools/shot15.py` written like
+- **Screenshots** in `ai-docs/screenshots/stage-15/`, made with a `dev-tools/shot15.py` written like
   `shot14.py`: each window beside the old picture, each in one light theme too, the picture-icon
   editor with both lines, and an exported picture beside the map. Look at every one.
 - **The README:** every part this stage changes, "Still to come" first. Add what is new to Setup,
@@ -454,9 +454,9 @@ Import Image... in the File menu.
 
 ---
 
-## The hand-off: `HANDOFF_STAGE15.md`
+## The hand-off: `ai-docs/handoffs/stage-15-handoff.md`
 
-At the top of the repo, shaped like `HANDOFF_STAGE14.md`: what each step built; what is in the new
+At the top of the repo, shaped like `ai-docs/handoffs/stage-14-handoff.md`: what each step built; what is in the new
 screen now beside the old one's windows; the test results; speed; **Try it** (a list the owner can
 follow, one line each); **Choices you might notice** (every difference from the old screen, with its
 screenshot); known issues; and "For the next stage" (what you made that others can reuse, and what
@@ -467,7 +467,7 @@ you hide costs them a day.
 
 ## Your reply
 
-Save it as `docs/planning/stage-15-reply.md` on the branch, in a last commit "Stage 15: the reply",
+Save it as `ai-docs/planning/stage-15-reply.md` on the branch, in a last commit "Stage 15: the reply",
 and push it. Nothing needs copying: the director reads it there. Two pages at most:
 1. The branch and its last commit.
 2. The test summary as printed, and every failure or skip by name.

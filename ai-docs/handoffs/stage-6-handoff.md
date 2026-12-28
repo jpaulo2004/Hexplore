@@ -311,7 +311,7 @@ Notes on how the Stage 6 code fits together, for whoever builds on it:
 
 New: `hexmap/sheets.py`, `hexmap/ui/layers_panel.py`, `hexmap/ui/level_control.py`,
 `hexmap/ui/breadcrumb.py`, `tests/test_levels.py`, `tests/test_scales.py`,
-`tests/test_gui_stage6.py`, `HANDOFF_STAGE6.md`, `docs/stage6-screenshots/*.png`.
+`tests/test_gui_stage6.py`, `ai-docs/handoffs/stage-6-handoff.md`, `ai-docs/screenshots/stage-6/*.png`.
 
 Changed: `hexmath.py`, `history.py`, `model.py`, `modes.py`, `render.py`,
 `settings.py`, `shortcuts.py`, `storage.py`, `ui/app.py`, `ui/details.py`,
@@ -321,7 +321,7 @@ Changed: `hexmath.py`, `history.py`, `model.py`, `modes.py`, `render.py`,
 
 ## Screenshots
 
-In `docs/stage6-screenshots/`:
+In `ai-docs/screenshots/stage-6/`:
 1. `01-layers-and-ghost.png`: the Layers section with the Surface and the Caves, on
    the Caves with the Surface ghosted on its empty hexes.
 2. `02-link-in-hover-window.png`: a linked hex's ring and the link in the hover window.

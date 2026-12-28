@@ -361,8 +361,8 @@ New: `hexmap/shortcuts.py`, `hexmap/naming.py`, `hexmap/rules.py`,
 `hexmap/movement.py`, `hexmap/ui/shortcuts_window.py`, `hexmap/ui/naming_dialog.py`,
 `hexmap/ui/rules_window.py`, `tests/test_shortcuts.py`, `tests/test_naming.py`,
 `tests/test_expand.py`, `tests/test_rules.py`, `tests/test_movement.py`,
-`tests/test_gui_stage5.py`, `HANDOFF_STAGE5.md`, `DECISIONS_TO_REVIEW.md`,
-`docs/stage5-screenshots/*.png`.
+`tests/test_gui_stage5.py`, `ai-docs/handoffs/stage-5-handoff.md`, `DECISIONS_TO_REVIEW.md`,
+`ai-docs/screenshots/stage-5/*.png`.
 
 Changed: `hexmath.py`, `model.py`, `storage.py`, `settings.py`, `render.py`,
 `ui/app.py`, `ui/map_view.py`, `ui/details.py`, `ui/hover.py`, `ui/overlay_column.py`,
@@ -372,7 +372,7 @@ Changed: `hexmath.py`, `model.py`, `storage.py`, `settings.py`, `render.py`,
 
 ## Screenshots
 
-In `docs/stage5-screenshots/`:
+In `ai-docs/screenshots/stage-5/`:
 1. `01-hover-and-details-placeholder.png`: the hover window's muted italic
    "Tundra" with "coast [auto: Coast]", and the details panel's grey hint.
 2. `02-showcase-card.png`: the Showcase card with the italic placeholder and the

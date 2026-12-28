@@ -3,7 +3,7 @@
 Gemini adds its tests here.
 
 The word test (`as_today`: the picked image's controls under the Layers list,
-docs/planning/legacy-inventory/section-layers-image-picked) is skipped until
+tests/legacy-inventory/section-layers-image-picked) is skipped until
 imagehandles.js says it is built (`export const BUILT = true`)."""
 
 import json
@@ -26,7 +26,7 @@ NOT_BUILT = "Image layers' handles aren't built yet (Stage 14b)"
 
 @unittest.skipIf(CHROME is None, NO_CHROME)
 class ImagesHookupsTest(ScreenCase):
-    """14.01: the hook-ups imagehandles.js is given (docs/planning/stage-14-gemini.md)."""
+    """14.01: the hook-ups imagehandles.js is given (ai-docs/planning/stage-14-gemini.md)."""
 
     def prepare(self, engine):
         self.hs = inventory_map(engine.doc)

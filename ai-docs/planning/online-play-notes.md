@@ -189,7 +189,7 @@ The user's own idea (round 6 answer above). As the adviser read it: everything t
 
 ## 9. Fog of war online
 
-The user (2026-11-23, still in force): "dont worry about actually implementing fog of war just yet". These choices only shape what the engine sends; fog is the last build step. The sight equations are in GitHub's `docs/planning/stage-9-future-list.md`, sections 5 to 10 (latest in 10b).
+The user (2026-11-23, still in force): "dont worry about actually implementing fog of war just yet". These choices only shape what the engine sends; fog is the last build step. The sight equations are in GitHub's `ai-docs/planning/stage-9-future-list.md`, sections 5 to 10 (latest in 10b).
 
 - **Memory (round 6):** **"As they last saw it (Recommended)"**: the engine remembers what each player saw; the DM's later changes there stay unseen until they look again (if the DM burns the village down, players find out when they go back). What each player explored is on the player layer. Not picked: "As it is now", "Hidden again".
 - **Sight (round 6):** **"DM decides per map"**: a map setting, either shared by the party (everyone sees what any party token sees) or each player's own tokens.

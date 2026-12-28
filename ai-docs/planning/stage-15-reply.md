@@ -38,7 +38,7 @@ OK (skipped=1)
 
 ## 4. Choices the owner would notice
 
-- Stage 15 non-blocking windows (`Help`, `Shortcuts`, `Elevation Shading`, `Themes`, `Placeholder Names`, `Auto-tag Rules`, `Icon Editor`, `Palettes`, `Icon Palettes`, `Route Palettes`) float inside the app window over `Floater` rather than opening OS sub-windows outside the viewport (`docs/stage15-screenshots/01` to `11`).
+- Stage 15 non-blocking windows (`Help`, `Shortcuts`, `Elevation Shading`, `Themes`, `Placeholder Names`, `Auto-tag Rules`, `Icon Editor`, `Palettes`, `Icon Palettes`, `Route Palettes`) float inside the app window over `Floater` rather than opening OS sub-windows outside the viewport (`ai-docs/screenshots/stage-15/01` to `11`).
 - Theme changes apply live to every open Stage 15 window without reopening, and user light themes use light worked-out color rules by background-vs-text luminance.
 - `Help > Controls` omits the old read-only Text box's `"type here"` tooltip, and `Help > Install Pillow...` ends at `"Pillow <version> is installed."` rather than `"PNG export is ready."`.
 - Flex dialogs (`Icon Editor`, `Swatch Editor`, `Palettes`, `Icon Palettes`, `Route Palettes`) place controls beside the preview/table to fit `1,280 x 720`; the Swatch Editor canvas was sized to 330 px so its 5-row `TagPicker` and OK/Cancel fit without scrolling.

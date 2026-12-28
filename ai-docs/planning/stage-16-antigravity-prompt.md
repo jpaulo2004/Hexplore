@@ -19,14 +19,14 @@ It is the GitHub repo https://github.com/jpaulo2004/hexplore (keep the URL lower
 
 3. THE BRANCH
 - If `origin/gemini-stage-16` doesn't exist, create gemini-stage-16 from origin/main and push it with `git push -u origin gemini-stage-16`. You start at step 16.01.
-- If it exists, check it out and bring it up to date with origin. Read docs/planning/stage-16-progress.md: it says which steps are done and what comes next. If there are changes not yet committed, they are the step that was under way: look at them, finish that step, and go on.
+- If it exists, check it out and bring it up to date with origin. Read ai-docs/planning/stage-16-progress.md: it says which steps are done and what comes next. If there are changes not yet committed, they are the step that was under way: look at them, finish that step, and go on.
 
 4. THE BRIEF
-Read AGENTS.md, then docs/planning/stage-16-prompt.md from its start down to "The steps". That file is your brief: it says what to build, how to work, how to test, the rules, and when to stop. Follow it exactly. Where anything disagrees with it, the brief wins. Then build steps 16.01 to 16.15 in order, reading each step's section when you start it.
+Read AGENTS.md, then ai-docs/planning/stage-16-prompt.md from its start down to "The steps". That file is your brief: it says what to build, how to work, how to test, the rules, and when to stop. Follow it exactly. Where anything disagrees with it, the brief wins. Then build steps 16.01 to 16.15 in order, reading each step's section when you start it.
 
 5. WHAT MUST HOLD EVEN IF YOU FORGET THE REST
 - One commit per step, pushed at once to gemini-stage-16. Never push to main, never merge into it, never force-push, never delete a branch, never push a tag. Never start a real tunnel or open a real port to the network: the tests use stand-ins. Another AI, Claude, checks your work and puts it on main.
-- Keep docs/planning/stage-16-progress.md current in every step's commit. It is your memory: after your context is compacted, read it and the brief again before changing anything.
+- Keep ai-docs/planning/stage-16-progress.md current in every step's commit. It is your memory: after your context is compacted, read it and the brief again before changing anything.
 - A step is finished when it works when a person uses it, a player is never sent what they may not see, you have looked at its screenshots, and the whole test suite passes. Never skip, loosen or delete a test to get there.
 - Say what you didn't do or couldn't test. Don't report anything as working that you haven't seen work.
 

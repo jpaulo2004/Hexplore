@@ -445,9 +445,9 @@ useful to test the one-time panel reset).
   skipped without Pillow, on Python 3.9 and 3.12; the same from the unzipped folder and
   from both unpacked bundles (409 with 1 skipped there: no built launcher).
 - Docs: README.md (getting started with the launcher, the new toolbar, palettes, icons,
-  Tag brush strip, Move, imported images, panels), HANDOFF_STAGE8.md (also in the
+  Tag brush strip, Move, imported images, panels), ai-docs/handoffs/stage-8-handoff.md (also in the
   project), DECISIONS_TO_REVIEW.md (S8-1 to S8-78; 23 earlier items marked Stage 8).
-- 23 screenshots in docs/stage8-screenshots/ (zip only); dev-tools/perf8.py with the
+- 23 screenshots in ai-docs/screenshots/stage-8/ (zip only); dev-tools/perf8.py with the
   timings in the hand-off.
 - `Click here to start.exe` rebuilt for the zip (72,192 bytes, sha256 80ca2784...; the
   Zig build gives the same bytes every time) and checked again under Wine. The bundle

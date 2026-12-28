@@ -34,8 +34,8 @@ together with the finished Stage 14 yet, so expect some tests to need a change.
 
 ## 1. Set up and read
 
-- Read `AGENTS.md`, `docs/planning/stage-14-gemini.md`, sections 0, 3 and 5 of
-  `docs/planning/standing-rules.md`, and in `HANDOFF_STAGE14.md` the part "Gemini's hook-ups
+- Read `AGENTS.md`, `ai-docs/planning/stage-14-gemini.md`, sections 0, 3 and 5 of
+  `ai-docs/planning/standing-rules.md`, and in `ai-docs/handoffs/stage-14-handoff.md` the part "Gemini's hook-ups
   and how the split went".
 - Python 3.12 with Pillow and pefile (`uv python install 3.12`, a venv outside the repo,
   `uv pip install pillow pefile`). Set `HEXPLORE_CHROME` to Chrome (`/usr/bin/google-chrome`
@@ -77,7 +77,7 @@ together with the finished Stage 14 yet, so expect some tests to need a change.
 **In other files (confirmed 2026-12-16):**
 - `hexmap/screen/main.js`: give `find.start` a `showBar` that runs `showFindBar(true)`, so
   the bar stays open from Annotate to Showcase and back. Add it to the hook-ups' table in
-  `docs/planning/stage-14-gemini.md`.
+  `ai-docs/planning/stage-14-gemini.md`.
 - `tests/test_screen_stage12.py`: two tests still expect no Find. `test_the_menus` needs
   Edit > Find... while `hexplore.pieces.find.built` is true (as it already does for Import
   Image...), and `test_keys_of_panels_this_screen_hasnt_are_kept` uses "section:Find" as its
@@ -108,7 +108,7 @@ that has Find). Commit as "Stage 14b: image layers, checked".
   `ask_photo_path` (the title "Import Image", `PHOTO_TYPES`, `_in_front`), so the Open window
   comes up in front of the app on Windows.
 - `hexmap/screen/main.js`: give `imageHandles.start` a `pickImage: (id) => pickImage(id)`,
-  and add it to the hook-ups' table in `docs/planning/stage-14-gemini.md`.
+  and add it to the hook-ups' table in `ai-docs/planning/stage-14-gemini.md`.
 - `tests/test_screen_stage14.py`, `test_layers_words_as_today`: its `differs` says Add
   image... "shows once it is built". It shows now, so take those two lines out.
 
@@ -150,7 +150,7 @@ has no Pillow, and Gemini's piece only says "This feature needs Pillow."
   picked image's handle. Measure both at 2,500 and 10,000 hexes (N=50 and N=100). The
   target for a drag step: under about 16 ms at 2,500 hexes and 33 ms at 10,000, and it never
   draws the whole map. Dim others may draw the map once per search, never on hover.
-- **Screenshots** in `docs/stage14-screenshots/`, as new shots in `dev-tools/shot14.py`, from
+- **Screenshots** in `ai-docs/screenshots/stage-14/`, as new shots in `dev-tools/shot14.py`, from
   number 17 on: the Find section and the Find bar beside the old screen's pictures; Find with
   a search and Dim others on the map; a picked image with its handles, and in crop mode; its
   controls beside the old picture; the install question and window. Each in the default theme,
@@ -177,13 +177,13 @@ has no Pillow, and Gemini's piece only says "This feature needs Pillow."
 - If a push to `main` is refused, don't work around it: leave the finished work on the
   branch, start the next piece from that branch, and say so in your box.
 - Don't delete the branches: the director does, once `main` holds them.
-- Don't change `HANDOFF_STAGE14.md`, the launchers or `hexmap/legacy_ui/`.
+- Don't change `ai-docs/handoffs/stage-14-handoff.md`, the launchers or `hexmap/legacy_ui/`.
 - If you run short partway, finish and push the piece you are on, and say in your box what
   is left.
 
 ## 6. Your reply
 
-First save it in the repo as `docs/planning/stage-14b-check-reply.md`, in a last commit of its
+First save it in the repo as `ai-docs/planning/stage-14b-check-reply.md`, in a last commit of its
 own ("Stage 14b: the check's reply"), pushed to `main` (if `main` refuses, to the branch you
 are on). The director reads it there, so I don't have to copy anything. Save it as well if you
 stop early, with what is left. Then end your reply in the chat with the same text in one box

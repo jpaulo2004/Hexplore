@@ -28,7 +28,7 @@ In the project:
 
 In the zip `hexmap-stage10.zip`: the whole app with `Click here to start.exe`, this
 document, `README.md`, `DECISIONS_TO_REVIEW.md` and the screenshots in
-`docs/stage10-screenshots/`. On GitHub: `jpaulo2004/Hexplore`, branch `main`, commit
+`ai-docs/screenshots/stage-10/`. On GitHub: `jpaulo2004/Hexplore`, branch `main`, commit
 "Hexplore Stage 10".
 
 ## What each step built
@@ -470,7 +470,7 @@ highlight, the hover outline, Erase's colors), and exported images (S10-59).
 
 ## Screenshots
 
-`docs/stage10-screenshots/` (a 1280 x 800 window, Xvfb, DejaVu Sans, a demo map):
+`ai-docs/screenshots/stage-10/` (a 1280 x 800 window, Xvfb, DejaVu Sans, a demo map):
 - `01-toolbar-1280-seven-tools.png`: the one-row toolbar at 1280 px with each of the seven tools.
 - `02-erase-alt-route-lit.png`: Erase's legend with Alt held, the route under the pointer lit.
 - `03-erase-ctrl-shift-alt.png`: Erase with Ctrl+Shift+Alt held: every chip lit, the white outline.

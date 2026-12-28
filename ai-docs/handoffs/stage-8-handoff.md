@@ -410,7 +410,7 @@ In the project:
 
 In the zip (`hexmap-stage8.zip`): the whole app with `Click here to start.exe` next to
 `main.py`, `README.md`, this file, `DECISIONS_TO_REVIEW.md`, and the screenshots in
-`docs/stage8-screenshots/` (the earlier stages' are beside them). Its `user_data/` holds
+`ai-docs/screenshots/stage-8/` (the earlier stages' are beside them). Its `user_data/` holds
 the tag library, rules, palettes and settings from your Stage 7 folder, so Stage 8
 starts with them (the left panel's new order is applied over your settings once).
 
@@ -423,8 +423,8 @@ New: `hexmap/panel_layout.py`, `hexmap/icon_palettes.py`, `hexmap/images.py`,
 `hexmap/ui/image_handles.py`, `launcher/` (`launcher.c`, `launcher.rc`,
 `launcher.manifest`, `hexmap.ico`, `build.md`, `wine-test/run.sh`,
 `wine-test/standin.c`), `Click here to start.exe` (built), `tests/test_stage8.py`,
-`tests/test_gui_stage8.py`, `dev-tools/perf8.py`, `HANDOFF_STAGE8.md`,
-`docs/stage8-screenshots/*.png`.
+`tests/test_gui_stage8.py`, `dev-tools/perf8.py`, `ai-docs/handoffs/stage-8-handoff.md`,
+`ai-docs/screenshots/stage-8/*.png`.
 
 Changed: `export.py`, `icons.py`, `model.py`, `modes.py`, `palettes.py`, `render.py`,
 `settings.py`, `shortcuts.py`, `storage.py`, and in `ui/`: `annotate_toolbar.py`,
@@ -437,7 +437,7 @@ Changed: `export.py`, `icons.py`, `model.py`, `modes.py`, `palettes.py`, `render
 
 ## Screenshots
 
-In `docs/stage8-screenshots/`:
+In `ai-docs/screenshots/stage-8/`:
 1. `01-paint-window.png`: the two-row toolbar, the left panel's new order with three
    sections stashed, the dividers, the floating hover window.
 2. `02-hover-docked.png`: the hover window docked at the top of the left panel.

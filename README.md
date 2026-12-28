@@ -60,10 +60,10 @@ Online Play...`, `File > Host Game...` for same-house LAN or free Cloudflare tun
 internet play, DM Allow/Deny/Remove, player-made characters, shared chat and whispers,
 hex pings, and `Look here`). After Stage 15, the old tkinter screen was removed (its code
 is at the git tag `old-screen`, and its words and pictures are in
-`docs/planning/legacy-inventory/`); "as today" from now on means what the new screen on
-`main` does. Stage 16's notes are in `HANDOFF_STAGE16.md` (earlier stages' in
-`HANDOFF_STAGE15.md` to `HANDOFF_STAGE5.md`), and the choices made before Stage 12 are
-listed in `docs/planning/decisions-S1-S11.md`.
+`tests/legacy-inventory/`); "as today" from now on means what the new screen on
+`main` does. Stage 16's notes are in `ai-docs/handoffs/stage-16-handoff.md` (earlier stages' in
+`ai-docs/handoffs/stage-15-handoff.md` to `ai-docs/handoffs/stage-5-handoff.md`), and the choices made before Stage 12 are
+listed in `ai-docs/planning/decisions-S1-S11.md`.
 
 ## Setup on Windows
 
@@ -120,7 +120,7 @@ Linux).
 From Stage 12 Hexplore is two parts: an **engine** (the map, your tags, palettes and
 settings, and everything worked out from them) and a **screen** drawn with web tools. After
 Stage 15 the old tkinter screen (`hexmap/legacy_ui/`) was removed: its code is kept at the
-git tag `old-screen`, its words and pictures are in `docs/planning/legacy-inventory/`, and
+git tag `old-screen`, its words and pictures are in `tests/legacy-inventory/`, and
 "as today" from now on means what the new screen on `main` does (your Stage 13 folder has
 a working copy of the old screen). Both read the same maps and
 `user_data/`, so a map saved in the new screen opens in the Stage 13 screen with nothing
@@ -1324,7 +1324,8 @@ dev-tools/            screenshots (shot12.py to shot15.py), build_online.py,
                       timing scripts (perf12.py) and build_ui_icons.py
 user_data/            global tag library and settings
 tests/                unit tests (one file per stage) and the screen's tests
-                      (test_screen_*.py; chrome.py is their bench, headless Chrome)
-docs/planning/        stage notes and hand-offs; legacy-inventory/ has the old screen's
-                      words and pictures, which the word tests compare with
+                      (test_screen_*.py; chrome.py is their bench, headless Chrome);
+                      legacy-inventory/ has the old screen's words and pictures for the
+                      word tests
+ai-docs/              the AIs' working docs: hand-offs, briefs, notes, screenshots
 ```

@@ -13,7 +13,7 @@ Stage 15 on branch `gemini-stage-15`.
   and `BackForwardCache` disabled, fixed an intermittent timing race in
   `Step1306PortalToolTest.test_two_clicks_make_a_portal`, and updated
   `Step1401GeminiSetupTest.test_agents_md_and_the_setup_notes` to point at
-  `docs/planning/stage-14-gemini.md`.
+  `ai-docs/planning/stage-14-gemini.md`.
 - **15.02 (`a2b8b75`) The window piece, and the Help menu:** Built `ToolWindow` and
   `WindowManager` (`hexmap/screen/windows.js`) over `Floater` (`inApp` fixed over the app
   window, dragging, z-order focus, `Esc` closing, remembered position per open session),
@@ -101,9 +101,9 @@ Stage 15 on branch `gemini-stage-15`.
 - **15.16 Speed, the launcher, the README, the hand-off:** Added `picturepan`,
   `editordrag`, and `export` rows to `hexmap/screen/perf.js` and `dev-tools/perf12.py`;
   rebuilt `Click here to start.exe` naming Stage 15 and verified launching it here; captured
-  all 14 screenshots in `docs/stage15-screenshots/` (`dev-tools/shot15.py`); updated
+  all 14 screenshots in `ai-docs/screenshots/stage-15/` (`dev-tools/shot15.py`); updated
   `README.md`, `storage.APP_NAME = "Hexplore (stage 15)"`, and launcher/release tests; wrote
-  `HANDOFF_STAGE15.md` and `docs/planning/stage-15-reply.md`.
+  `ai-docs/handoffs/stage-15-handoff.md` and `ai-docs/planning/stage-15-reply.md`.
 
 ## What is in the new screen now beside the old one's windows
 
@@ -218,7 +218,7 @@ Notice `export` at N=100 uses `hex_px: 16` (`< 10 million` pixels) while N=50 ex
 ## Try it
 
 1. Double-click `Click here to start.exe` (opens the Stage 15 launcher and new screen).
-2. Open **Help > Controls** and **Help > About Hexplore** (`docs/stage15-screenshots/01-help-window-old-and-new.png`).
+2. Open **Help > Controls** and **Help > About Hexplore** (`ai-docs/screenshots/stage-15/01-help-window-old-and-new.png`).
 3. Open **Edit > Shortcuts...**, click a command, set a key (test conflict Swap/Move), switch Orthodox/Southpaw (`02-shortcuts-window-old-and-new.png`).
 4. Open **View > Elevation Shading...**, drag the sun around the light picker, and toggle **Unique** under Obstructed View shading (`03-elevation-shading-window-old-and-new.png`).
 5. Open **View > Theme > Edit Themes...**, duplicate a theme, edit its Main colors, and watch the live miniature map and app theme update (`04-theme-editor-window-old-and-new.png`).
@@ -231,7 +231,7 @@ Notice `export` at N=100 uses `hex_px: 16` (`< 10 million` pixels) while N=50 ex
 
 ## Choices you might notice
 
-Every difference from the old tkinter screen (also visible in `docs/stage15-screenshots/`):
+Every difference from the old tkinter screen (also visible in `ai-docs/screenshots/stage-15/`):
 
 - **All Stage 15 non-blocking windows** (`Help`, `Shortcuts`, `Elevation Shading`, `Themes`,
   `Placeholder Names`, `Auto-tag Rules`, `Icon Editor`, `Palettes`, `Icon Palettes`,
@@ -303,7 +303,7 @@ Every difference from the old tkinter screen (also visible in `docs/stage15-scre
 
 ## Claude's check
 
-Claude Code checked Stage 15 against `docs/planning/stage-15-check-prompt.md` on a Windows
+Claude Code checked Stage 15 against `ai-docs/planning/stage-15-check-prompt.md` on a Windows
 11 PC, in two sessions (the first did sections 3 and 4, the second sections 2, 5, 6 and 7),
 merged `main` into `gemini-stage-15` and put the branch on `main`. Everything above this
 section is Gemini's and was left as written; the lines in it that no longer hold are listed
@@ -346,7 +346,7 @@ at the end.
   menu (7 runs in 12 failed). They wait for the button to be drawn and uncovered (0 in 12).
 - Screenshots: 04 and 09 put the new window beside the same old one (the old inventory's
   "theme-editor-window" is the themes window, its "swatch-editor-window" the Swatch Tool's +),
-  and all 14 were made again (`dev-tools/shot15.py`, `docs/stage15-screenshots/`).
+  and all 14 were made again (`dev-tools/shot15.py`, `ai-docs/screenshots/stage-15/`).
 
 Tests added: 23 tests of what a person does (`Step1502WindowsAndModesPersonTest`,
 `Step1503ShortcutsPersonTest`, `Step1508RulesEveryWayOutTest`, `Step1509EditorPersonTest`,
@@ -409,7 +409,7 @@ The one skip everywhere is `test_screen_stage12.Step1202RealKeysTest.test_browse
 
 ### Speed
 
-`HANDOFF_STAGE14.md` and `docs/planning/stage-14b-check-reply.md` were measured on Linux;
+`ai-docs/handoffs/stage-14-handoff.md` and `ai-docs/planning/stage-14b-check-reply.md` were measured on Linux;
 this PC is slower at some rows (Find at 2,500 hexes takes 178 ms here with Stage 14's own
 code, 68 there), so Stage 14 (`c1ed370`) was run here too. `dev-tools/perf12.py 50` and
 `100`, the two stages in turn, milliseconds, the median of two or three runs (start, open,
@@ -477,13 +477,13 @@ marks the last commit with the old screen):
   `hexmap/pattern_draw.py`, `hexmap/pattern_render.py`, `hexmap/photo_render.py`, and the
   18 tests whose subject was those deleted modules or the frozen old screen.
 - **Kept:** `hexmap/native.py`, `main.py`'s `import tkinter` check,
-  `docs/planning/legacy-inventory/` (still read by `as_today` and `dev-tools/shot15.py`),
-  `HANDOFF_STAGE*.md`, `docs/planning/`, `assets/ui-icons/`, `dev-tools/build_ui_icons.py`,
+  `tests/legacy-inventory/` (still read by `as_today` and `dev-tools/shot15.py`),
+  `ai-docs/handoffs/stage-*-handoff.md`, `ai-docs/planning/`, `assets/ui-icons/`, `dev-tools/build_ui_icons.py`,
   and `launcher/` / `Click here to start.exe` (unchanged, not rebuilt). Passing
   `--legacy` to `main.py` now prints a short note to stderr and opens the app as usual.
 - **Docs updated:** `CLAUDE.md`, `AGENTS.md`, `README.md`, and `launcher/build.md` record
   the removal, point `legacy_ui/...` comments to the `old-screen` tag, and note that
-  "as today" now means the new screen on `main`. `docs/planning/standing-rules.md` was left
+  "as today" now means the new screen on `main`. `ai-docs/planning/standing-rules.md` was left
   unchanged for the director.
 - **Verification (Windows 11, Python 3.13.17, headless Microsoft Edge):**
   - `.venv` (with Pillow 13.0.0): `Ran 1063 tests in 982.477s` -> `OK (skipped=1)`
@@ -491,4 +491,4 @@ marks the last commit with the old screen):
     `FAILED (failures=1, skipped=6)` (`test_chosen_saved_to_a_palette_stamped_and_opened_elsewhere`
     failed `5 != 2`, also seen on `origin/main` before removal).
   - `dev-tools/perf12.py 50`: `2500 start 1360.8 ms`, `2500 open 505.4 ms`.
-  - Full details are in `docs/planning/remove-old-screen-reply.md`.
+  - Full details are in `ai-docs/planning/remove-old-screen-reply.md`.

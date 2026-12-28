@@ -487,7 +487,7 @@ In the project:
 
 In the zip (`hexmap-stage9.zip`): the whole app with `Click here to start.exe` next to
 `main.py`, `README.md`, this file, `DECISIONS_TO_REVIEW.md`, and the screenshots in
-`docs/stage9-screenshots/` (the earlier stages' are beside them). Its `user_data/` holds
+`ai-docs/screenshots/stage-9/` (the earlier stages' are beside them). Its `user_data/` holds
 the tag library, rules, palettes and settings from your Stage 8 folder, untouched:
 Stage 9's one-time updates run on them the first time Hexplore starts.
 
@@ -501,7 +501,7 @@ New: `hexmap/paths.py`, `hexmap/path_draw.py`, `hexmap/ui/tips.py`,
 `hexmap/ui/icon_images.py`, `hexmap/ui/smooth.py`, `hexmap/ui/dpi.py`,
 `assets/ui-icons/` (`README.md`, `icons.json`, 100 SVGs, 601 PNGs),
 `dev-tools/build_ui_icons.py`, `dev-tools/perf9.py`, `tests/test_stage9.py`,
-`tests/test_gui_stage9.py`, `HANDOFF_STAGE9.md`, `docs/stage9-screenshots/*.png`.
+`tests/test_gui_stage9.py`, `ai-docs/handoffs/stage-9-handoff.md`, `ai-docs/screenshots/stage-9/*.png`.
 
 Gone: `hexmap/ui/eye.py` (the eyes are icons), `assets/icon.png` (the app icon is
 `assets/ui-icons/svg/app-icon.svg`).
@@ -522,7 +522,7 @@ above; `assets/README.md`, `user_data/README.txt`, `README.md`,
 
 ## Screenshots
 
-In `docs/stage9-screenshots/`:
+In `ai-docs/screenshots/stage-9/`:
 - `01-toolbar-each-tool-1280.png`: the one-row toolbar at 1280 pixels with each of the
   eight tools picked (Select, Paintbrush, Icon Stamp, Tag Stamp, Move, Erase, Path, Link).
 - `02-erase-legend-ctrl-alt.png`: Erase's legend with Ctrl+Alt held (everything lit).

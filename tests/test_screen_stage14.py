@@ -94,7 +94,7 @@ class Step1400AsTodayTest(ScreenCase):
 
 @unittest.skipIf(CHROME is None, NO_CHROME)
 class Step1401HookupsTest(ScreenCase):
-    """14.01: what Gemini's pieces are given, called as docs/planning/stage-14-gemini.md
+    """14.01: what Gemini's pieces are given, called as ai-docs/planning/stage-14-gemini.md
     says (find.js and imagehandles.js do nothing yet)."""
 
     def prepare(self, engine):

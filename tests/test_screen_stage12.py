@@ -650,7 +650,7 @@ class Step1205FlatIconsTest(Step1205IconsTest):
 
 
 def shadow_spot(doc, pointy=True):
-    """The spot of the user's picture (docs/mockups/stage-12/1-shadow-ends.png): higher
+    """The spot of the user's picture (ai-docs/mockups/stage-12/1-shadow-ends.png): higher
     badlands over lower desert, light from Top. Returns {name: hex}."""
     from hexmap.hexmath import offset_to_axial
     from hexmap.model import GridSpec

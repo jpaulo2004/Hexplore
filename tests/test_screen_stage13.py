@@ -13,7 +13,7 @@ from chrome import CHROME, NO_CHROME, ScreenCase, close_colors, pixel, png_pixel
 
 
 def picture_spot(doc, pointy=True):
-    """The spot of the user's picture (docs/mockups/stage-12/1-shadow-ends.png) as the
+    """The spot of the user's picture (ai-docs/mockups/stage-12/1-shadow-ends.png) as the
     picture lays it out: higher badlands over lower desert, the savanna at the top
     right, light from Top. Returns {name: hex}: A and B the two lower hexes of the upper
     V (B under the savanna's corner), foot the lower V's right arm, under_green B."""

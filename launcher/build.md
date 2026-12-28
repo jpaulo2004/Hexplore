@@ -16,7 +16,7 @@ python -m ziglang cc -target x86_64-windows-gnu -Os -s -municode \
 It opens the screen (`main.py` with no switch). Stage 14 removed the separate launcher
 (`Click here to start (new screen).exe`) and its resources, and the old screen was removed
 after Stage 15: its code is at the git tag `old-screen`, its words and pictures are in
-`docs/planning/legacy-inventory/`, and "as today" from now on means what the new screen on
+`tests/legacy-inventory/`, and "as today" from now on means what the new screen on
 `main` does.
 
 - `--subsystem,windows` keeps the console away (Zig ignores `-mwindows`);

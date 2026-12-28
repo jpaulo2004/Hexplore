@@ -33,7 +33,7 @@ Claude Code: the check of Stage 14b, Find and image layers
 - `door_pillow.py`, `pillow.js` (new), `screen.css`: the offer to install Pillow, used by Import Image..., Add image... and the tag window's photo (`door_tags.py`, `tags.js`).
 - `deps.py`: Cancel also works in the instant before pip has started.
 - Tests: new `test_pillow_offer.py` and `test_screen_pillow.py`; the check's own tests in `test_screen_find.py`, `test_find_stage14.py`, `test_screen_images.py` and `test_images_stage14.py` (one of the two same word tests is gone); `test_screen_stage12.py`, `test_screen_stage14.py` and `test_stage14.py` brought up to date.
-- `README.md`, `docs/planning/stage-14-gemini.md` (the new hook-ups), `perf.js`, `perf12.py`, `shot14.py`.
+- `README.md`, `ai-docs/planning/stage-14-gemini.md` (the new hook-ups), `perf.js`, `perf12.py`, `shot14.py`.
 
 5. CHOICES YOU MIGHT NOTICE
 - The Find bar, once open, stays open from mode to mode until you close it, also without a search (today it closes without one).
@@ -49,7 +49,7 @@ Claude Code: the check of Stage 14b, Find and image layers
 - One step of dragging an image's corner: 2,500 hexes 0.6/1.3 fitted, 0.7/1.2 zoomed in; 10,000 hexes 0.9/5.1 and 0.7/2.8 (targets 16 and 33). It never draws the map. The step that starts a drag draws the part under the image once: 9/11 and 18/31.
 - Pan and hover are as they were before the two pieces.
 
-7. SCREENSHOTS (`docs/stage14-screenshots/`, all looked at)
+7. SCREENSHOTS (`ai-docs/screenshots/stage-14/`, all looked at)
 - `17-find-section-and-find-bar-old-and-new.png`
 - `18-find-with-dim-others-in-paint-and-in-annotate.png`
 - `19-a-picked-image-with-its-handles-dark-and-light.png`
@@ -59,7 +59,7 @@ Claude Code: the check of Stage 14b, Find and image layers
 
 8. LEFT, OR NOT DONE
 - Not tried on Windows: that Import Image...'s Open window comes up in front, and the Pillow install there.
-- `HANDOFF_STAGE14.md` still says the two pieces aren't on `main` (left alone, as asked).
+- `ai-docs/handoffs/stage-14-handoff.md` still says the two pieces aren't on `main` (left alone, as asked).
 - For the director: the repo has no `CLAUDE.md`, though the standing rules describe one. GitHub serves the repo as public (it could be cloned without signing in), while the standing rules call it private. This check ran in a chat of the Hexplore project, not at claude.ai/code.
 
 9. THE ZIP

@@ -38,7 +38,7 @@
 3. **What went and what stayed:**
    - Removed: **87 files** across four folders (`hexmap/legacy_ui/`: 54; `tests/legacy_test_*.py`: 19; `dev-tools/legacy_*.py`: 9; `hexmap/`: 5, namely `export.py`, `image_render.py`, `pattern_draw.py`, `pattern_render.py`, `photo_render.py`), plus `old_erase_row` in `dev-tools/shot13.py` and the `--legacy` launch code in `main.py`.
    - Kept that the prompt did not explicitly name:
-     - `dev-tools/shot15.py` unchanged (it already uses `docs/planning/legacy-inventory/` PNGs via `shot14.old` rather than importing `legacy_ui`).
+     - `dev-tools/shot15.py` unchanged (it already uses `tests/legacy-inventory/` PNGs via `shot14.old` rather than importing `legacy_ui`).
      - `dev-tools/build_ui_icons.py` and `assets/ui-icons/png/` (still checked by `tests/test_stage9.py` `Step917IconSetTest`, and `app-icon-*.png` are served by `hexmap/server.py` and used to build `launcher/hexmap.ico`).
      - `hexmap/photos.py` (`photo_box`, `photo_reach`) and `hexmap/patterns.py` (`placed`, `hex_points`, `line_width`, `clipped`), still imported/tested by `test_stage11.py` and `test_stage13.py`.
      - `hexmap/settings.py` shared `DEFAULTS` keys (for `user_data/settings.json` compatibility) and the `legacy_ui/...` origin comments in `hexmap/` and `dev-tools/` (explained in `CLAUDE.md` and `AGENTS.md`).
@@ -49,21 +49,21 @@
    - `--legacy` in `main.py`: strips `--legacy` alongside `--new-screen`, prints `"Note: --legacy was removed after Stage 15; opening Hexplore."` to stderr, and opens the app with any `.hexmap` argument passed, so an old shortcut still opens Hexplore instead of failing silently under `pythonw`.
    - Also deleted `hexmap/image_render.py`, `hexmap/pattern_draw.py`, `hexmap/pattern_render.py`, and `hexmap/photo_render.py` along with `hexmap/export.py`, because `git grep` showed nothing left in the engine or new screen used them.
    - Kept `test_palettes_photos.PhotoRenderTest.test_import_photo` while removing the 5 `photo_render` tests in that class.
-   - In `dev-tools/shot13.py`, dropped `old_erase_row` and kept only `new_erase_row` in `erase_rows` (since `docs/planning/legacy-inventory/` has `annotate-toolbar-erase.png`, not Paint's 1280/1600 Erase row).
+   - In `dev-tools/shot13.py`, dropped `old_erase_row` and kept only `new_erase_row` in `erase_rows` (since `tests/legacy-inventory/` has `annotate-toolbar-erase.png`, not Paint's 1280/1600 Erase row).
    - `uv` was not installed on this PC, so the no-Pillow run used a new venv outside the repo built from Python 3.13.17 (with `pefile` installed), not Python 3.9 via `uv`.
 
-5. **The standing rules' lines** (`docs/planning/standing-rules.md`, untouched) that name the old screen, with suggested wording:
-   - Line 27: change `words copied "as today" from the old screen stay exactly as they are` to `words copied "as today" from the Stage 15 screen (or \`docs/planning/legacy-inventory/\`) stay as they are`.
+5. **The standing rules' lines** (`ai-docs/planning/standing-rules.md`, untouched) that name the old screen, with suggested wording:
+   - Line 27: change `words copied "as today" from the old screen stay exactly as they are` to `words copied "as today" from the Stage 15 screen (or \`tests/legacy-inventory/\`) stay as they are`.
    - Line 55: keep `or one without tkinter`, optionally noting `(for the system's Open, Save, and closing dialogs)`.
    - Line 82: replace the last sentence with `**From Stage 14 \`Click here to start.exe\` opens the screen**, and the second launcher is gone; after Stage 15 the old tkinter screen was removed (its code is at tag \`old-screen\`).`
    - Line 137: change `tkinter for the old screen until it was frozen (Stage 14, section 5) and for the system's Open and Save windows.` to `tkinter for the system's Open, Save, and closing windows (the old tkinter screen was removed after Stage 15; its code is at tag \`old-screen\`).`
    - Line 138: change `the old screen's GUI tests ran under Xvfb on Linux until Stage 13 (frozen from Stage 14).` to `the old screen's GUI tests ran under Xvfb on Linux until Stage 13 and were removed after Stage 15.`
    - Line 139: change `From Stage 12 the new screen is measured in Chrome (beside the old screen's numbers in Stages 12 and 13).` to `From Stage 12 the screen is measured in Chrome (or Edge on Windows); Stages 12 and 13 also compared against the old screen.`
    - Line 156: change `Hexplore is an **engine** (the plain-Python model: \`hexmap/\` outside the old screen's folder, with its tests)` to `Hexplore is an **engine** (the plain-Python model in \`hexmap/\`, with its tests)`.
-   - Lines 164-170: update to past tense: note that Stages 12 and 13 kept the old tkinter screen as the default, Stage 14 froze it under `LEGACY` names, and after Stage 15 it was removed (code at tag `old-screen`). Keep `docs/planning/legacy-inventory/` as history and for existing `as_today` word tests, state that `"as today"` now means the new screen on `main`, and keep line 170's note that maps stay version 2 so Stage 13's old screen still opens them.
+   - Lines 164-170: update to past tense: note that Stages 12 and 13 kept the old tkinter screen as the default, Stage 14 froze it under `LEGACY` names, and after Stage 15 it was removed (code at tag `old-screen`). Keep `tests/legacy-inventory/` as history and for existing `as_today` word tests, state that `"as today"` now means the new screen on `main`, and keep line 170's note that maps stay version 2 so Stage 13's old screen still opens them.
 
-6. **Speed** (`dev-tools/perf12.py 50` in headless Microsoft Edge at `1366 x 768` vs `docs/planning/stage-15-check-reply.md` section 5 in Chrome on this PC; `HANDOFF_STAGE15.md` also lists Gemini's Edge run `start 1862.0 ms`, `open 599.8 ms`):
-   - `2500 start`: `1360.8 ms` (vs `2,906 ms` in `stage-15-check-reply.md`, `1862.0 ms` in `HANDOFF_STAGE15.md`; start-up is faster)
+6. **Speed** (`dev-tools/perf12.py 50` in headless Microsoft Edge at `1366 x 768` vs `ai-docs/planning/stage-15-check-reply.md` section 5 in Chrome on this PC; `ai-docs/handoffs/stage-15-handoff.md` also lists Gemini's Edge run `start 1862.0 ms`, `open 599.8 ms`):
+   - `2500 start`: `1360.8 ms` (vs `2,906 ms` in `stage-15-check-reply.md`, `1862.0 ms` in `ai-docs/handoffs/stage-15-handoff.md`; start-up is faster)
    - `2500 open`: `505.4 ms` (vs `598 ms`)
    - `2500 pan` (fitted / zoomed): `0.5/3.3` / `0.7/1.7 ms` (vs `0.8` / `0.9`)
    - `2500 zoom` (fitted / zoomed): `26.0/33.4` / `15.3/21.8 ms` (vs `32.7` / `24.5`)

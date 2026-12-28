@@ -34,7 +34,7 @@ You are a senior developer at home in both Python and web screens (HTML, CSS and
 1. **Check for a progress note.** Open `claude/stage-12-progress.md` in the project attached to this chat.
    - If it doesn't exist, you are starting. Create it from the template below.
    - If it exists, you are resuming. It lists the steps already done; don't redo them.
-2. **Get the Stage 11 code** from GitHub (`claude/standing-rules.md` section 2): attach the user's private repo with the `add_repo` tool (owner `jpaulo2004`, repo `Hexplore`, push access) and clone `https://github.com/jpaulo2004/hexplore`. Keep the remote URL **lowercase** (the mixed-case URL broke fetching). Branch `main`: its commit "Hexplore Stage 11" is the code; the commits after it only add docs (`docs/planning/`, with the old decisions log as `docs/planning/decisions-S1-S11.md`, and `docs/mockups/stage-12/`). When starting, create the work branch `stage-12-steps` from `main` and push it (standing rules section 2).
+2. **Get the Stage 11 code** from GitHub (`claude/standing-rules.md` section 2): attach the user's private repo with the `add_repo` tool (owner `jpaulo2004`, repo `Hexplore`, push access) and clone `https://github.com/jpaulo2004/hexplore`. Keep the remote URL **lowercase** (the mixed-case URL broke fetching). Branch `main`: its commit "Hexplore Stage 11" is the code; the commits after it only add docs (`ai-docs/planning/`, with the old decisions log as `ai-docs/planning/decisions-S1-S11.md`, and `ai-docs/mockups/stage-12/`). When starting, create the work branch `stage-12-steps` from `main` and push it (standing rules section 2).
    - If you can't attach the repo, ask the user for read access to their unzipped Stage 11 folder, `C:\Users\Paulo\Downloads\hexmap-stage11` (on their PC "p3"), and copy it. Don't change anything there.
    - **The user's own data:** the repo's `user_data/` is Stage 10's. Ask the user once, at the start, for read access to `C:\Users\Paulo\Downloads\hexmap-stage11\user_data` (or the folder they name), and use their newest `user_data/` in the zip and the push. If they can't give it, keep the repo's and say so in the hand-off.
    - When resuming, fetch the work branch `stage-12-steps` (standing rules section 2) and continue from its last commit.
@@ -66,7 +66,7 @@ Work branch: stage-12-steps
 - 12.02 The window
 
 ## Notes for the next chat
-- a few lines at most; longer working notes go in the branch as `docs/planning/stage-12-dev-notes.md`
+- a few lines at most; longer working notes go in the branch as `ai-docs/planning/stage-12-dev-notes.md`
 ```
 
 There is no decisions log (standing rules section 4). Make each call, comment it in the code where it isn't obvious, and keep a short list, in the dev notes, of the ones the user would notice: they become the hand-off's **Choices you might notice**.
@@ -85,7 +85,7 @@ Write the README and the hand-off. Don't write them during the steps. See "What 
 - **The user's map:** `Starter Map.hexmap` in the project's files (`project_read` with `original: true`), a real map to test and take screenshots with. Don't change it in the project.
 - The Claude workspace used on 2026-12-01 had Google Chrome and Node 22 installed.
 
-**Earlier decisions.** The user doesn't review decisions any more (2026-12-01). Earlier stages' choices are history in the repo, `docs/planning/decisions-S1-S11.md`: grep it for an id when a step touches one; don't read it whole. Some steps change what earlier stages built on purpose: how shadow bands end (S11's `band_shapes` items), borders over the band gap (S11-52), "dark themes only" and the empty hex that never follows a theme (S10's 10.13 to 10.15 items), the swatch strip's plain chips. When a step changes something an earlier stage built on purpose, say so under **Choices you might notice**.
+**Earlier decisions.** The user doesn't review decisions any more (2026-12-01). Earlier stages' choices are history in the repo, `ai-docs/planning/decisions-S1-S11.md`: grep it for an id when a step touches one; don't read it whole. Some steps change what earlier stages built on purpose: how shadow bands end (S11's `band_shapes` items), borders over the band gap (S11-52), "dark themes only" and the empty hex that never follows a theme (S10's 10.13 to 10.15 items), the swatch strip's plain chips. When a step changes something an earlier stage built on purpose, say so under **Choices you might notice**.
 
 ## Constraints
 
@@ -147,7 +147,7 @@ From the online play notes, sections 2, 6 and 12.
 
 ### 12.03 The test bench
 
-**Read:** in the clone, `docs/planning/stage-11-progress.md`, "Notes for the next chat"; `dev-tools/perf11.py` and `dev-tools/shot.py`.
+**Read:** in the clone, `ai-docs/planning/stage-11-progress.md`, "Notes for the next chat"; `dev-tools/perf11.py` and `dev-tools/shot.py`.
 
 - **The new screen's tests run in Google Chrome without a window** (headless), started from the same test run as everything else (`python -m unittest`, or one command you document), and are skipped with a clear reason where Chrome isn't installed, as the Pillow-only tests are. Prefer driving Chrome from Python (its DevTools protocol, over 12.01's WebSocket code); if you use Node or npm tools, they are for testing only, never needed to run Hexplore.
 - **Helpers** that start the engine with a map, open the screen, press and hold keys, move, click, drag and wheel the mouse, wait for the screen to settle, read what it drew (from its own record of what it drew, and from pixels), take screenshots, and fail the test on any error in the screen's console.
@@ -177,11 +177,11 @@ From the online play notes, sections 2, 6 and 12.
 
 ### 12.06 The map: drop shadows, with full-width ends
 
-**Read:** `claude/stage-12-future-list.md` section 1; the user's picture `docs/mockups/stage-12/1-shadow-ends.png` (in the clone); S11-51 to S11-55 in `docs/planning/decisions-S1-S11.md` (grep).
+**Read:** `claude/stage-12-future-list.md` section 1; the user's picture `ai-docs/mockups/stage-12/1-shadow-ends.png` (in the clone); S11-51 to S11-55 in `ai-docs/planning/decisions-S1-S11.md` (grep).
 
 From the future list, section 1 (the user, with two close-ups, Hex borders off: "shadows came out wrong, this is what they should look like with borders off").
 - **Drop shadows and Obstructed View shading as Stage 11:** View > Elevation Shading on and off, with the light, width and shading settings the Elevation Shading window saves (the window itself is Stage 15).
-- **The user's picture** is `docs/mockups/stage-12/1-shadow-ends.png`: Stage 11 on top, how it should look below (Hex borders off, light from Top; the red hexes are higher than the tan ones). Build the lower half, and put a screenshot of the same spot beside it in the hand-off (standing rules section 3, "Mockups and the user's pictures").
+- **The user's picture** is `ai-docs/mockups/stage-12/1-shadow-ends.png`: Stage 11 on top, how it should look below (Hex borders off, light from Top; the red hexes are higher than the tan ones). Build the lower half, and put a screenshot of the same spot beside it in the hand-off (standing rules section 3, "Mockups and the user's pictures").
 - **The band ends** (confirmed by the user 2026-12-01, word for word): "Bands lie on the lower hex, along each side it shares with a higher hex toward the light. Each band keeps its full width to its end: where it reaches a side of the lower hex that gets no band (in the picture, the tan hex's straight side against a higher red hex that isn't toward the light), it runs at full width right up to that side and its end lies along it, so no tan paint shows between the band and the red hex. Where two lower hexes meet under one higher hex, their bands meet in one unbroken V. The band meets the higher hex's paint directly, with no line of the lower hex's paint between them." This replaces Stage 11's "where a band stops, its end follows the same miter, narrowing into the corner" (`hexmap/shadows.py`, `band_shapes`), and Stage 11's dotted line of the lower hex's paint along the band with Hex borders off.
 - Where two bands on the same hex meet (a lower hex's top corner), they still meet in a mitered corner, as in Stage 11.
 - **Change it in the engine** (`shadows.band_shapes`), so every drawing of bands gets it: the new screen, and by themselves the old screen's map, Showcase, export and the Elevation Shading window's preview (confirmed 2026-12-01). Update the old tests of the band shapes and list them.
@@ -315,7 +315,7 @@ From the future list, section 5 (the user's picture, its note: "each should have
 - Check that both are 64-bit Windows programs with the GUI subsystem. If Wine is available, test both with a stand-in pythonw (`launcher/wine-test/`); if not, write "the launchers are untested on Windows" under known issues. The new screen's window can't be tried on Windows here either: say so under known issues, with what you tested instead.
 
 **Then hand back** (below), **then push to GitHub:**
-- From the work branch, make the stage **one commit** on top of `main` (standing rules section 2: `git reset --soft origin/main`, then commit): the Stage 12 folder, exactly what the zip holds (the user's `user_data/` from step 2 of "Starting", both launchers, `HANDOFF_STAGE12.md`, `README.md` and the screenshots in `docs/stage12-screenshots/`), with `docs/planning/` and `docs/mockups/` left as they are. Leave `docs/planning/stage-12-dev-notes.md` out of it.
+- From the work branch, make the stage **one commit** on top of `main` (standing rules section 2: `git reset --soft origin/main`, then commit): the Stage 12 folder, exactly what the zip holds (the user's `user_data/` from step 2 of "Starting", both launchers, `ai-docs/handoffs/stage-12-handoff.md`, `README.md` and the screenshots in `ai-docs/screenshots/stage-12/`), with `ai-docs/planning/` and `ai-docs/mockups/` left as they are. Leave `ai-docs/planning/stage-12-dev-notes.md` out of it.
 - Author `jpaulo2004 <330095434+jpaulo2004@users.noreply.github.com>`, message **"Hexplore Stage 12"**. Push with `git -c push.negotiate=true push origin main`, then fetch and check that `origin/main` is your commit.
 - **If you can't attach or push, say so in your last reply**: the director chat will push it from your zip. Never ask the user for a password or token.
 
@@ -344,9 +344,9 @@ From the future list, section 5 (the user's picture, its note: "each should have
   - **no error in the screen's console** anywhere in the suite (fail on one).
 - **At the end:**
   - Run on Python 3.9 and 3.12, with and without Pillow.
-  - Take screenshots of the new screen in `docs/stage12-screenshots/` and list them in the hand-off. Include:
+  - Take screenshots of the new screen in `ai-docs/screenshots/stage-12/` and list them in the hand-off. Include:
     - the old and the new screen side by side at the same spot of the Starter Map, zoomed out and zoomed in;
-    - beside the user's shadow picture (`docs/mockups/stage-12/1-shadow-ends.png`), the same spot in the new screen with Hex borders off, at the picture's size; then Hex borders on (full borders over the bands, a river over the border, icons over both);
+    - beside the user's shadow picture (`ai-docs/mockups/stage-12/1-shadow-ends.png`), the same spot in the new screen with Hex borders off, at the picture's size; then Hex borders on (full borders over the bands, a river over the border, icons over both);
     - a pan across a zoomed-in patterned map;
     - Levels stacked with opacity, and other Levels' faded routes;
     - an image layer with a crop;
@@ -361,8 +361,8 @@ From the future list, section 5 (the user's picture, its note: "each should have
 
 Follow section 4 of `claude/standing-rules.md`: **the user gets one file**, the code goes to GitHub, and the docs go in the project.
 
-1. **The one file for the user:** `hexmap-stage12.zip`. It holds the complete folder, with both launchers at the top next to `main.py`, and `README.md` and `HANDOFF_STAGE12.md` inside. Send nothing else as a file.
-2. `HANDOFF_STAGE12.md` (in the zip, and in the project as `claude/stage-12-handoff.md`), covering:
+1. **The one file for the user:** `hexmap-stage12.zip`. It holds the complete folder, with both launchers at the top next to `main.py`, and `README.md` and `ai-docs/handoffs/stage-12-handoff.md` inside. Send nothing else as a file.
+2. `ai-docs/handoffs/stage-12-handoff.md` (in the zip, and in the project as `claude/stage-12-handoff.md`), covering:
    - what each step built;
    - **the new screen beside the old:** a table of every part of the app (tools, panels, windows, menus, settings) saying "in the new screen" or which stage brings it;
    - test results and the performance table, against Stage 11;

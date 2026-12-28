@@ -360,7 +360,7 @@ These are in `claude/parked-tasks.md` and the user's checklist:
   - the one-time left-panel reset runs once and keeps later changes
 - **At the end:**
   - Run on Python 3.9 and 3.12, with and without Pillow.
-  - Take screenshots of every new or changed screen in `docs/stage8-screenshots/` and list them in the hand-off.
+  - Take screenshots of every new or changed screen in `ai-docs/screenshots/stage-8/` and list them in the hand-off.
   - A performance check with `dev-tools/perf7.py` (copy it to `perf8.py` and add rows): a pan step and painting and tagging one hex at 2,500 and 10,000 hexes, against Stage 7 on the same machine; panning with an image layer shown at 50%; and dragging a 100-hex selection with the Move tool.
 - **Tests of old behavior:** update the tests that check behavior this stage changes, and list each one in the hand-off. These include the Fill tool and its key, the tool order and number keys, the Default palette, the Icons panel's library, the left panel's order, the hover window, Hex details' layout, and Clear Paint without a question.
 
@@ -368,8 +368,8 @@ These are in `claude/parked-tasks.md` and the user's checklist:
 
 Follow section 4 of `claude/standing-rules.md`: **the user gets one file**, and everything else goes in the project.
 
-1. **The one file for the user:** `hexmap-stage8.zip`, the complete folder, with `Click here to start.exe` at the top next to `main.py`, and `README.md`, `HANDOFF_STAGE8.md` and `DECISIONS_TO_REVIEW.md` inside. Send nothing else as a file.
-2. `HANDOFF_STAGE8.md` (in the zip, and in the project as `claude/stage-8-handoff.md`), covering:
+1. **The one file for the user:** `hexmap-stage8.zip`, the complete folder, with `Click here to start.exe` at the top next to `main.py`, and `README.md`, `ai-docs/handoffs/stage-8-handoff.md` and `DECISIONS_TO_REVIEW.md` inside. Send nothing else as a file.
+2. `ai-docs/handoffs/stage-8-handoff.md` (in the zip, and in the project as `claude/stage-8-handoff.md`), covering:
    - what each step built
    - test results and the performance table
    - a plain-language checklist for trying everything, starting with double-clicking the launcher

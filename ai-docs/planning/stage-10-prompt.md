@@ -408,7 +408,7 @@ From section 8.
 
 **Then push to GitHub**, after the zip is sent and the project is saved. The user's private repository is **`jpaulo2004/Hexplore`**.
 - If this chat can attach GitHub repositories (an `add_repo` tool: owner `jpaulo2004`, repo `Hexplore`, push access), clone `https://github.com/jpaulo2004/hexplore`. Keep the remote URL **lowercase**: the mixed-case URL broke fetching. The branch is `main`.
-- Replace everything except `docs/planning/` with the Stage 10 folder (exactly what the zip holds, `user_data/` included).
+- Replace everything except `ai-docs/planning/` with the Stage 10 folder (exactly what the zip holds, `user_data/` included).
 - Commit with the author `jpaulo2004 <330095434+jpaulo2004@users.noreply.github.com>` and the message "Hexplore Stage 10", and push.
 - **If you can't attach or push, say so in your last reply**: the director chat will push it. Never ask the user for a password or token.
 
@@ -439,7 +439,7 @@ These are in `claude/parked-tasks.md` and the user's checklist:
   - **themes:** every role comes from the current theme (no fixed colors left in the main window after a switch), the contrast limits for every built-in, the editor's worked-out roles, saving and loading the user's themes, the icons recolored.
 - **At the end:**
   - Run on Python 3.9 and 3.12, with and without Pillow.
-  - Take screenshots of every new or changed screen in `docs/stage10-screenshots/` and list them in the hand-off. Include:
+  - Take screenshots of every new or changed screen in `ai-docs/screenshots/stage-10/` and list them in the hand-off. Include:
     - the one-row toolbar at 1280 px with each of the seven tools;
     - Erase's legend with Alt held, a route lit, and Ctrl+Shift+Alt held;
     - the Route Tool's palette dropdown and strip, and Edit > Route Palettes...;
@@ -467,8 +467,8 @@ These are in `claude/parked-tasks.md` and the user's checklist:
 
 Follow section 4 of `claude/standing-rules.md`: **the user gets one file**, and everything else goes in the project.
 
-1. **The one file for the user:** `hexmap-stage10.zip`. It holds the complete folder, with `Click here to start.exe` at the top next to `main.py`, and `README.md`, `HANDOFF_STAGE10.md` and `DECISIONS_TO_REVIEW.md` inside. Keep the name `hexmap-stage10` for the zip and the project paths. Send nothing else as a file.
-2. `HANDOFF_STAGE10.md` (in the zip, and in the project as `claude/stage-10-handoff.md`), covering:
+1. **The one file for the user:** `hexmap-stage10.zip`. It holds the complete folder, with `Click here to start.exe` at the top next to `main.py`, and `README.md`, `ai-docs/handoffs/stage-10-handoff.md` and `DECISIONS_TO_REVIEW.md` inside. Keep the name `hexmap-stage10` for the zip and the project paths. Send nothing else as a file.
+2. `ai-docs/handoffs/stage-10-handoff.md` (in the zip, and in the project as `claude/stage-10-handoff.md`), covering:
    - what each step built;
    - test results and the performance table, against Stage 9;
    - a plain-language checklist for trying everything, starting with double-clicking the launcher;

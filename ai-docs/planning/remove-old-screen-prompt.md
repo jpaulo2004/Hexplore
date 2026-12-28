@@ -28,7 +28,7 @@ does everything the old one did and I've reviewed it, the old screen and its tes
   `git stash push -u -m "before remove-old-screen"` and say so in your reply. Then
   `git fetch origin` and `git switch -C remove-old-screen origin/main`.
 - Read `AGENTS.md` (written for you), the house rules in `CLAUDE.md`, and
-  `docs/planning/standing-rules.md` sections 0, 3 and 5. The standing rules are written for
+  `ai-docs/planning/standing-rules.md` sections 0, 3 and 5. The standing rules are written for
   Claude's chats: follow their house rules, not the roles they give.
 - Note the commit `origin/main` is at: the last one with the old screen. Tag it `old-screen`
   and push the tag (`git push origin old-screen`). If the push is refused, don't work around
@@ -36,7 +36,7 @@ does everything the old one did and I've reviewed it, the old screen and its tes
 - Pythons: the `.venv` in this folder (Python with Pillow, from Stage 15), and one without
   Pillow: if `uv` is installed, `uv python install 3.9` and make a venv without Pillow
   outside this folder (pefile in it). If you can't, skip that run and say so.
-- The browser: the same headless one as Stage 15 (`HANDOFF_STAGE15.md` says how).
+- The browser: the same headless one as Stage 15 (`ai-docs/handoffs/stage-15-handoff.md` says how).
 - The suite: `.\.venv\Scripts\python -u -m unittest discover tests` from the top folder.
   Send the output to a file outside the folder and read the summary and the failures only.
 - Run it both ways before changing anything, and write down each summary line and every
@@ -49,7 +49,7 @@ Search before you delete (`git grep`), and remove these:
 - `tests/legacy_test_*.py` (19 files, already outside the run).
 - `dev-tools/legacy_*.py`, and the old halves of `dev-tools/shot13.py` and
   `dev-tools/shot15.py`. Where a shot pairs a new window with the old one, use the old
-  picture saved in `docs/planning/legacy-inventory/` if there is one; otherwise drop the old
+  picture saved in `tests/legacy-inventory/` if there is one; otherwise drop the old
   half.
 - `main.py`'s `--legacy` and what only it needs. Pick what an old shortcut that still passes
   `--legacy` does, and list it in your reply.
@@ -61,9 +61,9 @@ Search before you delete (`git grep`), and remove these:
 
 Keep:
 - `hexmap/native.py`: the system's Open and Save windows, which use tkinter.
-- `docs/planning/legacy-inventory/`: the old screen's words and pictures, which the word test
+- `tests/legacy-inventory/`: the old screen's words and pictures, which the word test
   `as_today` reads.
-- The `HANDOFF_STAGE*.md` files, and `docs/planning/` as history.
+- The `ai-docs/handoffs/stage-*-handoff.md` files, and `ai-docs/planning/` as history.
 - Pillow: photos and pictures still use it on import.
 
 A test goes only when its subject is deleted. Never delete, skip or loosen a test to make it
@@ -80,12 +80,12 @@ pass, and list each test you remove in your reply, with why.
   `old-screen`.
 - In `CLAUDE.md`, `AGENTS.md`, `README.md` and `launcher/build.md`, say that the old screen
   was removed after Stage 15, that its code is at the tag `old-screen`, and that its words and
-  pictures are in `docs/planning/legacy-inventory/`. "As today" from now on means what the
+  pictures are in `tests/legacy-inventory/`. "As today" from now on means what the
   new screen on `main` does.
-- Don't change `docs/planning/standing-rules.md`. List its lines that name the old screen in
+- Don't change `ai-docs/planning/standing-rules.md`. List its lines that name the old screen in
   your reply, each with the wording you'd suggest; the director changes it and its copy.
 - Rebuild the launcher only if its code changes.
-- Add a section "After Stage 15: the old screen removed" at the end of `HANDOFF_STAGE15.md`.
+- Add a section "After Stage 15: the old screen removed" at the end of `ai-docs/handoffs/stage-15-handoff.md`.
 
 ## 4. Check it
 
@@ -95,7 +95,7 @@ pass, and list each test you remove in your reply, with why.
   `main.py`'s check that tkinter is there.
 - Open the app once headless as the tests do, and see that it starts with no error.
 - Run `dev-tools/perf12.py` at N=50 and compare its rows with section 5 of
-  `docs/planning/stage-15-check-reply.md` (timed on this PC): start-up shouldn't be slower.
+  `ai-docs/planning/stage-15-check-reply.md` (timed on this PC): start-up shouldn't be slower.
 
 ## 5. When you stop
 
@@ -106,7 +106,7 @@ pass, and list each test you remove in your reply, with why.
 
 ## 6. Your reply
 
-Save it as `docs/planning/remove-old-screen-reply.md` in a last commit of its own ("After
+Save it as `ai-docs/planning/remove-old-screen-reply.md` in a last commit of its own ("After
 Stage 15: the reply"), pushed to the branch. Then end your reply in the chat with the same
 text in one box fenced with four tildes (~~~~) on their own lines, and nothing after it. In
 it, in this order:

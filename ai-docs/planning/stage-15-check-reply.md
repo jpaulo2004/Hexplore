@@ -28,7 +28,7 @@ Claude Code: the check of Stage 15
 3. FIXES
 - `door_editor.py`, `iconeditor.js`, `perf.js`, `perf12.py`: the icon editor's drag moves the icon on the screen alone and sends one request at the drop (one undo step); a step went from 166 to 172 ms to one frame.
 - `user_data/tag_library.before-stage9.json`: a backup left in `user_data/`, removed.
-- `tests/test_stage15.py`, `HANDOFF_STAGE15.md`: em dashes.
+- `tests/test_stage15.py`, `ai-docs/handoffs/stage-15-handoff.md`: em dashes.
 - `screen.css`, `test_screen_stage12.py`: between 1,100 and 1,280 px the strips' arrows and + covered what follows them and the Erase Tool's box was squeezed; every row fits at 1,100 px, and the old test is back at 1,100 px.
 - `palettes.js`: on a built-in palette View..., Rename and Delete stay enabled, as today.
 - `door_editor.py`, `iconeditor.js`: the icon editor's hexes around fade to the theme's field color, so the Underneath line reads in light themes.
@@ -40,8 +40,8 @@ Claude Code: the check of Stage 15
 - `door.py`: the shortcut table and the theme list were made after every request; they are made again only when the keys or the themes change (painting one hex was 28 to 31% slower than Stage 14).
 - `screen.css`: the Export window's Quality box was off with PNG picked but drawn as if on; a box that can't be used is greyed out, as today.
 - `test_screen_stage15.py`: the check's clicks wait for the button to be drawn and uncovered (without it 7 runs in 12 failed, with it 0).
-- `shot15.py`, `docs/stage15-screenshots/`: 04 and 09 pair the new window with the same old one; all 14 made again and looked at in dark and light.
-- `CLAUDE.md`, `AGENTS.md`, `HANDOFF_STAGE15.md` ("Claude's check"): Stage 15 built, checked and on `main`.
+- `shot15.py`, `ai-docs/screenshots/stage-15/`: 04 and 09 pair the new window with the same old one; all 14 made again and looked at in dark and light.
+- `CLAUDE.md`, `AGENTS.md`, `ai-docs/handoffs/stage-15-handoff.md` ("Claude's check"): Stage 15 built, checked and on `main`.
 
 4. TESTS ADDED
 - `Step1502WindowsAndModesPersonTest`: each window opened in Paint, then in Annotate, through Annotate and Showcase.
