@@ -6,7 +6,7 @@ date in every step's commit.
 ## Done
 
 ## Next
-- The baseline run of the whole suite, then 17.01 The Online menu
+- The baseline run of the whole suite, then 17.01 GM, not DM
 
 ## For the hand-off
 
