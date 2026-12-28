@@ -23,7 +23,7 @@ It is the GitHub repo https://github.com/jpaulo2004/hexplore (keep the URL lower
 - If it exists, check it out and bring it up to date with origin. Read ai-docs/planning/stage-17-progress.md: it says which steps are done and what comes next. If there are changes not yet committed, they are the step that was under way: look at them, finish that step, and go on.
 
 4. THE BRIEF
-Read AGENTS.md, then ai-docs/planning/stage-17-prompt.md from its start down to "The steps". That file is your brief: it says what to build, how to work, how to test, the rules, and when to stop. Follow it exactly. Where anything disagrees with it, the brief wins. Then build steps 17.01 to 17.15 in order, reading each step's section when you start it.
+Read AGENTS.md, then ai-docs/planning/stage-17-prompt.md from its start down to "The steps". That file is your brief: it says what to build, how to work, how to test, the rules, and when to stop. Follow it exactly. Where anything disagrees with it, the brief wins. Then build steps 17.01 to 17.16 in order, reading each step's section when you start it.
 
 5. WHAT MUST HOLD EVEN IF YOU FORGET THE REST
 - One commit per step, pushed at once to gemini-stage-17. Never push to main, never merge into it, never force-push, never delete a branch, never push a tag. Never start a real tunnel or open a real port to the network: the tests use stand-ins. Another AI, Claude, checks your work and puts it on main.
@@ -32,5 +32,5 @@ Read AGENTS.md, then ai-docs/planning/stage-17-prompt.md from its start down to 
 - Say what you didn't do or couldn't test. Don't report anything as working that you haven't seen work.
 
 6. THE END
-When step 17.15 is done, write the hand-off and your reply as the brief's last two sections say, push them, and tell me in one short message that Stage 17 is done. If you have to stop earlier, push what works, bring the progress note up to date, and tell me in one short message which step you are on and what stopped you.
+When step 17.16 is done, write the hand-off and your reply as the brief's last two sections say, push them, and tell me in one short message that Stage 17 is done. If you have to stop earlier, push what works, bring the progress note up to date, and tell me in one short message which step you are on and what stopped you.
 ```

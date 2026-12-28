@@ -31,7 +31,8 @@ remember what they have seen, and everything else is dark. The game master (the 
 moves the token, and has three brushes, Clear, Dim and Dark, to change the fog by hand.
 
 **Around that, it:** says GM instead of DM everywhere; gathers everything for playing into one
-menu, **Online**; adds a **bell** for the GM's waiting requests; improves the players' screen;
+menu, **Online**; adds a **bell** for the GM's waiting requests; gives the GM's chat a section of its
+own, **Communication**, under Hex details; improves the players' screen;
 removes the floating Levels and Scales bar; brings the online module to version 2; and gives a
 fresh install the owner's **Starter Map**.
 
@@ -93,6 +94,15 @@ And about pings:
 
 > have hold right click be the ping shortcut
 
+And about the GM's chat, which is in the Host Game window today:
+
+> i want this 'communication' part to be a lot smoother, i hate the idea of having to go
+> through file > host... i'd like it to be on its own section, maybe on the righthand section
+> under hex details/
+
+then, about the mockup in 17.07: "mockup is good. i like the window-ization and the stashing", and about its name: "maybe instead
+of 'chat' call it communication though".
+
 **What the owner agreed to:**
 - **Three states of a hex, for players:**
   - **Clear:** in sight. Shown as it is now, and kept up to date.
@@ -117,7 +127,7 @@ And about pings:
 - **Parked, so not in this stage:** night, light sources, characters who see farther, and
   separate sight for each player.
 - **From earlier rounds** (2026-11-23 and 2026-12-01): the GM sets how far the party sees, 2
-  hexes to start; the sight equations in 17.10; and hidden things are never sent to players'
+  hexes to start; the sight equations in 17.11; and hidden things are never sent to players'
   screens.
 
 ## What the owner decided: the Online menu, the bell and a fresh install (confirmed 2026-12-28)
@@ -234,6 +244,19 @@ hand-off, under Choices you might notice.**
   what it does today for the GM (menus), and does nothing any more on a player's page. Moving
   the pointer first still pans. Players keep Shift+click as a second way.
 
+*The Communication section*
+- **Only the GM's section has the new name:** "Communication" is its header, its window's title
+  and its stash button. The players' own "Chat" heading stays.
+- **It shows whenever Online Play version 2 is installed,** hosting or not, like the bell.
+- **Look here and Ping hex are in it;** the links, Active Players and Stop Hosting stay in the
+  Host Game window, which no longer has the chat.
+- **Stashing or popping out Hex details leaves Communication** in the right panel with its whole height,
+  and the other way round. The panel goes only when both are away.
+- **The count of new messages** also shows on its stash button, and on the right panel's
+  arrow while the panel is folded.
+- **Reading older messages:** a new one no longer pulls the list to the bottom, for the GM and
+  for players.
+
 *The Levels and Scales bar*
 - **It goes in all three modes,** with its stash button. Levels and Scales in the left panel,
   the keys (`Z`, `X`, `G`, `B`) and Alt+click stay. "Show Other Levels" stays in the View menu
@@ -256,7 +279,7 @@ hand-off, under Choices you might notice.**
   leaves before the GM answers drops off. Chat, pings and players leaving aren't in it.
 - **The bell is the module's.** Without the module there is no bell and none of its code.
 
-**Working names:** Online, Fog of War, Fog Tool, Fog Tint, Clear, Dim, Dark, Sight range,
+**Working names:** Online, Fog of War, Fog Tool, Fog Tint, Communication, Clear, Dim, Dark, Sight range,
 Reveal along the way, Party token, Controlled by, Move party token here, Active Players, Update
 Online Play..., and the start-up question: title "Update Online Play", text "A newer Online Play
 is ready (version 2.0). Update it now?", buttons Update and Not now. Where this file gives no
@@ -356,7 +379,7 @@ to `main`, briefs or hand-offs, follow this file. The ones that matter most here
   never fixed, in dark and light themes.
 - **Words:** no lines of explanation, hints or captions of your own, anywhere. No em dashes,
   and never the words "genuine" or "genuinely", in code comments, docs or new text.
-- **Keys:** the only new ones are the Fog Tool's and the party token's (17.09, 17.13), each
+- **Keys:** the only new ones are the Fog Tool's and the party token's (17.10, 17.14), each
   with its Southpaw mirror, both in Edit > Shortcuts.... The moved menu items keep their
   commands' ids, so nothing a user set there is lost.
 - **A shortcut says what it did when that can't be seen at once,** in a short message like the
@@ -436,19 +459,20 @@ to `main`, briefs or hand-offs, follow this file. The ones that matter most here
 | 17.04 | Online Play's version, and updating it |
 | 17.05 | The module, version 2: Host Game... in Online, the notifications, characters off the map |
 | 17.06 | The bell |
-| 17.07 | The Starter Map and the fresh-install setup |
-| 17.08 | The players' screen |
-| 17.09 | The party token: who controls it, and moving it with the keys |
-| 17.10 | Fog in the engine: sight, the three states, memory, saving |
-| 17.11 | Players are sent only what the fog lets them see |
-| 17.12 | Image layers under fog |
-| 17.13 | Fog on the screen: the players' look, the GM's tint, the Fog Tool |
-| 17.14 | A whole evening with fog: Hold, undo, hosting |
-| 17.15 | Speed, the module's file, the README, the hand-off |
+| 17.07 | The GM's Communication section |
+| 17.08 | The Starter Map and the fresh-install setup |
+| 17.09 | The players' screen |
+| 17.10 | The party token: who controls it, and moving it with the keys |
+| 17.11 | Fog in the engine: sight, the three states, memory, saving |
+| 17.12 | Players are sent only what the fog lets them see |
+| 17.13 | Image layers under fog |
+| 17.14 | Fog on the screen: the players' look, the GM's tint, the Fog Tool |
+| 17.15 | A whole evening with fog: Hold, undo, hosting |
+| 17.16 | Speed, the module's file, the README, the hand-off |
 
 The order is chosen so that the words and menus everything else uses come first, and fog, the
 largest part, gets steps of its own once the party token works. **Fog can't be turned on by a
-person until 17.13,** so no step before it leaves a half-safe fog on the map.
+person until 17.14,** so no step before it leaves a half-safe fog on the map.
 
 ### 17.01 GM, not DM
 
@@ -491,7 +515,7 @@ person until 17.13,** so no step before it leaves a half-safe fog on the map.
   Host Game... (the module's, when it is installed); a line; Players' View..., Player View
   Window, Lock Player View; a line; Clear Player Layer...; a line; Install Online Play... or
   Remove Online Play..., whichever applies. Update Online Play... joins in 17.04 and Fog of War
-  in 17.13. Never two lines together, and no line at the top or bottom: without the module,
+  in 17.14. Never two lines together, and no line at the top or bottom: without the module,
   Online starts with Players' View....
 - These items leave File, Edit, View and Help, with nothing else changed: the same commands
   and ids, the same ticks, the same windows, and the same greying outside Paint as today.
@@ -531,7 +555,7 @@ person until 17.13,** so no step before it leaves a half-safe fog on the map.
   file is refused and version 1 still loads; the start-up question is asked once, not again
   after a restart, and again when the expected version is newer; Update and Remove greyed
   while hosting; a fresh install gets version 2; version 1's players' page still loads and
-  plays with this Hexplore (repeat this one in 17.15).
+  plays with this Hexplore (repeat this one in 17.16).
 
 ### 17.05 The module, version 2
 
@@ -585,7 +609,43 @@ person until 17.13,** so no step before it leaves a half-safe fog on the map.
   both ways; the earlier items after answering, and gone after Stop Hosting; Esc and a click
   outside closing it; dark and light screenshots; nothing of it in a player's messages.
 
-### 17.07 The Starter Map and the fresh-install setup
+### 17.07 The GM's Communication section
+
+- **The approved mockup:** `ai-docs/mockups/stage-17/chat-panel.png` (the whole window) and
+  `chat-panel-states.png` (hosting, folded, not hosting, a light theme). Match it as standing
+  rules section 3 says, with a difference image. **Differs from the mockup:** the section
+  is called "COMMUNICATION", not "CHAT" (the owner's pick, after the picture); the Levels and
+  Scales bar is gone, and the menu bar has Online. The messages in it are made up.
+- **Where:** a section "COMMUNICATION" at the bottom of the right panel, under Hex details, put there by
+  the module through one hook in Hexplore (a section in the right panel). Without the module,
+  or with version 1, the right panel is as today.
+- **Hosting:** Look here and Ping hex, the messages, "Whisper to", the message box and Send, all
+  doing what they do in the Host Game window today. They leave that window, with their code.
+- **Not hosting:** only a **Host Game...** button, which opens the window. When hosting starts
+  the section changes at once, showing the chat of earlier evenings saved in the map.
+- **Its header** is like Hex details': a click folds it to one line at the panel's bottom; the
+  pop-out button puts it in a window of its own, floating or separate, as Hex details' does
+  (`popouts`), and the stash button stashes it. The owner likes both. All of it is remembered
+  between sessions, and popped out, it also works in Annotate and Showcase, as Hex details'
+  window does.
+- **New messages while it can't be read** (folded, stashed, or the right panel folded) are
+  counted in a round badge, as in the mockup. Opening it clears the count. The GM's own lines
+  don't count.
+- **The line between Hex details and Communication can be dragged,** and its place is kept. Both keep a
+  smallest height at which every control can be reached, and Hex details scrolls as today. To
+  start with, the split is the mockup's.
+- **Scrolling:** a new message scrolls to the bottom only when the list was already there, or
+  when it is the reader's own. Players' chat gets the same. Typed text and the "Whisper to"
+  choice survive every update: today the list is built again at each change.
+- `rightShown`, `showRight` and `placeRight` in `hexmap/screen/frame.js`, and View > Right
+  Panel, take the panel to be Hex details' alone: they now go by both.
+- Tests: chat both ways with a player's page, whispers too; each state in the mockup; the count
+  while folded, stashed and with the panel folded; popped out, closed and brought back;
+  everything kept after a restart; Hex details stashed with Communication left, and the reverse; dragging
+  the line at a small window height; scrolling with new messages coming; Look here and Ping hex;
+  no section without the module or with version 1; dark and light.
+
+### 17.08 The Starter Map and the fresh-install setup
 
 - **The map:** `maps/Starter Map.hexmap` is in the repo exactly as the owner made it. Don't
   change it, re-save it or tidy it. Fog is off in it.
@@ -622,7 +682,7 @@ person until 17.13,** so no step before it leaves a half-safe fog on the map.
   `maps/` unchanged; the second start opens a new empty map; a file given at the first start
   opens that file; a settings file from a folder that has started before starts as it did.
 
-### 17.08 The players' screen
+### 17.09 The players' screen
 
 - **"Who's here" says "Active Players".** So does the Host Game window's Players section. The
   GM is in the list as today. A player with an approved character shows its picture and name
@@ -653,7 +713,7 @@ person until 17.13,** so no step before it leaves a half-safe fog on the map.
   window too; the chat's space; the folded bar after a reload; the character button sent,
   approved, denied and after a reload; a narrow window (800 px) with nothing cut off.
 
-### 17.09 The party token
+### 17.10 The party token
 
 - **The party token** is one token marked so (saved with the token; an older Hexplore keeps the
   mark). At most one to a map: marking another moves the mark. The mark is in the token's window
@@ -695,7 +755,7 @@ person until 17.13,** so no step before it leaves a half-safe fog on the map.
   keys together, holding, the edge of the grid; `W` still the Route Tool outside the Token Tool;
   typing `wasd` in the chat; the undo of one hold; moving to another Level.
 
-### 17.10 Fog in the engine
+### 17.11 Fog in the engine
 
 A new module, `hexmap/fog.py`: plain Python, no screen. Nothing shows yet.
 
@@ -782,7 +842,7 @@ A new module, `hexmap/fog.py`: plain Python, no screen. Nothing shows yet.
   deletes a route on a Dim hex, and renewed when it is seen again; saved, loaded, and each undo;
   a map from Stage 16 opening with fog off and nothing else changed.
 
-### 17.11 Players are sent only what the fog lets them see
+### 17.12 Players are sent only what the fog lets them see
 
 **The most important step.** The engine never sends a player's screen what is Dark, nor
 anything new about what is Dim. Covering it on the screen isn't enough: a player can read
@@ -818,7 +878,7 @@ from it.
   the map: none of those names, colors, ids or pictures appears before its hex is seen. The
   same for changes on Dim hexes. Then the two players' pages for real, side by side.
 
-### 17.12 Image layers under fog
+### 17.13 Image layers under fog
 
 - An image layer is one picture under or over the whole map, so sending it would show a player
   everything. While fog is on, players get it **cut into pieces**: each piece covers a block of
@@ -834,7 +894,7 @@ from it.
   the hexes seen, after a walk and after brushing Dark; the whole picture refused; a turned and
   cropped layer lines up with the GM's; without Pillow, nothing.
 
-### 17.13 Fog on the screen
+### 17.14 Fog on the screen
 
 - **Players** (the player view window and the online page): **Dark** hexes are one solid,
   unbroken color with no borders, labels or icons, clearly different from an empty hex and from
@@ -865,7 +925,7 @@ from it.
   light screenshots of all three states on the players' page and the GM's screen, with routes,
   icons, an image layer and a Level below.
 
-### 17.14 A whole evening with fog
+### 17.15 A whole evening with fog
 
 - **Hold:** players keep seeing the released map. The GM's brush strokes and token moves wait
   for Release, as map changes do. A player's move during Hold shows at once, and its sight and
@@ -882,7 +942,7 @@ from it.
   hex and found again, Hold and Release, an undo, a second Level, stopping, saving, reopening
   and hosting again, reading the players' raw messages all the way. Then fix what it finds.
 
-### 17.15 Speed, the module's file, the README, the hand-off
+### 17.16 Speed, the module's file, the README, the hand-off
 
 - **Speed:** `dev-tools/perf12.py` at 50 and 100, compared with the numbers in
   `ai-docs/handoffs/stage-16-handoff.md` ("Claude's check" where it has newer ones). New rows,
@@ -897,7 +957,7 @@ from it.
   tag `online-v2` doesn't exist yet: a Claude session publishes the module after its check, so a
   real download of version 2 fails until then.
 - **The README:** fog of war (turning it on, the party token, giving control, the keys, the
-  Fog Tool, Hold), the Online menu (and where its items were before), the bell, characters in
+  Fog Tool, Hold), the Online menu (and where its items were before), the bell, the Communication section, characters in
   Active Players, updating Online Play; and nothing left about the Levels and Scales bar.
 - **The new shortcuts** in the README's table and Help.
 - The launcher's version says Stage 17, and `storage.APP_NAME` too; rebuild the launcher as
@@ -908,6 +968,7 @@ from it.
   the player's page with its right bar folded and the character button small; the token's
   right-click menu; Annotate and Showcase without the bar; the Online menu with no module, with
   version 1 and with version 2; the bell with its number, its list, and "Nothing waiting."; the
+  Communication section beside its mockup; the
   start-up question; a fresh install's first start, and the left panel opened beside the owner's
   picture with the difference image.
 - Write the hand-off and your reply (below).
@@ -921,7 +982,7 @@ what was built, step by step; the tests (the last summary line, and every skip b
 **Choices you might notice** (every line of "Choices made for the owner" as it was built, then
 your own); **Every new word** (menu items, where each moved from, window titles, buttons,
 messages, in one list); **Tests changed** (each older test you changed or removed, and what it
-expected before); **What a player is sent** (each way out in 17.11, and the test that proves
+expected before); **What a player is sent** (each way out in 17.12, and the test that proves
 it); **For the icon redesign** (the new ids: `bell`, the Fog Tool's and the token button's);
 speed against the previous numbers; known issues; and what you couldn't test on this PC (a real
 download of version 2 before its tag exists, a real second computer, a phone).
