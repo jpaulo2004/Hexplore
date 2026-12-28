@@ -26,12 +26,18 @@ outside it. What you need from it is copied into the repo.
 director keeps in step. Section 0 says which rules each AI follows; sections 3 and 5 are
 the app's own rules.
 
+## Stage 17 (being built)
+
+"The Fog Update": Gemini in Google Antigravity builds the whole stage on the branch
+`gemini-stage-17` (its brief `ai-docs/planning/stage-17-prompt.md`, its memory
+`ai-docs/planning/stage-17-progress.md`); then a Claude session checks it.
+
 ## Stage 16 (built and checked)
 
 Gemini in Google Antigravity built the whole stage on the branch `gemini-stage-16` (its
 brief `ai-docs/planning/stage-16-prompt.md`, its memory `ai-docs/planning/stage-16-progress.md`);
 a Claude session checked it and put it on `main` (`ai-docs/handoffs/stage-16-handoff.md`, "Claude's check";
-`ai-docs/planning/stage-16-check-reply.md`). Nothing else is under way. The online module's file,
+`ai-docs/planning/stage-16-check-reply.md`). The online module's file,
 `dist/hexplore-online.zip`, is published by a tag: after a change in `online/`, build it again
 with `dev-tools/build_online.py` and put its new SHA-256 and size in `hexmap/addons.py`; a
 Claude session makes the next tag. (In Stage 14 each piece owned a few files:

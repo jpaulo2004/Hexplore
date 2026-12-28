@@ -15,6 +15,8 @@ in `tests/legacy-inventory/`. "As today" from now on means what the new screen o
   `jpaulo2004 <330095434+jpaulo2004@users.noreply.github.com>`. No force-push. Branches are
   deleted by the director, not by you.
 - **Stage 16** is built and checked (`ai-docs/handoffs/stage-16-handoff.md`, "Claude's check";
-  `ai-docs/planning/stage-16-check-reply.md`), and nothing else is under way.
+  `ai-docs/planning/stage-16-check-reply.md`). **Stage 17**, "The Fog Update", is being built
+  by Gemini on `gemini-stage-17` (`ai-docs/planning/stage-17-prompt.md`); nothing else is
+  under way.
 - No em dashes, and never the words "genuine" or "genuinely", in replies, docs, comments and
   new app text. No lines of explanation under controls.
