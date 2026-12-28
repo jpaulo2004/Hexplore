@@ -221,7 +221,7 @@ def inventory_map(d):
 
 
 INVENTORY = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
-                         "docs", "planning", "legacy-inventory")
+                         "tests", "legacy-inventory")
 
 # The texts an element of the new screen shows, in screen order (as the inventory tool
 # orders the old screen's: rows, top to bottom, then left to right in each row), each
@@ -303,7 +303,7 @@ def new_words(page, root):
 
 def as_today(page, piece, root, differs=None):
     """The word test (14.00): the new screen's element `root` (a CSS selector) shows every
-    text of the old screen's `piece` (docs/planning/legacy-inventory/<piece>.json), in
+    text of the old screen's `piece` (tests/legacy-inventory/<piece>.json), in
     the same order, tooltips included, and no text of its own beyond them. Texts from
     the map must match the test map's (`inventory_map`), so the page shows that map.
     `differs` maps each text left out, changed, added or moved on purpose to its reason

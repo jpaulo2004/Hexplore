@@ -1,7 +1,7 @@
 """Find in the new screen (Stage 14b, built by Gemini; 14.01 made this file): tests in
 Google Chrome, skipped where Chrome isn't installed. Gemini adds its tests here.
 
-The word tests (`as_today`, docs/planning/legacy-inventory/) are skipped until find.js
+The word tests (`as_today`, tests/legacy-inventory/) are skipped until find.js
 says it is built (`export const BUILT = true`)."""
 
 import os
@@ -20,7 +20,7 @@ NOT_BUILT = "Find isn't built yet (Stage 14b)"
 
 @unittest.skipIf(CHROME is None, NO_CHROME)
 class FindHookupsTest(ScreenCase):
-    """14.01: the hook-ups find.js is given (docs/planning/stage-14-gemini.md)."""
+    """14.01: the hook-ups find.js is given (ai-docs/planning/stage-14-gemini.md)."""
 
     def test_the_hook_ups(self):
         p = self.page

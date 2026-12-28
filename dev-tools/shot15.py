@@ -1,5 +1,5 @@
 """shot15.py NAME [OUT_DIR]: Stage 15's screenshots of the new screen's windows, by name
-(headless Edge/Chrome; docs/stage15-screenshots/ unless given). `python dev-tools/shot15.py
+(headless Edge/Chrome; ai-docs/screenshots/stage-15/ unless given). `python dev-tools/shot15.py
 list` lists them, `all` takes every one. Each shot starts an engine on a fresh user_data
 (shot13.py's Session)."""
 
@@ -429,7 +429,7 @@ def main():
         return
     if CHROME is None:
         sys.exit("shot15 needs Chrome or Edge")
-    out = args[1] if len(args) > 1 else os.path.join(ROOT, "docs", "stage15-screenshots")
+    out = args[1] if len(args) > 1 else os.path.join(ROOT, "ai-docs", "screenshots", "stage-15")
     os.makedirs(out, exist_ok=True)
     names = list(SHOTS) if args[0] == "all" else [args[0]]
     for name in names:

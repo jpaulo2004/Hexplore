@@ -219,7 +219,7 @@ const accent = () => getComputedStyle(document.documentElement).getPropertyValue
 // ------------------------------------------------------------ Gemini's pieces (14.01)
 // Find, and image layers' handles and crop mode, are Gemini's (Stage 14b): find.js and
 // imagehandles.js fill what is made here; what each gets is in
-// docs/planning/stage-14-gemini.md. Each piece shows once its module says BUILT (only
+// ai-docs/planning/stage-14-gemini.md. Each piece shows once its module says BUILT (only
 // what works shows). Their modules start at the end of this file (startPieces).
 const FIND_WIDTH = 370;   // the old screen's column over the map (overlay_column.WIDTH)
 // The Find bar: a floating panel over the map, at the top right as today, shown in
@@ -1231,7 +1231,7 @@ function themeItems() {
   return out;
 }
 
-// Gemini's pieces start (14.01): each gets what docs/planning/stage-14-gemini.md lists.
+// Gemini's pieces start (14.01): each gets what ai-docs/planning/stage-14-gemini.md lists.
 function startPieces() {
   const shared = {
     link, ask: (op, args) => ask(op, args), note: (t) => note(t), map, frame, tips: frame.tips,

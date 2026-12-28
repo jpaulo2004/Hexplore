@@ -1,5 +1,5 @@
 """shot14.py NAME [OUT_DIR]: Stage 14's screenshots of the new screen, by name (headless
-Chrome; docs/stage14-screenshots/ unless given). `python dev-tools/shot14.py list` lists
+Chrome; ai-docs/screenshots/stage-14/ unless given). `python dev-tools/shot14.py list` lists
 them, `all` takes every one. Each shot starts an engine on a fresh user_data, as the tests
 do (shot13.py's Session); HEXPLORE_STARTER_MAP names the user's map for the shots on it."""
 
@@ -489,7 +489,7 @@ def main():
         return
     if CHROME is None:
         sys.exit("shot14 needs Google Chrome")
-    out = args[1] if len(args) > 1 else os.path.join(ROOT, "docs", "stage14-screenshots")
+    out = args[1] if len(args) > 1 else os.path.join(ROOT, "ai-docs", "screenshots", "stage-14")
     os.makedirs(out, exist_ok=True)
     names = list(SHOTS) if args[0] == "all" else [args[0]]
     for name in names:

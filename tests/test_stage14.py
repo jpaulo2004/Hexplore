@@ -67,10 +67,10 @@ class Step1400FreezeTest(unittest.TestCase):
             self.assertTrue(os.path.isfile(os.path.join(ROOT, "hexmap", name)), name)
 
     def test_the_inventory_has_every_piece(self):
-        folder = os.path.join(ROOT, "docs", "planning", "legacy-inventory")
+        folder = os.path.join(ROOT, "tests", "legacy-inventory")
         with open(os.path.join(folder, "_missing.json"), encoding="utf-8") as f:
             missing = {m["piece"] for m in json.load(f)}
-        notes = read("docs", "planning", "stage-14-dev-notes.md")
+        notes = read("ai-docs", "planning", "stage-14-dev-notes.md")
         pieces = (
             ["section-" + s for s in ("find", "layers", "scales", "grid", "view",
                                       "overlays-on-selected-hex", "tags", "tag-priority",
@@ -133,18 +133,18 @@ class Step1401GeminiSetupTest(unittest.TestCase):
 
     def test_agents_md_and_the_setup_notes(self):
         agents = read("AGENTS.md")
-        notes = read("docs", "planning", "stage-14-gemini.md")
-        self.assertIn("docs/planning/stage-14-gemini.md", agents)
+        notes = read("ai-docs", "planning", "stage-14-gemini.md")
+        self.assertIn("ai-docs/planning/stage-14-gemini.md", agents)
         for path in self.FIND + self.IMAGES:
             self.assertIn(path, notes)
         for hook in self.HOOKUPS:
             self.assertIn(hook, notes)
-        for text in ("docs/planning/standing-rules.md", "330095434+jpaulo2004@users.noreply.github.com",
+        for text in ("ai-docs/planning/standing-rules.md", "330095434+jpaulo2004@users.noreply.github.com",
                      "py -m unittest discover tests", "HEXPLORE_CHROME", "as_today",
-                     "docs/planning/legacy-inventory/", "hexmap/legacy_ui/", "Southpaw"):
+                     "tests/legacy-inventory/", "hexmap/legacy_ui/", "Southpaw"):
             self.assertIn(text, agents)
-        self.assertTrue(read("docs", "planning", "standing-rules.md").startswith("> **A copy**"))
-        self.assertIn("## 0. Who follows what", read("docs", "planning", "standing-rules.md"))
+        self.assertTrue(read("ai-docs", "planning", "standing-rules.md").startswith("> **A copy**"))
+        self.assertIn("## 0. Who follows what", read("ai-docs", "planning", "standing-rules.md"))
 
     def test_section_order_reaches_the_screen(self):
         # The screen orders the left panel's sections by it (shared with the old screen).
@@ -445,7 +445,7 @@ class Step1405TagsTest(EngineCase, unittest.TestCase):
 
     def test_delete_asks_first_with_todays_words(self):
         sid = self.ids["settlement"]
-        today = json.loads(read("docs", "planning", "legacy-inventory",
+        today = json.loads(read("tests", "legacy-inventory",
                                 "tag-window-delete.json"))["words"][0]["text"]
         got = self.ask("tags.delete", {"tag": sid})
         self.assertEqual((got["ask"]["title"], got["ask"]["text"]), ("Delete tag", today))
@@ -511,7 +511,7 @@ class Step1406IconsTest(EngineCase, unittest.TestCase):
         strip = self.snap["iconStrip"]
         self.assertEqual(strip["stampText"], "Star")
         self.assertEqual(strip["about"][0], "Pick icons in the Icon Tool's strip, or drag one onto the map.")
-        today = json.loads(read("docs", "planning", "legacy-inventory", "section-icons.json"))["menus"]
+        today = json.loads(read("tests", "legacy-inventory", "section-icons.json"))["menus"]
         m = self.ask("icons.link_menu")
         self.assertEqual([m["stamp"]["label"]] + [p["name"] for p in m["palettes"]],
                          today["Link icon to tag"])
@@ -519,7 +519,7 @@ class Step1406IconsTest(EngineCase, unittest.TestCase):
         self.assertEqual(m["palettes"][0]["items"][0]["label"][-3:], "...")
 
     def test_the_window_as_today(self):
-        today = json.loads(read("docs", "planning", "legacy-inventory",
+        today = json.loads(read("tests", "legacy-inventory",
                                 "link-icon-to-tag-window.json"))["words"]
         w = self.ask("icons.link_window", {"icon": self.snap["iconStrip"]["stamp"]})
         self.assertEqual(w["head"], today[0]["text"])
@@ -842,7 +842,7 @@ class Step1409ModesTest(EngineCase, unittest.TestCase):
         self.assertEqual(got[-1]["mode"], "annotate")
 
     def test_showcases_card_as_today(self):
-        today = json.loads(read("docs", "planning", "legacy-inventory", "showcase-card.json"))["words"]
+        today = json.loads(read("tests", "legacy-inventory", "showcase-card.json"))["words"]
         words = [w["text"] for w in today]
         card = self.ask("card.hex", {"h": self.h, "count": 1})
         self.assertEqual(card["title"], words[3])

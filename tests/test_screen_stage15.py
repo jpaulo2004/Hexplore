@@ -2297,7 +2297,7 @@ class Step1515ExportScreenTest(ScreenCase):
 
 
 # ---------------------------------------------------------------------------------------
-# The check of Stage 15 (docs/planning/stage-15-check-prompt.md, section 4): what a person
+# The check of Stage 15 (ai-docs/planning/stage-15-check-prompt.md, section 4): what a person
 # does, window by window.
 # ---------------------------------------------------------------------------------------
 

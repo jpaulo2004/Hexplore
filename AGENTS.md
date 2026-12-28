@@ -13,8 +13,8 @@ from the internet). `py main.py` opens it.
 
 The **old screen** (tkinter, `hexmap/legacy_ui/`) was removed after Stage 15: its code is
 at the git tag `old-screen`, and its words and pictures are in
-`docs/planning/legacy-inventory/`. **"As today"** from now on means what the new screen on
-`main` does; word tests (`as_today`) still read `docs/planning/legacy-inventory/` where
+`tests/legacy-inventory/`. **"As today"** from now on means what the new screen on
+`main` does; word tests (`as_today`) still read `tests/legacy-inventory/` where
 noted. A `legacy_ui/...` path in a comment means the old screen at the tag `old-screen`.
 
 The user's Claude project (every `claude/...` path the docs name) can't be read from
@@ -22,20 +22,20 @@ outside it. What you need from it is copied into the repo.
 
 ## The rules
 
-`docs/planning/standing-rules.md` is a copy of the project's standing rules, which the
+`ai-docs/planning/standing-rules.md` is a copy of the project's standing rules, which the
 director keeps in step. Section 0 says which rules each AI follows; sections 3 and 5 are
 the app's own rules.
 
 ## Stage 16 (built and checked)
 
 Gemini in Google Antigravity built the whole stage on the branch `gemini-stage-16` (its
-brief `docs/planning/stage-16-prompt.md`, its memory `docs/planning/stage-16-progress.md`);
-a Claude session checked it and put it on `main` (`HANDOFF_STAGE16.md`, "Claude's check";
-`docs/planning/stage-16-check-reply.md`). Nothing else is under way. The online module's file,
+brief `ai-docs/planning/stage-16-prompt.md`, its memory `ai-docs/planning/stage-16-progress.md`);
+a Claude session checked it and put it on `main` (`ai-docs/handoffs/stage-16-handoff.md`, "Claude's check";
+`ai-docs/planning/stage-16-check-reply.md`). Nothing else is under way. The online module's file,
 `dist/hexplore-online.zip`, is published by a tag: after a change in `online/`, build it again
 with `dev-tools/build_online.py` and put its new SHA-256 and size in `hexmap/addons.py`; a
 Claude session makes the next tag. (In Stage 14 each piece owned a few files:
-`docs/planning/stage-14-gemini.md`.)
+`ai-docs/planning/stage-14-gemini.md`.)
 
 ## Git
 
@@ -55,7 +55,7 @@ Claude session makes the next tag. (In Stage 14 each piece owned a few files:
 - Each stage has its own two test files: the engine's (no browser) and the screen's (in the
   browser). A piece built "as today" passes its **word test**:
   `as_today(page, piece, root, differs=None)` in `tests/stage12_helpers.py` checks that the
-  new element shows every text of `docs/planning/legacy-inventory/<piece>.json`, in the
+  new element shows every text of `tests/legacy-inventory/<piece>.json`, in the
   same order, tooltips included, and no text of its own; `differs` lists each difference
   made on purpose, with its reason.
 
