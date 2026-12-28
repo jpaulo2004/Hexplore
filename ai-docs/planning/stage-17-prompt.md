@@ -89,6 +89,10 @@ them back." (`ai-docs/mockups/stage-17/shortcut-message.png`):
 > i do like these though, these are beautiful feedback tips to know what a shortcut does if
 > not immediately visible
 
+And about pings:
+
+> have hold right click be the ping shortcut
+
 **What the owner agreed to:**
 - **Three states of a hex, for players:**
   - **Clear:** in sight. Shown as it is now, and kept up to date.
@@ -225,6 +229,10 @@ hand-off, under Choices you might notice.**
 - **The right bar** folds with a small arrow button at its edge, and each browser remembers
   it. While it is folded, a dot on the arrow says there are new chat messages.
 - **Space** also holds the hover window in the player view window on the GM's PC.
+- **Holding the right button** on a hex for half a second pings it, for the GM while hosting and
+  for players. The ping comes while the button is still down. A short right-click keeps doing
+  what it does today for the GM (menus), and does nothing any more on a player's page. Moving
+  the pointer first still pans. Players keep Shift+click as a second way.
 
 *The Levels and Scales bar*
 - **It goes in all three modes,** with its stash button. Levels and Scales in the left panel,
@@ -633,7 +641,15 @@ person until 17.13,** so no step before it leaves a half-safe fog on the map.
   be clicked, and letting go shows the hex under the pointer at once. Losing the window's focus
   lets go too. In the chat and any other text box Space types a space. A focused button isn't
   pressed by it. The GM's key for this can be changed; the players' is always Space.
-- Tests, with real key and pointer events: each of these on `/play`, Space in the player view
+- **Holding the right button pings.** Today `map.js` starts a pan on a right press and calls
+  `onRightClick` when it is let go within 4 px; `play.js` pings from that. Add a hold to
+  `map.js` as one more optional callback: down for 500 ms with no more than 4 px of movement
+  pings that hex once (`online.ping`), ends the pan, and letting go then does nothing. For the
+  GM this works in every mode and with every tool, over tokens and routes too, only while
+  hosting; not hosting, a long press is a right-click as today. On a player's page a short
+  right-click no longer pings. The GM sees their own ping, as players see theirs.
+- Tests, with real key and pointer events: a hold, a short right-click and a right-drag on both
+  sides, the token's menu still opening on a short one; each of the others on `/play`, Space in the player view
   window too; the chat's space; the folded bar after a reload; the character button sent,
   approved, denied and after a reload; a narrow window (800 px) with nothing cut off.
 
