@@ -31,10 +31,10 @@ remember what they have seen, and everything else is dark. The game master (the 
 moves the token, and has three brushes, Clear, Dim and Dark, to change the fog by hand.
 
 **Around that, it:** says GM instead of DM everywhere; gathers everything for playing into one
-menu, **Online**; adds a **bell** for the GM's waiting requests; gives the GM's chat a section of its
-own, **Communication**, under Hex details; improves the players' screen;
-removes the floating Levels and Scales bar; brings the online module to version 2; and gives a
-fresh install the owner's **Starter Map**.
+menu, **Online**; adds a **bell** for the GM's waiting requests; gives the GM's chat a section
+of its own, **Communication**, under Hex details; improves the players' screen; removes the
+floating Levels and Scales bar; brings the online module to version 2; and gives a fresh
+install the owner's **Starter Map**.
 
 **The background:** `ai-docs/handoffs/stage-16-handoff.md` (what Stage 16 built, its "Every
 new word" and "Claude's check") and `ai-docs/planning/online-play-notes.md`. Where they and
@@ -93,6 +93,8 @@ them back." (`ai-docs/mockups/stage-17/shortcut-message.png`):
 And about pings:
 
 > have hold right click be the ping shortcut
+>
+> and remove ping hex as an option
 
 And about the GM's chat, which is in the Host Game window today:
 
@@ -100,8 +102,8 @@ And about the GM's chat, which is in the Host Game window today:
 > through file > host... i'd like it to be on its own section, maybe on the righthand section
 > under hex details/
 
-then, about the mockup in 17.07: "mockup is good. i like the window-ization and the stashing", and about its name: "maybe instead
-of 'chat' call it communication though".
+then, about the mockup in 17.07: "mockup is good. i like the window-ization and the stashing",
+and about its name: "maybe instead of 'chat' call it communication though".
 
 **What the owner agreed to:**
 - **Three states of a hex, for players:**
@@ -239,6 +241,7 @@ hand-off, under Choices you might notice.**
 - **The right bar** folds with a small arrow button at its edge, and each browser remembers
   it. While it is folded, a dot on the arrow says there are new chat messages.
 - **Space** also holds the hover window in the player view window on the GM's PC.
+- **The Ping hex button is gone,** from everywhere: the GM pings by holding the right button.
 - **Holding the right button** on a hex for half a second pings it, for the GM while hosting and
   for players. The ping comes while the button is still down. A short right-click keeps doing
   what it does today for the GM (menus), and does nothing any more on a player's page. Moving
@@ -248,12 +251,12 @@ hand-off, under Choices you might notice.**
 - **Only the GM's section has the new name:** "Communication" is its header, its window's title
   and its stash button. The players' own "Chat" heading stays.
 - **It shows whenever Online Play version 2 is installed,** hosting or not, like the bell.
-- **Look here and Ping hex are in it;** the links, Active Players and Stop Hosting stay in the
-  Host Game window, which no longer has the chat.
-- **Stashing or popping out Hex details leaves Communication** in the right panel with its whole height,
-  and the other way round. The panel goes only when both are away.
-- **The count of new messages** also shows on its stash button, and on the right panel's
-  arrow while the panel is folded.
+- **Look here is in it;** the links, Active Players and Stop Hosting stay in the Host Game
+  window, which no longer has the chat.
+- **Stashing or popping out Hex details leaves Communication** in the right panel with its
+  whole height, and the other way round. The panel goes only when both are away.
+- **The count of new messages** also shows on its stash button, and on the right panel's arrow
+  while the panel is folded.
 - **Reading older messages:** a new one no longer pulls the list to the bottom, for the GM and
   for players.
 
@@ -279,13 +282,13 @@ hand-off, under Choices you might notice.**
   leaves before the GM answers drops off. Chat, pings and players leaving aren't in it.
 - **The bell is the module's.** Without the module there is no bell and none of its code.
 
-**Working names:** Online, Fog of War, Fog Tool, Fog Tint, Communication, Clear, Dim, Dark, Sight range,
-Reveal along the way, Party token, Controlled by, Move party token here, Active Players, Update
-Online Play..., and the start-up question: title "Update Online Play", text "A newer Online Play
-is ready (version 2.0). Update it now?", buttons Update and Not now. Where this file gives no
-words, pick short plain ones. List every new or moved menu item, window title, button and
-message in the hand-off: the owner reviews them all. **No lines of explanation, hints or
-captions under controls, anywhere.**
+**Working names:** Online, Fog of War, Fog Tool, Fog Tint, Communication, Clear, Dim, Dark,
+Sight range, Reveal along the way, Party token, Controlled by, Move party token here, Active
+Players, Update Online Play..., and the start-up question: title "Update Online Play", text "A
+newer Online Play is ready (version 2.0). Update it now?", buttons Update and Not now. Where
+this file gives no words, pick short plain ones. List every new or moved menu item, window
+title, button and message in the hand-off: the owner reviews them all. **No lines of
+explanation, hints or captions under controls, anywhere.**
 
 ## How you work
 
@@ -613,14 +616,18 @@ person until 17.14,** so no step before it leaves a half-safe fog on the map.
 
 - **The approved mockup:** `ai-docs/mockups/stage-17/chat-panel.png` (the whole window) and
   `chat-panel-states.png` (hosting, folded, not hosting, a light theme). Match it as standing
-  rules section 3 says, with a difference image. **Differs from the mockup:** the section
-  is called "COMMUNICATION", not "CHAT" (the owner's pick, after the picture); the Levels and
-  Scales bar is gone, and the menu bar has Online. The messages in it are made up.
-- **Where:** a section "COMMUNICATION" at the bottom of the right panel, under Hex details, put there by
-  the module through one hook in Hexplore (a section in the right panel). Without the module,
-  or with version 1, the right panel is as today.
-- **Hosting:** Look here and Ping hex, the messages, "Whisper to", the message box and Send, all
-  doing what they do in the Host Game window today. They leave that window, with their code.
+  rules section 3 says, with a difference image. **Differs from the mockup:** the section is
+  called "COMMUNICATION", not "CHAT" (the owner's pick, after the picture); the Levels and
+  Scales bar is gone; the Ping hex button is gone ("remove ping hex as an option"); and the
+  menu bar has Online. The messages in it are made up.
+- **Where:** a section "COMMUNICATION" at the bottom of the right panel, under Hex details, put
+  there by the module through one hook in Hexplore (a section in the right panel). Without the
+  module, or with version 1, the right panel is as today.
+- **Hosting:** Look here, the messages, "Whisper to", the message box and Send, all doing what
+  they do in the Host Game window today. They leave that window, with their code.
+- **The Ping hex button goes,** with its code (`pingArmed` in `host_ui.js`). Holding the right
+  button (17.09) is the GM's way to ping: build that hold here, for the GM, so that there is
+  always one.
 - **Not hosting:** only a **Host Game...** button, which opens the window. When hosting starts
   the section changes at once, showing the chat of earlier evenings saved in the map.
 - **Its header** is like Hex details': a click folds it to one line at the panel's bottom; the
@@ -631,9 +638,9 @@ person until 17.14,** so no step before it leaves a half-safe fog on the map.
 - **New messages while it can't be read** (folded, stashed, or the right panel folded) are
   counted in a round badge, as in the mockup. Opening it clears the count. The GM's own lines
   don't count.
-- **The line between Hex details and Communication can be dragged,** and its place is kept. Both keep a
-  smallest height at which every control can be reached, and Hex details scrolls as today. To
-  start with, the split is the mockup's.
+- **The line between Hex details and Communication can be dragged,** and its place is kept.
+  Both keep a smallest height at which every control can be reached, and Hex details scrolls as
+  today. To start with, the split is the mockup's.
 - **Scrolling:** a new message scrolls to the bottom only when the list was already there, or
   when it is the reader's own. Players' chat gets the same. Typed text and the "Whisper to"
   choice survive every update: today the list is built again at each change.
@@ -641,9 +648,10 @@ person until 17.14,** so no step before it leaves a half-safe fog on the map.
   Panel, take the panel to be Hex details' alone: they now go by both.
 - Tests: chat both ways with a player's page, whispers too; each state in the mockup; the count
   while folded, stashed and with the panel folded; popped out, closed and brought back;
-  everything kept after a restart; Hex details stashed with Communication left, and the reverse; dragging
-  the line at a small window height; scrolling with new messages coming; Look here and Ping hex;
-  no section without the module or with version 1; dark and light.
+  everything kept after a restart; Hex details stashed with Communication left, and the
+  reverse; dragging the line at a small window height; scrolling with new messages coming; Look
+  here; no Ping hex button anywhere, and the GM's hold pinging; no section without the module
+  or with version 1; dark and light.
 
 ### 17.08 The Starter Map and the fresh-install setup
 
@@ -697,21 +705,23 @@ person until 17.14,** so no step before it leaves a half-safe fog on the map.
   the bar shows but the arrow. Kept in the browser's `localStorage` (a browser that refuses it
   just doesn't remember). A dot on the arrow when chat came in while it was folded.
 - **Space holds the hover window,** on the online page and in the player view window: while it
-  is held, the hover window and the hover outline stay on their hex, the folds in the window can
-  be clicked, and letting go shows the hex under the pointer at once. Losing the window's focus
-  lets go too. In the chat and any other text box Space types a space. A focused button isn't
-  pressed by it. The GM's key for this can be changed; the players' is always Space.
-- **Holding the right button pings.** Today `map.js` starts a pan on a right press and calls
-  `onRightClick` when it is let go within 4 px; `play.js` pings from that. Add a hold to
-  `map.js` as one more optional callback: down for 500 ms with no more than 4 px of movement
-  pings that hex once (`online.ping`), ends the pan, and letting go then does nothing. For the
-  GM this works in every mode and with every tool, over tokens and routes too, only while
-  hosting; not hosting, a long press is a right-click as today. On a player's page a short
-  right-click no longer pings. The GM sees their own ping, as players see theirs.
+  is held, the hover window and the hover outline stay on their hex, the folds in the window
+  can be clicked, and letting go shows the hex under the pointer at once. Losing the window's
+  focus lets go too. In the chat and any other text box Space types a space. A focused button
+  isn't pressed by it. The GM's key for this can be changed; the players' is always Space.
+- **Holding the right button pings** (the GM's half is there from 17.07). Today `map.js` starts
+  a pan on a right press and calls `onRightClick` when it is let go within 4 px; `play.js`
+  pings from that. Add a hold to `map.js` as one more optional callback: down for 500 ms with
+  no more than 4 px of movement pings that hex once (`online.ping`), ends the pan, and letting
+  go then does nothing. For the GM this works in every mode and with every tool, over tokens
+  and routes too, only while hosting; not hosting, a long press is a right-click as today. On a
+  player's page a short right-click no longer pings. The GM sees their own ping, as players see
+  theirs.
 - Tests, with real key and pointer events: a hold, a short right-click and a right-drag on both
-  sides, the token's menu still opening on a short one; each of the others on `/play`, Space in the player view
-  window too; the chat's space; the folded bar after a reload; the character button sent,
-  approved, denied and after a reload; a narrow window (800 px) with nothing cut off.
+  sides, the token's menu still opening on a short one; each of the others on `/play`, Space in
+  the player view window too; the chat's space; the folded bar after a reload; the character
+  button sent, approved, denied and after a reload; a narrow window (800 px) with nothing cut
+  off.
 
 ### 17.10 The party token
 
@@ -954,11 +964,12 @@ from it.
 - **The module's file:** run `dev-tools/build_online.py`, commit `dist/hexplore-online.zip`,
   and write its SHA-256 and size in `hexmap/addons.py`. Check with `HEXPLORE_ONLINE_FROM` that
   installing it fresh, and updating to it from the real version 1 file, work end to end. The
-  tag `online-v2` doesn't exist yet: a Claude session publishes the module after its check, so a
-  real download of version 2 fails until then.
-- **The README:** fog of war (turning it on, the party token, giving control, the keys, the
-  Fog Tool, Hold), the Online menu (and where its items were before), the bell, the Communication section, characters in
-  Active Players, updating Online Play; and nothing left about the Levels and Scales bar.
+  tag `online-v2` doesn't exist yet: a Claude session publishes the module after its check, so
+  a real download of version 2 fails until then.
+- **The README:** fog of war (turning it on, the party token, giving control, the keys, the Fog
+  Tool, Hold), the Online menu (and where its items were before), the bell, the Communication
+  section, characters in Active Players, updating Online Play; and nothing left about the
+  Levels and Scales bar.
 - **The new shortcuts** in the README's table and Help.
 - The launcher's version says Stage 17, and `storage.APP_NAME` too; rebuild the launcher as
   earlier stages did.
@@ -968,9 +979,8 @@ from it.
   the player's page with its right bar folded and the character button small; the token's
   right-click menu; Annotate and Showcase without the bar; the Online menu with no module, with
   version 1 and with version 2; the bell with its number, its list, and "Nothing waiting."; the
-  Communication section beside its mockup; the
-  start-up question; a fresh install's first start, and the left panel opened beside the owner's
-  picture with the difference image.
+  Communication section beside its mockup; the start-up question; a fresh install's first
+  start, and the left panel opened beside the owner's picture with the difference image.
 - Write the hand-off and your reply (below).
 
 ---
